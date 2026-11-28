@@ -692,7 +692,14 @@ class PatientController extends Controller
                         'source_type' => 'booking_deposit',
                         'created_by' => $request->user()?->id,
                         'occurred_at' => $occurredAt,
-                        'metadata' => ['ip' => $request->ip(), 'credit_only' => false, 'services' => [$service]],
+                        'metadata' => [
+                            'ip' => $request->ip(),
+                            'credit_only' => false,
+                            'registered_by' => $request->user()?->id,
+                            'registered_by_name' => $request->user()?->name ?: 'سیستم',
+                            'registered_at' => now()->toISOString(),
+                            'services' => [$service],
+                        ],
                     ]);
                 });
 
@@ -712,9 +719,14 @@ class PatientController extends Controller
                 'metadata' => [
                     'ip' => $request->ip(),
                     'credit_only' => ! $hasServices,
+                    'registered_by' => $request->user()?->id,
+                    'registered_by_name' => $request->user()?->name ?: 'سیستم',
+                    'registered_at' => now()->toISOString(),
                     'services' => collect($data['services'] ?? [])->map(fn (array $service) => [
+                        'service_key' => $service['service_key'] ?? $service['key'] ?? null,
                         'section' => trim((string) ($service['section'] ?? '')),
                         'subsection' => trim((string) ($service['subsection'] ?? '')),
+                        'parent_service' => trim((string) ($service['parent_service'] ?? '')),
                         'service' => trim((string) ($service['service'] ?? '')),
                         'amount' => (float) ($service['amount'] ?? 0),
                     ])->values()->all(),
@@ -846,8 +858,15 @@ class PatientController extends Controller
                     'used_amount' => $transaction->type === 'deposit' ? (float) $transaction->creditAllocations->sum('amount') : 0,
                     'used_at' => $transaction->type === 'deposit' ? $transaction->creditAllocations->max('used_at') : null,
                     'can_reverse' => $transaction->type === 'deposit' && ! $transaction->reversed_at && (float) $patient->walletCreditRemaining($transaction->id) > 0,
-                    'created_by_name' => $transaction->createdBy?->name,
+                    'created_by' => $transaction->created_by,
+                    'created_by_name' => $transaction->createdBy?->name ?: data_get($transaction->metadata, 'registered_by_name'),
                     'created_at' => $transaction->created_at,
+                    'registered_by' => $transaction->created_by ?: data_get($transaction->metadata, 'registered_by'),
+                    'registered_by_name' => $transaction->createdBy?->name
+                        ?: data_get($transaction->metadata, 'registered_by_name')
+                        ?: 'سیستم',
+                    'registered_at' => data_get($transaction->metadata, 'registered_at')
+                        ?: optional($transaction->created_at)?->toISOString(),
                 ]),
         ]);
     }

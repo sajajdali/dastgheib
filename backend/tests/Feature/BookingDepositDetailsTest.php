@@ -225,6 +225,11 @@ class BookingDepositDetailsTest extends TestCase
         $this->assertTrue($wallet->occurred_at->isSameDay('2026-10-01'));
         $this->assertTrue((bool) data_get($wallet->metadata, 'credit_only'));
         $this->assertSame([], data_get($wallet->metadata, 'services'));
+        $this->assertSame($user->id, (int) data_get($wallet->metadata, 'registered_by'));
+        $this->assertSame('ثبت‌کننده بیعانه', data_get($wallet->metadata, 'registered_by_name'));
+        $this->assertNotEmpty(data_get($wallet->metadata, 'registered_at'));
+        $this->assertSame($user->id, (int) $wallet->created_by);
+        $this->assertSame($user->id, (int) data_get($ledger->metadata, 'registered_by'));
 
         $context = new ReportPatientContext($patient->fresh(), $appointment->fresh(), collect([$appointment]), collect(), 'silver');
         $fields = app(FinancialFieldResolver::class);
@@ -232,6 +237,78 @@ class BookingDepositDetailsTest extends TestCase
         $this->assertSame('750٬000', $fields->resolve('deposit', $context));
         $this->assertSame('حساب اصلی', $fields->resolve('account', $context));
         $this->assertSame('کارت به کارت', $fields->resolve('payment', $context));
+    }
+
+    public function test_financial_checkout_links_deposit_to_service_with_audit_trail(): void
+    {
+        $user = User::query()->create(['name' => 'مدیر پذیرش', 'email' => 'manager-deposit@example.com']);
+        $patient = Patient::query()->create([
+            'first_name' => 'بیمار', 'last_name' => 'خدمت', 'phone' => '09125556677',
+            'file_number' => 'DEP-SVC-1', 'gender' => 'زن',
+        ]);
+        $appointment = Appointment::query()->create([
+            'month' => '1405-10', 'day_num' => 14, 'sort_order' => 1, 'time' => '12:00',
+            'lastname' => 'خدمت', 'phone' => $patient->phone, 'file_number' => $patient->file_number,
+            'services' => [[
+                'section' => 'پوست', 'subsection' => 'تزریق', 'name' => 'بوتاکس', 'price' => 2000000,
+            ]],
+            'amount' => 2000000, 'original_amount' => 2000000, 'done' => '',
+        ]);
+
+        $request = Request::create("/api/appointments/{$appointment->id}/financial-checkout", 'POST', [
+            'payments' => [],
+            'debt_allocations' => [],
+            'deposit_allocations' => [
+                ['key' => 'svc-botox-1', 'amount' => 400000],
+            ],
+            'service_lines' => [[
+                'key' => 'svc-botox-1',
+                'service' => 'بوتاکس',
+                'section' => 'پوست',
+                'subsection' => 'تزریق',
+                'parent_service' => null,
+                'is_addon' => false,
+                'quantity' => 1,
+                'gross_amount' => 2000000,
+                'discount_amount' => 0,
+            ]],
+            'deposit' => [
+                'method' => 'نقد',
+                'account' => 'صندوق',
+                'occurred_at' => '2026-09-20',
+            ],
+        ]);
+        $request->setUserResolver(fn () => $user);
+
+        $response = app(AppointmentController::class)->financialCheckout(
+            $request,
+            $appointment,
+            app(FinancialCheckoutBalanceService::class)
+        );
+
+        $this->assertSame(400000, (int) $response->getData(true)['wallet_balance']);
+
+        $ledger = AppointmentFinancialTransaction::query()->where('type', 'deposit')->first();
+        $this->assertNotNull($ledger);
+        $this->assertSame($user->id, (int) $ledger->created_by);
+        $this->assertSame('مدیر پذیرش', data_get($ledger->metadata, 'registered_by_name'));
+        $this->assertNotEmpty(data_get($ledger->metadata, 'registered_at'));
+
+        $allocation = AppointmentFinancialAllocation::query()->where('transaction_id', $ledger->id)->first();
+        $this->assertNotNull($allocation);
+        $this->assertSame('svc-botox-1', $allocation->service_key);
+        $this->assertSame('بوتاکس', $allocation->service);
+
+        $wallet = WalletTransaction::query()->where('source_type', 'booking_deposit')->first();
+        $this->assertNotNull($wallet);
+        $this->assertSame($user->id, (int) $wallet->created_by);
+        $this->assertSame('svc-botox-1', data_get($wallet->metadata, 'services.0.service_key'));
+        $this->assertSame('بوتاکس', data_get($wallet->metadata, 'services.0.service'));
+        $this->assertSame('پوست', data_get($wallet->metadata, 'services.0.section'));
+        $this->assertSame('مدیر پذیرش', data_get($wallet->metadata, 'registered_by_name'));
+        $this->assertNotEmpty(data_get($wallet->metadata, 'registered_at'));
+        $this->assertTrue($wallet->occurred_at->isSameDay('2026-09-20'));
+        $this->assertTrue($wallet->created_at->greaterThan($wallet->occurred_at) || $wallet->created_at->isSameDay(now()));
     }
 
     public function test_deposit_requires_method_and_account(): void

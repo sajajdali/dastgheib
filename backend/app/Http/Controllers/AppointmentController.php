@@ -1970,7 +1970,15 @@ class AppointmentController extends Controller
                 'metadata' => $transaction->metadata,
                 'allocations' => $transaction->allocations,
                 'created_by_id' => $transaction->created_by,
-                'created_by_name' => $transaction->createdBy?->name ?: 'سیستم',
+                'created_by_name' => $transaction->createdBy?->name
+                    ?: data_get($transaction->metadata, 'registered_by_name')
+                    ?: 'سیستم',
+                'registered_by' => $transaction->created_by ?: data_get($transaction->metadata, 'registered_by'),
+                'registered_by_name' => $transaction->createdBy?->name
+                    ?: data_get($transaction->metadata, 'registered_by_name')
+                    ?: 'سیستم',
+                'registered_at' => data_get($transaction->metadata, 'registered_at')
+                    ?: $transaction->created_at?->toISOString(),
                 'voided_at' => $transaction->voided_at?->toISOString(),
                 'voided_by' => $transaction->voided_by,
                 'voided_by_name' => $transaction->voidedBy?->name,
@@ -2089,13 +2097,19 @@ class AppointmentController extends Controller
             }
 
             $create = function (string $type, int $amount, array $extra = [], array $allocations = []) use ($request, $appointment, $patient, $lines) {
+                $meta = ['ip' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 255)];
+                if ($type === 'deposit') {
+                    $meta['registered_by'] = $request->user()?->id;
+                    $meta['registered_by_name'] = $request->user()?->name ?: 'سیستم';
+                    $meta['registered_at'] = now()->toISOString();
+                }
                 $transaction = AppointmentFinancialTransaction::create([
                     'appointment_id' => $appointment->id, 'patient_id' => $patient?->id,
                     'created_by' => $request->user()?->id, 'type' => $type, 'amount' => $amount,
                     'payment_method' => $extra['method'] ?? null, 'payment_account' => $extra['account'] ?? null,
                     'reference_number' => $extra['reference_number'] ?? null, 'due_date' => $extra['due_date'] ?? null,
                     'reason' => $extra['reason'] ?? null,
-                    'metadata' => ['ip' => $request->ip(), 'user_agent' => substr((string) $request->userAgent(), 0, 255)],
+                    'metadata' => $meta,
                     'occurred_at' => $extra['occurred_at'] ?? now(),
                 ]);
                 foreach ($allocations as $allocation) {
@@ -2148,6 +2162,7 @@ class AppointmentController extends Controller
             foreach ($depositRows as $row) {
                 $serviceName = (string) ($lines->get($row['key'])['service'] ?? '');
                 $tx = $create('deposit', (int) $row['amount'], $depositExtra, [$row]);
+                $lineMeta = $lines->get($row['key']) ?: [];
                 WalletTransaction::create([
                     'patient_id' => $patient->id, 'type' => 'deposit', 'amount' => $row['amount'],
                     'payment_method' => $depositMethod ?: null, 'payment_account' => $depositAccount ?: null,
@@ -2158,10 +2173,14 @@ class AppointmentController extends Controller
                     'metadata' => [
                         'financial_transaction_id' => $tx->id,
                         'credit_only' => false,
+                        'registered_by' => $request->user()?->id,
+                        'registered_by_name' => $request->user()?->name ?: 'سیستم',
+                        'registered_at' => now()->toISOString(),
                         'services' => $serviceName !== '' ? [[
-                            'section' => $lines->get($row['key'])['section'] ?? null,
-                            'subsection' => $lines->get($row['key'])['subsection'] ?? null,
-                            'parent_service' => $lines->get($row['key'])['parent_service'] ?? null,
+                            'service_key' => $row['key'] ?? null,
+                            'section' => $lineMeta['section'] ?? null,
+                            'subsection' => $lineMeta['subsection'] ?? null,
+                            'parent_service' => $lineMeta['parent_service'] ?? null,
                             'service' => $serviceName,
                             'amount' => (int) $row['amount'],
                         ]] : [],
@@ -2181,6 +2200,9 @@ class AppointmentController extends Controller
                     'metadata' => [
                         'financial_transaction_id' => $tx->id,
                         'credit_only' => true,
+                        'registered_by' => $request->user()?->id,
+                        'registered_by_name' => $request->user()?->name ?: 'سیستم',
+                        'registered_at' => now()->toISOString(),
                         'services' => [],
                     ],
                 ]);
