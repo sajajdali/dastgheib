@@ -5250,19 +5250,15 @@ export default {
       return "نوبت ثبت‌شده";
     },
 
+    // کارت تایم‌لاین باید نام خدمت(های) ثبت‌شده را نشان دهد؛ تگ انبار جایگزین نام نیست.
     timelineServiceText(row) {
-      const names = this.expandedServices(row)
-        .flatMap(service => this.serviceTagsFor(service.name))
-        .filter(Boolean);
+      const names = [...new Set(
+        this.expandedServices(row)
+          .map(service => String(service?.name || '').trim())
+          .filter(Boolean)
+      )];
 
       return names.length ? names.slice(0, 2).join("، ") : (row?.description || "بدون خدمت");
-    },
-
-    serviceTagsFor(serviceName) {
-      const item = this.getServiceData(serviceName);
-      const tags = item?.service_tags || item?.serviceTags || [];
-
-      return Array.isArray(tags) && tags.length ? tags : [];
     },
 
     timelineCareTeam(row) {
