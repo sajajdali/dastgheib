@@ -128,7 +128,6 @@
              @click="selectPreset(p)">
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
-          <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
           <button
             type="button"
             class="rb-presetedit"
