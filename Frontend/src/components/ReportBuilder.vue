@@ -15,7 +15,7 @@
       <div v-if="filtersOpen" class="rb-body">
         <div class="rb-scope-row">
           <label class="rb-scope-label" for="report-scope">جست‌وجو در</label>
-          <select id="report-scope" v-model="reportScope" class="rb-input rb-select rb-scope-select" @change="activePreset = null">
+          <select id="report-scope" v-model="reportScope" class="rb-input rb-select rb-scope-select" @change="onFiltersMutated">
             <option v-for="source in reportSources" :key="source.id" :value="source.id">{{ source.label }}</option>
           </select>
         </div>
@@ -84,29 +84,52 @@
           <div class="rb-icon">▤</div>
           <div>
             <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">قالب آماده = داخلی؛ قالب ذخیره‌شده = اضافه‌شده توسط شما. روی «ویرایش» بزنید، فیلدها را عوض کنید، بعد ذخیره کنید.</div>
+            <div class="rb-sub">قالب آماده = داخلی؛ قالب ذخیره‌شده = اضافه‌شده توسط شما. آیکن ویرایش را بزنید، فیلدها را عوض کنید، بعد ذخیره کنید.</div>
           </div>
         </div>
         <div class="rb-builder-actions">
           <div v-if="editingPreset" class="rb-editing-chip" :title="editingIsSystem ? 'ویرایش قالب آماده — ذخیره، نسخهٔ شخصی می‌سازد' : 'در حال ویرایش قالب ذخیره‌شده'">
             <span>{{ editingIsSystem ? 'آماده ← شخصی:' : 'ویرایش:' }} {{ editingPreset.label }}</span>
             <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
+            <button
+              type="button"
+              class="rb-editing-save"
+              :disabled="!cols.length || presetSaving"
+              @click.stop="saveFromEditBar"
+            >{{ presetSaving ? '…' : (editingIsCustom ? 'ذخیره' : 'ذخیره شخصی') }}</button>
           </div>
-          <div class="rb-btn rb-btn--dashed rb-push" role="button" tabindex="0"
-               @click.stop="openSaveModal()" @keydown.enter.stop="openSaveModal()">
-            <span class="rb-plus">{{ editingPreset ? '✎' : '＋' }}</span>
+          <div
+            v-else
+            class="rb-btn rb-btn--dashed rb-push"
+            role="button"
+            tabindex="0"
+            @click.stop="openSaveModal()"
+            @keydown.enter.stop="openSaveModal()"
+          >
+            <span class="rb-plus">＋</span>
             <span>{{ saveActionLabel }}</span>
           </div>
         </div>
       </div>
+      <div v-if="showDirtySavePrompt" class="rb-dirty-prompt" role="status">
+        <span>می‌خواهید این تغییرات ذخیره شود؟</span>
+        <div class="rb-dirty-actions">
+          <button type="button" class="rb-dirty-yes" :disabled="presetSaving" @click.stop="confirmDirtySave">بله</button>
+          <button type="button" class="rb-dirty-no" :disabled="presetSaving" @click.stop="dismissDirtySave">خیر</button>
+        </div>
+      </div>
       <div class="rb-presets">
         <div v-for="p in visiblePresets" :key="p.id" class="rb-preset"
-             :class="{ 'rb-preset--on': activePreset === p.id || editingPresetId === p.id }" @click="applyPreset(p)">
+             :class="{ 'rb-preset--on': activePreset === p.id || editingPresetId === p.id, 'rb-preset--dirty': boundCustomPresetId === p.id && isBoundCustomDirty }" @click="applyPreset(p)">
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
           <span class="rb-presetkind">{{ isSystemPreset(p) ? 'آماده' : 'ذخیره‌شده' }}</span>
-          <button type="button" class="rb-presetedit" title="ویرایش این قالب" @click.stop="startEditPreset(p)">ویرایش</button>
+          <button type="button" class="rb-presetedit" title="ویرایش این قالب" aria-label="ویرایش این قالب" @click.stop="startEditPreset(p)">
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25zm16.71-11.46a1 1 0 0 0 0-1.41l-2.09-2.09a1 1 0 0 0-1.41 0l-1.83 1.83 3.5 3.5 1.83-1.83z"/>
+            </svg>
+          </button>
           <span class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
         </div>
       </div>
@@ -639,6 +662,7 @@ export default {
       calY: currentJalaliYear() - 30, calM: 1,
       pickerId: null, pickerSearch: '', rangeId: null,
       custom: [], removed: [], activePreset: null, editingPresetId: null,
+      boundCustomPresetId: null, dirtySavePromptDismissed: false, skipPresetSaveConfirm: false,
       newOpen: false, newName: '', confirm: null, presetSaving: false,
       migratePrompt: null, migrateBusy: false, presetsLoading: false, presetError: '',
       busy: null, busyStep: '', timer: null,
@@ -670,6 +694,23 @@ export default {
     },
     editingIsCustom() {
       return !!this.editingPreset && !this.isSystemPreset(this.editingPreset);
+    },
+    boundCustomPreset() {
+      if (!this.boundCustomPresetId) return null;
+      return this.custom.find(p => p.id === this.boundCustomPresetId) || null;
+    },
+    isBoundCustomDirty() {
+      const preset = this.boundCustomPreset;
+      if (!preset) return false;
+      return !this.presetMatchesCurrent(preset);
+    },
+    showDirtySavePrompt() {
+      // فقط وقتی قالب شخصی باز است و فیلتر/فیلد بالا عوض شده؛ در حالت ویرایش صریح، دکمهٔ ذخیره کافی است.
+      return !!this.boundCustomPreset
+        && this.isBoundCustomDirty
+        && !this.editingPresetId
+        && !this.dirtySavePromptDismissed
+        && !this.newOpen;
     },
     saveActionLabel() {
       if (this.editingIsCustom) return 'ذخیره تغییرات قالب';
@@ -845,17 +886,50 @@ export default {
       }
     },
     isPicker(f) { return ['multi', 'table', 'range', 'date'].indexOf(f.type) > -1; },
-    toggleShow(id) { this.show = Object.assign({}, this.show, { [id]: !this.show[id] }); this.activePreset = null; },
-    selectAll() { const s = {}; FIELDS.forEach(f => { s[f.id] = true; }); this.show = s; this.activePreset = null; },
-    clearAll() { this.show = {}; this.activePreset = null; },
+    toggleShow(id) { this.show = Object.assign({}, this.show, { [id]: !this.show[id] }); this.onFiltersMutated(); },
+    selectAll() { const s = {}; FIELDS.forEach(f => { s[f.id] = true; }); this.show = s; this.onFiltersMutated(); },
+    clearAll() { this.show = {}; this.onFiltersMutated(); },
     isSystemPreset(p) {
       return !!p && SYSTEM_PRESET_IDS.has(p.id);
     },
-    applyPreset(p) {
+    presetFieldKey(fields = []) {
+      return [...fields].map(String).sort().join('\0');
+    },
+    presetMatchesCurrent(preset) {
+      if (!preset) return false;
+      const currentFields = this.cols.map(c => c.key);
+      const scope = preset.scope || 'appointments';
+      return scope === this.reportScope
+        && this.presetFieldKey(preset.fields) === this.presetFieldKey(currentFields);
+    },
+    bindCustomPreset(p) {
+      if (p && !this.isSystemPreset(p)) {
+        this.boundCustomPresetId = p.id;
+        this.dirtySavePromptDismissed = false;
+      } else {
+        this.boundCustomPresetId = null;
+        this.dirtySavePromptDismissed = false;
+      }
+    },
+    onFiltersMutated() {
+      // قالب شخصی بازمانده را رها نکن تا بتوانیم پیشنهاد ذخیره بدهیم؛ قالب آماده مثل قبل از حالت انتخاب خارج می‌شود.
+      if (this.editingPresetId || this.boundCustomPresetId) return;
+      this.activePreset = null;
+    },
+    async applyPreset(p) {
+      if (this.boundCustomPresetId && this.isBoundCustomDirty && this.boundCustomPresetId !== p.id && !this.dirtySavePromptDismissed) {
+        if (window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) {
+          const saved = await this.confirmDirtySave();
+          if (!saved) return;
+        } else {
+          this.dirtySavePromptDismissed = true;
+        }
+      }
       const s = {};
       p.fields.forEach(id => { s[id] = true; });
       this.show = s; this.activePreset = p.id; this.page = 1;
       this.reportScope = p.scope || 'appointments';
+      this.bindCustomPreset(p);
       if (this.editingPresetId && this.editingPresetId !== p.id) this.editingPresetId = null;
     },
     startEditPreset(p) {
@@ -863,12 +937,38 @@ export default {
       this.applyPreset(p);
       this.editingPresetId = p.id;
       this.filtersOpen = true;
+      this.bindCustomPreset(p);
       // برای قالب آماده، نام پیشنهادی نسخهٔ شخصی است تا با خودِ آماده قاطی نشود.
       this.newName = this.isSystemPreset(p) ? `${p.label} (شخصی)` : (p.label || '');
     },
     cancelEditPreset() {
       this.editingPresetId = null;
       this.newOpen = false;
+    },
+    saveFromEditBar() {
+      if (!this.editingPreset || !this.cols.length || this.presetSaving) return;
+      if (this.editingIsCustom) {
+        this.newName = this.newName.trim() || this.editingPreset.label;
+        this.skipPresetSaveConfirm = true;
+        if (!window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) {
+          this.skipPresetSaveConfirm = false;
+          return;
+        }
+        this.savePreset();
+        return;
+      }
+      this.openSaveModal();
+    },
+    async confirmDirtySave() {
+      const preset = this.boundCustomPreset;
+      if (!preset || !this.cols.length || this.presetSaving) return false;
+      this.editingPresetId = preset.id;
+      this.newName = preset.label || '';
+      this.skipPresetSaveConfirm = true;
+      return await this.savePreset();
+    },
+    dismissDirtySave() {
+      this.dirtySavePromptDismissed = true;
     },
     openSaveModal() {
       if (this.editingPreset) {
@@ -1010,19 +1110,21 @@ export default {
     },
     async savePreset() {
       const fields = this.cols.map(c => c.key);
-      if (!fields.length || this.presetsLoading || this.presetSaving) return;
+      if (!fields.length || this.presetsLoading || this.presetSaving) return false;
       const name = this.newName.trim() || 'قالب بدون نام';
       const editing = this.editingPreset;
       const updateInPlace = !!editing && !this.isSystemPreset(editing);
+      const skipConfirm = this.skipPresetSaveConfirm;
+      this.skipPresetSaveConfirm = false;
 
-      if (updateInPlace && !window.confirm(
+      if (!skipConfirm && updateInPlace && !window.confirm(
         editing.localOnly
           ? `تغییرات روی قالب «${editing.label}» در این مرورگر ذخیره شود؟`
           : `تغییرات روی همین قالب ذخیره‌شده («${editing.label}») ذخیره شود؟ شناسه عوض نمی‌شود.`
-      )) return;
-      if (editing && this.isSystemPreset(editing) && !window.confirm(
+      )) return false;
+      if (!skipConfirm && editing && this.isSystemPreset(editing) && !window.confirm(
         `قالب آمادهٔ «${editing.label}» داخلی است و بازنویسی نمی‌شود. نسخهٔ شخصی «${name}» ساخته شود؟`
-      )) return;
+      )) return false;
 
       this.presetSaving = true;
       try {
@@ -1041,10 +1143,12 @@ export default {
             localStorage.setItem(LOCAL_PRESETS_KEY, JSON.stringify(remaining));
           } catch (_) { /* ignore */ }
           this.activePreset = updated.id;
+          this.boundCustomPresetId = updated.id;
+          this.dirtySavePromptDismissed = false;
           this.editingPresetId = null;
           this.newOpen = false;
           this.newName = '';
-          return;
+          return true;
         }
 
         const { data } = updateInPlace
@@ -1064,12 +1168,16 @@ export default {
         const without = this.custom.filter(x => x.id !== saved.id && !(x.localOnly && x.label === saved.label && x.scope === saved.scope));
         this.custom = without.concat([saved]);
         this.activePreset = saved.id;
+        this.boundCustomPresetId = saved.id;
+        this.dirtySavePromptDismissed = false;
         this.editingPresetId = null;
         this.newOpen = false;
         this.newName = '';
+        return true;
       } catch (error) {
         console.warn('ذخیره قالب گزارش‌ساز ناموفق بود.', error);
         window.alert(error.response?.data?.message || (updateInPlace ? 'ذخیره تغییرات قالب انجام نشد.' : 'ذخیره قالب انجام نشد.'));
+        return false;
       } finally {
         this.presetSaving = false;
       }
@@ -1083,6 +1191,7 @@ export default {
         if (this.removed.indexOf(id) === -1) this.removed.push(id);
         if (this.activePreset === id) this.activePreset = null;
         if (this.editingPresetId === id) this.editingPresetId = null;
+        if (this.boundCustomPresetId === id) this.boundCustomPresetId = null;
         this.confirm = null;
         return;
       }
@@ -1095,6 +1204,7 @@ export default {
         } catch (_) { /* ignore */ }
         if (this.activePreset === id) this.activePreset = null;
         if (this.editingPresetId === id) this.editingPresetId = null;
+        if (this.boundCustomPresetId === id) this.boundCustomPresetId = null;
         this.confirm = null;
         return;
       }
@@ -1103,6 +1213,7 @@ export default {
         this.custom = this.custom.filter(x => x.id !== id);
         if (this.activePreset === id) this.activePreset = null;
         if (this.editingPresetId === id) this.editingPresetId = null;
+        if (this.boundCustomPresetId === id) this.boundCustomPresetId = null;
         this.confirm = null;
       } catch (error) {
         console.warn('حذف قالب گزارش‌ساز ناموفق بود.', error);
@@ -1490,9 +1601,26 @@ export default {
 .rb-presetkind { font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 999px;
   background: #F1F4F6; color: #5A6675; }
 .rb-preset--on .rb-presetkind { background: #fff; color: #0E6B5E; }
-.rb-presetedit { appearance: none; margin-inline-start: 4px; padding: 4px 10px; border: 1px solid #CFE3DD;
-  border-radius: 8px; background: #EAF6F3; color: #0E6B5E; font: 800 11px inherit; cursor: pointer; }
-.rb-presetedit:hover { background: #0E6B5E; border-color: #0E6B5E; color: #fff; }
+.rb-presetedit { appearance: none; display: inline-grid; place-items: center; width: 28px; height: 28px;
+  margin-inline-start: 2px; padding: 0; border: 0; border-radius: 8px; background: transparent;
+  color: #7A8A96; cursor: pointer; }
+.rb-presetedit:hover { background: #EAF6F3; color: #0E6B5E; }
+.rb-presetedit:focus-visible { outline: 2px solid #0E6B5E; outline-offset: 1px; }
+.rb-preset--dirty { border-style: dashed; }
+.rb-dirty-prompt { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 12px; padding: 10px 12px; border: 1px solid #CFE3DD; border-radius: 12px; background: #F4FAF8;
+  color: #315B54; font-size: 13px; font-weight: 700; }
+.rb-dirty-actions { display: flex; align-items: center; gap: 8px; }
+.rb-dirty-yes, .rb-dirty-no { appearance: none; min-height: 32px; padding: 0 12px; border-radius: 9px;
+  font: 800 12px inherit; cursor: pointer; }
+.rb-dirty-yes { border: 0; background: #0E6B5E; color: #fff; }
+.rb-dirty-yes:hover { background: #0a564b; }
+.rb-dirty-no { border: 1px solid #D5DEE4; background: #fff; color: #5A6675; }
+.rb-dirty-no:hover { background: #F3F6F8; }
+.rb-editing-save { appearance: none; border: 0; border-radius: 8px; background: #0E6B5E; color: #fff;
+  padding: 5px 11px; font: 800 11px inherit; cursor: pointer; white-space: nowrap; }
+.rb-editing-save:hover { background: #0a564b; }
+.rb-editing-save:disabled { opacity: .55; cursor: not-allowed; }
 .rb-presetx { color: #B6C0C9; font-size: 12px; }
 .rb-presetx:hover { color: #C0392B; }
 
