@@ -11,15 +11,14 @@
     <div v-if="activeTab === 'doctor'" class="tab-content doctor-content">
       <div class="doctor-table-heading">
         <h2>مدیریت پزشکان</h2>
-        <p>اطلاعات، روزهای حضور و تنظیمات مالی پزشکان را مدیریت کنید.</p>
+        <p>اطلاعات، روزهای حضور و تنظیمات هر پزشک را مدیریت کنید؛ حقوق و پورسانت داخل تنظیمات همان شخص است.</p>
       </div>
       <table>
         <thead>
           <tr>
             <th>عکس</th>
             <th>نام</th>
-            <th>تنظیمات مالی و پورسانت</th>
-            <th>حقوق ثابت (تومان)</th>
+            <th>تنظیمات حقوق و پرسنل</th>
             <th>قالب گزارش شخصی</th>
             <th>روزهای حضور</th>
             <th>حذف / اضافه</th>
@@ -46,30 +45,15 @@
       <small v-if="row.name && !row.user_id" class="legacy-resource-name">{{ row.name }}</small>
     </td>
 
-    <td class="doctor-settings-cell" data-label="تنظیمات مالی و پورسانت">
+    <td class="doctor-settings-cell" data-label="تنظیمات حقوق و پرسنل">
       <button type="button" class="doctor-settings-btn" @click="openDoctorSettings(index)">
         <span class="doctor-settings-icon">٪</span>
         <span>
-          <strong>تنظیم خدمات و پورسانت</strong>
-          <small>{{ doctorServiceSummary(row) }}</small>
+          <strong>تنظیمات حقوق و خدمات</strong>
+          <small>{{ doctorSettingsSummary(row) }}</small>
         </span>
         <b>{{ resourcePercentBadge(row) }}</b>
       </button>
-    </td>
-
-    <td data-label="حقوق ثابت">
-      <label class="salary-field">
-        <span class="salary-field-icon">﷼</span>
-        <input
-          class="salary-input"
-          type="text"
-          inputmode="numeric"
-          :value="formatSalary(row.salary)"
-          @input="updateSalary(row, $event)"
-          placeholder="مثلاً ۱۰,۰۰۰,۰۰۰"
-        />
-        <small>تومان</small>
-      </label>
     </td>
 
     <td class="report-template-cell" data-label="قالب گزارش شخصی">
@@ -141,8 +125,8 @@
         <header class="doctor-settings-modal-head">
           <div>
             <span class="modal-eyebrow">تنظیمات پزشک</span>
-            <h3 id="doctor-settings-title">خدمات و پورسانت {{ activeDoctor.name || 'پزشک' }}</h3>
-            <p>خدمات قابل ارائه و قوانین مالی این پزشک را مدیریت کنید.</p>
+            <h3 id="doctor-settings-title">حقوق، خدمات و پورسانت {{ activeDoctor.name || 'پزشک' }}</h3>
+            <p>حقوق ثابت، خدمات قابل ارائه و قوانین پورسانت این پزشک را اینجا مدیریت کنید.</p>
           </div>
           <button type="button" class="resource-modal-close" aria-label="بستن" @click="closeDoctorSettings">×</button>
         </header>
@@ -219,10 +203,10 @@
     <div v-if="activeTab === 'staff'" class="tab-content resource-content staff-content">
       <div class="doctor-table-heading">
         <h2>مدیریت پرسنل</h2>
-        <p>اطلاعات، حقوق و قوانین پورسانت پرسنل را مانند پزشکان مدیریت کنید.</p>
+        <p>اطلاعات پرسنل را مدیریت کنید؛ حقوق و پورسانت داخل تنظیمات همان شخص است.</p>
       </div>
       <table>
-        <thead><tr><th>عکس</th><th>نام</th><th>تنظیمات مالی و پورسانت</th><th>حقوق ثابت (تومان)</th><th>قالب گزارش شخصی</th><th>حذف / اضافه</th></tr></thead>
+        <thead><tr><th>عکس</th><th>نام</th><th>تنظیمات حقوق و پرسنل</th><th>قالب گزارش شخصی</th><th>حذف / اضافه</th></tr></thead>
         <tbody>
           <tr v-for="(row, index) in staffRows" :key="row._staffKey" :data-resource-key="`staff-${row.id}`" :class="{ 'resource-row--highlight': highlightedResourceKey === `staff-${row.id}` }">
             <td class="resource-photo-cell" data-label="عکس">
@@ -240,15 +224,12 @@
               </select>
               <small v-if="row.name && !row.user_id" class="legacy-resource-name">{{ row.name }}</small>
             </td>
-            <td class="doctor-settings-cell" data-label="تنظیمات مالی و پورسانت">
+            <td class="doctor-settings-cell" data-label="تنظیمات حقوق و پرسنل">
               <button type="button" class="doctor-settings-btn" @click="openStaffSettings(index)">
                 <span class="doctor-settings-icon">٪</span>
-                <span><strong>تنظیم درصد و پورسانت</strong><small>{{ resourceCommissionSummary(row) }}</small></span>
+                <span><strong>تنظیمات حقوق و پورسانت</strong><small>{{ staffSettingsSummary(row) }}</small></span>
                 <b>{{ resourcePercentBadge(row) }}</b>
               </button>
-            </td>
-            <td data-label="حقوق ثابت">
-              <label class="salary-field"><span class="salary-field-icon">﷼</span><input class="salary-input" type="text" inputmode="numeric" :value="formatSalary(row.salary)" @input="updateSalary(row, $event)" placeholder="مثلاً ۸,۰۰۰,۰۰۰"><small>تومان</small></label>
             </td>
             <td class="report-template-cell" data-label="قالب گزارش شخصی">
               <button
@@ -277,7 +258,7 @@
     <div v-if="activeStaffIndex !== null && activeStaff" class="resource-modal-backdrop" @click.self="closeStaffSettings">
       <section class="doctor-settings-modal" role="dialog" aria-modal="true" aria-labelledby="staff-settings-title">
         <header class="doctor-settings-modal-head">
-          <div><span class="modal-eyebrow">تنظیمات پرسنل</span><h3 id="staff-settings-title">درصد و پورسانت {{ activeStaff.name || 'پرسنل' }}</h3><p>درصد پایه، نوع مشتری، کسر مواد و پاداش پلکانی را مدیریت کنید.</p></div>
+          <div><span class="modal-eyebrow">تنظیمات پرسنل</span><h3 id="staff-settings-title">حقوق و پورسانت {{ activeStaff.name || 'پرسنل' }}</h3><p>حقوق ثابت، نرخ حضور، درصد پایه، نوع مشتری، کسر مواد و پاداش پلکانی را اینجا مدیریت کنید.</p></div>
           <button type="button" class="resource-modal-close" title="بستن" aria-label="بستن" @click="closeStaffSettings">×</button>
         </header>
         <div class="doctor-settings-modal-body">
@@ -712,6 +693,20 @@ export default {
       return `${scope}، ${basis}، ${tiers}`;
     },
 
+    salarySummary(row) {
+      const digits = String(row?.salary ?? '').replace(/[^\d]/g, '');
+      if (!digits || Number(digits) === 0) return 'بدون حقوق ثابت';
+      return `حقوق ${Number(digits).toLocaleString('fa-IR')} تومان`;
+    },
+
+    doctorSettingsSummary(row) {
+      return `${this.salarySummary(row)} · ${this.doctorServiceSummary(row)}`;
+    },
+
+    staffSettingsSummary(row) {
+      return `${this.salarySummary(row)} · ${this.resourceCommissionSummary(row)}`;
+    },
+
     // null یعنی برای آن نوع مشتری پورسانتی تعریف نشده است.
     customerPercentParts(row) {
       const percent = value => `${Number(value || 0).toLocaleString('fa-IR')}٪`;
@@ -1131,23 +1126,6 @@ export default {
         this.$nextTick(() => { this.isSyncingChannelRows = false; });
         alert(error.message || 'حذف کانال انجام نشد.');
       }
-    },
-
-    
-    formatSalary(value) {
-      const digits = String(value ?? '')
-        .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
-        .replace(/[^\d]/g, '');
-      if (!digits) return '';
-      return digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-    },
-
-    updateSalary(row, event) {
-      const digits = String(event.target.value || '')
-        .replace(/[۰-۹]/g, digit => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))
-        .replace(/[^\d]/g, '');
-      row.salary = digits;
-      event.target.value = this.formatSalary(digits);
     },
 
     resourceAvatar(row) {

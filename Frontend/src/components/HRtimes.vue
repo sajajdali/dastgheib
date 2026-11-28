@@ -181,7 +181,7 @@
                 <span>کسرکاری: <b>{{ formatMoney(selectedStaff.shortage_hourly_deduction) }}</b></span>
                 <span>کسر عدم حضور: <b>{{ formatMoney(selectedStaff.absence_deduction) }}</b></span>
                 <span>کسرکاری مجاز: <b>{{ Number(selectedStaff.allowed_shortage_hours || 0) }} ساعت</b></span>
-                <small>این مقادیر فقط از بخش «منابع» قابل تغییر هستند.</small>
+                <small>این مقادیر فقط از تنظیمات همان شخص در بخش «منابع» قابل تغییر هستند.</small>
               </div>
 
             </div>
