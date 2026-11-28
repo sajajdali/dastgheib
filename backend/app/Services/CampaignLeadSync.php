@@ -150,6 +150,40 @@ class CampaignLeadSync
     }
 
     /**
+     * جست‌وجوی صفحه‌بندی‌شدهٔ سرنخ‌ها در همهٔ کمپین‌ها (فیلتر مشتری‌ها).
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function paginateCustomers(array $filters = [], int $page = 1, int $perPage = self::DEFAULT_PER_PAGE): LengthAwarePaginator
+    {
+        $perPage = max(1, min(self::MAX_PER_PAGE, $perPage));
+        $page = max(1, $page);
+
+        $campaignMeta = Campaign::query()
+            ->get(['id', 'name', 'ui_payload'])
+            ->keyBy('id');
+
+        $paginator = $this->filteredQuery(null, $filters)
+            ->orderByDesc('contact_date')
+            ->orderByDesc('id')
+            ->paginate($perPage, ['*'], 'page', $page);
+
+        $paginator->setCollection(
+            $paginator->getCollection()->map(function (CampaignLead $lead) use ($campaignMeta) {
+                $row = $this->rowFromLead($lead);
+                $campaign = $campaignMeta->get($lead->campaign_id);
+                $payload = is_array($campaign?->ui_payload) ? $campaign->ui_payload : [];
+                $row['campaignTitle'] = trim((string) ($payload['title'] ?? $campaign?->name ?? ''));
+                $row['_reportCampaignId'] = $lead->campaign_id;
+
+                return $row;
+            })
+        );
+
+        return $paginator;
+    }
+
+    /**
      * @return array<string, int|float>
      */
     public function statsForCampaign(int|string $campaignId): array
@@ -317,9 +351,12 @@ class CampaignLeadSync
     /**
      * @param  array<string, mixed>  $filters
      */
-    private function filteredQuery(int|string $campaignId, array $filters): Builder
+    private function filteredQuery(int|string|null $campaignId, array $filters): Builder
     {
-        $query = CampaignLead::query()->where('campaign_id', $campaignId);
+        $query = CampaignLead::query();
+        if ($campaignId !== null && $campaignId !== '') {
+            $query->where('campaign_id', $campaignId);
+        }
 
         $q = trim((string) ($filters['q'] ?? ''));
         if ($q !== '') {

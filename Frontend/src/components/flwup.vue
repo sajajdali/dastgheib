@@ -510,11 +510,11 @@
         <div class="report-filter-tabs">
           <button :class="{ active: reportFilterTab === 'campaigns' }" @click="reportFilterTab = 'campaigns'">فیلتر کمپین</button>
           <button :class="{ active: reportFilterTab === 'customers' }" @click="reportFilterTab = 'customers'">فیلتر مشتری‌ها</button>
-          <span>{{ reportFilterTab === 'campaigns' ? filteredReportCampaigns.length : reportFilteredRows.length }} نتیجه</span>
+          <span>{{ reportFilteredCount.toLocaleString('fa-IR') }} نتیجه</span>
         </div>
 
         <section v-if="reportFilterTab === 'campaigns'" class="report-filter-panel">
-          <div class="report-filter-group wide"><b>جست‌وجوی کمپین</b><input v-model="reportSearch" placeholder="نام کمپین یا منبع تبلیغ..." /></div>
+          <div class="report-filter-group wide"><b>جست‌وجوی کمپین</b><input v-model="reportSearchDraft" placeholder="نام کمپین یا منبع تبلیغ..." @input="onReportSearchInput" /></div>
           <div class="report-filter-group"><b>منبع کمپین</b><div class="report-filter-chips"><label v-for="source in reportCampaignSourceOptions" :key="source" :class="{ selected: reportCampaignSources.includes(source) }"><input v-model="reportCampaignSources" type="checkbox" :value="source">{{ source }}</label><small v-if="!reportCampaignSourceOptions.length">منبعی ثبت نشده است</small></div></div>
           <div class="report-filter-group"><b>کیفیت تبلیغ</b><div class="report-filter-chips"><label v-for="quality in campaignQualityOptions" :key="quality" :class="{ selected: reportCampaignQualities.includes(quality) }"><input v-model="reportCampaignQualities" type="checkbox" :value="quality">{{ quality }}</label></div></div>
           <div class="report-filter-group report-cost-range"><b>بازه هزینه</b><div><input v-model.number="reportCostMin" type="number" min="0" placeholder="از مبلغ"><input v-model.number="reportCostMax" type="number" min="0" placeholder="تا مبلغ"></div></div>
@@ -533,213 +533,127 @@
           <div class="table-panel">
             <div class="toolbar">
               <input
-                v-model="reportSearch"
+                v-model="reportSearchDraft"
                 type="text"
                 class="toolbar-input"
                 placeholder="جستجو در نام، شماره، مشاور، توضیحات..."
                 @click.stop
+                @input="onReportSearchInput"
               />
+              <span v-if="reportCustomersLoading" class="report-customers-status">در حال فیلتر...</span>
+              <span v-else-if="reportCustomersError" class="report-customers-status error">{{ reportCustomersError }}</span>
             </div>
 
             <div class="table-scroll" @scroll="closeAllFilters">
-              <table class="contacts-table" :style="{ tableLayout: 'fixed', minWidth: (1340 + rowNumberColWidth) + 'px' }">
+              <table class="contacts-table report-customers-table" :style="{ tableLayout: 'fixed', minWidth: (1340 + rowNumberColWidth) + 'px' }">
                 <thead>
                   <tr>
                     <th class="center row-number-head" :style="{ width: rowNumberColWidth + 'px' }"><div class="th-content">ردیف</div></th>
-                    <!-- کمپین -->
                     <th class="center resizable" :style="{ width: colWidths.campaignTitle + 'px' }">
                       <div class="th-content">نام کمپین</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'campaignTitle')" @dblclick.stop="autoFitFollowupColumn('campaignTitle')"></div>
                     </th>
-
-                    <!-- نام -->
                     <th class="center resizable" :style="{ width: colWidths.fullName + 'px' }">
                       <div class="th-content">نام کامل</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'fullName')" @dblclick.stop="autoFitFollowupColumn('fullName')"></div>
                     </th>
-
-                    <!-- شماره -->
                     <th class="center resizable" :style="{ width: colWidths.phone + 'px' }">
                       <div class="th-content">شماره تماس</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'phone')" @dblclick.stop="autoFitFollowupColumn('phone')"></div>
                     </th>
-
                     <th class="center resizable" :style="{ width: colWidths.history + 'px' }">
                       <div class="th-content">سابقه</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'history')" @dblclick.stop="autoFitFollowupColumn('history')"></div>
                     </th>
-
-                    <!-- تاریخ تماس -->
-                   <th class="center resizable" :style="{ width: colWidths.contactDate + 'px' }">
-                    <div class="th-content">تاریخ و ساعت تماس</div>
-                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'contactDate')" @dblclick.stop="autoFitFollowupColumn('contactDate')"></div>
-                   </th>
-
-                    <!-- تاریخ پیگیری -->
+                    <th class="center resizable" :style="{ width: colWidths.contactDate + 'px' }">
+                      <div class="th-content">تاریخ و ساعت تماس</div>
+                      <div class="resizer" @mousedown.stop.prevent="initResize($event, 'contactDate')" @dblclick.stop="autoFitFollowupColumn('contactDate')"></div>
+                    </th>
                     <th class="center resizable" :style="{ width: colWidths.followUpDate + 'px' }">
                       <div class="th-content">تاریخ پیگیری</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'followUpDate')" @dblclick.stop="autoFitFollowupColumn('followUpDate')"></div>
                     </th>
-
-                    <!-- جنسیت -->
-                    <th
-                      class="filterable resizable"
-                      :class="{ 'filtered-cell': isReportFiltered('gender') }"
-                      :style="{ width: colWidths.gender + 'px' }"
-                    >
-                      <div class="th-content">
-                        جنسیت
-                        <button class="filter-btn" @click.stop="toggleReportFilterMenu('gender', $event)">⚙</button>
-                      </div>
-
+                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('gender') }" :style="{ width: colWidths.gender + 'px' }">
+                      <div class="th-content">جنسیت <button class="filter-btn" @click.stop="toggleReportFilterMenu('gender', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'gender'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in getReportUniqueValues('gender')" :key="val" class="filter-option">
-                          <input
-                            type="checkbox"
-                            :checked="selectedReportFilters.gender.includes(val)"
-                            @change="toggleReportValue('gender', val)"
-                          />
+                          <input type="checkbox" :checked="selectedReportFilters.gender.includes(val)" @change="toggleReportValue('gender', val)" />
                           <span>{{ val }}</span>
                         </label>
                       </div>
-
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'gender')" @dblclick.stop="autoFitFollowupColumn('gender')"></div>
                     </th>
-
-                    <!-- مشاور -->
-                    <th
-                      class="filterable resizable"
-                      :class="{ 'filtered-cell': isReportFiltered('consultant') }"
-                      :style="{ width: colWidths.consultant + 'px' }"
-                    >
-                      <div class="th-content">
-                        مشاور
-                        <button class="filter-btn" @click.stop="toggleReportFilterMenu('consultant', $event)">⚙</button>
-                      </div>
-
+                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('consultant') }" :style="{ width: colWidths.consultant + 'px' }">
+                      <div class="th-content">مشاور <button class="filter-btn" @click.stop="toggleReportFilterMenu('consultant', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'consultant'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in getReportUniqueValues('consultant')" :key="val" class="filter-option">
-                          <input
-                            type="checkbox"
-                            :checked="selectedReportFilters.consultant.includes(val)"
-                            @change="toggleReportValue('consultant', val)"
-                          />
+                          <input type="checkbox" :checked="selectedReportFilters.consultant.includes(val)" @change="toggleReportValue('consultant', val)" />
                           <span>{{ val }}</span>
                         </label>
                       </div>
-
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'consultant')" @dblclick.stop="autoFitFollowupColumn('consultant')"></div>
                     </th>
-
-                    <!-- نحوه آشنایی -->
-                    <th
-                      class="filterable resizable"
-                      :class="{ 'filtered-cell': isReportFiltered('source') }"
-                      :style="{ width: colWidths.source + 'px' }"
-                    >
-                      <div class="th-content">
-                        نحوه آشنایی
-                        <button class="filter-btn" @click.stop="toggleReportFilterMenu('source', $event)">⚙</button>
-                      </div>
-
+                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('source') }" :style="{ width: colWidths.source + 'px' }">
+                      <div class="th-content">نحوه آشنایی <button class="filter-btn" @click.stop="toggleReportFilterMenu('source', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'source'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in getReportUniqueValues('source')" :key="val" class="filter-option">
-                          <input
-                            type="checkbox"
-                            :checked="selectedReportFilters.source.includes(val)"
-                            @change="toggleReportValue('source', val)"
-                          />
+                          <input type="checkbox" :checked="selectedReportFilters.source.includes(val)" @change="toggleReportValue('source', val)" />
                           <span>{{ val }}</span>
                         </label>
                       </div>
-
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'source')" @dblclick.stop="autoFitFollowupColumn('source')"></div>
                     </th>
-
-                    <!-- وضعیت -->
-                    <th
-                      class="filterable resizable"
-                      :class="{ 'filtered-cell': isReportFiltered('status') }"
-                      :style="{ width: colWidths.status + 'px' }"
-                    >
-                      <div class="th-content">
-                        وضعیت
-                        <button class="filter-btn" @click.stop="toggleReportFilterMenu('status', $event)">⚙</button>
-                      </div>
-
+                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('status') }" :style="{ width: colWidths.status + 'px' }">
+                      <div class="th-content">وضعیت <button class="filter-btn" @click.stop="toggleReportFilterMenu('status', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'status'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in statusFilterOptions()" :key="val.value" class="filter-option">
-                          <input
-                            type="checkbox"
-                            :checked="selectedReportFilters.status.includes(val.value)"
-                            @change="toggleReportValue('status', val.value)"
-                          />
+                          <input type="checkbox" :checked="selectedReportFilters.status.includes(val.value)" @change="toggleReportValue('status', val.value)" />
                           <span>{{ val.label }}</span>
                         </label>
                       </div>
-
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'status')" @dblclick.stop="autoFitFollowupColumn('status')"></div>
                     </th>
-
-                    <!-- توضیحات -->
                     <th class="desc-col resizable" :style="{ width: colWidths.description + 'px' }">
                       <div class="th-content">توضیحات</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'description')" @dblclick.stop="autoFitFollowupColumn('description')"></div>
                     </th>
-
                     <th class="center filterable resizable" :class="{ 'filtered-cell': isReportFiltered('reason') }" :style="{ width: colWidths.reason + 'px' }">
                       <div class="th-content">علت <button class="filter-btn" @click.stop="toggleReportFilterMenu('reason', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'reason'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
-                        <label v-for="val in reasonFilterOptions(reportAllFilteredRows)" :key="val" class="filter-option"><input type="checkbox" :checked="selectedReportFilters.reason.includes(val)" @change="toggleReportValue('reason', val)"><span>{{ val }}</span></label>
+                        <label v-for="val in reasonFilterOptions()" :key="val" class="filter-option">
+                          <input type="checkbox" :checked="selectedReportFilters.reason.includes(val)" @change="toggleReportValue('reason', val)" />
+                          <span>{{ val }}</span>
+                        </label>
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'reason')" @dblclick.stop="autoFitFollowupColumn('reason')"></div>
                     </th>
-
-                    <!-- پیامک لندینگ -->
-<th class="resizable" :style="{ width: colWidths.landingSms + 'px' }">
-  <div class="th-content">پیامک لندینگ</div>
-  <div class="resizer" @mousedown.stop.prevent="initResize($event, 'landingSms')" @dblclick.stop="autoFitFollowupColumn('landingSms')"></div>
-</th>
-
-                    <!-- تمایل -->
-                    <th
-                      class="filterable resizable"
-                      :class="{ 'filtered-cell': isReportFiltered('interest') }"
-                      :style="{ width: colWidths.interest + 'px' }"
-                    >
-                      <div class="th-content">
-                        تمایل
-                        <button class="filter-btn" @click.stop="toggleReportFilterMenu('interest', $event)">⚙</button>
-                      </div>
-
+                    <th class="resizable" :style="{ width: colWidths.landingSms + 'px' }">
+                      <div class="th-content">پیامک لندینگ</div>
+                      <div class="resizer" @mousedown.stop.prevent="initResize($event, 'landingSms')" @dblclick.stop="autoFitFollowupColumn('landingSms')"></div>
+                    </th>
+                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('interest') }" :style="{ width: colWidths.interest + 'px' }">
+                      <div class="th-content">تمایل <button class="filter-btn" @click.stop="toggleReportFilterMenu('interest', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'interest'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in interestFilterOptions()" :key="val.value" class="filter-option">
-                          <input
-                            type="checkbox"
-                            :checked="selectedReportFilters.interest.includes(val.value)"
-                            @change="toggleReportValue('interest', val.value)"
-                          />
+                          <input type="checkbox" :checked="selectedReportFilters.interest.includes(val.value)" @change="toggleReportValue('interest', val.value)" />
                           <span>{{ val.label }}</span>
                         </label>
                       </div>
-
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'interest')" @dblclick.stop="autoFitFollowupColumn('interest')"></div>
                     </th>
                   </tr>
                 </thead>
-
                 <tbody>
                   <tr
                     v-for="(row, rowIndex) in reportFilteredRows"
-                    :key="row._localId"
+                    :key="row._localId || `${row._reportCampaignId}-${rowIndex}`"
                     :class="{ 'followup-row-selected': selectedReportRowKey === reportRowKey(row) }"
                     @click.capture="selectReportRow(row)"
-                    @focusin="selectReportRow(row)"
                   >
-                    <td class="row-number-cell" :title="`ردیف ${formatRowNumber(rowIndex)}`">{{ formatRowNumber(rowIndex) }}</td>
-                    <td class="center">{{ row.campaignTitle }}</td>
-                    <td><input v-model="row.fullName" disabled /></td>
-                    <td><input class="followup-phone-input" :value="displayPatientPhone(row.phone, row)" disabled /></td>
+                    <td class="row-number-cell" :title="`ردیف ${formatRowNumber(reportCustomerRowOffset + rowIndex)}`">{{ formatRowNumber(reportCustomerRowOffset + rowIndex) }}</td>
+                    <td class="center report-readonly-cell">{{ row.campaignTitle || '—' }}</td>
+                    <td class="report-readonly-cell">{{ row.fullName || '—' }}</td>
+                    <td class="report-readonly-cell">{{ displayPatientPhone(row.phone, row) || '—' }}</td>
                     <td class="history-cell">
                       <button
                         type="button"
@@ -753,108 +667,36 @@
                         <b>{{ Math.max(0, followupHistoryCount(row) - 1) }}</b>
                       </button>
                     </td>
-                    <td><div class="contact-date-time"><date-picker :key="`${row._localId}-report-contact`" v-model="row.contactDate" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="table-date-input" placeholder="تاریخ تماس" append-to="body" @open="raiseFollowupTableDatePicker" /><span>{{ row.contactTime || '--:--' }}</span></div></td>
-                    <td>
-  <date-picker
-    v-model="row.followUpDate"
-    format="YYYY-MM-DD"
-    display-format="jYYYY/jMM/jDD"
-    input-class="table-date-input"
-    placeholder="تاریخ"
-    clearable
-    append-to="body"
-    @open="raiseFollowupTableDatePicker"
-  />
-</td>
-
-                    <td
-                      :class="[
-                        { 'filtered-cell': isReportFiltered('gender') },
-                        genderClass(row.gender)
-                      ]"
-                    >
-                      <select v-model="row.gender" disabled>
-                        <option value=""></option>
-                        <option value="زن">زن</option>
-                        <option value="مرد">مرد</option>
-                      </select>
-                    </td>
-
-                    <td :class="{ 'filtered-cell': isReportFiltered('consultant') }">
-                      <select v-model="row.consultant" disabled>
-                        <option value=""></option>
-                        <option
-                          v-for="staff in staffOptions"
-                          :key="staff.id"
-                          :value="staff.name"
-                        >
-                          {{ staff.name }}
-                        </option>
-                      </select>
-                    </td>
-
-                    <td :class="{ 'filtered-cell': isReportFiltered('source') }">
-                      <select v-model="row.source" disabled>
-                        <option value=""></option>
-                        <option
-                          v-for="channel in channelOptions"
-                          :key="channel.id"
-                          :value="channel.name"
-                        >
-                          {{ channel.name }}
-                        </option>
-                      </select>
-                    </td>
-
-                    <td
-                      :class="[
-                        { 'filtered-cell': isReportFiltered('status') },
-                        statusClass(row.status)
-                      ]"
-                    >
-                      <select v-model="row.status" disabled>
-                        <option value=""></option>
-                        <option value="پاسخ داد">پاسخ داد</option>
-                        <option value="پاسخ نداد">پاسخ نداد</option>
-                        <option value="اشتباه">اشتباه</option>
-                        <option value="پیگیری">پیگیری</option>
-                      </select>
-                    </td>
-
+                    <td class="report-readonly-cell">{{ formatDateFa(row.contactDate) || '—' }}{{ row.contactTime ? ` ${row.contactTime}` : '' }}</td>
+                    <td class="report-readonly-cell">{{ formatDateFa(row.followUpDate) || '—' }}</td>
+                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('gender') }, genderClass(row.gender)]">{{ row.gender || '—' }}</td>
+                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('consultant') }]">{{ row.consultant || '—' }}</td>
+                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('source') }]">{{ row.source || '—' }}</td>
+                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('status') }, statusClass(row.status)]">{{ row.status || '—' }}</td>
                     <td class="desc-col">
                       <button type="button" class="description-preview" :class="{ empty: !latestFollowupDescription(row) }" :title="latestFollowupDescription(row) || 'بدون توضیح'" @click.stop="openDescriptionModal(row, true)">
                         <span class="description-preview-text">{{ truncateFollowupDescription(row) || 'بدون توضیح' }}</span>
                         <b v-if="followupNotesCount(row) > 1" class="description-notes-count" :title="`${followupNotesCount(row).toLocaleString('fa-IR')} یادداشت`">{{ followupNotesCount(row).toLocaleString('fa-IR') }}</b>
                       </button>
                     </td>
-
-                    <td><input v-model="row.reason" disabled /></td>
-
-                    <td><input :value="landingSmsText(row.landingSms)" disabled /></td>
-
-                    <td
-                      :class="[
-                        { 'filtered-cell': isReportFiltered('interest') },
-                        interestClass(row.interest)
-                      ]"
-                    >
-                      <select v-model="row.interest" disabled>
-                        <option value=""></option>
-                        <option value="1">1</option>
-                        <option value="2">2</option>
-                        <option value="3">3</option>
-                        <option value="ok">ok</option>
-                      </select>
-                    </td>
+                    <td class="report-readonly-cell">{{ row.reason || '—' }}</td>
+                    <td class="report-readonly-cell">{{ landingSmsText(row.landingSms) || '—' }}</td>
+                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('interest') }, interestClass(row.interest)]">{{ reportInterestLabel(row.interest) }}</td>
                   </tr>
-
-                  <tr v-if="!reportFilteredRows.length">
-                    <td colspan="15" class="empty-state">
-                      موردی در این بازه تاریخی یافت نشد.
-                    </td>
+                  <tr v-if="!reportCustomersLoading && !reportFilteredRows.length">
+                    <td colspan="15" class="empty-state">موردی در این بازه تاریخی یافت نشد.</td>
                   </tr>
                 </tbody>
               </table>
+            </div>
+            <div v-if="reportCustomerMeta" class="leads-pagination report-customers-pagination" @click.stop>
+              <span>
+                صفحه {{ (reportCustomerMeta.current_page || 1).toLocaleString('fa-IR') }}
+                از {{ (reportCustomerMeta.last_page || 1).toLocaleString('fa-IR') }}
+                · {{ (reportCustomerMeta.total || 0).toLocaleString('fa-IR') }} نفر
+              </span>
+              <button type="button" class="leads-page-btn" :disabled="reportCustomersLoading || (reportCustomerMeta.current_page || 1) <= 1" @click="loadReportCustomersPage((reportCustomerMeta.current_page || 1) - 1)">قبلی</button>
+              <button type="button" class="leads-page-btn" :disabled="reportCustomersLoading || !reportCustomerMeta.has_more" @click="loadReportCustomersPage((reportCustomerMeta.current_page || 1) + 1)">بعدی</button>
             </div>
           </div>
         </div>
@@ -966,11 +808,12 @@
           <div class="table-panel">
             <div class="toolbar">
               <input
-                v-model="campaignSearch"
+                v-model="campaignSearchDraft"
                 type="text"
                 class="toolbar-input"
                 placeholder="جستجو در نام، شماره، مشاور، توضیحات..."
                 @click.stop
+                @input="onCampaignSearchInput"
               />
 
               <button 
@@ -1280,19 +1123,31 @@
                         <b>{{ Math.max(0, followupHistoryCount(row) - 1) }}</b>
                       </button>
                     </td>
-                    <td><div class="contact-date-time"><DatePicker :key="`${row._localId}-contact`" v-model="row.contactDate" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="table-date-input" placeholder="تاریخ تماس" append-to="body" @open="raiseFollowupTableDatePicker" /><input v-model="row.contactTime" class="contact-time-input" type="time" aria-label="ساعت تماس" @change="ensureContactDateTime(row)" /></div></td>
                     <td>
-  <DatePicker
-    v-model="row.followUpDate"
-    format="YYYY-MM-DD"
-    display-format="jYYYY/jMM/jDD"
-    input-class="table-date-input"
-    placeholder="تاریخ"
-    clearable
-    append-to="body"
-    @open="raiseFollowupTableDatePicker"
-  />
-</td>
+                      <div v-if="isFollowupRowEditorsActive(row)" class="contact-date-time">
+                        <DatePicker :key="`${row._localId}-contact`" v-model="row.contactDate" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="table-date-input" placeholder="تاریخ تماس" append-to="body" @open="raiseFollowupTableDatePicker" />
+                        <input v-model="row.contactTime" class="contact-time-input" type="time" aria-label="ساعت تماس" @change="ensureContactDateTime(row)" />
+                      </div>
+                      <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">
+                        {{ formatDateFa(row.contactDate) || '—' }}{{ row.contactTime ? ` ${row.contactTime}` : '' }}
+                      </button>
+                    </td>
+                    <td>
+                      <DatePicker
+                        v-if="isFollowupRowEditorsActive(row)"
+                        v-model="row.followUpDate"
+                        format="YYYY-MM-DD"
+                        display-format="jYYYY/jMM/jDD"
+                        input-class="table-date-input"
+                        placeholder="تاریخ"
+                        clearable
+                        append-to="body"
+                        @open="raiseFollowupTableDatePicker"
+                      />
+                      <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">
+                        {{ formatDateFa(row.followUpDate) || '—' }}
+                      </button>
+                    </td>
 
                     <td
                       :class="[
@@ -1300,18 +1155,19 @@
                         genderClass(row.gender)
                       ]"
                     >
-                      <select v-model="row.gender">
+                      <select v-if="isFollowupRowEditorsActive(row)" v-model="row.gender">
                         <option value=""></option>
                         <option value="زن">زن</option>
                         <option value="مرد">مرد</option>
                       </select>
+                      <button v-else type="button" class="followup-readonly-cell" :class="genderClass(row.gender)" @click="selectFollowupRow(row)">{{ row.gender || '—' }}</button>
                     </td>
 
                     <td :class="{ 'filtered-cell': isFiltered('consultant') }">
                       <div class="resource-select-with-avatar">
                         <img v-if="consultantAvatar(row.consultant)" :src="consultantAvatar(row.consultant)" alt="" />
                         <span v-else>{{ consultantInitial(row.consultant) }}</span>
-                      <select v-model="row.consultant" @change="row.consultantAutoSource = 'manual'">
+                      <select v-if="isFollowupRowEditorsActive(row)" v-model="row.consultant" @change="row.consultantAutoSource = 'manual'">
                         <option value=""></option>
                         <option
                           v-for="staff in staffOptions"
@@ -1321,15 +1177,17 @@
                           {{ staff.name }}
                         </option>
                       </select>
+                      <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">{{ row.consultant || '—' }}</button>
                       </div>
                     </td>
 
                     <td v-if="isGeneralFollowupCampaign(activeCampaign)" :class="{ 'filtered-cell': isFiltered('source') }">
-                      <select v-model="row.source" :title="channelsLoadError || 'انتخاب نحوه آشنایی'">
+                      <select v-if="isFollowupRowEditorsActive(row)" v-model="row.source" :title="channelsLoadError || 'انتخاب نحوه آشنایی'">
                         <option value="">{{ channelsLoading ? 'در حال بارگذاری نحوه آشنایی...' : 'انتخاب نحوه آشنایی' }}</option>
                         <option v-if="row.source && !channelOptions.some(channel => channel.name === row.source)" :value="row.source">{{ row.source }}</option>
                         <option v-for="channel in channelOptions" :key="channel.id" :value="channel.name">{{ channel.name }}</option>
                       </select>
+                      <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">{{ row.source || '—' }}</button>
                     </td>
 
                     <td v-if="isGeneralFollowupCampaign(activeCampaign)" class="subsection-cell" :class="{ 'filtered-cell': isFiltered('subsection') }" @click.stop>
@@ -1435,13 +1293,14 @@
                         statusClass(row.status)
                       ]"
                     >
-                      <select v-model="row.status">
+                      <select v-if="isFollowupRowEditorsActive(row)" v-model="row.status">
                         <option value=""></option>
                         <option value="پاسخ داد">پاسخ داد</option>
                         <option value="پاسخ نداد">پاسخ نداد</option>
                         <option value="اشتباه">اشتباه</option>
                         <option value="پیگیری">پیگیری</option>
                       </select>
+                      <button v-else type="button" class="followup-readonly-cell" :class="statusClass(row.status)" @click="selectFollowupRow(row)">{{ row.status || '—' }}</button>
                     </td>
 
                     <td class="desc-col">
@@ -1452,9 +1311,10 @@
                     </td>
 
                     <td>
-                      <select v-model="row.reason">
+                      <select v-if="isFollowupRowEditorsActive(row)" v-model="row.reason">
                         <option value=""></option><option v-for="reason in reasonOptions" :key="reason" :value="reason">{{ reason }}</option>
                       </select>
+                      <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">{{ row.reason || '—' }}</button>
                     </td>
 
                     <td class="landing-multi-cell" @click.stop>
@@ -1515,11 +1375,12 @@
                         interestClass(row.interest)
                       ]"
                     >
-                      <select v-model="row.interest">
+                      <select v-if="isFollowupRowEditorsActive(row)" v-model="row.interest">
                         <option value=""></option>
                         <option value="1">کم</option><option value="2">متوسط</option>
                         <option value="3">زیاد</option><option value="ok">وقت داده شد (در نوبت‌دهی)</option>
                       </select>
+                      <button v-else type="button" class="followup-readonly-cell" :class="interestClass(row.interest)" @click="selectFollowupRow(row)">{{ reportInterestLabel(row.interest) }}</button>
                     </td>
                     <td class="followup-delete-cell">
                       <button
@@ -2171,6 +2032,8 @@ export default {
       reportFilterTab: "campaigns",
       reportDateFrom: "",
       reportDateTo: "",
+      // draft برای تایپ فوری؛ reportSearch بعد از debounce اعمال می‌شود تا رندر سنگین قفل نشود.
+      reportSearchDraft: "",
       reportSearch: "",
       reportCampaignSources: [],
       reportCampaignQualities: [],
@@ -2187,6 +2050,14 @@ export default {
         interest: [],
         reason: [],
       },
+      // فیلتر مشتری‌ها از API صفحه‌بندی‌شده؛ نه از flatten کل کمپین‌ها در حافظه.
+      reportCustomerRows: [],
+      reportCustomerMeta: null,
+      reportCustomersLoading: false,
+      reportCustomersError: "",
+      reportCustomersRequestId: 0,
+      reportCustomersPage: 1,
+      reportCustomersPerPage: 50,
 
       rowCount: 1,
       bulkPhonePasteNotice: "",
@@ -2197,6 +2068,8 @@ export default {
       autoAssignSaving: false,
       autoAssignError: "",
       bulkPhonePasteNoticeTimer: null,
+      // draft برای ورودی جست‌وجو؛ campaignSearch فقط بعد از debounce فیلتر/API را می‌زند.
+      campaignSearchDraft: "",
       campaignSearch: "",
       highlightedFollowupRowId: "",
       // ردیفی که کاربر برای گم‌نکردن جایش انتخاب کرده (بر اساس _localId پایدار، نه index).
@@ -2504,30 +2377,35 @@ export default {
       return this.filterCurrentSection?.services || [];
     },
 
+    // فقط برای fallback محلی؛ کپی عمیق روی هر کلید انجام نمی‌شود.
     reportAllFilteredRows() {
-      let allRows = [];
-      
-      this.campaigns.forEach(camp => {
-        camp.rows.forEach(r => {
-          const rowDate = r.contactDate || r.followUpDate || camp.date || "";
-          let inDateRange = true;
-          if (this.reportDateFrom && rowDate < this.reportDateFrom) inDateRange = false;
-          if (this.reportDateTo && rowDate > this.reportDateTo) inDateRange = false;
-          if (inDateRange) {
-            allRows.push({
-              ...r,
-              campaignTitle: camp.title,
-              _reportCampaignId: camp.id
-            });
-          }
-        });
-      });
+      if (this.showDateReportModal && this.reportFilterTab === 'customers' && this.reportCustomerRows.length) {
+        return this.reportCustomerRows;
+      }
+      const allRows = [];
+      const from = this.reportDateFrom || '';
+      const to = this.reportDateTo || '';
+      for (const camp of this.campaigns) {
+        const rows = Array.isArray(camp.rows) ? camp.rows : [];
+        for (const r of rows) {
+          const rowDate = r.contactDate || r.followUpDate || camp.date || '';
+          if (from && rowDate < from) continue;
+          if (to && rowDate > to) continue;
+          r.campaignTitle = r.campaignTitle || camp.title;
+          r._reportCampaignId = camp.id;
+          allRows.push(r);
+        }
+      }
       return allRows;
     },
 
     reportFilteredRows() {
+      if (this.showDateReportModal && this.reportFilterTab === 'customers') {
+        return this.reportCustomerRows;
+      }
+
       const term = this.reportSearch.trim().toLowerCase();
-      let rows = this.reportAllFilteredRows;
+      const rows = this.reportAllFilteredRows;
 
       return rows.filter((r) => {
         const inSearch =
@@ -2547,6 +2425,19 @@ export default {
 
         return inSearch && colMatch;
       });
+    },
+
+    reportFilteredCount() {
+      if (this.reportFilterTab === 'customers') {
+        return this.reportCustomerMeta?.total ?? this.reportCustomerRows.length;
+      }
+      return this.filteredReportCampaigns.length;
+    },
+
+    reportCustomerRowOffset() {
+      const page = Number(this.reportCustomerMeta?.current_page || this.reportCustomersPage || 1);
+      const perPage = Number(this.reportCustomerMeta?.per_page || this.reportCustomersPerPage || 50);
+      return Math.max(0, (page - 1) * perPage);
     },
 
     filteredReportCampaigns() {
@@ -2624,6 +2515,21 @@ export default {
       this.saveCampaignsToLocal();
       this.saveCampaignsToServer();
     }, 900);
+    this.applyDebouncedCampaignSearch = debounce(() => {
+      const next = String(this.campaignSearchDraft || '');
+      if (next === this.campaignSearch) return;
+      this.campaignSearch = next;
+    }, 320);
+    this.applyDebouncedReportSearch = debounce(() => {
+      const next = String(this.reportSearchDraft || '');
+      if (next === this.reportSearch) {
+        if (this.reportFilterTab === 'customers') this.queueReportCustomersReload();
+        return;
+      }
+      this.reportSearch = next;
+      this.reportCustomersPage = 1;
+      if (this.reportFilterTab === 'customers') this.queueReportCustomersReload();
+    }, 320);
   },
 
   mounted() {
@@ -2650,6 +2556,8 @@ export default {
     clearTimeout(this.bulkPhonePasteNoticeTimer);
     clearTimeout(this.followupPatientSearchTimer);
     clearTimeout(this.endCampaignInputTimer);
+    clearTimeout(this._leadsReloadTimer);
+    clearTimeout(this._reportCustomersReloadTimer);
     Object.values(this.patientLookupTimers).forEach(timer => clearTimeout(timer));
     window.removeEventListener("beforeunload", this.handleBeforeUnload);
     window.removeEventListener("scroll", this.onFilterAnchorSync, true);
@@ -2671,10 +2579,42 @@ export default {
     campaignSearch() {
       this.queueActiveLeadsReload();
     },
+    campaignSearchDraft() {
+      this.applyDebouncedCampaignSearch?.();
+    },
+    reportSearchDraft() {
+      this.applyDebouncedReportSearch?.();
+    },
+    reportFilterTab(tab) {
+      if (tab === 'customers' && this.showDateReportModal) {
+        this.reportCustomersPage = 1;
+        this.queueReportCustomersReload();
+      }
+    },
+    reportDateFrom() {
+      if (this.reportFilterTab === 'customers') {
+        this.reportCustomersPage = 1;
+        this.queueReportCustomersReload();
+      }
+    },
+    reportDateTo() {
+      if (this.reportFilterTab === 'customers') {
+        this.reportCustomersPage = 1;
+        this.queueReportCustomersReload();
+      }
+    },
     selectedFilters: {
       deep: true,
       handler() {
         this.queueActiveLeadsReload();
+      },
+    },
+    selectedReportFilters: {
+      deep: true,
+      handler() {
+        if (this.reportFilterTab !== 'customers' || !this.showDateReportModal) return;
+        this.reportCustomersPage = 1;
+        this.queueReportCustomersReload();
       },
     },
     dateFilters: {
@@ -2695,6 +2635,7 @@ export default {
         this.reportDateFrom = "";
         this.reportDateTo = "";
         this.reportSearch = "";
+        this.reportSearchDraft = "";
         this.activeReportFilter = null;
         this.selectedReportFilters = {
           gender: [],
@@ -2709,6 +2650,12 @@ export default {
         this.reportCampaignQualities = [];
         this.reportCostMin = "";
         this.reportCostMax = "";
+        this.reportCustomerRows = [];
+        this.reportCustomerMeta = null;
+        this.reportCustomersError = "";
+        this.reportCustomersPage = 1;
+      } else {
+        clearTimeout(this._reportCustomersReloadTimer);
       }
     },
     appointmentResult: {
@@ -3042,6 +2989,7 @@ export default {
       row.status = row.status || "پاسخ داد";
       this.activeCampaignId = campaign.id;
       this.campaignSearch = "";
+      this.campaignSearchDraft = "";
       this.activeFilter = null;
       this.filterAnchorEl = null;
       this.filterMenuStyle = {};
@@ -3056,6 +3004,7 @@ export default {
         this.showDateReportModal = true;
         this.reportFilterTab = "customers";
         this.reportSearch = request.phone || request.fullName || "";
+        this.reportSearchDraft = this.reportSearch;
         return;
       }
 
@@ -3312,11 +3261,34 @@ export default {
       this.reportDateFrom = '';
       this.reportDateTo = '';
       this.reportSearch = '';
+      this.reportSearchDraft = '';
       this.reportCampaignSources = [];
       this.reportCampaignQualities = [];
       this.reportCostMin = '';
       this.reportCostMax = '';
       this.selectedReportFilters = { gender:[], consultant:[], source:[], status:[], interest:[], reason:[] };
+      this.reportCustomersPage = 1;
+      if (this.reportFilterTab === 'customers') this.queueReportCustomersReload();
+    },
+
+    onCampaignSearchInput() {
+      this.markCampaignInputActive();
+      this.applyDebouncedCampaignSearch?.();
+    },
+
+    onReportSearchInput() {
+      this.applyDebouncedReportSearch?.();
+    },
+
+    isFollowupRowEditorsActive(row) {
+      return Boolean(row?._localId) && this.selectedFollowupRowId === String(row._localId);
+    },
+
+    reportInterestLabel(value) {
+      const key = String(value ?? '');
+      if (!key) return '—';
+      const match = this.interestFilterOptions().find((item) => item.value === key);
+      return match?.label || key;
     },
     isCampaignArchived(campaign) {
       const status = String(campaign?.campaignStatus || '').trim().toLowerCase();
@@ -4124,6 +4096,7 @@ export default {
       const now = new Date();
       this.appointmentTimelineDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       this.campaignSearch = "";
+      this.campaignSearchDraft = "";
       this.activeFilter = null;
       this.filterAnchorEl = null;
       this.filterMenuStyle = {};
@@ -4151,6 +4124,7 @@ export default {
     closeCampaignModal() {
       this.activeCampaignId = null;
       this.campaignSearch = "";
+      this.campaignSearchDraft = "";
       this.activeFilter = null;
       this.filterAnchorEl = null;
       this.filterMenuStyle = {};
@@ -5153,14 +5127,20 @@ export default {
     },
 
     getReportUniqueValues(key) {
-      const vals = this.reportAllFilteredRows
+      // گزینه‌ها را از لیست‌های ثابت/مرجع می‌گیریم تا هر باز شدن فیلتر کل ردیف‌ها را اسکن نکند.
+      if (key === 'gender') return ['زن', 'مرد'];
+      if (key === 'consultant') {
+        return [...new Set(this.staffOptions.map((item) => item?.name).filter(Boolean))]
+          .sort((a, b) => String(a).localeCompare(String(b), 'fa'));
+      }
+      if (key === 'source') {
+        return [...new Set(this.channelOptions.map((item) => item?.name).filter(Boolean))]
+          .sort((a, b) => String(a).localeCompare(String(b), 'fa'));
+      }
+      const vals = (this.reportCustomerRows.length ? this.reportCustomerRows : this.reportAllFilteredRows)
         .map((r) => r[key])
         .filter((v) => v !== "" && v !== null && v !== undefined);
-      if (key === 'gender') vals.push('زن', 'مرد');
-      if (key === 'consultant') {
-        vals.push(...this.staffOptions.map(item => item?.name).filter(Boolean));
-      }
-      return [...new Set(vals)].sort();
+      return [...new Set(vals)].sort((a, b) => String(a).localeCompare(String(b), 'fa'));
     },
 
     getStatusOptions() {
@@ -5809,6 +5789,55 @@ export default {
       this._leadsReloadTimer = setTimeout(() => {
         if (this.activeCampaign) this.loadCampaignLeadsPage(this.activeCampaign, 1);
       }, 280);
+    },
+
+    queueReportCustomersReload() {
+      if (!this.showDateReportModal || this.reportFilterTab !== 'customers') return;
+      clearTimeout(this._reportCustomersReloadTimer);
+      this._reportCustomersReloadTimer = setTimeout(() => {
+        this.loadReportCustomersPage(this.reportCustomersPage || 1);
+      }, 40);
+    },
+
+    reportCustomersQueryParams(page = 1) {
+      const params = {
+        page: Math.max(1, Number(page) || 1),
+        per_page: this.reportCustomersPerPage,
+      };
+      const term = String(this.reportSearch || '').trim();
+      if (term) params.q = term;
+      const filters = this.selectedReportFilters || {};
+      ['gender', 'consultant', 'source', 'status', 'interest', 'reason'].forEach((key) => {
+        if (Array.isArray(filters[key]) && filters[key].length) params[key] = filters[key];
+      });
+      if (this.reportDateFrom) params.contact_date_from = this.reportDateFrom;
+      if (this.reportDateTo) params.contact_date_to = this.reportDateTo;
+      return params;
+    },
+
+    async loadReportCustomersPage(page = 1) {
+      if (!this.showDateReportModal || this.reportFilterTab !== 'customers') return;
+      const requestId = ++this.reportCustomersRequestId;
+      this.reportCustomersPage = Math.max(1, Number(page) || 1);
+      this.reportCustomersLoading = true;
+      this.reportCustomersError = '';
+      try {
+        const { data } = await axios.get('/api/followups/customers', {
+          params: this.reportCustomersQueryParams(this.reportCustomersPage),
+        });
+        if (requestId !== this.reportCustomersRequestId) return;
+        this.reportCustomerRows = Array.isArray(data?.data) ? data.data : [];
+        this.reportCustomerMeta = data?.meta || null;
+        this.$nextTick(() => this.refreshFollowupHistoryCounts(this.reportCustomerRows));
+      } catch (error) {
+        if (requestId !== this.reportCustomersRequestId) return;
+        console.error('Report customers load error', error);
+        this.reportCustomersError = error.response?.data?.message || 'بارگذاری فیلتر مشتری‌ها انجام نشد.';
+        this.reportCustomerRows = [];
+        this.reportCustomerMeta = null;
+      } finally {
+        if (requestId === this.reportCustomersRequestId) this.reportCustomersLoading = false;
+      }
     },
 
     async ensureCampaignLeadsLoaded(campaign) {
@@ -7978,6 +8007,12 @@ export default {
 .campaign-table-modal .contacts-table input,.campaign-table-modal .contacts-table select{width:100%;height:36px;min-width:0;margin:0;padding:0 5px;border:1px solid transparent;border-radius:6px;background:transparent;font-size:10px;line-height:34px;text-align:center;text-overflow:ellipsis;white-space:nowrap}
 .campaign-table-modal .contacts-table input:focus,.campaign-table-modal .contacts-table select:focus{border-color:#93c5fd;background:#eff6ff;box-shadow:0 0 0 2px rgba(96,165,250,.12)}
 .campaign-table-modal .contacts-table .vpd-input-group,.campaign-table-modal .contacts-table .vpd-input-group input,.campaign-table-modal .contacts-table .table-date-input{width:100%!important;min-width:0!important;height:36px!important;margin:0!important;padding:0 3px!important;font-size:9px!important}
+.followup-readonly-cell,.report-readonly-cell{display:block;width:100%;min-width:0;margin:0;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:800;text-align:right;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+.followup-readonly-cell:hover{background:#eff6ff;color:#1d4ed8}
+.report-readonly-cell{cursor:default}
+.report-customers-status{margin-right:10px;font-size:11px;font-weight:800;color:#64748b}
+.report-customers-status.error{color:#b91c1c}
+.report-customers-pagination{margin-top:8px}
 .contact-date-time{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:3px;min-width:0;overflow:hidden}.contact-date-time>span,.contact-time-input{display:grid!important;place-items:center;height:36px!important;min-width:0!important;margin:0!important;padding:0 2px!important;border:1px solid transparent!important;border-radius:6px!important;background:#f1f5f9!important;color:#475569!important;font-size:9px!important;font-weight:900!important;direction:ltr;text-align:center!important}.contact-date-time :deep(.vpd-input-group){display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:hidden}.contact-date-time :deep(.vpd-input-group input){width:0!important;min-width:0!important;flex:1 1 0!important}.contact-date-time :deep(.vpd-input-group button){flex:0 0 36px!important;width:36px!important}.contact-time-input:focus{border-color:#93c5fd!important;background:#eff6ff!important;outline:0}.description-preview{display:flex;align-items:center;gap:5px;width:100%;height:34px;min-width:0;padding:0 7px;border:1px solid transparent;border-radius:7px;background:#f8fafc;color:#334155;font-family:inherit;font-size:10px;font-weight:800;text-align:right;cursor:pointer}.description-preview-text{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:32px}.description-notes-count{flex:0 0 auto;min-width:14px;height:14px;padding:0 4px;display:inline-grid;place-items:center;border-radius:999px;background:#e2e8f0;color:#64748b;font-size:8px;font-weight:1000;line-height:1}.description-preview:hover{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}.description-preview:hover .description-notes-count{background:#dbeafe;color:#2563eb}.description-preview.empty{color:#94a3b8;font-weight:700}
 .campaign-table-modal .contacts-table .th-content{width:100%;min-width:0;gap:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .campaign-table-modal .filter-btn{width:19px;height:19px;flex:0 0 19px;display:grid;place-items:center;padding:0;color:#64748b;font-size:10px}

@@ -150,6 +150,53 @@ class CampaignController extends Controller
     }
 
     /**
+     * فیلتر مشتری‌ها روی همهٔ کمپین‌ها با صفحه‌بندی سروری (بدون کشیدن کل ردیف‌ها به کلاینت).
+     */
+    public function customers(Request $request)
+    {
+        $sync = app(CampaignLeadSync::class);
+        Campaign::query()->orderBy('id')->chunkById(50, function ($campaigns) use ($sync): void {
+            foreach ($campaigns as $campaign) {
+                $sync->ensureSyncedFromPayload($campaign);
+            }
+        });
+
+        $filters = $request->only([
+            'q',
+            'gender',
+            'consultant',
+            'source',
+            'status',
+            'interest',
+            'reason',
+            'contact_date_from',
+            'contact_date_to',
+            'follow_up_date_from',
+            'follow_up_date_to',
+        ]);
+
+        $paginator = $sync->paginateCustomers(
+            $filters,
+            max(1, (int) $request->input('page', 1)),
+            max(1, (int) $request->input('per_page', CampaignLeadSync::DEFAULT_PER_PAGE)),
+        );
+
+        $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
+        $rows = FollowupLeadPhoneVisibility::maskRows($paginator->items(), $visible);
+
+        return response()->json([
+            'data' => array_values($rows),
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+                'last_page' => $paginator->lastPage(),
+                'has_more' => $paginator->hasMorePages(),
+            ],
+        ]);
+    }
+
+    /**
      * هشدار پیگیری امروز و عدم‌پیگیری‌ها بدون بارگذاری کل کمپین‌ها.
      */
     public function alerts(Request $request)

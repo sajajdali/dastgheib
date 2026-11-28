@@ -191,4 +191,25 @@ class CampaignLeadsPaginationTest extends TestCase
         $this->assertArrayHasKey('campaignId', $alerts['today'][0]);
         $this->assertArrayNotHasKey('notes', $alerts['today'][0]);
     }
+
+    public function test_customers_endpoint_paginates_across_campaigns(): void
+    {
+        $this->seedHeavyCampaign(120);
+        $page1 = app(CampaignController::class)
+            ->customers($this->request(['page' => 1, 'per_page' => 40]))
+            ->getData(true);
+
+        $this->assertCount(40, $page1['data']);
+        $this->assertSame(120, $page1['meta']['total']);
+        $this->assertTrue($page1['meta']['has_more']);
+        $this->assertNotEmpty($page1['data'][0]['campaignTitle'] ?? null);
+
+        $filtered = app(CampaignController::class)
+            ->customers($this->request(['page' => 1, 'per_page' => 50, 'q' => 'مراجع 12']))
+            ->getData(true);
+        $this->assertNotEmpty($filtered['data']);
+        $this->assertTrue(collect($filtered['data'])->every(
+            fn ($row) => str_contains((string) $row['fullName'], '12') || str_contains((string) $row['phone'], '12')
+        ));
+    }
 }

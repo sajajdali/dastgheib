@@ -306,6 +306,7 @@ Route::post('/campaigns/general', [CampaignController::class, 'general'])->middl
 Route::get('/campaigns/subsections', [CampaignController::class, 'subsections'])->middleware('permission:followups.view');
 Route::post('/campaigns/banners', [CampaignController::class, 'uploadBanner'])->middleware('permission:followups.view');
 Route::get('/followups/alerts', [CampaignController::class, 'alerts'])->middleware('permission:followups.view');
+Route::get('/followups/customers', [CampaignController::class, 'customers'])->middleware('permission:followups.view');
 Route::get('/campaigns/{campaign}/leads', [CampaignController::class, 'leads'])->middleware('permission:followups.view');
 Route::post('/campaigns/{campaign}/leads/sync', [CampaignController::class, 'syncLeads'])->middleware('permission:followups.view');
 Route::apiResource('campaigns', CampaignController::class)->middleware('permission:followups.view');
