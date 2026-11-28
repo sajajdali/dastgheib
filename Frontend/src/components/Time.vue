@@ -1956,7 +1956,7 @@
                   aria-modal="true"
                   aria-label="ثبت خدمات نوبت"
                   @click.stop
-                  @wheel="onServicePopupWheel"
+                  @wheel.prevent.stop="onServicePopupWheel"
                 >
 
                   <div class="service-popup-header">
@@ -2053,7 +2053,10 @@
 
                   </div>
 
-                  <div class="service-popup-meta">
+                  <div
+                    class="service-popup-meta"
+                    @wheel.prevent.stop="onServicePopupMetaWheel"
+                  >
 
                     <div
                       class="service-item"
@@ -9903,29 +9906,33 @@ this.calculateFinalAmount(row)
       }
     },
 
+    /**
+     * Nested menus (path Multiselect / نواحی / معرف) keep their own scroll;
+     * otherwise the services list scrolls and the page/table never chains.
+     */
+    scrollServicePopupNestedOrList(event, list) {
+      const nested = event.target?.closest?.(
+        '.multiselect__content-wrapper, .service-tag-menu, .referrer-results'
+      );
+      const target = nested && nested.scrollHeight > nested.clientHeight + 1 ? nested : list;
+      if (!target) return;
+      const max = Math.max(0, target.scrollHeight - target.clientHeight);
+      if (max <= 0) return;
+      const next = Math.min(max, Math.max(0, target.scrollTop + event.deltaY));
+      if (next !== target.scrollTop) target.scrollTop = next;
+    },
+
+    onServicePopupMetaWheel(event) {
+      const list = event.currentTarget;
+      this.scrollServicePopupNestedOrList(event, list);
+    },
+
     onServicePopupWheel(event) {
-      event.stopPropagation();
       const popup = event.currentTarget;
       const list = popup?.querySelector?.('.service-popup-meta');
-      if (!list) {
-        event.preventDefault();
-        return;
-      }
-      const overList = list === event.target || list.contains(event.target);
-      // اجازه بده اسکرول داخل خود دراپ‌داون Multiselect کار کند.
-      if (event.target?.closest?.('.multiselect__content-wrapper')) return;
-      if (!overList) {
-        event.preventDefault();
-        return;
-      }
-      const canScroll = list.scrollHeight > list.clientHeight + 1;
-      if (!canScroll) {
-        event.preventDefault();
-        return;
-      }
-      const atTop = list.scrollTop <= 0 && event.deltaY < 0;
-      const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 1 && event.deltaY > 0;
-      if (atTop || atBottom) event.preventDefault();
+      // Outside the list (header / referrer / footer): swallow so the page does not move.
+      if (!list || !(list === event.target || list.contains(event.target))) return;
+      this.scrollServicePopupNestedOrList(event, list);
     },
 
     clearServicePathDropdownPin() {
@@ -15373,6 +15380,8 @@ td.row-action-col {
   display: grid;
   place-items: center;
   padding: 16px;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: rgba(15, 23, 42, 0.62);
   backdrop-filter: blur(5px);
   direction: rtl;
@@ -15384,6 +15393,7 @@ td.row-action-col {
   top: auto;
   margin: 0;
   width: min(960px, 96vw);
+  height: min(92dvh, calc(100dvh - 32px));
   max-height: min(92dvh, calc(100dvh - 32px));
   display: flex;
   flex-direction: column;
@@ -15559,11 +15569,9 @@ td.row-action-col {
   border-radius: 0 0 10px 10px;
   box-shadow: 0 -6px 14px rgba(15, 23, 42, 0.06);
 }
-/* Path list lives inside meta (isolation + overflow). While open: stop clipping at the
-   footer seam, lift meta above sticky «افزودن خدمت», and keep the menu clamped above it. */
+/* Path Multiselect menus are position:fixed — keep meta as the only vertical scrollport
+   (do not flip overflow to visible; that lets the page steal the wheel). */
 .service-popup.is-path-dropdown-open .service-popup-meta{
-  isolation: auto;
-  overflow: visible;
   z-index: 30;
 }
 .service-popup.is-path-dropdown-open .service-popup-footer{
@@ -16710,13 +16718,16 @@ tr.data-row td {
     gap: 8px;
     flex: 1 1 auto;
     min-height: 0;
+    max-height: 100%;
     margin: 0;
     padding: 2px 2px 14px;
     flex-direction: column;
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior: contain;
+    overscroll-behavior-y: contain;
     -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
     isolation: isolate;
     scrollbar-gutter: stable;
     scrollbar-width: thin;
@@ -17387,6 +17398,7 @@ td.st-arrived select {
   .service-popup {
     width: auto;
     max-width: calc(100vw - 16px);
+    height: min(96dvh, calc(100dvh - 16px));
     max-height: min(96dvh, calc(100dvh - 16px));
     margin: 0;
     border-radius: 12px;
