@@ -84,7 +84,7 @@
           <div class="rb-icon">▤</div>
           <div>
             <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">هر قالب را انتخاب کنید، فیلدها را عوض کنید، «ذخیره» همان گزارش را نگه می‌دارد (آماده‌ها با اولین ذخیره قابل ویرایش می‌شوند).</div>
+            <div class="rb-sub">کلیک روی قالب فقط فیلترها را اعمال می‌کند؛ برای ویرایش و ذخیره، آیکون ویرایش را بزنید.</div>
           </div>
         </div>
         <div class="rb-builder-actions">
@@ -129,6 +129,17 @@
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
+          <button
+            type="button"
+            class="rb-presetedit"
+            title="ویرایش قالب"
+            aria-label="ویرایش قالب"
+            @click.stop="startEditPreset(p)"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25zm16.71-11.46a1 1 0 0 0 0-1.41l-2.09-2.09a1 1 0 0 0-1.41 0l-1.83 1.83 3.5 3.5 1.83-1.83z"/>
+            </svg>
+          </button>
           <span class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
         </div>
       </div>
@@ -722,9 +733,11 @@ export default {
       return this.custom.find(p => this.samePresetId(p.id, this.editingCustomId)) || null;
     },
     editingDisplayLabel() {
+      // فقط وقتی آیکون ویرایش زده شده — انتخاب چیپ نباید نوار ذخیره را باز کند.
+      if (!this.editingPresetId && !this.editingCustomId && !this.editingSystemId) return null;
       return this.editingCustomPreset?.label
-        || this.boundCustomPreset?.label
         || this.editingPreset?.label
+        || this.boundCustomPreset?.label
         || null;
     },
     isBoundCustomDirty() {
@@ -981,9 +994,13 @@ export default {
     isPresetChipActive(p) {
       if (!p) return false;
       if (this.samePresetId(this.activePreset, p.id) || this.samePresetId(this.editingPresetId, p.id)) return true;
-      if (this.isSystemPreset(p) && this.editingCustomId) {
+      if (this.isSystemPreset(p)) {
         const forkId = this.systemForks[String(p.id)];
-        if (forkId && this.samePresetId(forkId, this.editingCustomId)) return true;
+        if (forkId && (
+          this.samePresetId(forkId, this.activePreset)
+          || this.samePresetId(forkId, this.editingCustomId)
+          || this.samePresetId(forkId, this.boundCustomPresetId)
+        )) return true;
       }
       return false;
     },
@@ -1022,7 +1039,24 @@ export default {
         this.boundCustomPresetId = String(p.id);
       }
     },
+    /** کلیک عادی روی چیپ: فقط اعمال فیلتر — ویرایش/جستجو باز نمی‌شود. */
     async selectPreset(p) {
+      if (!p || !Array.isArray(p.fields) || !p.fields.length) return;
+      if (this.isSystemPreset(p)) {
+        const fork = this.findSystemFork(p.id);
+        const target = fork || p;
+        if ((await this.applyPreset(target)) === false) return;
+        if (fork) this.activePreset = p.id;
+        this.clearEditingState();
+        this.filtersOpen = false;
+        return;
+      }
+      if ((await this.applyPreset(p)) === false) return;
+      this.clearEditingState();
+      this.filtersOpen = false;
+    },
+    /** فقط آیکون ویرایش: باز کردن فیلترها + نوار ذخیره. */
+    async startEditPreset(p) {
       if (!p || !Array.isArray(p.fields) || !p.fields.length) return;
       if (this.isSystemPreset(p)) {
         const fork = this.findSystemFork(p.id);
@@ -1030,6 +1064,8 @@ export default {
           if ((await this.applyPreset(fork)) === false) return;
           this.enterEditForPreset(fork);
           this.editingSystemId = String(p.id);
+          this.editingPresetId = p.id;
+          this.activePreset = p.id;
           return;
         }
         if ((await this.applyPreset(p)) === false) return;
@@ -1039,11 +1075,11 @@ export default {
       if ((await this.applyPreset(p)) === false) return;
       this.enterEditForPreset(p);
     },
-    async startEditPreset(p) { await this.selectPreset(p); },
     cancelEditPreset() {
       const custom = this.editingCustomPreset || this.boundCustomPreset;
       const systemId = this.editingSystemId;
       this.clearEditingState();
+      this.filtersOpen = false;
       if (custom) {
         const show = {};
         custom.fields.forEach(id => { show[id] = true; });
