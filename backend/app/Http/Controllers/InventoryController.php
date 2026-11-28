@@ -22,6 +22,11 @@ class InventoryController extends Controller
 {
     public function index()
     {
+        // Large demo/stress trees can exceed the default 128M ceiling while serializing relations.
+        if (function_exists('ini_set')) {
+            @ini_set('memory_limit', '512M');
+        }
+
         return response()->json(
             Inventory::with(['section', 'commissions', 'defaultAddons', 'addonDefinitions', 'bookingSetting', 'bookingResources.availabilities.breaks'])
                 ->orderBy('section_id')
@@ -33,6 +38,10 @@ class InventoryController extends Controller
 
     public function context()
     {
+        if (function_exists('ini_set')) {
+            @ini_set('memory_limit', '512M');
+        }
+
         return response()->json([
             'sections' => InventorySection::query()
                 ->orderBy('sort_order')
