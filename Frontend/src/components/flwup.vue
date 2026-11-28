@@ -4620,6 +4620,11 @@ export default {
       row.patient_id = patient.id || '';
       row.file_number = patient.file_number || '';
       row.customer_level = this.followupPatientLevel(patient);
+      // نحوه آشنایی پرونده را روی ردیف پیگیری می‌گذارد اگر هنوز خالی باشد.
+      const patientSource = String(patient.source || '').trim();
+      if (patientSource && !String(row.source || '').trim()) {
+        row.source = patientSource;
+      }
       row._selectedPatientName = row.fullName;
       this.ensureContactDateTime(row);
     },

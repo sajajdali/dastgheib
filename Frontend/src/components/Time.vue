@@ -1446,16 +1446,6 @@
                 <option value="Ù¾ÛŒÚ¯ÛŒØ±ÛŒ">پیگیری</option>
               </select>
             </label>
-
-            <label v-if="false">
-              نحوه آشنایی
-              <select v-model="activeTimelineDraft.source">
-                <option value=""></option>
-                <option v-for="src in sourceOptions" :key="src.id" :value="src.name">
-                  {{ src.icon ? `${src.icon} ${src.name}` : src.name }}
-                </option>
-              </select>
-            </label>
           </div>
 
           <div class="timeline-form-grid" :class="{ 'patient-search-open': timelinePatientSearchOpen || timelinePhoneSearchOpen }">
@@ -1551,6 +1541,20 @@
                 <option value=""></option>
                 <option>زن</option>
                 <option>مرد</option>
+              </select>
+            </label>
+
+            <label class="timeline-source-field">
+              منبع ورودی / نحوهٔ آشنایی مشتری
+              <select v-model="activeTimelineDraft.source" @change="onSourceChanged(activeTimelineDraft)">
+                <option value="">انتخاب نحوه آشنایی</option>
+                <option
+                  v-if="activeTimelineDraft.source && !sourceOptions.some(src => src.name === activeTimelineDraft.source)"
+                  :value="activeTimelineDraft.source"
+                >{{ activeTimelineDraft.source }}</option>
+                <option v-for="src in sourceOptions" :key="src.id" :value="src.name">
+                  {{ src.icon ? `${src.icon} ${src.name}` : src.name }}
+                </option>
               </select>
             </label>
           </div>
