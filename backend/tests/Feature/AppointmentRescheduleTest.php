@@ -37,6 +37,7 @@ class AppointmentRescheduleTest extends TestCase
             $table->string('consultant')->nullable();
             $table->string('status')->nullable();
             $table->string('done')->nullable();
+            $table->text('description')->nullable();
             $table->json('services')->nullable();
             $table->json('payment_details')->nullable();
             $table->timestamps();
@@ -220,8 +221,26 @@ class AppointmentRescheduleTest extends TestCase
         $this->assertSame('انتقال داده شده', $marker->status);
         $this->assertSame(0, (int) $marker->amount);
         $this->assertNull($marker->payment_details);
+        $this->assertSame('منتقل‌شده به 1405/07/02 ساعت 11:30', $marker->description);
         Event::assertDispatched(AppointmentChanged::class, fn ($event) => $event->month === '1405-06');
         Event::assertDispatched(AppointmentChanged::class, fn ($event) => $event->month === '1405-07');
+    }
+
+    public function test_transfer_appends_destination_date_to_existing_notes(): void
+    {
+        $appointment = $this->appointment();
+        $appointment->update(['description' => "یادداشت قبلی\nخط دوم"]);
+
+        $this->move($appointment);
+
+        $updated = $appointment->fresh();
+        $marker = Appointment::query()->whereKeyNot($updated->id)->firstOrFail();
+
+        $this->assertSame("یادداشت قبلی\nخط دوم", $updated->description);
+        $this->assertSame(
+            "یادداشت قبلی\nخط دوم\nمنتقل‌شده به 1405/07/02 ساعت 11:30",
+            $marker->description,
+        );
     }
 
     public function test_move_removes_old_month_commission_until_the_visit_is_done_again(): void

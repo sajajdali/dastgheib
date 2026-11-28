@@ -370,6 +370,20 @@ class AppointmentController extends Controller
             ->values();
     }
 
+    /**
+     * Append a Persian destination-date line onto توضیحات for the transfer marker.
+     * Existing notes are kept; only a trailing transfer line is added.
+     */
+    private function appendTransferDestinationNote(?string $existing, string $month, int $dayNum, string $time): string
+    {
+        $jalaliDate = preg_replace('/^(\d{4})-(\d{2})$/', '$1/$2', $month)
+            .'/'.str_pad((string) $dayNum, 2, '0', STR_PAD_LEFT);
+        $transferLine = "منتقل‌شده به {$jalaliDate} ساعت {$time}";
+        $existing = trim((string) $existing);
+
+        return $existing === '' ? $transferLine : $existing."\n".$transferLine;
+    }
+
     private function appointmentNoteKey(Appointment $appointment): string
     {
         return implode('|', [
@@ -1057,6 +1071,14 @@ class AppointmentController extends Controller
                     'info_sms' => null,
                     'completion_sms_statuses' => [],
                     'lock_version' => 1,
+                    // Leave the transferred marker with a clear Persian note of
+                    // the destination date/time, without wiping prior notes.
+                    'description' => $this->appendTransferDestinationNote(
+                        $current->description,
+                        $data['month'],
+                        (int) $data['day_num'],
+                        $data['time'],
+                    ),
                 ];
                 $sourceMarker->forceFill(collect($sourceMarkerReset)
                     ->filter(fn ($value, string $column) => Schema::hasColumn('appointments', $column))
