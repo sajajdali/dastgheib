@@ -84,18 +84,18 @@
           <div class="rb-icon">▤</div>
           <div>
             <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">قالب‌های ذخیره‌شده — انتخاب برای اعمال، ✎ برای ویرایش و ذخیرهٔ دوباره روی همان قالب</div>
+            <div class="rb-sub">قالب آماده = داخلی؛ قالب ذخیره‌شده = اضافه‌شده توسط شما. روی «ویرایش» بزنید، فیلدها را عوض کنید، بعد ذخیره کنید.</div>
           </div>
         </div>
         <div class="rb-builder-actions">
-          <div v-if="editingPreset" class="rb-editing-chip" title="در حال ویرایش قالب ذخیره‌شده">
-            <span>ویرایش: {{ editingPreset.label }}</span>
+          <div v-if="editingPreset" class="rb-editing-chip" :title="editingIsSystem ? 'ویرایش قالب آماده — ذخیره، نسخهٔ شخصی می‌سازد' : 'در حال ویرایش قالب ذخیره‌شده'">
+            <span>{{ editingIsSystem ? 'آماده ← شخصی:' : 'ویرایش:' }} {{ editingPreset.label }}</span>
             <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
           </div>
           <div class="rb-btn rb-btn--dashed rb-push" role="button" tabindex="0"
                @click.stop="openSaveModal()" @keydown.enter.stop="openSaveModal()">
             <span class="rb-plus">{{ editingPreset ? '✎' : '＋' }}</span>
-            <span>{{ editingPreset ? 'ذخیره تغییرات قالب' : 'اضافه به گزارش‌ساز' }}</span>
+            <span>{{ saveActionLabel }}</span>
           </div>
         </div>
       </div>
@@ -105,7 +105,8 @@
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
-          <span v-if="isEditablePreset(p)" class="rb-presetedit" title="ویرایش قالب" @click.stop="startEditPreset(p)">✎</span>
+          <span class="rb-presetkind">{{ isSystemPreset(p) ? 'آماده' : 'ذخیره‌شده' }}</span>
+          <button type="button" class="rb-presetedit" title="ویرایش این قالب" @click.stop="startEditPreset(p)">ویرایش</button>
           <span class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
         </div>
       </div>
@@ -379,7 +380,7 @@
     <div v-if="newOpen" class="rb-scrim" @click="closeSaveModal">
       <div class="rb-modal rb-modal--sm" @click.stop>
         <div class="rb-modalhead">
-          <div class="rb-modaltitle">{{ editingPreset ? 'ویرایش قالب ذخیره‌شده' : 'اضافه به گزارش‌ساز' }}</div>
+          <div class="rb-modaltitle">{{ saveModalTitle }}</div>
           <div class="rb-x rb-push" @click="closeSaveModal">✕</div>
         </div>
         <div class="rb-modalpad">
@@ -392,14 +393,17 @@
             </div>
             <div v-else class="rb-sub">ابتدا تیک «نمایش» فیلدهای موردنظر را در بالا بزنید.</div>
           </div>
-          <div v-if="editingPreset" class="rb-update-note">
-            تغییرات روی همین قالب («{{ editingPreset.label }}») ذخیره می‌شود؛ شناسه عوض نمی‌شود.
+          <div v-if="editingPreset && !editingIsSystem" class="rb-update-note">
+            تغییرات روی همین قالب ذخیره‌شده («{{ editingPreset.label }}») اعمال می‌شود؛ شناسه عوض نمی‌شود.
+          </div>
+          <div v-else-if="editingIsSystem" class="rb-update-note">
+            قالب‌های آمادهٔ داخلی بازنویسی نمی‌شوند. با ذخیره، یک قالب شخصی جدید از روی «{{ editingPreset.label }}» ساخته می‌شود.
           </div>
           <div class="rb-modalactions">
             <div class="rb-btn rb-btn--ghost rb-flex" @click="closeSaveModal">انصراف</div>
             <div class="rb-btn rb-flex" :class="cols.length && !presetSaving ? 'rb-btn--teal' : 'rb-btn--disabled'"
                  :aria-disabled="!cols.length || presetSaving" @click.stop="savePreset">
-              {{ presetSaving ? 'در حال ذخیره…' : (editingPreset ? 'ذخیره تغییرات' : 'ذخیره قالب') }}
+              {{ presetSaving ? 'در حال ذخیره…' : saveModalConfirmLabel }}
             </div>
           </div>
         </div>
@@ -659,7 +663,28 @@ export default {
     },
     editingPreset() {
       if (!this.editingPresetId) return null;
-      return this.custom.find(p => p.id === this.editingPresetId) || null;
+      return this.visiblePresets.find(p => p.id === this.editingPresetId) || null;
+    },
+    editingIsSystem() {
+      return !!this.editingPreset && this.isSystemPreset(this.editingPreset);
+    },
+    editingIsCustom() {
+      return !!this.editingPreset && !this.isSystemPreset(this.editingPreset);
+    },
+    saveActionLabel() {
+      if (this.editingIsCustom) return 'ذخیره تغییرات قالب';
+      if (this.editingIsSystem) return 'ذخیره به‌عنوان قالب شخصی';
+      return 'اضافه به گزارش‌ساز';
+    },
+    saveModalTitle() {
+      if (this.editingIsCustom) return 'ویرایش قالب ذخیره‌شده';
+      if (this.editingIsSystem) return 'ذخیره نسخه از قالب آماده';
+      return 'اضافه به گزارش‌ساز';
+    },
+    saveModalConfirmLabel() {
+      if (this.editingIsCustom) return 'ذخیره تغییرات';
+      if (this.editingIsSystem) return 'ساخت قالب شخصی';
+      return 'ذخیره قالب';
     },
     birthYears() {
       const years = [];
@@ -823,8 +848,8 @@ export default {
     toggleShow(id) { this.show = Object.assign({}, this.show, { [id]: !this.show[id] }); this.activePreset = null; },
     selectAll() { const s = {}; FIELDS.forEach(f => { s[f.id] = true; }); this.show = s; this.activePreset = null; },
     clearAll() { this.show = {}; this.activePreset = null; },
-    isEditablePreset(p) {
-      return !!p && !SYSTEM_PRESET_IDS.has(p.id) && Array.isArray(p.fields);
+    isSystemPreset(p) {
+      return !!p && SYSTEM_PRESET_IDS.has(p.id);
     },
     applyPreset(p) {
       const s = {};
@@ -834,19 +859,25 @@ export default {
       if (this.editingPresetId && this.editingPresetId !== p.id) this.editingPresetId = null;
     },
     startEditPreset(p) {
-      if (!this.isEditablePreset(p)) return;
+      if (!p || !Array.isArray(p.fields) || !p.fields.length) return;
       this.applyPreset(p);
       this.editingPresetId = p.id;
       this.filtersOpen = true;
-      this.newName = p.label || '';
-      // مدال ذخیره بعد از تغییر فیلدها با «ذخیره تغییرات قالب» باز می‌شود.
+      // برای قالب آماده، نام پیشنهادی نسخهٔ شخصی است تا با خودِ آماده قاطی نشود.
+      this.newName = this.isSystemPreset(p) ? `${p.label} (شخصی)` : (p.label || '');
     },
     cancelEditPreset() {
       this.editingPresetId = null;
       this.newOpen = false;
     },
     openSaveModal() {
-      this.newName = this.editingPreset ? this.editingPreset.label : '';
+      if (this.editingPreset) {
+        this.newName = this.editingIsSystem
+          ? (this.newName.trim() || `${this.editingPreset.label} (شخصی)`)
+          : (this.newName.trim() || this.editingPreset.label);
+      } else {
+        this.newName = '';
+      }
       this.newOpen = true;
     },
     closeSaveModal() {
@@ -982,15 +1013,20 @@ export default {
       if (!fields.length || this.presetsLoading || this.presetSaving) return;
       const name = this.newName.trim() || 'قالب بدون نام';
       const editing = this.editingPreset;
-      if (editing && !window.confirm(
+      const updateInPlace = !!editing && !this.isSystemPreset(editing);
+
+      if (updateInPlace && !window.confirm(
         editing.localOnly
           ? `تغییرات روی قالب «${editing.label}» در این مرورگر ذخیره شود؟`
-          : `تغییرات روی همین قالب («${editing.label}») ذخیره شود؟ شناسه عوض نمی‌شود.`
+          : `تغییرات روی همین قالب ذخیره‌شده («${editing.label}») ذخیره شود؟ شناسه عوض نمی‌شود.`
+      )) return;
+      if (editing && this.isSystemPreset(editing) && !window.confirm(
+        `قالب آمادهٔ «${editing.label}» داخلی است و بازنویسی نمی‌شود. نسخهٔ شخصی «${name}» ساخته شود؟`
       )) return;
 
       this.presetSaving = true;
       try {
-        if (editing?.localOnly) {
+        if (updateInPlace && editing.localOnly) {
           const updated = {
             ...editing,
             label: name,
@@ -1011,7 +1047,7 @@ export default {
           return;
         }
 
-        const { data } = editing
+        const { data } = updateInPlace
           ? await axios.put(`/api/report-builder/templates/${editing.id}`, {
               name,
               source: this.reportScope,
@@ -1024,7 +1060,7 @@ export default {
             });
         const saved = this.normalizeServerPreset(data?.template || {});
         if (!saved.id || !saved.fields.length) throw new Error('invalid template');
-        if (editing && saved.id !== editing.id) throw new Error('template id changed');
+        if (updateInPlace && saved.id !== editing.id) throw new Error('template id changed');
         const without = this.custom.filter(x => x.id !== saved.id && !(x.localOnly && x.label === saved.label && x.scope === saved.scope));
         this.custom = without.concat([saved]);
         this.activePreset = saved.id;
@@ -1033,7 +1069,7 @@ export default {
         this.newName = '';
       } catch (error) {
         console.warn('ذخیره قالب گزارش‌ساز ناموفق بود.', error);
-        window.alert(error.response?.data?.message || (editing ? 'ذخیره تغییرات قالب انجام نشد.' : 'ذخیره قالب انجام نشد.'));
+        window.alert(error.response?.data?.message || (updateInPlace ? 'ذخیره تغییرات قالب انجام نشد.' : 'ذخیره قالب انجام نشد.'));
       } finally {
         this.presetSaving = false;
       }
@@ -1451,8 +1487,12 @@ export default {
 .rb-preset:hover { border-color: #0E6B5E; }
 .rb-preset--on { background: #E8F3F0; color: #0E6B5E; border-color: #0E6B5E; }
 .rb-presetcount { font-size: 11px; opacity: .7; }
-.rb-presetedit { color: #7C8894; font-size: 13px; margin-inline-start: 2px; }
-.rb-presetedit:hover { color: #0E6B5E; }
+.rb-presetkind { font-size: 10px; font-weight: 800; padding: 3px 7px; border-radius: 999px;
+  background: #F1F4F6; color: #5A6675; }
+.rb-preset--on .rb-presetkind { background: #fff; color: #0E6B5E; }
+.rb-presetedit { appearance: none; margin-inline-start: 4px; padding: 4px 10px; border: 1px solid #CFE3DD;
+  border-radius: 8px; background: #EAF6F3; color: #0E6B5E; font: 800 11px inherit; cursor: pointer; }
+.rb-presetedit:hover { background: #0E6B5E; border-color: #0E6B5E; color: #fff; }
 .rb-presetx { color: #B6C0C9; font-size: 12px; }
 .rb-presetx:hover { color: #C0392B; }
 
