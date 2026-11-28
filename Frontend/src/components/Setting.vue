@@ -422,7 +422,7 @@
                 </button>
               </div>
               <label class="custom-password-toggle">
-                <input v-model="item.custom_password" type="checkbox" :disabled="item.is_project_owner" @change="!item.custom_password && (item.pass = '')" />
+                <input v-model="item.custom_password" type="checkbox" @change="!item.custom_password && (item.pass = '')" />
                 <span>{{ item.id ? 'تغییر کلمه عبور' : 'تعیین کلمه عبور' }}</span>
               </label>
               <div v-if="item.custom_password" class="password-eye-field">
@@ -431,7 +431,6 @@
                   :type="item.showPassword ? 'text' : 'password'"
                   placeholder="رمز عبور"
                   v-model="item.pass"
-                  :disabled="item.is_project_owner"
                 />
                 <button type="button" :title="item.showPassword ? 'مخفی کردن رمز' : 'نمایش رمز'" @click="item.showPassword = !item.showPassword">
                   <svg v-if="!item.showPassword" viewBox="0 0 24 24" aria-hidden="true">
@@ -446,6 +445,10 @@
                   </svg>
                 </button>
               </div>
+              <label class="personal-report-toggle" title="دسترسی این کاربر به گزارش شخصی و اطلاعات مالی خودش">
+                <input v-model="item.can_view_personal_report" type="checkbox" />
+                <span>دسترسی به گزارش شخصی</span>
+              </label>
             </div>
 
             <div class="user-role-title">نقش‌های کاربر</div>
@@ -1438,6 +1441,7 @@ const makePasswordRow = () => ({
   pass: "",
   gender: "female",
   access_blocked: false,
+  can_view_personal_report: true,
   is_project_owner: false,
   custom_password: false,
   showPassword: false,
@@ -2080,6 +2084,7 @@ const fetchSettings = async () => {
         custom_password: false,
         gender: u.gender || "",
         access_blocked: Boolean(u.access_blocked),
+        can_view_personal_report: u.can_view_personal_report !== false,
         is_project_owner: Boolean(u.is_project_owner),
         showPassword: false,
         role_ids: [...(u.role_ids || [])],
@@ -2542,6 +2547,9 @@ textarea{ min-height:120px; resize:none; }
 .custom-password-toggle{ grid-column:1; grid-row:2; width:fit-content; align-self:center; display:flex; align-items:center; gap:5px; padding:4px 7px; border-radius:8px; color:#64748b; font-size:10px; font-weight:600; cursor:pointer; }
 .custom-password-toggle:hover{ background:#f8fafc; color:#475569; }
 .custom-password-toggle input{ width:auto; padding:0; margin:0; accent-color:#2563eb; }
+.personal-report-toggle{ grid-column:3; grid-row:2; width:fit-content; justify-self:end; align-self:center; display:flex; align-items:center; gap:5px; padding:4px 7px; border-radius:8px; color:#64748b; font-size:10px; font-weight:600; cursor:pointer; }
+.personal-report-toggle:hover{ background:#f8fafc; color:#475569; }
+.personal-report-toggle input{ width:auto; padding:0; margin:0; accent-color:#2563eb; }
 .user-control-column{ grid-column:2; grid-row:2; display:grid; grid-template-columns:1fr 42px; gap:8px; align-items:center; min-width:0; }
 .gender-icon-picker{ height:46px; box-sizing:border-box; display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:4px; border:1px solid #dbeafe; border-radius:14px; background:#f8fbff; }
 .gender-icon-picker button{ min-width:0; width:100%; height:36px; border:0; border-radius:11px; background:#fff; color:#64748b; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:.2s; box-shadow:0 0 0 1px #e2e8f0 inset; }
@@ -3007,7 +3015,7 @@ textarea{ min-height:120px; resize:none; }
 
 .satisfaction-question-editor .satisfaction-option-toggle{display:flex!important;grid-template-columns:none!important;align-items:center;justify-content:center;gap:6px!important;color:#64748b;font-size:10px}
 .satisfaction-question-editor .satisfaction-option-toggle.active{color:#15803d}
-@media(max-width:768px){ .top-tabs{ align-items:center; gap:6px; } .tab-btn{flex:0 0 auto;padding:7px 12px;text-align:center}.row-box,.user-two-line-form,.template-fields,.lead-alert-options{ grid-template-columns:1fr; } .password-eye-field,.user-control-column{ grid-column:auto; grid-row:auto; }.user-control-column{ grid-template-columns:1fr 42px; } .accordion{ width:100%; } .sms-provider-card,.sms-section-head,.lead-alert-head,.satisfaction-settings-head,.satisfaction-option-editor-head{ align-items:stretch; flex-direction:column; } .provider-field{ width:100%; }.payment-settings-wrapper,.satisfaction-settings-wrapper{padding:16px}.payment-settings-head{align-items:flex-start;flex-direction:column}.payment-settings-actions,.satisfaction-actions{align-items:stretch;flex-direction:column}.payment-settings-actions button,.satisfaction-actions button{width:100%}.lead-recipient-field>div{flex-direction:column}.lead-recipient-field button{height:42px}.satisfaction-builder,.satisfaction-question-editor,.satisfaction-option-editor-grid,.satisfaction-copy-editor{grid-template-columns:1fr}.satisfaction-preview{padding:14px}.satisfaction-actions span{margin-left:0} }
+@media(max-width:768px){ .top-tabs{ align-items:center; gap:6px; } .tab-btn{flex:0 0 auto;padding:7px 12px;text-align:center}.row-box,.user-two-line-form,.template-fields,.lead-alert-options{ grid-template-columns:1fr; } .password-eye-field,.user-control-column,.personal-report-toggle{ grid-column:auto; grid-row:auto; }.personal-report-toggle{ justify-self:start; }.user-control-column{ grid-template-columns:1fr 42px; } .accordion{ width:100%; } .sms-provider-card,.sms-section-head,.lead-alert-head,.satisfaction-settings-head,.satisfaction-option-editor-head{ align-items:stretch; flex-direction:column; } .provider-field{ width:100%; }.payment-settings-wrapper,.satisfaction-settings-wrapper{padding:16px}.payment-settings-head{align-items:flex-start;flex-direction:column}.payment-settings-actions,.satisfaction-actions{align-items:stretch;flex-direction:column}.payment-settings-actions button,.satisfaction-actions button{width:100%}.lead-recipient-field>div{flex-direction:column}.lead-recipient-field button{height:42px}.satisfaction-builder,.satisfaction-question-editor,.satisfaction-option-editor-grid,.satisfaction-copy-editor{grid-template-columns:1fr}.satisfaction-preview{padding:14px}.satisfaction-actions span{margin-left:0} }
 @media(min-width:769px) and (max-width:1180px){.satisfaction-option-editor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:769px) and (max-width:1180px){ .user-two-line-form{ grid-template-columns:1fr 150px 1fr; }.password-eye-field{ grid-column:1; }.user-control-column{ grid-column:2; } }
 

@@ -11,6 +11,7 @@ use App\Models\SalaryAdvanceInstallment;
 use App\Services\EmployeePortalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 
 class PersonalReportController extends Controller
 {
@@ -18,12 +19,17 @@ class PersonalReportController extends Controller
 
     public function show(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (Schema::hasColumn('users', 'can_view_personal_report') && ! ($user->can_view_personal_report ?? true)) {
+            abort(403, 'دسترسی به گزارش شخصی برای این کاربر غیرفعال است.');
+        }
+
         $data = $request->validate([
             'month' => ['nullable', 'regex:/^(13|14)\d{2}-(0[1-9]|1[0-2])$/'],
             'from' => ['nullable', 'required_without:month', 'regex:/^(13|14)\d{2}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/'],
             'to' => ['nullable', 'required_without:month', 'regex:/^(13|14)\d{2}-(0[1-9]|1[0-2])-([0-2]\d|3[01])$/', 'after_or_equal:from'],
         ]);
-        ['type' => $type, 'model' => $resource] = $this->portal->resourceForUser($request->user());
+        ['type' => $type, 'model' => $resource] = $this->portal->resourceForUser($user);
         [$from, $to] = $this->range($data);
         $months = $this->portal->monthsBetween($from, $to);
         $lines = $this->portal->linesForRange($type, $resource->id, $from, $to);

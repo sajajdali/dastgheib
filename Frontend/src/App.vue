@@ -817,6 +817,7 @@ export default {
 
     canViewPersonalReport() {
       return this.user?.has_personal_report_resource === true
+        && this.user?.can_view_personal_report !== false
         && this.user?.permissions?.includes("personal_report.view");
     },
 

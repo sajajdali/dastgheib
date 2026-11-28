@@ -292,6 +292,7 @@ class SettingController extends Controller
                     Schema::hasColumn('users', 'nickname') ? 'nickname' : null,
                     Schema::hasColumn('users', 'gender') ? 'gender' : null,
                     Schema::hasColumn('users', 'access_blocked') ? 'access_blocked' : null,
+                    Schema::hasColumn('users', 'can_view_personal_report') ? 'can_view_personal_report' : null,
                     'profile_photo_path',
                     'profile_thumbnail_path',
                 ])))
@@ -302,6 +303,9 @@ class SettingController extends Controller
                     'mobile' => $user->mobile,
                     'gender' => $user->gender ?? '',
                     'access_blocked' => (bool) ($user->access_blocked ?? false),
+                    'can_view_personal_report' => Schema::hasColumn('users', 'can_view_personal_report')
+                        ? (bool) ($user->can_view_personal_report ?? true)
+                        : true,
                     'is_project_owner' => (int) $user->id === $projectOwnerId,
                     'role_ids' => $user->roles->pluck('id')->values(),
                     'profile_photo_path' => $user->profile_photo_path,
@@ -363,6 +367,7 @@ class SettingController extends Controller
             'passwords.*.custom_password' => ['sometimes', 'boolean'],
             'passwords.*.gender' => ['nullable', 'string', 'in:male,female'],
             'passwords.*.access_blocked' => ['sometimes', 'boolean'],
+            'passwords.*.can_view_personal_report' => ['sometimes', 'boolean'],
             'passwords.*.is_project_owner' => ['sometimes', 'boolean'],
             'passwords.*.role_ids' => ['sometimes', 'array'],
             'passwords.*.role_ids.*' => ['integer', 'exists:roles,id'],
@@ -381,6 +386,7 @@ class SettingController extends Controller
             'passwords.*.custom_password.boolean' => 'وضعیت رمز عبور دلخواه معتبر نیست.',
             'passwords.*.gender.in' => 'جنسیت انتخاب‌شده معتبر نیست.',
             'passwords.*.access_blocked.boolean' => 'وضعیت بستن دسترسی معتبر نیست.',
+            'passwords.*.can_view_personal_report.boolean' => 'وضعیت دسترسی به گزارش شخصی معتبر نیست.',
             'passwords.*.is_project_owner.boolean' => 'وضعیت مالک پروژه معتبر نیست.',
             'passwords.*.role_ids.array' => 'نقش‌های کاربر باید به‌صورت فهرست انتخاب شوند.',
             'passwords.*.role_ids.*.integer' => 'نقش انتخاب‌شده معتبر نیست.',
@@ -393,6 +399,7 @@ class SettingController extends Controller
             'passwords.*.custom_password' => 'رمز عبور دلخواه',
             'passwords.*.gender' => 'جنسیت',
             'passwords.*.access_blocked' => 'بستن دسترسی',
+            'passwords.*.can_view_personal_report' => 'دسترسی به گزارش شخصی',
             'passwords.*.is_project_owner' => 'مالک پروژه',
             'passwords.*.role_ids' => 'نقش‌های کاربر',
         ]);
@@ -648,8 +655,18 @@ class SettingController extends Controller
                 ? User::findOrFail($userData['id'])
                 : new User();
 
-            // مالک پروژه فقط در زمان ایجاد نخستین کاربر تعیین می‌شود و از این بخش قابل تغییر نیست.
+            // مالک پروژه: نام/نقش/دسترسی قفل است؛ فقط تغییر رمز (و پرچم گزارش شخصی در صورت ارسال) مجاز است.
             if ($projectOwnerId && $user->exists && (int) $user->id === $projectOwnerId) {
+                $usesCustomPassword = (bool) ($userData['custom_password'] ?? false);
+                if ($usesCustomPassword && ! empty($userData['pass'])) {
+                    $user->password = Hash::make($userData['pass']);
+                }
+                if (Schema::hasColumn('users', 'can_view_personal_report') && array_key_exists('can_view_personal_report', $userData)) {
+                    $user->can_view_personal_report = (bool) $userData['can_view_personal_report'];
+                }
+                if ($user->isDirty()) {
+                    $user->save();
+                }
                 continue;
             }
 
@@ -713,6 +730,11 @@ class SettingController extends Controller
             $wasAccessBlocked = (bool) ($user->access_blocked ?? false);
             if (Schema::hasColumn('users', 'access_blocked')) {
                 $user->access_blocked = $shouldBlockAccess;
+            }
+            if (Schema::hasColumn('users', 'can_view_personal_report')) {
+                $user->can_view_personal_report = array_key_exists('can_view_personal_report', $userData)
+                    ? (bool) $userData['can_view_personal_report']
+                    : ($user->exists ? (bool) ($user->can_view_personal_report ?? true) : true);
             }
             $user->profile_photo_path = $userData['profile_photo_path'] ?? $user->profile_photo_path;
             $user->profile_thumbnail_path = $userData['profile_thumbnail_path'] ?? $user->profile_thumbnail_path;

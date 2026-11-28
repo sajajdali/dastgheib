@@ -211,6 +211,8 @@ class AuthController extends Controller
         if (! $hasPersonalReportResource && Schema::hasTable('staff')) {
             $hasPersonalReportResource = Staff::query()->where('user_id', $user->id)->exists();
         }
+        $canViewPersonalReport = ! Schema::hasColumn('users', 'can_view_personal_report')
+            || (bool) ($user->can_view_personal_report ?? true);
         $tenant = tenant();
         $tenantData = null;
 
@@ -265,6 +267,7 @@ class AuthController extends Controller
             'roles' => $user->roles->pluck('name')->values(),
             'permissions' => $user->getAllPermissions()->pluck('name')->values(),
             'has_personal_report_resource' => $hasPersonalReportResource,
+            'can_view_personal_report' => $canViewPersonalReport,
             'tenant' => $tenantData,
         ];
     }

@@ -27,6 +27,7 @@ class User extends Authenticatable
         'gender',
         'mobile',
         'access_blocked',
+        'can_view_personal_report',
         'password',
         'profile_photo_path',
         'profile_thumbnail_path',
@@ -54,6 +55,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'access_blocked' => 'boolean',
+            'can_view_personal_report' => 'boolean',
             'password' => 'hashed',
         ];
     }
