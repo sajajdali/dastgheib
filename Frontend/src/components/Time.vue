@@ -1459,6 +1459,7 @@
                 @input="onTimelinePatientSearch"
                 @focus="onTimelinePatientSearch"
                 @blur="closeTimelinePatientSearch"
+                @keyup.enter.prevent="submitTimelineModalOnEnter"
               >
               <small v-if="timelineValidationErrors.lastname" class="timeline-error-text">{{ timelineValidationErrors.lastname }}</small>
               <div v-if="timelinePatientSearchOpen" class="timeline-patient-results" @mousedown.prevent>
@@ -1493,6 +1494,7 @@
                 @input="onTimelinePhoneSearch"
                 @focus="onTimelinePhoneSearch"
                 @blur="onTimelinePhoneBlur"
+                @keyup.enter.prevent="submitTimelineModalOnEnter"
               >
               <input
                 v-else
@@ -1531,7 +1533,7 @@
                 type="text"
                 @input="handleTimelineFileNumberInput"
                 @blur="lookupTimelinePatientByFileNumber"
-                @keyup.enter.prevent="lookupTimelinePatientByFileNumber"
+                @keyup.enter.prevent="submitTimelineModalOnEnter"
               >
             </label>
 
@@ -5647,6 +5649,13 @@ export default {
         service.addons = [];
       }
       this.calculateRowAmount(this.activeTimelineDraft);
+    },
+
+    /** Enter on name/phone/file acts like the ثبت نوبت footer button. */
+    submitTimelineModalOnEnter() {
+      if (this.timelineSaving) return;
+      if (this.timelineDraftReadonly && !this.timelineTransferMode) return;
+      return this.saveTimelineModal();
     },
 
     async saveTimelineModal() {
