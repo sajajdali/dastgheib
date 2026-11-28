@@ -84,19 +84,38 @@
           <div class="rb-icon">▤</div>
           <div>
             <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">آیکن ویرایش را بزنید، فیلدها را عوض کنید، بعد ذخیره کنید. ذخیره روی همان قالب شخصی اعمال می‌شود.</div>
+            <div class="rb-sub">قالب شخصی را انتخاب کنید، فیلدها را عوض کنید، «ذخیره» همان قالب را به‌روز می‌کند — قالب جدید ساخته نمی‌شود.</div>
           </div>
         </div>
         <div class="rb-builder-actions">
-          <div v-if="editingPreset" class="rb-editing-chip" :title="editingIsSystem ? 'ویرایش قالب آماده — ذخیره، نسخهٔ شخصی می‌سازد' : 'در حال ویرایش قالب ذخیره‌شده'">
-            <span>{{ editingIsSystem ? 'آماده ← شخصی:' : 'ویرایش:' }} {{ editingPreset.label }}</span>
+          <!-- انتخاب قالب شخصی = حالت ویرایش همان id؛ دکمه فقط «ذخیره» (PUT) است نه ذخیرهٔ شخصی/جدید -->
+          <div
+            v-if="activeCustomEditLabel"
+            class="rb-editing-chip"
+            title="تغییرات روی همین قالب شخصی ذخیره می‌شود"
+          >
+            <span>ویرایش: {{ activeCustomEditLabel }}</span>
             <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
             <button
               type="button"
               class="rb-editing-save"
               :disabled="!cols.length || presetSaving"
               @click.stop="saveFromEditBar"
-            >{{ presetSaving ? '…' : (editingIsCustom ? 'ذخیره' : 'ذخیره شخصی') }}</button>
+            >{{ presetSaving ? '…' : 'ذخیره' }}</button>
+          </div>
+          <div
+            v-else-if="editingPreset && editingIsSystem"
+            class="rb-editing-chip"
+            title="ویرایش قالب آماده — ذخیره، نسخهٔ شخصی می‌سازد"
+          >
+            <span>آماده ← شخصی: {{ editingPreset.label }}</span>
+            <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
+            <button
+              type="button"
+              class="rb-editing-save"
+              :disabled="!cols.length || presetSaving"
+              @click.stop="saveFromEditBar"
+            >{{ presetSaving ? '…' : 'ذخیره شخصی' }}</button>
           </div>
           <div
             v-else
@@ -107,7 +126,7 @@
             @keydown.enter.stop="openSaveModal()"
           >
             <span class="rb-plus">＋</span>
-            <span>{{ saveActionLabel }}</span>
+            <span>اضافه به گزارش‌ساز</span>
           </div>
         </div>
       </div>
@@ -120,11 +139,19 @@
       </div>
       <div class="rb-presets">
         <div v-for="p in visiblePresets" :key="p.id" class="rb-preset"
-             :class="{ 'rb-preset--on': activePreset === p.id || editingPresetId === p.id, 'rb-preset--dirty': boundCustomPresetId === p.id && isBoundCustomDirty }" @click="applyPreset(p)">
+             :class="{ 'rb-preset--on': samePresetId(activePreset, p.id) || samePresetId(editingPresetId, p.id), 'rb-preset--dirty': samePresetId(boundCustomPresetId, p.id) && isBoundCustomDirty }"
+             @click="selectPreset(p)">
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
-          <button type="button" class="rb-presetedit" title="ویرایش این قالب" aria-label="ویرایش این قالب" @click.stop="startEditPreset(p)">
+          <button
+            v-if="isSystemPreset(p)"
+            type="button"
+            class="rb-presetedit"
+            title="ذخیره به‌عنوان قالب شخصی"
+            aria-label="ذخیره به‌عنوان قالب شخصی"
+            @click.stop="startEditPreset(p)"
+          >
             <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
               <path fill="currentColor" d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25zm16.71-11.46a1 1 0 0 0 0-1.41l-2.09-2.09a1 1 0 0 0-1.41 0l-1.83 1.83 3.5 3.5 1.83-1.83z"/>
             </svg>
@@ -705,21 +732,27 @@ export default {
       if (!this.editingCustomId) return null;
       return this.custom.find(p => this.samePresetId(p.id, this.editingCustomId)) || null;
     },
+    /** برچسب قالب شخصیِ فعال برای نوار «ذخیره» — با انتخاب چیپ هم پر می‌شود. */
+    activeCustomEditLabel() {
+      return this.editingCustomPreset?.label
+        || this.boundCustomPreset?.label
+        || null;
+    },
     isBoundCustomDirty() {
       const preset = this.boundCustomPreset;
       if (!preset) return false;
       return !this.presetMatchesCurrent(preset);
     },
     showDirtySavePrompt() {
-      // فقط وقتی قالب شخصی باز است و فیلتر/فیلد بالا عوض شده؛ در حالت ویرایش صریح، دکمهٔ ذخیره کافی است.
+      // اگر نوار ذخیرهٔ همان قالب دیده می‌شود، بنر جدا لازم نیست.
+      if (this.activeCustomEditLabel) return false;
       return !!this.boundCustomPreset
         && this.isBoundCustomDirty
-        && !this.editingPresetId
         && !this.dirtySavePromptDismissed
         && !this.newOpen;
     },
     saveActionLabel() {
-      if (this.editingIsCustom) return 'ذخیره تغییرات قالب';
+      if (this.editingCustomId || this.boundCustomPresetId) return 'ذخیره';
       if (this.editingIsSystem) return 'ذخیره به‌عنوان قالب شخصی';
       return 'اضافه به گزارش‌ساز';
     },
@@ -935,7 +968,7 @@ export default {
       if (this.editingPresetId || this.boundCustomPresetId) return;
       this.activePreset = null;
     },
-    async applyPreset(p, { keepEditing = false } = {}) {
+    async applyPreset(p, { keepEditing = false, enterCustomEdit = false } = {}) {
       if (this.boundCustomPresetId && this.isBoundCustomDirty && !this.samePresetId(this.boundCustomPresetId, p.id) && !this.dirtySavePromptDismissed) {
         if (window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) {
           const saved = await this.confirmDirtySave();
@@ -949,40 +982,72 @@ export default {
       this.show = s; this.activePreset = p.id; this.page = 1;
       this.reportScope = p.scope || 'appointments';
       this.bindCustomPreset(p);
-      if (!keepEditing && this.editingPresetId && !this.samePresetId(this.editingPresetId, p.id)) {
+
+      const isCustom = !this.isSystemPreset(p);
+      // انتخاب چیپ شخصی = ورود به ویرایش همان id تا «ذخیره» PUT بزند، نه POST جدید.
+      if (isCustom && (enterCustomEdit || !keepEditing)) {
+        this.editingPresetId = p.id;
+        this.editingCustomId = String(p.id);
+        this.newName = p.label || '';
+        this.filtersOpen = true;
+      } else if (!keepEditing && !isCustom) {
+        this.clearEditingState();
+      } else if (!keepEditing && this.editingPresetId && !this.samePresetId(this.editingPresetId, p.id)) {
         this.clearEditingState();
       }
       return true;
     },
+    /** کلیک روی چیپ: شخصی → ویرایش همان قالب؛ آماده → فقط اعمال فیلدها. */
+    async selectPreset(p) {
+      if (!p) return;
+      if (this.isSystemPreset(p)) {
+        await this.applyPreset(p, { keepEditing: false, enterCustomEdit: false });
+        return;
+      }
+      await this.applyPreset(p, { enterCustomEdit: true });
+    },
     async startEditPreset(p) {
       if (!p || !Array.isArray(p.fields) || !p.fields.length) return;
-      const ok = await this.applyPreset(p, { keepEditing: true });
+      if (!this.isSystemPreset(p)) {
+        await this.selectPreset(p);
+        return;
+      }
+      const ok = await this.applyPreset(p, { keepEditing: true, enterCustomEdit: false });
       if (ok === false) return;
       this.editingPresetId = p.id;
-      // فقط قالب‌های شخصی/سفارشی — آماده داخلی شناسهٔ DB ندارد و نباید PUT بخورد.
-      this.editingCustomId = this.isSystemPreset(p) ? null : String(p.id);
+      this.editingCustomId = null;
       this.filtersOpen = true;
-      this.bindCustomPreset(p);
-      // برای قالب آماده، نام پیشنهادی نسخهٔ شخصی است تا با خودِ آماده قاطی نشود.
-      this.newName = this.isSystemPreset(p) ? `${p.label} (شخصی)` : (p.label || '');
+      this.newName = `${p.label} (شخصی)`;
     },
     cancelEditPreset() {
+      const custom = this.editingCustomPreset || this.boundCustomPreset;
       this.clearEditingState();
+      // انصراف از ویرایش شخصی: فیلدها به نسخهٔ ذخیره‌شده برگردند، انتخاب چیپ بماند بدون نوار ذخیره.
+      if (custom) {
+        const s = {};
+        custom.fields.forEach(id => { s[id] = true; });
+        this.show = s;
+        this.activePreset = custom.id;
+        this.reportScope = custom.scope || 'appointments';
+        this.boundCustomPresetId = String(custom.id);
+        this.dirtySavePromptDismissed = true;
+      }
     },
     saveFromEditBar() {
       if (!this.cols.length || this.presetSaving) return;
-      if (this.editingCustomId) {
-        const preset = this.editingCustomPreset || this.findCustomPreset(this.editingCustomId);
+      const customId = this.editingCustomId || this.boundCustomPresetId;
+      if (customId) {
+        const preset = this.findCustomPreset(customId);
         this.newName = (this.newName.trim() || preset?.label || 'قالب بدون نام');
         if (!window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) return;
-        this.updateCustomPresetInPlace(this.editingCustomId, this.newName);
+        this.updateCustomPresetInPlace(customId, this.newName);
         return;
       }
       // قالب آماده → فقط ساخت نسخهٔ شخصی جدید (modal)
       this.openSaveModal();
     },
     async confirmDirtySave() {
-      const preset = this.boundCustomPreset;
+      const preset = this.boundCustomPreset || this.editingCustomPreset;
       if (!preset || !this.cols.length || this.presetSaving) return false;
       this.editingPresetId = preset.id;
       this.editingCustomId = String(preset.id);
@@ -993,12 +1058,13 @@ export default {
       this.dirtySavePromptDismissed = true;
     },
     openSaveModal() {
-      if (this.editingCustomId) {
+      const customId = this.editingCustomId || this.boundCustomPresetId;
+      if (customId) {
         // ویرایش شخصی نباید از modal به POST بیفتد.
-        const preset = this.editingCustomPreset || this.findCustomPreset(this.editingCustomId);
+        const preset = this.findCustomPreset(customId);
         this.newName = this.newName.trim() || preset?.label || '';
         if (!window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) return;
-        this.updateCustomPresetInPlace(this.editingCustomId, this.newName);
+        this.updateCustomPresetInPlace(customId, this.newName);
         return;
       }
       if (this.editingPreset) {
@@ -1168,9 +1234,11 @@ export default {
           } catch (_) { /* ignore */ }
           this.activePreset = updated.id;
           this.boundCustomPresetId = String(updated.id);
+          this.editingPresetId = updated.id;
+          this.editingCustomId = String(updated.id);
           this.dirtySavePromptDismissed = false;
-          this.clearEditingState();
-          this.newName = '';
+          this.newOpen = false;
+          this.newName = updated.label || '';
           return true;
         }
 
@@ -1187,9 +1255,11 @@ export default {
           .concat([saved]);
         this.activePreset = saved.id;
         this.boundCustomPresetId = String(saved.id);
+        this.editingPresetId = saved.id;
+        this.editingCustomId = String(saved.id);
         this.dirtySavePromptDismissed = false;
-        this.clearEditingState();
-        this.newName = '';
+        this.newOpen = false;
+        this.newName = saved.label || '';
         return true;
       } catch (error) {
         console.warn('ذخیره تغییرات قالب گزارش‌ساز ناموفق بود.', error);
@@ -1201,8 +1271,9 @@ export default {
     },
     async savePreset() {
       // اگر در حال ویرایش قالب شخصی هستیم، هرگز POST نزن — همیشه همان id را PUT کن.
-      if (this.editingCustomId) {
-        return this.updateCustomPresetInPlace(this.editingCustomId, this.newName);
+      const customId = this.editingCustomId || this.boundCustomPresetId;
+      if (customId) {
+        return this.updateCustomPresetInPlace(customId, this.newName);
       }
 
       const fields = this.cols.map(c => c.key);
