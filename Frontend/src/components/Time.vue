@@ -2518,11 +2518,11 @@
           <button type="button" title="بستن" aria-label="بستن" @click="closeFinancialPanel">×</button>
         </header>
         <div class="financial-summary">
-          <article><span>مبلغ این جلسه</span><strong>{{ formatDisplayMoney(moneyToNumber(activeFinancialRow?.amount)) }}</strong><small>تومان</small></article>
-          <article class="paid"><span>پرداخت ثبت‌شده</span><strong>{{ formatDisplayMoney(financialDraftPaymentTotal()) }}</strong><small>تومان</small></article>
-          <article class="session-debt"><span>بدهی همین جلسه</span><strong>{{ formatDisplayMoney(financialRemainingDebtPreview()) }}</strong><small>تومان</small></article>
-          <article class="debt"><span>بدهی قبلی</span><strong>{{ formatDisplayMoney(financialTotalDebtPreview()) }}</strong><small>تومان</small></article>
-          <article class="deposit"><span>بیعانه قبلی</span><strong>{{ formatDisplayMoney(activeFinancialRow?.walletBalance || 0) }}</strong><small>تومان</small></article>
+          <article><span>مبلغ این جلسه</span><strong>{{ formatDisplayMoney(moneyToNumber(activeFinancialRow?.amount)) }}</strong></article>
+          <article class="paid"><span>پرداخت ثبت‌شده</span><strong>{{ formatDisplayMoney(financialDraftPaymentTotal()) }}</strong></article>
+          <article class="session-debt"><span>بدهی همین جلسه</span><strong>{{ formatDisplayMoney(financialRemainingDebtPreview()) }}</strong></article>
+          <article class="debt"><span>بدهی قبلی</span><strong>{{ formatDisplayMoney(financialTotalDebtPreview()) }}</strong></article>
+          <article class="deposit"><span>بیعانه قبلی</span><strong>{{ formatDisplayMoney(activeFinancialRow?.walletBalance || 0) }}</strong></article>
         </div>
         <div class="financial-balance-actions">
           <button v-if="patientDebtAmount(activeFinancialRow) > 0" type="button" class="debt-action" @click="openDebtPaymentDetails"><span>پرداخت بدهی قبلی</span><b>{{ formatDisplayMoney(patientDebtAmount(activeFinancialRow)) }} تومان</b></button>
