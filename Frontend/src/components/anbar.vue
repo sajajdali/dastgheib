@@ -276,6 +276,7 @@
               <col class="followup-col">
               <col class="commission-col">
               <col class="active-col">
+              <col class="qty-col">
               <col class="booking-col">
               <col class="action-col">
             </colgroup>
@@ -291,6 +292,7 @@
                 <th>دوره پیگیری<br><small>(روز)</small></th>
                 <th>پورسانت کلی</th>
                 <th>فعال</th>
+                <th title="نمایش فیلد تعداد / سی‌سی در نوبت‌دهی">تعداد/سی‌سی</th>
                 <th>وقت‌دهی</th>
                 <th></th>
               </tr>
@@ -378,6 +380,23 @@
                   </div>
                 </td>
                 <td data-label="فعال"><input class="check" type="checkbox" v-model="row.active"></td>
+                <td data-label="تعداد/سی‌سی" class="qty-toggle-cell">
+                  <button
+                    type="button"
+                    class="row-qty-btn"
+                    :class="{ off: !rowShowQuantity(row) }"
+                    :title="rowShowQuantity(row) ? 'نمایش تعداد / سی‌سی در نوبت‌دهی روشن است' : 'فیلد تعداد / سی‌سی در نوبت‌دهی برای این خدمت مخفی است'"
+                    :aria-label="rowShowQuantity(row) ? 'نمایش تعداد / سی‌سی روشن' : 'نمایش تعداد / سی‌سی خاموش'"
+                    :aria-pressed="rowShowQuantity(row)"
+                    @click.stop="toggleRowShowQuantity(row)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="4.5" y="5.5" width="15" height="13" rx="2.2"/>
+                      <path d="M8 9.5h8M8 12.5h5M8 15.5h6"/>
+                    </svg>
+                    <i v-if="!rowShowQuantity(row)" class="row-qty-off-mark" aria-hidden="true">×</i>
+                  </button>
+                </td>
                 <td data-label="وقت‌دهی">
                   <button class="booking-table-cell" :class="{ enabled: row.bookingSetting?.booking_enabled }" type="button" title="بازکردن تنظیمات وقت‌دهی" @click.stop="openBookingSettings(row)">
                     <span class="booking-table-icon">{{ row.bookingSetting?.booking_enabled ? '✓' : '◷' }}</span>
@@ -393,7 +412,7 @@
               </tr>
 
               <tr v-if="displayedRows.length === 0" class="inventory-empty-row">
-                <td colspan="12" class="empty-cell">
+                <td colspan="13" class="empty-cell">
                   {{ inventoryEmptyMessage }}
                 </td>
               </tr>
@@ -1769,6 +1788,7 @@ export default {
         trackStock: Boolean(item.track_stock),
         minStock: Number(item.min_stock ?? item.minStock ?? 5),
         active: item.active === undefined ? true : Boolean(item.active),
+        showQuantity: item.show_quantity !== false && item.showQuantity !== false,
         followupDays: Math.max(0, Number(item.followup_days ?? item.followupDays ?? 0) || 0),
         sort_order: item.sort_order ?? index,
         defaultCommissionType: item.default_commission_type || "percent",
@@ -1846,6 +1866,7 @@ export default {
         track_stock: row.trackStock,
         min_stock: row.minStock,
         active: row.active,
+        show_quantity: row.showQuantity !== false,
         followup_days: row.followupDays,
         sort_order: row.sort_order,
         default_commission_type: row.defaultCommissionType,
@@ -2016,6 +2037,15 @@ export default {
     toggleSectionPhotosRequired(section) {
       if (!section) return
       section.photos_required = section.photos_required === false
+    },
+
+    rowShowQuantity(row) {
+      return row?.showQuantity !== false
+    },
+
+    toggleRowShowQuantity(row) {
+      if (!row) return
+      row.showQuantity = row.showQuantity === false
     },
 
     sectionHasCommissionRule(section) {
@@ -2369,6 +2399,7 @@ export default {
         trackStock: false,
         minStock: 5,
         active: true,
+        showQuantity: true,
         followupDays: 0,
         sort_order: this.rows.length,
         defaultCommissionType: "percent",
@@ -3852,6 +3883,67 @@ table {
 
 .active-col {
   width: 58px;
+}
+
+.qty-col {
+  width: 72px;
+}
+
+.qty-toggle-cell {
+  text-align: center;
+}
+
+.row-qty-btn {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  margin: 0 auto;
+  padding: 0;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #2563eb;
+  cursor: pointer;
+}
+
+.row-qty-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.row-qty-btn:hover {
+  border-color: #60a5fa;
+  background: #dbeafe;
+}
+
+.row-qty-btn.off {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
+.row-qty-off-mark {
+  position: absolute;
+  inset: auto 1px 0 auto;
+  width: 11px;
+  height: 11px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fee2e2;
+  color: #dc2626;
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 0 0 1px #fecaca;
 }
 
 .booking-col {
@@ -5400,6 +5492,12 @@ html body.dark .inventory-page .tree-photo-btn,
 html #app.dark .inventory-page .tree-photo-btn { color:#93c5fd; }
 html body.dark .inventory-page .tree-photo-btn.off,
 html #app.dark .inventory-page .tree-photo-btn.off { color:#94a3b8; }
+html body.dark .inventory-page .row-qty-btn,
+html #app.dark .inventory-page .row-qty-btn { border-color:#3a4f6a; background:#1e3a5f; color:#93c5fd; }
+html body.dark .inventory-page .row-qty-btn.off,
+html #app.dark .inventory-page .row-qty-btn.off { border-color:#3a3f4a; background:#22252d; color:#94a3b8; }
+html body.dark .inventory-page .row-qty-btn:hover,
+html #app.dark .inventory-page .row-qty-btn:hover { border-color:#4f8cff; background:#1e3a5f; }
 html body.dark .inventory-page .tree-photo-btn:hover,
 html #app.dark .inventory-page .tree-photo-btn:hover,
 html body.dark .inventory-page .tree-commission-btn:hover,

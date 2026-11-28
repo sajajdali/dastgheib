@@ -251,12 +251,22 @@ class InventoryController extends Controller
                     'default_commission_type' => $item['default_commission_type'] ?? $item['defaultCommissionType'] ?? 'percent',
                     'default_commission_value' => $item['default_commission_value'] ?? $item['defaultCommissionValue'] ?? 0,
                 ];
+                if (Schema::hasColumn('inventories', 'show_quantity')) {
+                    if (array_key_exists('show_quantity', $item) || array_key_exists('showQuantity', $item)) {
+                        $attributes['show_quantity'] = array_key_exists('show_quantity', $item)
+                            ? filter_var($item['show_quantity'], FILTER_VALIDATE_BOOLEAN)
+                            : filter_var($item['showQuantity'], FILTER_VALIDATE_BOOLEAN);
+                    } elseif (! $inventory->exists) {
+                        $attributes['show_quantity'] = true;
+                    }
+                }
                 if ($inventory->exists) {
                     $aliases = [
                         'section_id' => ['section_id', 'sectionId'], 'name' => ['name'],
                         'service_tags' => ['service_tags', 'serviceTags'], 'amount' => ['amount'],
                         'price' => ['price'], 'count' => ['count'], 'stock' => ['stock'], 'track_stock' => ['track_stock'],
                         'min_stock' => ['min_stock', 'minStock'], 'active' => ['active'],
+                        'show_quantity' => ['show_quantity', 'showQuantity'],
                         'followup_days' => ['followup_days', 'followupDays'], 'sort_order' => ['sort_order'],
                         'default_commission_type' => ['default_commission_type', 'defaultCommissionType'],
                         'default_commission_value' => ['default_commission_value', 'defaultCommissionValue'],

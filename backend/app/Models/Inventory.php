@@ -36,6 +36,7 @@ class Inventory extends Model
         'track_stock',
         'min_stock',
         'active',
+        'show_quantity',
         'followup_days',
         'sort_order',
         'default_commission_type',
@@ -44,6 +45,7 @@ class Inventory extends Model
 
     protected $casts = [
         'active' => 'boolean',
+        'show_quantity' => 'boolean',
         'track_stock' => 'boolean',
         'service_tags' => 'array',
         'default_commission_value' => 'decimal:2',

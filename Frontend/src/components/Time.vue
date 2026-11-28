@@ -2270,6 +2270,7 @@
                       </select>
 
                       <input
+                        v-if="serviceShowsQuantity(service)"
                         v-model="service.cc"
                         type="text"
                         placeholder="تعداد / سی‌سی"
@@ -2325,7 +2326,7 @@
                       </template>
                       <template v-else>
                         <small>بعد از تکمیل اطلاعات این خدمت، آن را ثبت نهایی کنید.</small>
-                        <button type="button" class="service-finalize-btn" :disabled="!canFinalizeService(service)" :title="canFinalizeService(service) ? 'قفل اطلاعات این خدمت' : 'تعداد / سی‌سی خدمت را وارد کنید'" @click.stop="finalizeService(activeServicePopupRow, service)">ثبت نهایی</button>
+                        <button type="button" class="service-finalize-btn" :disabled="!canFinalizeService(service)" :title="canFinalizeService(service) ? 'قفل اطلاعات این خدمت' : (serviceShowsQuantity(service) ? 'تعداد / سی‌سی خدمت را وارد کنید' : 'نام خدمت را انتخاب کنید')" @click.stop="finalizeService(activeServicePopupRow, service)">ثبت نهایی</button>
                       </template>
                     </div>
 
@@ -2909,6 +2910,7 @@ import LoadingImage from './LoadingImage.vue';
 import { subscribeAppointmentChanges, subscribeAppointmentNoteChanges } from '../services/presence';
 import { isBookingDayCapacityFull as bookingDayCapacityFull } from '../utils/bookingDayCapacity';
 import { appointmentPhotosRequired as appointmentNeedsPhotos } from '../utils/appointmentPhotosRequired';
+import { serviceShowsQuantity as inventoryShowsQuantity } from '../utils/serviceShowsQuantity';
 import { firstRootSubsectionLabel, uniqueServiceSummaryLabels } from '../utils/sectionLeafLabel';
 import {
   appointmentStatusChartColor as sharedAppointmentStatusChartColor,
@@ -8397,8 +8399,23 @@ this.calculateFinalAmount(row)
       return this.pastAppointmentAccess !== 'edit' && this.isPastScheduleDay(day);
     },
 
+    serviceShowsQuantity(service, row = null) {
+      const inventory = this.inventoryForService(service, row || this.activeServicePopupRow)
+        || this.getServiceData(service);
+      return inventoryShowsQuantity(inventory);
+    },
+
+    ensureServiceQuantityDefault(service, row = null) {
+      if (!service || this.serviceShowsQuantity(service, row)) return;
+      if (!Number(String(service.cc ?? '').replace(/[^\d.]/g, ''))) {
+        service.cc = '1';
+      }
+    },
+
     canFinalizeService(service) {
-      return Boolean(String(service?.name || '').trim()) && Number(String(service?.cc ?? '').replace(/[^\d.]/g, '')) > 0;
+      if (!Boolean(String(service?.name || '').trim())) return false;
+      if (!this.serviceShowsQuantity(service)) return true;
+      return Number(String(service?.cc ?? '').replace(/[^\d.]/g, '')) > 0;
     },
 
     finalizedServiceCaption(service) {
@@ -11725,6 +11742,7 @@ this.calculateFinalAmount(row)
           service.addons = [];
           service.inventory_id = null
         } else {
+          this.ensureServiceQuantityDefault(service, row)
           this.applyDefaultAddons(service, row)
         }
         this.calculateRowAmount(row);
