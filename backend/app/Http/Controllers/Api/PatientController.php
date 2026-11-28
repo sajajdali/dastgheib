@@ -204,7 +204,12 @@ class PatientController extends Controller
 
         if ($request->filled('phone')) {
             $value = $this->normalizeDigits($request->phone);
-            $query->whereRaw($this->normalizedDigitColumn('phone').' = ?', [$value]);
+            // جست‌وجوی جزئی شماره مثل نام: از ۳ رقم به بعد پیشنهاد می‌دهد.
+            if (strlen($value) >= 3) {
+                $query->whereRaw($this->normalizedDigitColumn('phone').' LIKE ?', ["%{$value}%"]);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         if ($request->filled('national_id')) {

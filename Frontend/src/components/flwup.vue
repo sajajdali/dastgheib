@@ -744,13 +744,13 @@
                       <button
                         type="button"
                         class="history-light-btn"
-                        :class="{ active: followupHistoryRows(row).length > 1 }"
-                        :disabled="followupHistoryRows(row).length <= 1"
-                        :title="followupHistoryRows(row).length > 1 ? 'مشاهده سابقه صحبت‌ها' : 'سابقه قبلی ندارد'"
+                        :class="{ active: followupHistoryCount(row) > 1 }"
+                        :disabled="followupHistoryCount(row) <= 1"
+                        :title="followupHistoryCount(row) > 1 ? 'مشاهده سابقه صحبت‌ها' : 'سابقه قبلی ندارد'"
                         @click.stop="openFollowupHistory(row)"
                       >
                         <span></span>
-                        <b>{{ Math.max(0, followupHistoryRows(row).length - 1) }}</b>
+                        <b>{{ Math.max(0, followupHistoryCount(row) - 1) }}</b>
                       </button>
                     </td>
                     <td><div class="contact-date-time"><date-picker :key="`${row._localId}-report-contact`" v-model="row.contactDate" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="table-date-input" placeholder="تاریخ تماس" append-to="body" @open="raiseFollowupTableDatePicker" /><span>{{ row.contactTime || '--:--' }}</span></div></td>
@@ -1001,7 +1001,7 @@
             </div>
 
             <div class="table-scroll" @scroll="onFilterAnchorSync">
-              <table class="contacts-table" :style="{ tableLayout: 'fixed', minWidth: ((isGeneralFollowupCampaign(activeCampaign) ? 1530 : 1410) + rowNumberColWidth) + 'px' }">
+              <table class="contacts-table" :style="{ tableLayout: 'fixed', minWidth: ((isGeneralFollowupCampaign(activeCampaign) ? 1530 : 1410) + rowNumberColWidth) + 'px' }" @input.capture="markCampaignInputActive">
                 <thead>
                   <tr>
                     <th class="center row-number-head" :style="{ width: rowNumberColWidth + 'px' }"><div class="th-content">ردیف</div></th>
@@ -1214,7 +1214,7 @@
                           @click.stop
                           @focus="searchFollowupPatients(row)"
                           @input="onFollowupNameInput(row)"
-                          @blur="closeFollowupPatientSearch(row)"
+                          @blur="onFollowupNameBlur(row)"
                         />
                         <div
                           v-if="followupPatientSearchRowId === row._localId"
@@ -1246,15 +1246,15 @@
                       <div
                         class="phone-input-wrap"
                         :class="{ duplicate: isDuplicatePhoneInCampaign(row) }"
-                        :title="duplicatePhoneTitle(row)"
+                        :title="isDuplicatePhoneInCampaign(row) ? duplicatePhoneTitle(row) : ''"
                       >
                         <input
                           v-if="canViewCampaignPhone(row) && !isMaskedPhone(row.phone)"
                           class="followup-phone-input"
                           v-model="row.phone"
                           title="برای ورود گروهی، فهرست شماره‌ها را یکجا اینجا جای‌گذاری کنید"
-                          @input="lookupPatientByPhone(row); autoAssignTypedPhone(row)"
-                          @blur="fillPatientByPhone(row); autoAssignTypedPhone(row, true)"
+                          @input="onFollowupPhoneInput(row)"
+                          @blur="onFollowupPhoneBlur(row)"
                           @paste="handleBulkPhonePaste($event, row)"
                         />
                         <input
@@ -1271,13 +1271,13 @@
                       <button
                         type="button"
                         class="history-light-btn"
-                        :class="{ active: followupHistoryRows(row).length > 1 }"
-                        :disabled="followupHistoryRows(row).length <= 1"
-                        :title="followupHistoryRows(row).length > 1 ? 'مشاهده سابقه صحبت‌ها' : 'سابقه قبلی ندارد'"
+                        :class="{ active: followupHistoryCount(row) > 1 }"
+                        :disabled="followupHistoryCount(row) <= 1"
+                        :title="followupHistoryCount(row) > 1 ? 'مشاهده سابقه صحبت‌ها' : 'سابقه قبلی ندارد'"
                         @click.stop="openFollowupHistory(row)"
                       >
                         <span></span>
-                        <b>{{ Math.max(0, followupHistoryRows(row).length - 1) }}</b>
+                        <b>{{ Math.max(0, followupHistoryCount(row) - 1) }}</b>
                       </button>
                     </td>
                     <td><div class="contact-date-time"><DatePicker :key="`${row._localId}-contact`" v-model="row.contactDate" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="table-date-input" placeholder="تاریخ تماس" append-to="body" @open="raiseFollowupTableDatePicker" /><input v-model="row.contactTime" class="contact-time-input" type="time" aria-label="ساعت تماس" @change="ensureContactDateTime(row)" /></div></td>
@@ -2306,6 +2306,11 @@ export default {
       },
 
       debouncedSaveLocal: null,
+      // هنگام تایپ، ذخیرهٔ عمیق کمپین را عقب می‌اندازیم تا هر حرف کل درخت را درگیر نکند.
+      campaignInputActive: false,
+      endCampaignInputTimer: null,
+      // شمارش سابقه بدون پیمایش همه‌کمپین در هر رندر/کلید.
+      followupHistoryCountCache: Object.create(null),
       campaignPersistedFingerprints: {},
       // آخرین ردیف‌هایی که از سرور تأیید شده‌اند؛ پایهٔ ادغام سه‌طرفه هنگام ذخیره.
       campaignServerRows: {},
@@ -2644,6 +2649,7 @@ export default {
   beforeUnmount() {
     clearTimeout(this.bulkPhonePasteNoticeTimer);
     clearTimeout(this.followupPatientSearchTimer);
+    clearTimeout(this.endCampaignInputTimer);
     Object.values(this.patientLookupTimers).forEach(timer => clearTimeout(timer));
     window.removeEventListener("beforeunload", this.handleBeforeUnload);
     window.removeEventListener("scroll", this.onFilterAnchorSync, true);
@@ -2679,7 +2685,7 @@ export default {
     },
     campaigns: {
       handler() {
-        if (this.campaignsLoadingFromServer) return;
+        if (this.campaignsLoadingFromServer || this.campaignInputActive) return;
         this.debouncedSaveLocal();
       },
       deep: true,
@@ -2813,7 +2819,34 @@ export default {
       });
     },
 
+    // شمارش سابقه از کش سبک؛ هنگام تایپ دوباره همهٔ کمپین‌ها را نمی‌گردد.
+    followupHistoryCount(row) {
+      if (!row?._localId) return 0;
+      return this.followupHistoryCountCache[row._localId] || 0;
+    },
+
+    refreshFollowupHistoryCounts(rows = null) {
+      const targets = Array.isArray(rows) ? rows : this.activeFilteredRows;
+      if (!targets.length) return;
+      const cache = { ...this.followupHistoryCountCache };
+      for (const row of targets) {
+        if (!row?._localId) continue;
+        cache[row._localId] = this.followupHistoryRows(row).length;
+      }
+      this.followupHistoryCountCache = cache;
+    },
+
+    markCampaignInputActive() {
+      this.campaignInputActive = true;
+      clearTimeout(this.endCampaignInputTimer);
+      this.endCampaignInputTimer = setTimeout(() => {
+        this.campaignInputActive = false;
+        this.debouncedSaveLocal?.();
+      }, 700);
+    },
+
     openFollowupHistory(row) {
+      this.refreshFollowupHistoryCounts([row]);
       const rows = this.followupHistoryRows(row);
       if (rows.length <= 1) return;
       this.activeHistoryRow = row;
@@ -4545,6 +4578,7 @@ export default {
 
     onFollowupNameInput(row) {
       if (!row) return;
+      this.markCampaignInputActive();
       const name = String(row.fullName || '').trim();
       if (row.patient_id && this.normalizeFollowupLookup(name) !== this.normalizeFollowupLookup(row._selectedPatientName)) {
         this.hideAvatarPreview();
@@ -4560,6 +4594,24 @@ export default {
       }
       if (name) this.ensureContactDateTime(row);
       this.searchFollowupPatients(row);
+    },
+
+    onFollowupNameBlur(row) {
+      this.closeFollowupPatientSearch(row);
+      this.refreshFollowupHistoryCounts(row ? [row] : null);
+    },
+
+    onFollowupPhoneInput(row) {
+      if (!row) return;
+      this.markCampaignInputActive();
+      this.lookupPatientByPhone(row);
+      this.autoAssignTypedPhone(row);
+    },
+
+    onFollowupPhoneBlur(row) {
+      this.fillPatientByPhone(row);
+      this.autoAssignTypedPhone(row, true);
+      this.refreshFollowupHistoryCounts(row ? [row] : null);
     },
 
     followupPatientName(patient) {
@@ -4611,10 +4663,11 @@ export default {
         return;
       }
 
+      // فقط ردیف باز را علامت بزن؛ loading/نتیجه بعد از debounce تا هر حرف رندر اضافه نسازد.
       this.followupPatientSearchRowId = rowId;
-      this.followupPatientSearchResults = [];
-      this.followupPatientSearchLoading = true;
       this.followupPatientSearchTimer = setTimeout(async () => {
+        if (requestId !== this.followupPatientSearchRequest || this.followupPatientSearchRowId !== rowId) return;
+        this.followupPatientSearchLoading = true;
         try {
           const { data } = await axios.get('/api/patients/search', { params: { q: query } });
           if (
@@ -4650,6 +4703,7 @@ export default {
       this.applyPatientToFollowupRow(row, patient);
       this.autoAssignTypedPhone(row, true);
       this.closeFollowupPatientSearch();
+      this.refreshFollowupHistoryCounts(row ? [row] : null);
     },
     ensureContactDateTime(row) {
       if (!row) return;
@@ -5805,6 +5859,7 @@ export default {
         this.rememberServerRows(campaign, campaign.rows);
         this.markCampaignPersisted(campaign);
         this.hydrateFollowupPatientProfilesForCampaign(campaign);
+        this.$nextTick(() => this.refreshFollowupHistoryCounts());
         if (this.highlightedFollowupRowId) {
           this.$nextTick(() => this.scrollToHighlightedFollowupRow());
         }

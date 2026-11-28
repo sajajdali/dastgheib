@@ -747,20 +747,48 @@
               </td>
 
               <td class="phone-col soft-column-divider" :style="{ width: columnWidths.phone + 'px' }">
-                <input
-                  v-if="canViewPatientPhone"
-                  v-model="row.phone"
-                  class="phone-number-input"
-                  @input="autoSetAppointmentStatus(row); saveData()"
-                  @blur="fillPatientByPhone(row)"
-                />
-                <input
-                  v-else
-                  :value="displayPatientPhone(row.phone)"
-                  readonly
-                  class="masked-phone-input phone-number-input"
-                  title="نمایش شماره تماس برای این نقش غیرفعال است"
-                />
+                <div class="appointment-patient-phone" :class="{ 'patient-search-open': tablePhoneSearchRowId === row._rowId }">
+                  <input
+                    v-if="canViewPatientPhone"
+                    v-model="row.phone"
+                    class="phone-number-input"
+                    autocomplete="off"
+                    placeholder="جستجوی شماره..."
+                    @input="onTablePhoneInput(row)"
+                    @focus="onTablePhoneInput(row)"
+                    @blur="onTablePhoneBlur(row)"
+                  />
+                  <input
+                    v-else
+                    :value="displayPatientPhone(row.phone)"
+                    readonly
+                    class="masked-phone-input phone-number-input"
+                    title="نمایش شماره تماس برای این نقش غیرفعال است"
+                  />
+                  <div
+                    v-if="tablePhoneSearchRowId === row._rowId"
+                    class="timeline-patient-results table-patient-results"
+                    @mousedown.prevent
+                  >
+                    <div v-if="tablePhoneSearchLoading" class="timeline-patient-search-state">در حال جست‌وجو...</div>
+                    <button
+                      v-for="patient in tablePhoneSearchResults"
+                      v-else
+                      :key="patient.id || patient.phone || patient.file_number"
+                      type="button"
+                      class="timeline-patient-result"
+                      @click="selectTablePhonePatient(row, patient)"
+                    >
+                      <PatientAvatar :patient="patient" :level="normalizeCustomerLevel(patient.customer_level)" :size="38" />
+                      <span class="timeline-patient-result-info">
+                        <strong>{{ `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بدون نام' }}</strong>
+                        <small>{{ patientPhoneSearchIdentityText(patient) }}</small>
+                      </span>
+                      <em :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
+                    </button>
+                    <div v-if="!tablePhoneSearchLoading && !tablePhoneSearchResults.length" class="timeline-patient-search-state">پرونده‌ای با این شماره پیدا نشد.</div>
+                  </div>
+                </div>
               </td>
 
               <td
@@ -1430,7 +1458,7 @@
             </label>
           </div>
 
-          <div class="timeline-form-grid" :class="{ 'patient-search-open': timelinePatientSearchOpen }">
+          <div class="timeline-form-grid" :class="{ 'patient-search-open': timelinePatientSearchOpen || timelinePhoneSearchOpen }">
             <label class="timeline-patient-search-field" :class="{ 'timeline-field-error': timelineValidationErrors.lastname }">
               نام و نام خانوادگی
               <input
@@ -1464,14 +1492,17 @@
               </div>
             </label>
 
-            <label :class="{ 'timeline-field-error': timelineValidationErrors.phone }">
+            <label class="timeline-patient-search-field" :class="{ 'timeline-field-error': timelineValidationErrors.phone }">
               شماره تماس
               <input
                 v-if="canViewPatientPhone"
                 v-model="activeTimelineDraft.phone"
                 type="text"
-                @input="handleTimelinePhoneInput"
-                @blur="fillPatientByPhone(activeTimelineDraft)"
+                autocomplete="off"
+                placeholder="جستجوی جزئی شماره..."
+                @input="onTimelinePhoneSearch"
+                @focus="onTimelinePhoneSearch"
+                @blur="onTimelinePhoneBlur"
               >
               <input
                 v-else
@@ -1481,6 +1512,25 @@
                 class="masked-phone-input"
               >
               <small v-if="timelineValidationErrors.phone" class="timeline-error-text">{{ timelineValidationErrors.phone }}</small>
+              <div v-if="timelinePhoneSearchOpen" class="timeline-patient-results" @mousedown.prevent>
+                <div v-if="timelinePhoneSearchLoading" class="timeline-patient-search-state">در حال جست‌وجو...</div>
+                <button
+                  v-for="patient in timelinePhoneSearchResults"
+                  v-else
+                  :key="patient.id || patient.phone || patient.file_number"
+                  type="button"
+                  class="timeline-patient-result"
+                  @click="selectTimelinePhonePatient(patient)"
+                >
+                  <PatientAvatar :patient="patient" :level="normalizeCustomerLevel(patient.customer_level)" :size="44" />
+                  <span class="timeline-patient-result-info">
+                    <strong>{{ `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بدون نام' }}</strong>
+                    <small>{{ patientPhoneSearchIdentityText(patient) }}</small>
+                  </span>
+                  <em :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
+                </button>
+                <div v-if="!timelinePhoneSearchLoading && !timelinePhoneSearchResults.length" class="timeline-patient-search-state">پرونده‌ای با این شماره پیدا نشد.</div>
+              </div>
             </label>
 
             <label>
@@ -3054,10 +3104,20 @@ export default {
       timelinePatientSearchLoading: false,
       timelinePatientSearchOpen: false,
       timelinePatientSearchTimer: null,
+      timelinePhoneSearchResults: [],
+      timelinePhoneSearchLoading: false,
+      timelinePhoneSearchOpen: false,
+      timelinePhoneSearchTimer: null,
+      timelinePhoneSearchRequest: 0,
       tablePatientSearchRowId: null,
       tablePatientSearchResults: [],
       tablePatientSearchLoading: false,
       tablePatientSearchTimer: null,
+      tablePhoneSearchRowId: null,
+      tablePhoneSearchResults: [],
+      tablePhoneSearchLoading: false,
+      tablePhoneSearchTimer: null,
+      tablePhoneSearchRequest: 0,
       referrerSearch: { rowId: null, query: '', results: [], loading: false, requestId: 0, timer: null },
       discountSourceOptions: [
         { value: 'clinic', label: 'تخفیف کلینیک', hint: 'هزینهٔ تخفیف با کلینیک است؛ سهم پزشک از مبلغ قبل از تخفیف' },
@@ -3069,6 +3129,7 @@ export default {
       timelineFileNumberLookupRequest: 0,
       suspendScheduleAutosave: false,
       activeTimelineCreatedInModal: false,
+      activeTimelineInsertAfterRowId: null,
       timelineMergePendingId: null,
 
       doctorOptions: [],
@@ -3824,6 +3885,8 @@ export default {
     clearTimeout(this.highlightedRowTimer);
     clearTimeout(this.searchDebounceTimer);
     clearTimeout(this.timelinePatientSearchTimer);
+    clearTimeout(this.timelinePhoneSearchTimer);
+    clearTimeout(this.tablePhoneSearchTimer);
     clearTimeout(this.timelineFileNumberLookupTimer);
     clearTimeout(this.timelineScheduleLoadingTimer);
     clearTimeout(this.saveTimeout);
@@ -4605,10 +4668,23 @@ export default {
       return parts.join(' · ') || 'بدون شناسه پرونده';
     },
 
+    patientPhoneSearchIdentityText(patient) {
+      const parts = [];
+      if (patient?.phone) parts.push(this.displayPatientPhone(patient.phone));
+      if (patient?.file_number) parts.push(`پرونده ${patient.file_number}`);
+      return parts.join(' · ') || 'بدون شماره';
+    },
+
     bookingPatientSearchParams(query) {
       const term = String(query || '').trim();
       if (term.length < 2) return null;
       return { q: term, limit: 50 };
+    },
+
+    bookingPatientPhoneSearchParams(query) {
+      const digits = this.normalizePhoneDigits(query);
+      if (digits.length < 3) return null;
+      return { phone: digits, limit: 50 };
     },
 
     searchTablePatients(row) {
@@ -4626,9 +4702,9 @@ export default {
       }
 
       this.tablePatientSearchRowId = rowId;
-      this.tablePatientSearchResults = [];
-      this.tablePatientSearchLoading = true;
       this.tablePatientSearchTimer = setTimeout(async () => {
+        if (requestId !== this.tablePatientSearchRequest || this.tablePatientSearchRowId !== rowId) return;
+        this.tablePatientSearchLoading = true;
         try {
           const { data } = await axios.get('/api/patients/search', { params });
           if (requestId !== this.tablePatientSearchRequest || this.tablePatientSearchRowId !== rowId) return;
@@ -4641,6 +4717,66 @@ export default {
           if (requestId === this.tablePatientSearchRequest) this.tablePatientSearchLoading = false;
         }
       }, 250);
+    },
+
+    onTablePhoneInput(row) {
+      if (!row) return;
+      this.autoSetAppointmentStatus(row);
+      this.searchTablePatientsByPhone(row);
+    },
+
+    searchTablePatientsByPhone(row) {
+      clearTimeout(this.tablePhoneSearchTimer);
+      const rowId = row?._rowId;
+      const requestId = ++this.tablePhoneSearchRequest;
+      const params = this.bookingPatientPhoneSearchParams(row?.phone);
+
+      if (!rowId || !params) {
+        this.tablePhoneSearchRowId = null;
+        this.tablePhoneSearchResults = [];
+        this.tablePhoneSearchLoading = false;
+        return;
+      }
+
+      this.tablePhoneSearchRowId = rowId;
+      this.tablePhoneSearchTimer = setTimeout(async () => {
+        if (requestId !== this.tablePhoneSearchRequest || this.tablePhoneSearchRowId !== rowId) return;
+        this.tablePhoneSearchLoading = true;
+        try {
+          const { data } = await axios.get('/api/patients/search', { params });
+          if (requestId !== this.tablePhoneSearchRequest || this.tablePhoneSearchRowId !== rowId) return;
+          this.tablePhoneSearchResults = Array.isArray(data) ? data : [];
+        } catch (error) {
+          if (requestId !== this.tablePhoneSearchRequest) return;
+          console.error('خطا در جست‌وجوی شماره بیمار جدول', error);
+          this.tablePhoneSearchResults = [];
+        } finally {
+          if (requestId === this.tablePhoneSearchRequest) this.tablePhoneSearchLoading = false;
+        }
+      }, 250);
+    },
+
+    onTablePhoneBlur(row) {
+      setTimeout(() => {
+        if (this.tablePhoneSearchRowId === row?._rowId) {
+          this.tablePhoneSearchRequest += 1;
+          clearTimeout(this.tablePhoneSearchTimer);
+          this.tablePhoneSearchRowId = null;
+          this.tablePhoneSearchResults = [];
+          this.tablePhoneSearchLoading = false;
+        }
+        this.fillPatientByPhone(row);
+      }, 120);
+    },
+
+    async selectTablePhonePatient(row, patient) {
+      this.tablePhoneSearchRequest += 1;
+      clearTimeout(this.tablePhoneSearchTimer);
+      this.applyPatientToAppointment(row, patient);
+      this.tablePhoneSearchRowId = null;
+      this.tablePhoneSearchResults = [];
+      this.tablePhoneSearchLoading = false;
+      await this.persistDirectAppointment(row);
     },
 
     closeTablePatientSearch(row) {
@@ -5325,20 +5461,35 @@ export default {
     },
 
     openTimelineAppointmentModal(day, row) {
+      // اول پوستهٔ مودال را باز کن تا کلیک «+» فوری دیده شود؛ پیش‌نویس سنگین را بعد از paint بساز.
       this.activeTimelineDay = day;
       this.activeTimelineRow = row;
-      this.activeTimelineDraft = this.cloneTimelineRow(row);
-      const isNewAppointment = !this.rowHasAppointment(row);
-      if (this.pendingTimelineFollowup && isNewAppointment) {
-        this.applyFollowupPrefillToDraft(this.activeTimelineDraft, this.pendingTimelineFollowup);
-        this.activeTimelineFollowup = this.pendingTimelineFollowup;
-        this.pendingTimelineFollowup = null;
-      } else {
-        this.activeTimelineFollowup = null;
-      }
-      if (isNewAppointment) this.applyTimelineHeaderDefaults(this.activeTimelineDraft);
+      this.activeTimelineDraft = null;
+      this.activeTimelineFollowup = null;
       this.activeTimelineCreatedInModal = false;
+      this.timelineValidationErrors = {};
+      this.timelinePhoneSearchOpen = false;
+      this.timelinePhoneSearchResults = [];
+      this.timelinePatientSearchOpen = false;
+      this.timelinePatientSearchResults = [];
       this.timelineModalOpen = true;
+
+      const rowRef = row;
+      const dayRef = day;
+      this.$nextTick(() => {
+        if (!this.timelineModalOpen || this.activeTimelineRow !== rowRef) return;
+        const draft = this.cloneTimelineRow(rowRef);
+        const isNewAppointment = !this.rowHasAppointment(rowRef);
+        if (this.pendingTimelineFollowup && isNewAppointment) {
+          this.applyFollowupPrefillToDraft(draft, this.pendingTimelineFollowup);
+          this.activeTimelineFollowup = this.pendingTimelineFollowup;
+          this.pendingTimelineFollowup = null;
+        }
+        if (isNewAppointment) this.applyTimelineHeaderDefaults(draft);
+        if (this.timelineModalOpen && this.activeTimelineRow === rowRef && this.activeTimelineDay === dayRef) {
+          this.activeTimelineDraft = draft;
+        }
+      });
     },
 
     applyTimelineHeaderDefaults(draft) {
@@ -5398,9 +5549,9 @@ export default {
         });
         return;
       }
+      // ردیف را فعلاً به جدول روز اضافه نکن؛ باز شدن مودال را با رندر دوبارهٔ تایم‌لاین قفل نکن.
       const newRow = this.createEmptyAppointmentRow();
-      const index = afterRow ? day.rows.findIndex(item => item._rowId === afterRow._rowId) : -1;
-      day.rows.splice(index >= 0 ? index + 1 : day.rows.length, 0, newRow);
+      this.activeTimelineInsertAfterRowId = afterRow?._rowId || null;
       this.openTimelineAppointmentModal(day, newRow);
       this.activeTimelineCreatedInModal = true;
     },
@@ -5422,7 +5573,10 @@ export default {
       this.activeTimelineDraft = null;
       this.activeTimelineFollowup = null;
       this.activeTimelineCreatedInModal = false;
+      this.activeTimelineInsertAfterRowId = null;
       this.timelineValidationErrors = {};
+      this.timelinePhoneSearchOpen = false;
+      this.timelinePhoneSearchResults = [];
     },
 
     raiseTimelineTimePicker(pickerVm = null) {
@@ -5635,12 +5789,15 @@ export default {
         || (row._rowId && itemRow._rowId === row._rowId)
       );
       if (!live) {
-        day.rows.push(row);
+        const afterId = this.activeTimelineInsertAfterRowId;
+        const index = afterId ? (day.rows || []).findIndex(itemRow => itemRow._rowId === afterId) : -1;
+        (day.rows || []).splice(index >= 0 ? index + 1 : (day.rows || []).length, 0, row);
         live = row;
       }
 
       this.activeTimelineDay = day;
       this.activeTimelineRow = live;
+      this.activeTimelineInsertAfterRowId = null;
       return true;
     },
 
@@ -5766,9 +5923,56 @@ export default {
     },
 
     handleTimelinePhoneInput() {
+      this.onTimelinePhoneSearch();
+    },
+
+    onTimelinePhoneSearch() {
       if (!this.activeTimelineDraft) return;
       this.autoSetAppointmentStatus(this.activeTimelineDraft);
       this.clearTimelineValidationError("phone");
+      clearTimeout(this.timelinePhoneSearchTimer);
+      const requestId = ++this.timelinePhoneSearchRequest;
+      const params = this.bookingPatientPhoneSearchParams(this.activeTimelineDraft.phone);
+      if (!params) {
+        this.timelinePhoneSearchResults = [];
+        this.timelinePhoneSearchOpen = false;
+        this.timelinePhoneSearchLoading = false;
+        return;
+      }
+      this.timelinePhoneSearchOpen = true;
+      this.timelinePhoneSearchTimer = setTimeout(async () => {
+        if (requestId !== this.timelinePhoneSearchRequest) return;
+        this.timelinePhoneSearchLoading = true;
+        try {
+          const { data } = await axios.get('/api/patients/search', { params });
+          if (requestId !== this.timelinePhoneSearchRequest) return;
+          this.timelinePhoneSearchResults = Array.isArray(data) ? data : [];
+        } catch (error) {
+          if (requestId !== this.timelinePhoneSearchRequest) return;
+          console.error('خطا در جست‌وجوی شماره بیمار تایم‌لاین', error);
+          this.timelinePhoneSearchResults = [];
+        } finally {
+          if (requestId === this.timelinePhoneSearchRequest) this.timelinePhoneSearchLoading = false;
+        }
+      }, 250);
+    },
+
+    onTimelinePhoneBlur() {
+      setTimeout(() => {
+        this.timelinePhoneSearchOpen = false;
+        if (this.activeTimelineDraft) this.fillPatientByPhone(this.activeTimelineDraft);
+      }, 120);
+    },
+
+    selectTimelinePhonePatient(patient) {
+      this.timelinePhoneSearchRequest += 1;
+      clearTimeout(this.timelinePhoneSearchTimer);
+      this.applyPatientToAppointment(this.activeTimelineDraft, patient);
+      this.timelinePhoneSearchOpen = false;
+      this.timelinePhoneSearchResults = [];
+      this.timelinePhoneSearchLoading = false;
+      this.clearTimelineValidationError("phone");
+      this.clearTimelineValidationError("lastname");
     },
 
     handleTimelineFileNumberInput() {
@@ -5817,11 +6021,12 @@ export default {
       if (!params) {
         this.timelinePatientSearchResults = [];
         this.timelinePatientSearchOpen = false;
+        this.timelinePatientSearchLoading = false;
         return;
       }
       this.timelinePatientSearchOpen = true;
-      this.timelinePatientSearchLoading = true;
       this.timelinePatientSearchTimer = setTimeout(async () => {
+        this.timelinePatientSearchLoading = true;
         try {
           const { data } = await axios.get('/api/patients/search', { params });
           this.timelinePatientSearchResults = Array.isArray(data) ? data : [];
@@ -5928,29 +6133,27 @@ export default {
       const phone = (row.phone || "").trim();
 
       if (!phone) return;
+      const isTimelineDraft = row === this.activeTimelineDraft;
 
       try {
         const res = await axios.get(
-          `/api/patients/find-by-phone/${phone}`
+          `/api/patients/find-by-phone/${encodeURIComponent(phone)}`
         );
 
         const patient = res.data;
 
         if (!patient) {
-          await this.persistDirectAppointment(row);
+          if (!isTimelineDraft) await this.persistDirectAppointment(row);
           return;
         }
         this.applyPatientToAppointment(row, patient);
-        await this.persistDirectAppointment(row);
-
-        // اگر خواستی نام هم داخل توضیحات بیاد:
-        // row.description = patient.first_name || "";
+        if (!isTimelineDraft) await this.persistDirectAppointment(row);
 
       } catch (e) {
         if (e.response?.status !== 404) {
           console.error("خطا در دریافت اطلاعات بیمار", e);
         }
-        await this.persistDirectAppointment(row);
+        if (!isTimelineDraft) await this.persistDirectAppointment(row);
       }
     },
 
@@ -10308,6 +10511,7 @@ this.calculateFinalAmount(row)
       const busyRowIds = new Set([
         this.activeRowActionMenu,
         this.tablePatientSearchRowId,
+        this.tablePhoneSearchRowId,
         this.editingPatientNameRowId,
         this.highlightedRowId
       ].filter(Boolean));
@@ -13771,7 +13975,7 @@ smsColor(val) {
 }
 
 .timeline-form-grid.patient-search-open{position:relative;z-index:500}.timeline-patient-search-field{position:relative;z-index:510}.timeline-patient-results{position:absolute;z-index:520;top:calc(100% + 7px);right:0;left:0;max-height:310px;overflow:auto;padding:7px;border:1px solid #dbeafe;border-radius:14px;background:#fff;box-shadow:0 18px 45px rgba(15,23,42,.2)}.timeline-patient-result{width:100%;display:flex;align-items:center;gap:11px;padding:9px;border:0;border-radius:11px;background:#fff;color:#0f172a;font-family:inherit;text-align:right;cursor:pointer}.timeline-patient-result:hover{background:#eff6ff}.timeline-patient-result-info{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}.timeline-patient-result-info strong{overflow:hidden;font-size:13px;font-weight:1000;text-overflow:ellipsis;white-space:nowrap}.timeline-patient-result-info small{color:#64748b;font-size:10px;font-weight:800}.timeline-patient-result-info small b{padding:0 3px;color:#cbd5e1}.timeline-patient-result em{flex:0 0 auto;padding:3px 7px;border-radius:999px;background:#f1f5f9;color:#64748b;font-size:9px;font-style:normal;font-weight:1000}.timeline-patient-result em.level-problematic{background:#fee2e2;color:#dc2626}.timeline-patient-result em.level-blue{background:#dbeafe;color:#2563eb}.timeline-patient-result em.level-gold{background:#fef3c7;color:#a16207}.timeline-patient-search-state{padding:18px;color:#64748b;font-size:12px;font-weight:800;text-align:center}
-.appointment-patient-name:has(.table-patient-results){position:relative;z-index:600}.main-schedule-table tbody tr.data-row:has(.table-patient-results),.main-schedule-table tbody tr.data-row>td:has(.table-patient-results){position:relative;z-index:599;overflow:visible!important}.table-patient-results{top:calc(100% + 5px);right:0;left:auto;width:min(390px,80vw);max-height:280px;text-align:right}.table-patient-results .timeline-patient-result{min-height:54px}.table-patient-results .timeline-patient-result-info strong{font-size:12px}
+.appointment-patient-name:has(.table-patient-results),.appointment-patient-phone:has(.table-patient-results){position:relative;z-index:600}.main-schedule-table tbody tr.data-row:has(.table-patient-results),.main-schedule-table tbody tr.data-row>td:has(.table-patient-results){position:relative;z-index:599;overflow:visible!important}.table-patient-results{top:calc(100% + 5px);right:0;left:auto;width:min(390px,80vw);max-height:280px;text-align:right}.table-patient-results .timeline-patient-result{min-height:54px}.table-patient-results .timeline-patient-result-info strong{font-size:12px}
 .timeline-quick-team{position:relative;z-index:1;display:grid;grid-template-columns:1.35fr 1fr;gap:14px;padding:18px;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(135deg,#f8fbff,#f0fdf4)}.timeline-quick-team label{min-width:0;display:flex;flex-direction:column;gap:8px;color:#334155;font-size:12px;font-weight:1000}.timeline-quick-team select{width:100%;height:42px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-family:inherit}.timeline-sms-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.timeline-sms-options>label{display:flex;align-items:center;gap:11px;padding:13px 14px;border:1px solid #e2e8f0;border-radius:13px;background:#fff;cursor:pointer;transition:.18s}.timeline-sms-options>label:hover,.timeline-sms-options>label.active{border-color:#60a5fa;background:#eff6ff;box-shadow:0 5px 14px rgba(37,99,235,.08)}.timeline-sms-options input{width:18px!important;height:18px!important;flex:0 0 18px;accent-color:#2563eb}.timeline-sms-options span{display:flex;flex-direction:column;gap:3px}.timeline-sms-options b{color:#1e293b;font-size:12px}.timeline-sms-options small{color:#64748b;font-size:10px;font-weight:700}@media(max-width:700px){.timeline-quick-team,.timeline-sms-options{grid-template-columns:1fr}}
 .timeline-doctor-multiselect{position:relative;z-index:80;min-height:44px;color:#1e293b;font-family:inherit;font-size:12px;direction:rtl}.timeline-doctor-multiselect .multiselect__select{right:auto;left:1px;width:38px;height:42px}.timeline-doctor-multiselect .multiselect__tags{min-height:44px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px 5px 40px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;text-align:right}.timeline-doctor-multiselect.multiselect--active .multiselect__tags{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.12)}.timeline-doctor-multiselect .multiselect__tag{display:inline-flex;align-items:center;gap:6px;margin:0;padding:6px 9px 6px 27px;border-radius:8px;background:#dbeafe;color:#1d4ed8;font-size:11px;font-weight:900;line-height:1.2}.timeline-doctor-multiselect .multiselect__tag-icon{right:auto;left:0;width:24px;border-radius:8px 0 0 8px}.timeline-doctor-multiselect .multiselect__tag-icon::after{color:#1d4ed8}.timeline-doctor-multiselect .multiselect__tag-icon:hover{background:#bfdbfe}.timeline-doctor-multiselect .multiselect__input,.timeline-doctor-multiselect .multiselect__placeholder{width:auto!important;min-width:150px!important;height:28px!important;min-height:28px!important;margin:0!important;padding:4px 2px!important;border:0!important;background:transparent!important;color:#64748b!important;font-family:inherit!important;font-size:11px!important;text-align:right!important;direction:rtl!important;box-shadow:none!important}.timeline-doctor-multiselect .multiselect__content-wrapper{top:calc(100% + 6px);max-height:230px!important;overflow:auto;border:1px solid #dbeafe;border-radius:11px;background:#fff;box-shadow:0 16px 38px rgba(15,23,42,.18);direction:rtl;text-align:right}.timeline-doctor-multiselect .multiselect__content{width:100%;padding:5px}.timeline-doctor-multiselect .multiselect__option{min-height:40px;padding:10px 12px;border-radius:8px;color:#334155;font-size:12px;font-weight:800;text-align:right}.timeline-doctor-multiselect .multiselect__option--highlight,.timeline-doctor-multiselect .multiselect__option--selected.multiselect__option--highlight{background:#eff6ff;color:#1d4ed8}.timeline-doctor-multiselect .multiselect__option--selected{background:#dbeafe;color:#1d4ed8;font-weight:1000}.timeline-doctor-multiselect .multiselect__option::after{left:10px;right:auto;background:transparent!important;color:inherit!important;font-size:10px}
 .timeline-doctor-multiselect .multiselect__tags{min-height:46px!important;display:flex!important;align-items:center!important;gap:6px!important;flex-wrap:wrap!important;padding:6px 10px 6px 42px!important;overflow:visible!important}
