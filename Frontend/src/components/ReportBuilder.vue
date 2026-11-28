@@ -84,17 +84,16 @@
           <div class="rb-icon">▤</div>
           <div>
             <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">قالب شخصی را انتخاب کنید، فیلدها را عوض کنید، «ذخیره» همان قالب را به‌روز می‌کند — قالب جدید ساخته نمی‌شود.</div>
+            <div class="rb-sub">هر قالب را انتخاب کنید، فیلدها را عوض کنید، «ذخیره» همان گزارش را نگه می‌دارد (آماده‌ها با اولین ذخیره قابل ویرایش می‌شوند).</div>
           </div>
         </div>
         <div class="rb-builder-actions">
-          <!-- انتخاب قالب شخصی = حالت ویرایش همان id؛ دکمه فقط «ذخیره» (PUT) است نه ذخیرهٔ شخصی/جدید -->
           <div
-            v-if="activeCustomEditLabel"
+            v-if="editingDisplayLabel"
             class="rb-editing-chip"
-            title="تغییرات روی همین قالب شخصی ذخیره می‌شود"
+            :title="editingCustomId ? 'تغییرات روی همین قالب ذخیره می‌شود' : 'با ذخیره، نسخهٔ قابل‌ویرایش همین گزارش ساخته می‌شود'"
           >
-            <span>ویرایش: {{ activeCustomEditLabel }}</span>
+            <span>ویرایش: {{ editingDisplayLabel }}</span>
             <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
             <button
               type="button"
@@ -102,20 +101,6 @@
               :disabled="!cols.length || presetSaving"
               @click.stop="saveFromEditBar"
             >{{ presetSaving ? '…' : 'ذخیره' }}</button>
-          </div>
-          <div
-            v-else-if="editingPreset && editingIsSystem"
-            class="rb-editing-chip"
-            title="ویرایش قالب آماده — ذخیره، نسخهٔ شخصی می‌سازد"
-          >
-            <span>آماده ← شخصی: {{ editingPreset.label }}</span>
-            <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
-            <button
-              type="button"
-              class="rb-editing-save"
-              :disabled="!cols.length || presetSaving"
-              @click.stop="saveFromEditBar"
-            >{{ presetSaving ? '…' : 'ذخیره شخصی' }}</button>
           </div>
           <div
             v-else
@@ -139,23 +124,11 @@
       </div>
       <div class="rb-presets">
         <div v-for="p in visiblePresets" :key="p.id" class="rb-preset"
-             :class="{ 'rb-preset--on': samePresetId(activePreset, p.id) || samePresetId(editingPresetId, p.id), 'rb-preset--dirty': samePresetId(boundCustomPresetId, p.id) && isBoundCustomDirty }"
+             :class="{ 'rb-preset--on': isPresetChipActive(p), 'rb-preset--dirty': samePresetId(boundCustomPresetId, p.id) && isBoundCustomDirty }"
              @click="selectPreset(p)">
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
-          <button
-            v-if="isSystemPreset(p)"
-            type="button"
-            class="rb-presetedit"
-            title="ذخیره به‌عنوان قالب شخصی"
-            aria-label="ذخیره به‌عنوان قالب شخصی"
-            @click.stop="startEditPreset(p)"
-          >
-            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false">
-              <path fill="currentColor" d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25zm16.71-11.46a1 1 0 0 0 0-1.41l-2.09-2.09a1 1 0 0 0-1.41 0l-1.83 1.83 3.5 3.5 1.83-1.83z"/>
-            </svg>
-          </button>
           <span class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
         </div>
       </div>
@@ -613,6 +586,7 @@ const PRESETS = [
 const SYSTEM_PRESET_IDS = new Set(PRESETS.map(p => p.id));
 const LOCAL_PRESETS_KEY = 'report-builder-custom-presets';
 const LOCAL_PRESETS_MIGRATED_KEY = 'report-builder-custom-presets-migrated';
+const SYSTEM_FORKS_KEY = 'report-builder-system-forks';
 // همهٔ فیلدهای «کمتر/بیشتر/دقیقاً برابر با» با پیش‌فرض «eq» (نمایش: دقیقاً برابر با).
 const defaultComparators = () => Object.fromEntries(FIELDS.filter(f => f.type === 'compare').map(f => [f.id, 'eq']));
 const REPORT_SOURCES = [
@@ -690,6 +664,8 @@ export default {
       custom: [], removed: [], activePreset: null, editingPresetId: null,
       // شناسهٔ قالب شخصیِ در حال ویرایش — جدا از editingPresetId تا PUT همیشه همان ردیف را بزند نه POST تکراری.
       editingCustomId: null,
+      editingSystemId: null,
+      systemForks: {},
       boundCustomPresetId: null, dirtySavePromptDismissed: false, skipPresetSaveConfirm: false,
       newOpen: false, newName: '', confirm: null, presetSaving: false,
       migratePrompt: null, migrateBusy: false, presetsLoading: false, presetError: '',
@@ -711,17 +687,30 @@ export default {
       return out;
     },
     visiblePresets() {
-      return PRESETS.filter(p => this.removed.indexOf(p.id) === -1).concat(this.custom);
+      const forks = this.systemForks || {};
+      const forkIds = new Set(Object.values(forks).map(String));
+      const system = PRESETS
+        .filter(p => this.removed.indexOf(p.id) === -1)
+        .map(p => {
+          const forkId = forks[String(p.id)];
+          const fork = forkId ? this.custom.find(c => this.samePresetId(c.id, forkId)) : null;
+          if (!fork) return p;
+          return { ...p, fields: fork.fields, scope: fork.scope || p.scope, _forkId: fork.id };
+        });
+      const customs = this.custom.filter(p => !forkIds.has(String(p.id)));
+      return system.concat(customs);
     },
     editingPreset() {
       if (!this.editingPresetId) return null;
-      return this.visiblePresets.find(p => this.samePresetId(p.id, this.editingPresetId)) || null;
+      return this.visiblePresets.find(p => this.samePresetId(p.id, this.editingPresetId))
+        || PRESETS.find(p => this.samePresetId(p.id, this.editingPresetId))
+        || this.custom.find(p => this.samePresetId(p.id, this.editingPresetId))
+        || null;
     },
     editingIsSystem() {
-      return !!this.editingPreset && this.isSystemPreset(this.editingPreset);
+      return !!this.editingSystemId || (!!this.editingPreset && this.isSystemPreset(this.editingPreset) && !this.editingCustomId);
     },
     editingIsCustom() {
-      // editingCustomId منبع حقیقت است؛ اگر فقط به isSystemPreset تکیه کنیم ممکن است find از دست برود و POST تکراری زده شود.
       return !!this.editingCustomId;
     },
     boundCustomPreset() {
@@ -732,10 +721,10 @@ export default {
       if (!this.editingCustomId) return null;
       return this.custom.find(p => this.samePresetId(p.id, this.editingCustomId)) || null;
     },
-    /** برچسب قالب شخصیِ فعال برای نوار «ذخیره» — با انتخاب چیپ هم پر می‌شود. */
-    activeCustomEditLabel() {
+    editingDisplayLabel() {
       return this.editingCustomPreset?.label
         || this.boundCustomPreset?.label
+        || this.editingPreset?.label
         || null;
     },
     isBoundCustomDirty() {
@@ -744,26 +733,22 @@ export default {
       return !this.presetMatchesCurrent(preset);
     },
     showDirtySavePrompt() {
-      // اگر نوار ذخیرهٔ همان قالب دیده می‌شود، بنر جدا لازم نیست.
-      if (this.activeCustomEditLabel) return false;
+      if (this.editingDisplayLabel) return false;
       return !!this.boundCustomPreset
         && this.isBoundCustomDirty
         && !this.dirtySavePromptDismissed
         && !this.newOpen;
     },
     saveActionLabel() {
-      if (this.editingCustomId || this.boundCustomPresetId) return 'ذخیره';
-      if (this.editingIsSystem) return 'ذخیره به‌عنوان قالب شخصی';
+      if (this.editingPresetId || this.editingCustomId || this.boundCustomPresetId) return 'ذخیره';
       return 'اضافه به گزارش‌ساز';
     },
     saveModalTitle() {
-      if (this.editingIsCustom) return 'ویرایش قالب ذخیره‌شده';
-      if (this.editingIsSystem) return 'ذخیره نسخه از قالب آماده';
+      if (this.editingIsCustom || this.editingSystemId) return 'ذخیره تغییرات قالب';
       return 'اضافه به گزارش‌ساز';
     },
     saveModalConfirmLabel() {
-      if (this.editingIsCustom) return 'ذخیره تغییرات';
-      if (this.editingIsSystem) return 'ساخت قالب شخصی';
+      if (this.editingIsCustom || this.editingSystemId) return 'ذخیره';
       return 'ذخیره قالب';
     },
     birthYears() {
@@ -961,14 +946,52 @@ export default {
     clearEditingState() {
       this.editingPresetId = null;
       this.editingCustomId = null;
+      this.editingSystemId = null;
       this.newOpen = false;
     },
+    loadSystemForks() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SYSTEM_FORKS_KEY) || '{}');
+        this.systemForks = raw && typeof raw === 'object' ? raw : {};
+      } catch (_) { this.systemForks = {}; }
+    },
+    rememberSystemFork(systemId, customId) {
+      if (!systemId || !customId) return;
+      this.systemForks = { ...this.systemForks, [String(systemId)]: String(customId) };
+      try { localStorage.setItem(SYSTEM_FORKS_KEY, JSON.stringify(this.systemForks)); } catch (_) {}
+    },
+    reconcileSystemForks() {
+      const next = { ...(this.systemForks || {}) };
+      PRESETS.forEach(sys => {
+        const key = String(sys.id);
+        if (next[key] && this.findCustomPreset(next[key])) return;
+        const matches = this.custom.filter(c =>
+          c.label === sys.label && (c.scope || 'appointments') === (sys.scope || 'appointments')
+        );
+        if (!matches.length) { delete next[key]; return; }
+        next[key] = String(matches[matches.length - 1].id);
+      });
+      this.systemForks = next;
+      try { localStorage.setItem(SYSTEM_FORKS_KEY, JSON.stringify(this.systemForks)); } catch (_) {}
+    },
+    findSystemFork(systemId) {
+      const customId = this.systemForks[String(systemId)];
+      return customId ? this.findCustomPreset(customId) : null;
+    },
+    isPresetChipActive(p) {
+      if (!p) return false;
+      if (this.samePresetId(this.activePreset, p.id) || this.samePresetId(this.editingPresetId, p.id)) return true;
+      if (this.isSystemPreset(p) && this.editingCustomId) {
+        const forkId = this.systemForks[String(p.id)];
+        if (forkId && this.samePresetId(forkId, this.editingCustomId)) return true;
+      }
+      return false;
+    },
     onFiltersMutated() {
-      // قالب شخصی بازمانده را رها نکن تا بتوانیم پیشنهاد ذخیره بدهیم؛ قالب آماده مثل قبل از حالت انتخاب خارج می‌شود.
-      if (this.editingPresetId || this.boundCustomPresetId) return;
+      if (this.editingPresetId || this.boundCustomPresetId || this.editingSystemId) return;
       this.activePreset = null;
     },
-    async applyPreset(p, { keepEditing = false, enterCustomEdit = false } = {}) {
+    async applyPreset(p) {
       if (this.boundCustomPresetId && this.isBoundCustomDirty && !this.samePresetId(this.boundCustomPresetId, p.id) && !this.dirtySavePromptDismissed) {
         if (window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) {
           const saved = await this.confirmDirtySave();
@@ -977,60 +1000,69 @@ export default {
           this.dirtySavePromptDismissed = true;
         }
       }
-      const s = {};
-      p.fields.forEach(id => { s[id] = true; });
-      this.show = s; this.activePreset = p.id; this.page = 1;
+      const show = {};
+      p.fields.forEach(id => { show[id] = true; });
+      this.show = show; this.activePreset = p.id; this.page = 1;
       this.reportScope = p.scope || 'appointments';
       this.bindCustomPreset(p);
-
-      const isCustom = !this.isSystemPreset(p);
-      // انتخاب چیپ شخصی = ورود به ویرایش همان id تا «ذخیره» PUT بزند، نه POST جدید.
-      if (isCustom && (enterCustomEdit || !keepEditing)) {
-        this.editingPresetId = p.id;
-        this.editingCustomId = String(p.id);
-        this.newName = p.label || '';
-        this.filtersOpen = true;
-      } else if (!keepEditing && !isCustom) {
-        this.clearEditingState();
-      } else if (!keepEditing && this.editingPresetId && !this.samePresetId(this.editingPresetId, p.id)) {
-        this.clearEditingState();
-      }
       return true;
     },
-    /** کلیک روی چیپ: شخصی → ویرایش همان قالب؛ آماده → فقط اعمال فیلدها. */
-    async selectPreset(p) {
+    enterEditForPreset(p) {
       if (!p) return;
-      if (this.isSystemPreset(p)) {
-        await this.applyPreset(p, { keepEditing: false, enterCustomEdit: false });
-        return;
-      }
-      await this.applyPreset(p, { enterCustomEdit: true });
-    },
-    async startEditPreset(p) {
-      if (!p || !Array.isArray(p.fields) || !p.fields.length) return;
-      if (!this.isSystemPreset(p)) {
-        await this.selectPreset(p);
-        return;
-      }
-      const ok = await this.applyPreset(p, { keepEditing: true, enterCustomEdit: false });
-      if (ok === false) return;
       this.editingPresetId = p.id;
-      this.editingCustomId = null;
       this.filtersOpen = true;
-      this.newName = `${p.label} (شخصی)`;
+      this.newName = p.label || '';
+      if (this.isSystemPreset(p)) {
+        this.editingCustomId = null;
+        this.editingSystemId = String(p.id);
+        this.boundCustomPresetId = null;
+      } else {
+        this.editingCustomId = String(p.id);
+        this.editingSystemId = null;
+        this.boundCustomPresetId = String(p.id);
+      }
     },
+    async selectPreset(p) {
+      if (!p || !Array.isArray(p.fields) || !p.fields.length) return;
+      if (this.isSystemPreset(p)) {
+        const fork = this.findSystemFork(p.id);
+        if (fork) {
+          if ((await this.applyPreset(fork)) === false) return;
+          this.enterEditForPreset(fork);
+          this.editingSystemId = String(p.id);
+          return;
+        }
+        if ((await this.applyPreset(p)) === false) return;
+        this.enterEditForPreset(p);
+        return;
+      }
+      if ((await this.applyPreset(p)) === false) return;
+      this.enterEditForPreset(p);
+    },
+    async startEditPreset(p) { await this.selectPreset(p); },
     cancelEditPreset() {
       const custom = this.editingCustomPreset || this.boundCustomPreset;
+      const systemId = this.editingSystemId;
       this.clearEditingState();
-      // انصراف از ویرایش شخصی: فیلدها به نسخهٔ ذخیره‌شده برگردند، انتخاب چیپ بماند بدون نوار ذخیره.
       if (custom) {
-        const s = {};
-        custom.fields.forEach(id => { s[id] = true; });
-        this.show = s;
+        const show = {};
+        custom.fields.forEach(id => { show[id] = true; });
+        this.show = show;
         this.activePreset = custom.id;
         this.reportScope = custom.scope || 'appointments';
         this.boundCustomPresetId = String(custom.id);
         this.dirtySavePromptDismissed = true;
+        return;
+      }
+      if (systemId) {
+        const system = PRESETS.find(x => this.samePresetId(x.id, systemId));
+        if (system) {
+          const show = {};
+          system.fields.forEach(id => { show[id] = true; });
+          this.show = show;
+          this.activePreset = system.id;
+          this.reportScope = system.scope || 'appointments';
+        }
       }
     },
     saveFromEditBar() {
@@ -1043,41 +1075,89 @@ export default {
         this.updateCustomPresetInPlace(customId, this.newName);
         return;
       }
-      // قالب آماده → فقط ساخت نسخهٔ شخصی جدید (modal)
+      if (this.editingSystemId) {
+        const system = PRESETS.find(x => this.samePresetId(x.id, this.editingSystemId));
+        this.newName = this.newName.trim() || system?.label || 'قالب بدون نام';
+        if (!window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) return;
+        this.saveSystemPresetAsEditable(this.editingSystemId, this.newName);
+        return;
+      }
       this.openSaveModal();
     },
     async confirmDirtySave() {
-      const preset = this.boundCustomPreset || this.editingCustomPreset;
-      if (!preset || !this.cols.length || this.presetSaving) return false;
-      this.editingPresetId = preset.id;
-      this.editingCustomId = String(preset.id);
-      this.newName = preset.label || '';
-      return await this.updateCustomPresetInPlace(preset.id, this.newName);
+      const customId = this.editingCustomId || this.boundCustomPresetId;
+      if (customId) {
+        const preset = this.findCustomPreset(customId);
+        if (!preset || !this.cols.length || this.presetSaving) return false;
+        this.newName = preset.label || '';
+        return await this.updateCustomPresetInPlace(preset.id, this.newName);
+      }
+      if (this.editingSystemId) {
+        const system = PRESETS.find(x => this.samePresetId(x.id, this.editingSystemId));
+        this.newName = system?.label || this.newName || 'قالب بدون نام';
+        return await this.saveSystemPresetAsEditable(this.editingSystemId, this.newName);
+      }
+      return false;
     },
-    dismissDirtySave() {
-      this.dirtySavePromptDismissed = true;
-    },
+    dismissDirtySave() { this.dirtySavePromptDismissed = true; },
     openSaveModal() {
       const customId = this.editingCustomId || this.boundCustomPresetId;
       if (customId) {
-        // ویرایش شخصی نباید از modal به POST بیفتد.
         const preset = this.findCustomPreset(customId);
         this.newName = this.newName.trim() || preset?.label || '';
         if (!window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) return;
         this.updateCustomPresetInPlace(customId, this.newName);
         return;
       }
-      if (this.editingPreset) {
-        this.newName = this.editingIsSystem
-          ? (this.newName.trim() || `${this.editingPreset.label} (شخصی)`)
-          : (this.newName.trim() || this.editingPreset.label);
-      } else {
-        this.newName = '';
+      if (this.editingSystemId) {
+        const system = PRESETS.find(x => this.samePresetId(x.id, this.editingSystemId));
+        this.newName = this.newName.trim() || system?.label || '';
+        if (!window.confirm('می‌خواهید این تغییرات ذخیره شود؟')) return;
+        this.saveSystemPresetAsEditable(this.editingSystemId, this.newName);
+        return;
       }
+      this.newName = '';
       this.newOpen = true;
     },
-    closeSaveModal() {
-      this.newOpen = false;
+    closeSaveModal() { this.newOpen = false; },
+    async saveSystemPresetAsEditable(systemId, nameOverride = null) {
+      const fields = this.cols.map(c => c.key);
+      if (!fields.length || this.presetsLoading || this.presetSaving) return false;
+      const system = PRESETS.find(x => this.samePresetId(x.id, systemId));
+      if (!system) return false;
+      const existingFork = this.findSystemFork(systemId);
+      if (existingFork) {
+        this.editingCustomId = String(existingFork.id);
+        this.boundCustomPresetId = String(existingFork.id);
+        return await this.updateCustomPresetInPlace(existingFork.id, nameOverride || existingFork.label);
+      }
+      const name = String(nameOverride ?? this.newName).trim() || system.label || 'قالب بدون نام';
+      this.presetSaving = true;
+      try {
+        const { data } = await axios.post('/api/report-builder/templates', {
+          name, source: this.reportScope, columns: fields,
+        });
+        const saved = this.normalizeServerPreset(data?.template || {});
+        if (!saved.id || !saved.fields.length) throw new Error('invalid template');
+        const without = this.custom.filter(x => !this.samePresetId(x.id, saved.id) && !(x.localOnly && x.label === saved.label && x.scope === saved.scope));
+        this.custom = without.concat([saved]);
+        this.rememberSystemFork(systemId, saved.id);
+        this.activePreset = systemId;
+        this.boundCustomPresetId = String(saved.id);
+        this.editingPresetId = systemId;
+        this.editingCustomId = String(saved.id);
+        this.editingSystemId = String(systemId);
+        this.dirtySavePromptDismissed = false;
+        this.newOpen = false;
+        this.newName = saved.label || name;
+        return true;
+      } catch (error) {
+        console.warn('ذخیره نسخهٔ قابل‌ویرایش قالب آماده ناموفق بود.', error);
+        window.alert(error.response?.data?.message || 'ذخیره قالب انجام نشد.');
+        return false;
+      } finally {
+        this.presetSaving = false;
+      }
     },
     normalizeServerPreset(template) {
       const fields = Array.isArray(template?.fields)
@@ -1126,6 +1206,7 @@ export default {
           ? data.templates.map(t => this.normalizeServerPreset(t)).filter(p => p.id && p.fields.length)
           : [];
         this.custom = server;
+        this.reconcileSystemForks();
         await this.maybeMigrateLocalPresets(server);
       } catch (error) {
         console.warn('قالب‌های گزارش‌ساز از سرور خوانده نشد.', error);
@@ -1133,6 +1214,7 @@ export default {
         // فقط اگر هنوز مهاجرت نشده، موقت از localStorage نشان بده.
         if (localStorage.getItem(LOCAL_PRESETS_MIGRATED_KEY) !== '1') {
           this.custom = this.readLocalPresets();
+          this.reconcileSystemForks();
         }
       } finally {
         this.presetsLoading = false;
@@ -1270,29 +1352,17 @@ export default {
       }
     },
     async savePreset() {
-      // اگر در حال ویرایش قالب شخصی هستیم، هرگز POST نزن — همیشه همان id را PUT کن.
       const customId = this.editingCustomId || this.boundCustomPresetId;
-      if (customId) {
-        return this.updateCustomPresetInPlace(customId, this.newName);
-      }
-
+      if (customId) return this.updateCustomPresetInPlace(customId, this.newName);
+      if (this.editingSystemId) return this.saveSystemPresetAsEditable(this.editingSystemId, this.newName);
       const fields = this.cols.map(c => c.key);
       if (!fields.length || this.presetsLoading || this.presetSaving) return false;
       const name = this.newName.trim() || 'قالب بدون نام';
-      const editing = this.editingPreset;
-      const skipConfirm = this.skipPresetSaveConfirm;
       this.skipPresetSaveConfirm = false;
-
-      if (!skipConfirm && editing && this.isSystemPreset(editing) && !window.confirm(
-        `قالب آمادهٔ «${editing.label}» داخلی است و بازنویسی نمی‌شود. نسخهٔ شخصی «${name}» ساخته شود؟`
-      )) return false;
-
       this.presetSaving = true;
       try {
         const { data } = await axios.post('/api/report-builder/templates', {
-          name,
-          source: this.reportScope,
-          columns: fields,
+          name, source: this.reportScope, columns: fields,
         });
         const saved = this.normalizeServerPreset(data?.template || {});
         if (!saved.id || !saved.fields.length) throw new Error('invalid template');
@@ -1300,9 +1370,12 @@ export default {
         this.custom = without.concat([saved]);
         this.activePreset = saved.id;
         this.boundCustomPresetId = String(saved.id);
+        this.editingPresetId = saved.id;
+        this.editingCustomId = String(saved.id);
+        this.editingSystemId = null;
         this.dirtySavePromptDismissed = false;
-        this.clearEditingState();
-        this.newName = '';
+        this.newOpen = false;
+        this.newName = saved.label || name;
         return true;
       } catch (error) {
         console.warn('ذخیره قالب گزارش‌ساز ناموفق بود.', error);
@@ -1591,7 +1664,12 @@ export default {
     }
   },
   watch: { assistantRequest: { handler(value) { this.applyAssistantRequest(value); }, deep: false } },
-  mounted() { this.loadCustomPresets(); this.loadReportOptions(); this.applyAssistantRequest(this.assistantRequest); },
+  mounted() {
+    this.loadSystemForks();
+    this.loadCustomPresets();
+    this.loadReportOptions();
+    this.applyAssistantRequest(this.assistantRequest);
+  },
   beforeUnmount() { clearTimeout(this.timer); this.unsubscribeReport?.(); },
   beforeDestroy() { clearTimeout(this.timer); this.unsubscribeReport?.(); }
 };
