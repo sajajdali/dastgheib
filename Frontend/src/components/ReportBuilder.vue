@@ -84,20 +84,29 @@
           <div class="rb-icon">▤</div>
           <div>
             <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">قالب‌های ذخیره‌شده — با انتخاب هر قالب، فیلدهای آن اعمال می‌شوند</div>
+            <div class="rb-sub">قالب‌های ذخیره‌شده — انتخاب برای اعمال، ✎ برای ویرایش و ذخیرهٔ دوباره روی همان قالب</div>
           </div>
         </div>
-        <div class="rb-btn rb-btn--dashed rb-push" role="button" tabindex="0" @click.stop="newOpen = true" @keydown.enter.stop="newOpen = true">
-          <span class="rb-plus">＋</span><span>اضافه به گزارش‌ساز</span>
+        <div class="rb-builder-actions">
+          <div v-if="editingPreset" class="rb-editing-chip" title="در حال ویرایش قالب ذخیره‌شده">
+            <span>ویرایش: {{ editingPreset.label }}</span>
+            <button type="button" class="rb-editing-cancel" @click.stop="cancelEditPreset">انصراف</button>
+          </div>
+          <div class="rb-btn rb-btn--dashed rb-push" role="button" tabindex="0"
+               @click.stop="openSaveModal()" @keydown.enter.stop="openSaveModal()">
+            <span class="rb-plus">{{ editingPreset ? '✎' : '＋' }}</span>
+            <span>{{ editingPreset ? 'ذخیره تغییرات قالب' : 'اضافه به گزارش‌ساز' }}</span>
+          </div>
         </div>
       </div>
       <div class="rb-presets">
         <div v-for="p in visiblePresets" :key="p.id" class="rb-preset"
-             :class="{ 'rb-preset--on': activePreset === p.id }" @click="applyPreset(p)">
+             :class="{ 'rb-preset--on': activePreset === p.id || editingPresetId === p.id }" @click="applyPreset(p)">
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <span class="rb-presetcount">{{ reportSourceLabel(p.scope) }}</span>
-          <span class="rb-presetx" @click.stop="askRemove(p)">✕</span>
+          <span v-if="isEditablePreset(p)" class="rb-presetedit" title="ویرایش قالب" @click.stop="startEditPreset(p)">✎</span>
+          <span class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
         </div>
       </div>
     </div>
@@ -366,27 +375,32 @@
       </div>
     </div>
 
-    <!-- ذخیره قالب در گزارش‌ساز -->
-    <div v-if="newOpen" class="rb-scrim" @click="newOpen = false">
+    <!-- ذخیره / به‌روزرسانی قالب در گزارش‌ساز -->
+    <div v-if="newOpen" class="rb-scrim" @click="closeSaveModal">
       <div class="rb-modal rb-modal--sm" @click.stop>
         <div class="rb-modalhead">
-          <div class="rb-modaltitle">اضافه به گزارش‌ساز</div>
-          <div class="rb-x rb-push" @click="newOpen = false">✕</div>
+          <div class="rb-modaltitle">{{ editingPreset ? 'ویرایش قالب ذخیره‌شده' : 'اضافه به گزارش‌ساز' }}</div>
+          <div class="rb-x rb-push" @click="closeSaveModal">✕</div>
         </div>
         <div class="rb-modalpad">
           <label class="rb-stack"><span class="rb-minilabel">نام قالب</span>
             <input class="rb-input" v-model="newName" placeholder="مثلاً: گزارش ماهانه لیزر" /></label>
           <div class="rb-summary">
-            <div class="rb-minilabel">فیلدهای این قالب — {{ pd(cols.length) }} فیلد</div>
+            <div class="rb-minilabel">فیلدهای این قالب — {{ pd(cols.length) }} فیلد · {{ reportSourceLabel(reportScope) }}</div>
             <div v-if="cols.length" class="rb-chips">
               <span v-for="c in cols" :key="c.key" class="rb-chip">{{ c.label }}</span>
             </div>
             <div v-else class="rb-sub">ابتدا تیک «نمایش» فیلدهای موردنظر را در بالا بزنید.</div>
           </div>
+          <div v-if="editingPreset" class="rb-update-note">
+            تغییرات روی همین قالب («{{ editingPreset.label }}») ذخیره می‌شود؛ شناسه عوض نمی‌شود.
+          </div>
           <div class="rb-modalactions">
-            <div class="rb-btn rb-btn--ghost rb-flex" @click="newOpen = false">انصراف</div>
-            <div class="rb-btn rb-flex" :class="cols.length ? 'rb-btn--teal' : 'rb-btn--disabled'"
-                 :aria-disabled="!cols.length" @click.stop="savePreset">ذخیره قالب</div>
+            <div class="rb-btn rb-btn--ghost rb-flex" @click="closeSaveModal">انصراف</div>
+            <div class="rb-btn rb-flex" :class="cols.length && !presetSaving ? 'rb-btn--teal' : 'rb-btn--disabled'"
+                 :aria-disabled="!cols.length || presetSaving" @click.stop="savePreset">
+              {{ presetSaving ? 'در حال ذخیره…' : (editingPreset ? 'ذخیره تغییرات' : 'ذخیره قالب') }}
+            </div>
           </div>
         </div>
       </div>
@@ -620,8 +634,8 @@ export default {
       reportCalY: initialReportDate.from[0], reportCalM: initialReportDate.from[1], builtReportDate: null,
       calY: currentJalaliYear() - 30, calM: 1,
       pickerId: null, pickerSearch: '', rangeId: null,
-      custom: [], removed: [], activePreset: null,
-      newOpen: false, newName: '', confirm: null,
+      custom: [], removed: [], activePreset: null, editingPresetId: null,
+      newOpen: false, newName: '', confirm: null, presetSaving: false,
       migratePrompt: null, migrateBusy: false, presetsLoading: false, presetError: '',
       busy: null, busyStep: '', timer: null,
       reportId: null, reportProgress: 0, reportError: '', resultRows: [], totalRows: 0,
@@ -642,6 +656,10 @@ export default {
     },
     visiblePresets() {
       return PRESETS.filter(p => this.removed.indexOf(p.id) === -1).concat(this.custom);
+    },
+    editingPreset() {
+      if (!this.editingPresetId) return null;
+      return this.custom.find(p => p.id === this.editingPresetId) || null;
     },
     birthYears() {
       const years = [];
@@ -805,11 +823,34 @@ export default {
     toggleShow(id) { this.show = Object.assign({}, this.show, { [id]: !this.show[id] }); this.activePreset = null; },
     selectAll() { const s = {}; FIELDS.forEach(f => { s[f.id] = true; }); this.show = s; this.activePreset = null; },
     clearAll() { this.show = {}; this.activePreset = null; },
+    isEditablePreset(p) {
+      return !!p && !SYSTEM_PRESET_IDS.has(p.id) && Array.isArray(p.fields);
+    },
     applyPreset(p) {
       const s = {};
       p.fields.forEach(id => { s[id] = true; });
       this.show = s; this.activePreset = p.id; this.page = 1;
       this.reportScope = p.scope || 'appointments';
+      if (this.editingPresetId && this.editingPresetId !== p.id) this.editingPresetId = null;
+    },
+    startEditPreset(p) {
+      if (!this.isEditablePreset(p)) return;
+      this.applyPreset(p);
+      this.editingPresetId = p.id;
+      this.filtersOpen = true;
+      this.newName = p.label || '';
+      // مدال ذخیره بعد از تغییر فیلدها با «ذخیره تغییرات قالب» باز می‌شود.
+    },
+    cancelEditPreset() {
+      this.editingPresetId = null;
+      this.newOpen = false;
+    },
+    openSaveModal() {
+      this.newName = this.editingPreset ? this.editingPreset.label : '';
+      this.newOpen = true;
+    },
+    closeSaveModal() {
+      this.newOpen = false;
     },
     normalizeServerPreset(template) {
       const fields = Array.isArray(template?.fields)
@@ -938,24 +979,63 @@ export default {
     },
     async savePreset() {
       const fields = this.cols.map(c => c.key);
-      if (!fields.length || this.presetsLoading) return;
+      if (!fields.length || this.presetsLoading || this.presetSaving) return;
       const name = this.newName.trim() || 'قالب بدون نام';
+      const editing = this.editingPreset;
+      if (editing && !window.confirm(
+        editing.localOnly
+          ? `تغییرات روی قالب «${editing.label}» در این مرورگر ذخیره شود؟`
+          : `تغییرات روی همین قالب («${editing.label}») ذخیره شود؟ شناسه عوض نمی‌شود.`
+      )) return;
+
+      this.presetSaving = true;
       try {
-        const { data } = await axios.post('/api/report-builder/templates', {
-          name,
-          source: this.reportScope,
-          columns: fields,
-        });
+        if (editing?.localOnly) {
+          const updated = {
+            ...editing,
+            label: name,
+            scope: this.reportScope,
+            fields,
+            custom: true,
+            localOnly: true,
+          };
+          this.custom = this.custom.map(x => (x.id === editing.id ? updated : x));
+          try {
+            const remaining = this.readLocalPresets().filter(x => x.id !== editing.id).concat([updated]);
+            localStorage.setItem(LOCAL_PRESETS_KEY, JSON.stringify(remaining));
+          } catch (_) { /* ignore */ }
+          this.activePreset = updated.id;
+          this.editingPresetId = null;
+          this.newOpen = false;
+          this.newName = '';
+          return;
+        }
+
+        const { data } = editing
+          ? await axios.put(`/api/report-builder/templates/${editing.id}`, {
+              name,
+              source: this.reportScope,
+              columns: fields,
+            })
+          : await axios.post('/api/report-builder/templates', {
+              name,
+              source: this.reportScope,
+              columns: fields,
+            });
         const saved = this.normalizeServerPreset(data?.template || {});
         if (!saved.id || !saved.fields.length) throw new Error('invalid template');
+        if (editing && saved.id !== editing.id) throw new Error('template id changed');
         const without = this.custom.filter(x => x.id !== saved.id && !(x.localOnly && x.label === saved.label && x.scope === saved.scope));
         this.custom = without.concat([saved]);
         this.activePreset = saved.id;
+        this.editingPresetId = null;
         this.newOpen = false;
         this.newName = '';
       } catch (error) {
         console.warn('ذخیره قالب گزارش‌ساز ناموفق بود.', error);
-        window.alert(error.response?.data?.message || 'ذخیره قالب انجام نشد.');
+        window.alert(error.response?.data?.message || (editing ? 'ذخیره تغییرات قالب انجام نشد.' : 'ذخیره قالب انجام نشد.'));
+      } finally {
+        this.presetSaving = false;
       }
     },
     askRemove(p) { this.confirm = p; },
@@ -966,6 +1046,7 @@ export default {
       if (SYSTEM_PRESET_IDS.has(id)) {
         if (this.removed.indexOf(id) === -1) this.removed.push(id);
         if (this.activePreset === id) this.activePreset = null;
+        if (this.editingPresetId === id) this.editingPresetId = null;
         this.confirm = null;
         return;
       }
@@ -977,6 +1058,7 @@ export default {
           else localStorage.removeItem(LOCAL_PRESETS_KEY);
         } catch (_) { /* ignore */ }
         if (this.activePreset === id) this.activePreset = null;
+        if (this.editingPresetId === id) this.editingPresetId = null;
         this.confirm = null;
         return;
       }
@@ -984,6 +1066,7 @@ export default {
         await axios.delete(`/api/report-builder/templates/${id}`);
         this.custom = this.custom.filter(x => x.id !== id);
         if (this.activePreset === id) this.activePreset = null;
+        if (this.editingPresetId === id) this.editingPresetId = null;
         this.confirm = null;
       } catch (error) {
         console.warn('حذف قالب گزارش‌ساز ناموفق بود.', error);
@@ -1350,6 +1433,17 @@ export default {
   font-size: 12px; color: #5A6675; }
 .rb-dim { margin-inline-start: auto; color: #B6C0C9; font-size: 11px; }
 
+.rb-builder-actions { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rb-builder-actions .rb-push { margin-inline-start: 0; }
+.rb-editing-chip { display: flex; align-items: center; gap: 8px; max-width: min(100%, 280px);
+  padding: 7px 10px; border: 1px solid #CFE3DD; border-radius: 11px; background: #EAF6F3;
+  color: #0E6B5E; font-size: 12px; font-weight: 700; }
+.rb-editing-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rb-editing-cancel { appearance: none; border: 0; background: #fff; color: #5A6675; border-radius: 8px;
+  padding: 4px 8px; font: 700 11px inherit; cursor: pointer; }
+.rb-editing-cancel:hover { color: #C0392B; background: #FDECEA; }
+.rb-update-note { padding: 10px 12px; border-radius: 11px; background: #F1F8F6; border: 1px solid #CFE3DD;
+  color: #315B54; font-size: 12px; line-height: 1.8; }
 .rb-presets { display: flex; flex-wrap: wrap; gap: 10px; }
 .rb-preset { display: flex; align-items: center; gap: 9px; border: 1px solid #E3E9ED; background: #fff;
   color: #46525F; border-radius: 12px; padding: 11px 16px; cursor: pointer; font-size: 13.5px;
@@ -1357,6 +1451,8 @@ export default {
 .rb-preset:hover { border-color: #0E6B5E; }
 .rb-preset--on { background: #E8F3F0; color: #0E6B5E; border-color: #0E6B5E; }
 .rb-presetcount { font-size: 11px; opacity: .7; }
+.rb-presetedit { color: #7C8894; font-size: 13px; margin-inline-start: 2px; }
+.rb-presetedit:hover { color: #0E6B5E; }
 .rb-presetx { color: #B6C0C9; font-size: 12px; }
 .rb-presetx:hover { color: #C0392B; }
 
@@ -1477,6 +1573,9 @@ export default {
 @media (max-width: 700px) {
   .rb-builder-card { padding: 16px; }
   .rb-builder-head { align-items: stretch; flex-direction: column; }
+  .rb-builder-actions { margin-inline-start: 0; width: 100%; }
+  .rb-builder-actions .rb-btn { width: 100%; }
+  .rb-editing-chip { max-width: none; width: 100%; }
   .rb-builder-head .rb-push { margin-inline-start: 0; }
   .rb-report-range-card { padding: 16px; align-items: stretch; flex-direction: column; gap: 14px; }
   .rb-report-range-copy { min-width: 0; }
@@ -1682,15 +1781,28 @@ html body.dark .rb .rb-tab--on,
 html body.dark .rb .rb-day--on,
 html body.dark .rb .rb-day--range:not(.rb-day--on),
 html body.dark .rb .rb-check--on,
+html body.dark .rb .rb-editing-chip,
 html #app.dark .rb .rb-preset--on,
 html #app.dark .rb .rb-pg--on,
 html #app.dark .rb .rb-tab--on,
 html #app.dark .rb .rb-day--on,
 html #app.dark .rb .rb-day--range:not(.rb-day--on),
-html #app.dark .rb .rb-check--on {
+html #app.dark .rb .rb-check--on,
+html #app.dark .rb .rb-editing-chip {
   background: #2a3a52 !important;
   border-color: #4f8cff !important;
   color: #93c5fd !important;
+}
+html body.dark .rb .rb-update-note,
+html #app.dark .rb .rb-update-note {
+  background: #1e2430 !important;
+  border-color: #3a3f4a !important;
+  color: #c5cad3 !important;
+}
+html body.dark .rb .rb-editing-cancel,
+html #app.dark .rb .rb-editing-cancel {
+  background: #121417 !important;
+  color: #c5cad3 !important;
 }
 html body.dark .rb .rb-check,
 html #app.dark .rb .rb-check {

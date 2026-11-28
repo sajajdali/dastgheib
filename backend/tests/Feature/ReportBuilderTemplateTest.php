@@ -49,6 +49,30 @@ class ReportBuilderTemplateTest extends TestCase
         $this->assertSame(0, ReportBuilderTemplate::query()->count());
     }
 
+    public function test_update_preserves_id_and_rewrites_columns(): void
+    {
+        $create = $this->postJson('/api/report-builder/templates', [
+            'name' => 'گزارش هفتگی',
+            'source' => 'appointments',
+            'columns' => ['name', 'family'],
+        ]);
+        $create->assertCreated();
+        $id = $create->json('template.id');
+
+        $update = $this->putJson('/api/report-builder/templates/'.$id, [
+            'name' => 'گزارش هفتگی به‌روز',
+            'source' => 'patients',
+            'columns' => ['fileNo', 'name', 'phone'],
+        ]);
+        $update->assertOk();
+        $this->assertSame($id, $update->json('template.id'));
+        $this->assertSame('گزارش هفتگی به‌روز', $update->json('template.label'));
+        $this->assertSame('patients', $update->json('template.scope'));
+        $this->assertSame(['fileNo', 'name', 'phone'], $update->json('template.fields'));
+        $this->assertSame(1, ReportBuilderTemplate::query()->count());
+        $this->assertSame($id, ReportBuilderTemplate::query()->value('id'));
+    }
+
     public function test_migrate_dedupes_by_client_key_and_fingerprint(): void
     {
         $first = $this->postJson('/api/report-builder/templates/migrate', [
