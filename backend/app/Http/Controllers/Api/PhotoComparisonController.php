@@ -36,6 +36,9 @@ class PhotoComparisonController extends Controller
             ->whereNotNull('photo_angle_key')
             ->whereHas('folder', fn ($q) => $q->whereIn('folder_type', ['before_photo', 'after_photo']));
 
+        // محدودیت‌های نقش هم‌زمان اعمال می‌شوند: فقط دارای رضایت و/یا فقط «برترین‌ها».
+        \App\Support\PhotoAccess::scope($query, $request->user());
+
         if ($request->filled('gender')) {
             $query->whereHas('patient', fn ($q) => $q->where('gender', $data['gender']));
         }

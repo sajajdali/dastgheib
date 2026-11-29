@@ -6,7 +6,7 @@
       <strong>در حال باز کردن مستقیم پرونده...</strong>
     </section>
 
-    <section v-if="!profileViewOpen && !openingRequestedProfile" class="card create-card">
+    <section v-if="!profileViewOpen && !openingRequestedProfile && can('patients.create')" class="card create-card">
       <div class="section-header">
         <h3>تشکیل پرونده</h3>
       </div>
@@ -195,7 +195,7 @@
       </div>
     </section>
 
-    <section v-if="!profileViewOpen" class="card search-card">
+    <section v-if="!profileViewOpen && can('patients.search')" class="card search-card">
       <div class="section-header">
         <h3>جستجو</h3>
       </div>
@@ -251,7 +251,7 @@
 
         <div class="action-buttons-wrap" style="display: flex; gap: 8px;">
           <button
-            v-if="canUseGallery && searchResults.length === 1"
+            v-if="canUseGallery && canViewProfilePhotos && can('patients.open') && searchResults.length === 1"
             class="media-btn"
             @click="openMediaModal(searchResults[0])"
           >
@@ -259,7 +259,7 @@
           </button>
 
           <button
-            v-if="searchResults.length === 1"
+            v-if="can('patients.update') && searchResults.length === 1"
             class="edit-btn"
             @click="openEditModal(searchResults[0])"
           >
@@ -288,10 +288,11 @@
                     v-if="key === 'first_name'"
                     :patient="row"
                     :size="38"
-                    :clickable="canUseGallery"
-                    @click.stop="openMediaModal(row)"
+                    :clickable="canUseGallery && canViewProfilePhotos && can('patients.open')"
+                    @click.stop="canViewProfilePhotos && can('patients.open') && openMediaModal(row)"
                   />
                   <button
+                    v-if="can('patients.open')"
                     type="button"
                     class="patient-name-link"
                     title="باز کردن پرونده"
@@ -299,6 +300,7 @@
                   >
                     {{ formatCellValue(key, row[key]) }}
                   </button>
+                  <span v-else>{{ formatCellValue(key, row[key]) }}</span>
                 </div>
                 <template v-else>
                   {{ formatCellValue(key, row[key]) }}
@@ -311,7 +313,7 @@
               </td>
               <td class="patient-result-action-cell">
                 <div class="patient-result-actions">
-                  <button type="button" class="open-profile-btn" @click.stop="openPatientProfile(row)">
+                  <button v-if="can('patients.open')" type="button" class="open-profile-btn" @click.stop="openPatientProfile(row)">
                     باز کردن پرونده
                   </button>
                   <button
@@ -352,8 +354,8 @@
               :patient="activePatientProfile"
               :size="112"
               original
-              :clickable="canUseGallery"
-              @click="openMediaModal(activePatientProfile)"
+              :clickable="canUseGallery && canViewProfilePhotos"
+              @click="canViewProfilePhotos && openMediaModal(activePatientProfile)"
             />
             <h1>{{ patientFullName(activePatientProfile) }}</h1>
             <div class="profile-customer-level">
@@ -365,10 +367,11 @@
               </button>
             </div>
             <div class="profile-quick-actions">
-              <button type="button" class="profile-wallet-action" title="کیف پول مشتری" aria-label="کیف پول مشتری" @click="openWalletModal(activePatientProfile)">
+              <button v-if="can('patients.wallet.view')" type="button" class="profile-wallet-action" title="کیف پول مشتری" aria-label="کیف پول مشتری" @click="openWalletModal(activePatientProfile)">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5h-5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4h-5M12 6v12"/></svg>
               </button>
               <button
+                v-if="can('patients.update')"
                 type="button"
                 class="profile-edit-action"
                 title="ویرایش اطلاعات پرونده"
@@ -381,7 +384,7 @@
                 </svg>
               </button>
               <button
-                v-if="canUseGallery"
+                v-if="canUseGallery && canViewProfilePhotos"
                 type="button"
                 class="profile-gallery-action"
                 title="مشاهده عکس‌ها و گالری پرونده"
@@ -395,7 +398,7 @@
                 </svg>
               </button>
               <button
-                v-if="canUseBeauty"
+                v-if="canUseBeauty && can('patients.profile.beauty') && can('beauty.view')"
                 type="button"
                 class="profile-beauty-action"
                 title="باز کردن پرونده زیبایار در صفحه جدید"
@@ -408,6 +411,7 @@
                 </svg>
               </button>
               <button
+                v-if="can('patients.profile.followups.view') && can('followups.view')"
                 type="button"
                 class="profile-followup-action"
                 title="مشاهده پیگیری‌های این مراجعه‌کننده"
@@ -421,6 +425,7 @@
               </button>
             </div>
             <button
+              v-if="can('patients.update')"
               type="button"
               class="problematic-profile-toggle"
               :class="{ active: activePatientProfile.customer_level === 'problematic' }"
@@ -460,22 +465,22 @@
               <b>نحوه آشنایی</b>
               <strong>{{ activePatientProfile.source || '-' }}</strong>
             </div>
-            <div class="profile-info-row">
+            <div v-if="can('patients.profile.summary')" class="profile-info-row">
               <span class="profile-info-icon">👥</span>
               <b>تعداد مراجعه</b>
               <strong>{{ appointmentResults.length }} مرتبه</strong>
             </div>
-            <div class="profile-info-row">
+            <div v-if="can('patients.profile.summary')" class="profile-info-row">
               <span class="profile-info-icon">💳</span>
               <b>جمع مبلغ خدمات</b>
               <strong class="green-value">{{ formatMoneyValue(profileTotalAmount) }}</strong>
             </div>
-            <div class="profile-info-row">
+            <div v-if="can('patients.wallet.view')" class="profile-info-row">
               <span class="profile-info-icon">💼</span>
               <b>موجودی کیف پول</b>
               <strong>{{ formatMoneyValue(activePatientProfile.wallet_balance) }}</strong>
             </div>
-            <div class="profile-info-row" :class="{ 'profile-debt-warning': Number(activePatientProfile.outstanding_debt || 0) > 0 }">
+            <div v-if="can('patients.profile.summary')" class="profile-info-row" :class="{ 'profile-debt-warning': Number(activePatientProfile.outstanding_debt || 0) > 0 }">
               <span class="profile-info-icon">⚠</span>
               <b>بدهکاری کل</b>
               <strong>{{ formatMoneyValue(activePatientProfile.outstanding_debt) }}</strong>
@@ -484,7 +489,7 @@
           </div>
         </section>
 
-        <section v-if="profileReferralPeople.length" class="profile-referral-card">
+        <section v-if="profileReferralPeople.length && can('patients.profile.summary')" class="profile-referral-card">
           <div class="profile-card-title">
             <h3>افراد معرفی‌شده</h3>
             <span>{{ profileReferralPeople.length }} نفر</span>
@@ -517,7 +522,7 @@
           </div>
         </section>
 
-        <section class="profile-report-card">
+        <section v-if="can('patients.profile.summary')" class="profile-report-card">
           <div class="profile-card-title">
             <h3>گزارش کلی مراجعه‌کننده</h3>
             <span>خلاصه عملکرد مالی و رفتاری پرونده</span>
@@ -545,7 +550,7 @@
           </div>
         </section>
 
-        <section ref="profileAutomaticSmsCard" class="profile-automatic-sms-card" :class="{ 'is-collapsed': !profileAutomaticSmsExpanded }" @click="profileAutomaticSmsExpanded || (profileAutomaticSmsExpanded = true)">
+        <section v-if="can('patients.profile.auto_reports')" ref="profileAutomaticSmsCard" class="profile-automatic-sms-card" :class="{ 'is-collapsed': !profileAutomaticSmsExpanded }" @click="profileAutomaticSmsExpanded || (profileAutomaticSmsExpanded = true)">
           <div class="profile-auto-sms-head" :class="{ expanded: profileAutomaticSmsExpanded }">
             <div class="profile-auto-sms-heading">
               <h3>پیامک اتوماتیک این مراجعه‌کننده</h3>
@@ -587,7 +592,7 @@
           <div v-else-if="profileAutomaticSmsExpanded" class="profile-empty-history">{{ profileAutomaticSmsItems.length ? 'سناریویی با این فیلتر وجود ندارد.' : 'برای نوبت‌های این پرونده پیامک خودکاری ثبت نشده است.' }}</div>
         </section>
 
-        <section class="profile-history-card">
+        <section v-if="can('patients.profile.services')" class="profile-history-card">
           <div class="profile-card-title">
             <h3>سوابق خدمات</h3>
             <span>{{ filteredAppointmentResults.length }} / {{ appointmentResults.length }} مورد</span>
@@ -713,7 +718,7 @@
           </div>
         </section>
 
-        <section class="profile-rating-card profile-satisfaction-card">
+        <section v-if="can('patients.profile.satisfaction')" class="profile-rating-card profile-satisfaction-card">
           <button
             type="button"
             class="profile-satisfaction-overview"
@@ -1009,7 +1014,7 @@
           <div v-if="walletRewardExpiresAt" class="wallet-expiry-banner">مهلت استفاده از پاداش معرفی: <strong>{{ formatMediaDate(walletRewardExpiresAt) }}</strong></div>
           <div class="wallet-reward-total"><span>مجموع پاداش پرداخت‌شده به معرف</span><strong>{{ formatMoneyValue(walletRewardTotal) }}</strong></div>
 
-          <div class="wallet-input-group">
+          <div v-if="can('patients.wallet')" class="wallet-input-group">
             <label>مبلغ تراکنش (تومان):</label>
             <input 
               v-model.number="walletAmount" 
@@ -1021,8 +1026,10 @@
         </div>
 
         <div class="modal-actions wallet-actions">
-          <button class="withdraw-btn" @click="handleWithdraw">برداشت از کیف پول</button>
-          <button class="deposit-btn" @click="handleDeposit">واریز به کیف پول</button>
+          <template v-if="can('patients.wallet')">
+            <button class="withdraw-btn" @click="handleWithdraw">برداشت از کیف پول</button>
+            <button class="deposit-btn" @click="handleDeposit">واریز به کیف پول</button>
+          </template>
         </div>
         <section class="wallet-reward-report">
           <header><strong>گزارش تفکیکی پاداش معرف</strong><small>هر خدمت و مصرف اعتبار به‌صورت مستقل ثبت شده است.</small></header>
@@ -1050,7 +1057,7 @@
               <div><b>{{ transaction.type === 'deposit' ? 'واریز' : 'برداشت' }}</b><strong>{{ formatMoneyValue(transaction.amount) }}</strong></div>
               <span>{{ transaction.description || '-' }}</span><small>{{ walletSourceLabel(transaction.source_type) }} · {{ formatMediaDate(transaction.created_at) }}</small>
               <details v-if="transaction.reward_lines?.length"><summary>جزئیات پاداش معرف</summary><div v-if="transaction.metadata?.referred_name"><b>مشتری معرفی‌شده:</b> {{ transaction.metadata.referred_name }}</div><div v-for="line in transaction.reward_lines" :key="line.id"><b>{{ line.service_name }}</b> — دریافتی {{ formatMoneyValue(line.received_amount) }} — {{ line.reward_type === 'percent' ? `${line.reward_value}٪` : `${formatMoneyValue(line.reward_value)} ثابت` }} — پاداش {{ formatMoneyValue(line.reward_amount) }}</div></details>
-              <button v-if="transaction.can_reverse" type="button" class="wallet-reward-delete" @click="reverseWalletDeposit(transaction)">برگشت مانده واریزی</button>
+              <button v-if="transaction.can_reverse && can('patients.wallet')" type="button" class="wallet-reward-delete" @click="reverseWalletDeposit(transaction)">برگشت مانده واریزی</button>
             </article>
           </div>
         </section>
@@ -1228,7 +1235,7 @@
         </div>
 
         <div class="media-layout" :class="{ 'comparison-layout': isComparisonPhotoFolder && !mediaShowAll }">
-          <aside v-if="!isComparisonPhotoFolder || mediaShowAll" class="media-side">
+          <aside v-if="canEditProfilePhotos && (!isComparisonPhotoFolder || mediaShowAll)" class="media-side">
             <div v-if="mediaFolderLevel === 'root'" class="folder-create guided-folder-create">
               <strong>ساخت فولدر تاریخ</strong>
               <button class="primary-btn" :disabled="mediaLoading" @click="createMediaDateFolder(mediaTodayJalaliDate())">
@@ -1539,6 +1546,7 @@
                   </div>
 
                   <label
+                    v-lock-controls="!canEditProfilePhotos"
                     class="angle-dropzone"
                     :class="{ filled: activeAngleMedia, dragging: angleDragging, 'no-consent-photo': activeAngleMedia?.usage_consent === false }"
                     @dragover.prevent="angleDragging = true"
@@ -1610,6 +1618,7 @@
                 @contextmenu.prevent.stop="openFolderContextMenu($event, folder)"
               >
                 <span
+                  v-if="canEditProfilePhotos"
                   class="folder-delete-btn"
                   role="button"
                   tabindex="0"
@@ -1647,7 +1656,7 @@
                   <button
                     class="star-btn"
                     :class="{ active: item.is_featured, loading: item.starLoading }"
-                    :disabled="item.starLoading"
+                    :disabled="item.starLoading || !canEditProfilePhotos"
                     @click.stop="toggleMediaStar(item)"
                   >
                     {{ item.starLoading ? '...' : '★' }}
@@ -1667,8 +1676,8 @@
                     ثبت: {{ item.uploaded_by_name || 'نامشخص' }} - {{ formatMediaDate(item.created_at) }}
                   </small>
                   <div class="media-file-actions">
-                    <a :href="mediaDownloadUrl(item)" class="media-download-btn" download>↓ دانلود فایل</a>
-                    <button type="button" class="media-edit-btn" @click="openMediaEdit(item)">
+                    <a v-if="canDownloadMedia" :href="mediaDownloadUrl(item)" class="media-download-btn" download>↓ دانلود فایل</a>
+                    <button v-if="canEditProfilePhotos" type="button" class="media-edit-btn" @click="openMediaEdit(item)">
                       ویرایش
                     </button>
                   </div>
@@ -1694,7 +1703,7 @@
             @click.stop
           >
             <strong>{{ folderContextMenu.folder?.name }}</strong>
-            <button type="button" @click="deleteMediaFolder(folderContextMenu.folder)">
+            <button v-if="canEditProfilePhotos" type="button" @click="deleteMediaFolder(folderContextMenu.folder)">
               حذف فولدر
             </button>
           </div>
@@ -1885,6 +1894,7 @@ import dayjs from 'dayjs'
 import jalaliday from 'jalaliday'
 import moment from 'moment-jalaali'
 import iranCitiesData from '@/data/iran-cities.json'
+import { lockControls } from '../utils/lockControls'
 import PatientAvatar from './PatientAvatar.vue'
 import LoadingImage from './LoadingImage.vue'
 
@@ -1916,6 +1926,7 @@ const FACE_PHOTO_ANGLES = [
 ]
 
 export default {
+  directives: { lockControls },
   components:{
     DatePicker,
     JalaliDateInput,
@@ -2170,11 +2181,26 @@ export default {
 
   computed: {
     canViewPatientPhone() {
-      return this.permissions.includes("patients.view_phone") && !this.permissions.includes("patients.hide_phone");
+      return this.permissions.includes("patients.view_phone");
     },
 
     canUseGallery() {
       return this.featureEnabled('gallery')
+    },
+
+    canViewProfilePhotos() {
+      return this.can('patients.profile.photos.view')
+    },
+
+    canEditProfilePhotos() {
+      return this.can('patients.profile.photos.edit')
+    },
+
+    // هماهنگ با سرور (PhotoAccess::canDownload): دانلود با مجوز «دانلود تصاویر» ماژول عکس‌ها؛
+    // کاربر بدون ماژول عکس‌ها با مجوز ویرایش عکس‌های پرونده.
+    canDownloadMedia() {
+      if (this.can('photos.download')) return true
+      return !this.can('photos.view') && this.canEditProfilePhotos
     },
 
     canUseBeauty() {
@@ -2721,6 +2747,10 @@ export default {
   },
 
   methods: {
+    can(permission) {
+      return this.permissions.includes(permission)
+    },
+
     normalizeObjectDigits(target, field, value) {
       const normalized = this.toEnglishDigits(value)
       if (normalized === String(value ?? '')) return
@@ -3044,6 +3074,7 @@ export default {
     },
 
     openPatientProfile(patient) {
+      if (!this.can('patients.open')) return
       this.activePatientProfile = patient
       this.profileViewOpen = true
       this.satisfactionExpanded = false
@@ -3353,7 +3384,7 @@ export default {
     async fetchPatientSatisfaction(patient = {}) {
       this.satisfactionResponses = []
       this.satisfactionError = ''
-      if (!patient?.id) return
+      if (!patient?.id || !this.can('patients.profile.satisfaction')) return
 
       this.satisfactionLoading = true
       try {
@@ -3372,7 +3403,7 @@ export default {
     },
 
     async openMediaModal(patient) {
-      if (!this.canUseGallery) return
+      if (!this.canUseGallery || !this.canViewProfilePhotos) return
       document.activeElement?.blur?.()
       this.removeDetachedDatePickers()
       this.activeMediaPatient = patient
@@ -4635,6 +4666,8 @@ export default {
       const phone = patient.phone || ''
 
       if (!fileNumber && !phone) return
+      // سوابق خدمات و گزارش کلی (تعداد مراجعه/مبالغ) هر کدام مجوز خود را دارند.
+      if (!this.can('patients.profile.services') && !this.can('patients.profile.summary')) return
 
       try {
         this.appointmentLoading = true

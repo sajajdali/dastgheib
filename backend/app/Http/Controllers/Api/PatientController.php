@@ -544,6 +544,12 @@ class PatientController extends Controller
 
     private function hidePatientPhones($patients, Request $request)
     {
+        // موجودی کیف پول و بدهی فقط برای کسی که کیف پول یا ستون مالی نوبت‌دهی را می‌بیند.
+        if (! $request->user()?->canAny(['patients.wallet.view', 'appointments.columns.amount.view'])) {
+            $hideMoney = fn (Patient $patient) => $patient->makeHidden(['wallet_balance', 'outstanding_debt']);
+            $patients instanceof Patient ? $hideMoney($patients) : $patients->each($hideMoney);
+        }
+
         if (PatientPhoneVisibility::canView($request)) {
             return $patients;
         }

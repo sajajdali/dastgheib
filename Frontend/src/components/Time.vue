@@ -83,6 +83,7 @@
       <template v-if="appointmentView === 'table'">
 
       <button 
+        v-if="can.has('appointments.sms')"
         class="sms-send-btn icon-sms-btn"
         type="button"
         title="ارسال پیامک"
@@ -92,8 +93,8 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h18v11H3z"/><path d="m4 7 8 6 8-6"/></svg>
       </button>
       <div class="appointment-view-switch" role="tablist" aria-label="حالت نمایش نوبت‌ها">
-        <button type="button" role="tab" title="نمایش جدولی" aria-label="نمایش جدولی" :aria-selected="appointmentView === 'table'" :class="{ active: appointmentView === 'table' }" @click="switchAppointmentView('table')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg></button>
-        <button type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
+        <button v-if="canUseTableView" type="button" role="tab" title="نمایش جدولی" aria-label="نمایش جدولی" :aria-selected="appointmentView === 'table'" :class="{ active: appointmentView === 'table' }" @click="switchAppointmentView('table')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg></button>
+        <button v-if="canUseTimelineView" type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
       </div>
       <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" :title="bookingFiltersOpen ? 'بستن فیلترها' : 'نمایش فیلترها'" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
         <span>فیلترها</span><i>⌄</i>
@@ -124,12 +125,12 @@
         </button>
         <div id="table-monthly-financial-content" class="monthly-financial-content" :aria-hidden="!monthlyFinancialSummaryOpen">
           <span class="monthly-financial-period">{{ currentScheduleMonthLabel }}</span>
-          <span v-if="canViewAppointmentIncome" class="monthly-financial-item cashbox">
+          <span v-if="canViewMonthlyIncome" class="monthly-financial-item cashbox">
             <small>درآمد ماه</small>
             <strong>{{ formatDisplayMoney(monthlyCashboxTotal) }}</strong>
             <em>تومان</em>
           </span>
-          <span v-if="canViewClinicProfit" class="monthly-financial-item profit">
+          <span v-if="canViewMonthlyProfit" class="monthly-financial-item profit">
             <small>سود کلینیک ماه</small>
             <strong>{{ formatDisplayMoney(monthlyClinicProfit) }}</strong>
             <em>تومان</em>
@@ -150,7 +151,7 @@
         <thead>
           <tr>
 
-            <th
+            <th v-if="colVisible('name')"
               class="sticky-header resizable-th soft-column-divider"
               :class="{ 'filtered-header': selectedCustomerLevels.length > 0 }"
               :style="{ width: columnWidths.lastname + 'px' }"
@@ -171,7 +172,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('gender')"
               class="sticky-header resizable-th"
               :style="{ width: columnWidths.gender + 'px' }"
               :class="{ 'filtered-header': selectedGenders.length > 0 }"
@@ -185,7 +186,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('phone')"
               class="sticky-header phone-col resizable-th soft-column-divider"
               :style="{ width: columnWidths.phone + 'px' }"
             >
@@ -197,7 +198,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('file_number')"
               class="sticky-header file-col resizable-th"
               :style="{ width: columnWidths.fileNumber + 'px' }"
             >
@@ -209,7 +210,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('time')"
               class="sticky-header time-col resizable-th"
               :style="{ width: columnWidths.time + 'px' }"
               :class="{ 'filtered-header': emptyTimeFilterActive }"
@@ -222,7 +223,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('status')"
               class="sticky-header resizable-th"
               :style="{ width: columnWidths.status + 'px' }"
               :class="{ 'filtered-header': selectedStatuses.length > 0 }"
@@ -313,7 +314,7 @@
               </div>
             </th>
 
-            <th
+            <th v-if="colVisible('source')"
               class="sticky-header resizable-th"
               :style="{ width: columnWidths.source + 'px' }"
               :class="{ 'filtered-header': selectedSources.length > 0 }"
@@ -355,7 +356,7 @@
               </div>
             </th>
 
-            <th
+            <th v-if="colVisible('description')"
               class="sticky-header desc-col resizable-th"
               :style="{ width: columnWidths.description + 'px' }"
             >
@@ -368,7 +369,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('done')"
               class="sticky-header resizable-th"
               :style="{ width: columnWidths.done + 'px' }"
               :class="{ 'filtered-header': selectedDone.length > 0 }"
@@ -442,7 +443,7 @@
               </div>
             </th>
 
-            <th
+            <th v-if="colVisible('services')"
               class="sticky-header service-col resizable-th"
               :style="{ width: columnWidths.service + 'px' }"
               :class="{ 'filtered-header': serviceFilterCount > 0 }"
@@ -462,7 +463,7 @@
             </th>
 
             <th
-              v-if="appointmentColumns.payment_link"
+              v-if="(appointmentColumns.payment_link) && colVisible('payment_link')"
               class="sticky-header payment-link-col resizable-th"
               :style="{ width: columnWidths.paymentLink + 'px' }"
             >
@@ -477,7 +478,7 @@
 
 
 
-            <th
+            <th v-if="colVisible('appointment_sms')"
               class="sticky-header sms-col resizable-th"
               :style="{ width: columnWidths.appointmentSms + 'px' }"
               :class="{ 'filtered-header': selectedAppointmentSms.length > 0 }"
@@ -492,7 +493,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('info_sms')"
               class="sticky-header sms-col resizable-th"
               :style="{ width: columnWidths.infoSms + 'px' }"
               :class="{ 'filtered-header': selectedInfoSms.length > 0 }"
@@ -507,7 +508,7 @@
               ></div>
             </th>
 
-            <th
+            <th v-if="colVisible('amount')"
               class="sticky-header amount-col resizable-th"
               :style="{ width: columnWidths.amount + 'px' }"
               :class="{ 'filtered-header': amountFilterActive }"
@@ -522,7 +523,7 @@
             </th>
 
             <th
-              v-if="appointmentColumns.photo_status"
+              v-if="appointmentColumns.photo_status && colVisible('photo_status')"
               class="sticky-header photo-status-col"
               :class="{ 'filtered-header': selectedBeforePhotoStates.length > 0 }"
             >
@@ -533,7 +534,7 @@
             </th>
 
             <th
-              v-if="appointmentColumns.photo_status"
+              v-if="appointmentColumns.photo_status && colVisible('photo_status')"
               class="sticky-header photo-status-col"
               :class="{ 'filtered-header': selectedAfterPhotoStates.length > 0 }"
             >
@@ -582,7 +583,7 @@
                 <div class="day-btns-left">
 
                   <button
-                    v-if="canCreateBookingOnDay(day)"
+                    v-if="canCreateBookingOnDay(day) && can.has('appointments.create')"
                     type="button"
                     class="mini-btn"
                     title="افزودن نوبت"
@@ -591,6 +592,7 @@
                   >+</button>
 
                   <button
+                    v-if="can.has('appointments.day_report')"
                     class="mini-btn day-chart-trigger"
                     title="گزارش روز"
                     aria-label="گزارش روز"
@@ -605,7 +607,7 @@
                     </svg>
                   </button>
 
-                  <div v-if="canViewMonthlyFinancialSummary" class="day-summary-left">
+                  <div v-if="canViewDailyFinancialSummary" class="day-summary-left">
                     <span v-if="canViewAppointmentIncome">
                       درآمد:
                       {{ formatDisplayMoney(getDayTotalAmount(day)) }}
@@ -673,7 +675,7 @@
             ]"
           >
 
-              <td class="soft-column-divider" :style="{ width: columnWidths.lastname + 'px' }" style="text-align: center !important;">
+              <td v-lock-controls="!colEditable('name', row, day)" v-if="colVisible('name')" class="soft-column-divider" :style="{ width: columnWidths.lastname + 'px' }" style="text-align: center !important;">
                 <div class="appointment-patient-name">
                   <PatientAvatar
                     v-if="row.hasPatientFile"
@@ -738,7 +740,7 @@
                 </div>
               </td>
 
-              <td :style="{ width: columnWidths.gender + 'px' }">
+              <td v-lock-controls="!colEditable('gender', row, day)" v-if="colVisible('gender')" :style="{ width: columnWidths.gender + 'px' }">
                 <select v-model="row.gender" @change="saveData(0)">
                   <option value=""></option>
                   <option>زن</option>
@@ -746,7 +748,7 @@
                 </select>
               </td>
 
-              <td class="phone-col soft-column-divider" :style="{ width: columnWidths.phone + 'px' }">
+              <td v-lock-controls="!colEditable('phone', row, day)" v-if="colVisible('phone')" class="phone-col soft-column-divider" :style="{ width: columnWidths.phone + 'px' }">
                 <div class="appointment-patient-phone" :class="{ 'patient-search-open': tablePhoneSearchRowId === row._rowId }">
                   <input
                     v-if="canViewPatientPhone"
@@ -791,7 +793,7 @@
                 </div>
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('file_number', row, day)" v-if="colVisible('file_number')"
                 class="file-col"
                 :style="{ width: columnWidths.fileNumber + 'px' }"
               >
@@ -804,7 +806,7 @@
                     @keyup.enter.prevent="lookupTablePatientByFileNumber(row, true)"
                   />
                   <button
-                    v-if="rowNeedsPatientFile(row)"
+                    v-if="rowNeedsPatientFile(row) && can.has('patients.create')"
                     type="button"
                     class="create-patient-file-btn"
                     title="تشکیل پرونده"
@@ -815,7 +817,7 @@
                 </div>
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('time', row, day)" v-if="colVisible('time')"
                 class="time-col"
                 :style="{
                   width: columnWidths.time + 'px',
@@ -841,7 +843,7 @@
 
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('status', row, day)" v-if="colVisible('status')"
                 :style="{ width: columnWidths.status + 'px' }"
               >
                 <select
@@ -860,7 +862,7 @@
                 </select>
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('source', row, day)" v-if="colVisible('source')"
                 class="wide-col"
                 :style="{ width: columnWidths.source + 'px' }"
               >
@@ -881,7 +883,7 @@
 
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('description', row, day)" v-if="colVisible('description')"
                 class="desc-col"
                 :style="{ width: columnWidths.description + 'px' }"
               >
@@ -890,12 +892,13 @@
                     style="text-align: center !important;"
                     v-model="row.description"
                     :title="row.description || 'بدون توضیحات'"
-                    :readonly="isDayReadonly(day)"
+                    :readonly="isDayReadonly(day) || !colEditable('description', row, day)"
                     @blur="saveData(0)"
                     data-keep-enabled @click.stop="showDescription(row)"
                     @dblclick.stop="showDescription(row)"
                   />
                   <button
+                    v-if="canViewDoctorNotes"
                     type="button"
                     class="doctor-note-trigger"
                     :class="{ 'has-note': hasDoctorNote(row), 'unread-note': canSeeDoctorNoteAlert && row.doctorNoteUnread, 'seen-note': hasDoctorNote(row) && (!canSeeDoctorNoteAlert || !row.doctorNoteUnread) }"
@@ -910,7 +913,7 @@
                 </div>
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('done', row, day)" v-if="colVisible('done')"
   :style="{ width: columnWidths.done + 'px' }"
   :class="[doneColor(row.done), { 'done-locked': !canChooseDone(row) }]"
   :title="canChooseDone(row) ? '' : 'ابتدا وضعیت نوبت را «آمد» کنید'"
@@ -926,7 +929,7 @@
 
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('services', row, day)" v-if="colVisible('services')"
                 class="service-col service-cell"
                 :style="{ width: columnWidths.service + 'px' }"
                 @click.stop
@@ -945,8 +948,8 @@
 
               </td>
 
-              <td
-                v-if="appointmentColumns.payment_link"
+              <td v-lock-controls="!colEditable('payment_link', row, day)"
+                v-if="(appointmentColumns.payment_link) && colVisible('payment_link')"
                 class="payment-link-col"
                 :style="{ width: columnWidths.paymentLink + 'px' }"
               >
@@ -961,7 +964,7 @@
                 </button>
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('appointment_sms', row, day)" v-if="colVisible('appointment_sms')"
                 class="sms-col"
                 :style="{ width: columnWidths.appointmentSms + 'px' }"
               >
@@ -977,7 +980,7 @@
 
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('info_sms', row, day)" v-if="colVisible('info_sms')"
                 class="sms-col"
                 :style="{ width: columnWidths.infoSms + 'px' }"
               >
@@ -993,7 +996,7 @@
 
               </td>
 
-              <td
+              <td v-lock-controls="!colEditable('amount', row, day)" v-if="colVisible('amount')"
                 class="amount-col"
                 :style="{ width: columnWidths.amount + 'px' }"
               >
@@ -1037,7 +1040,7 @@
 
               </td>
 
-              <td v-if="appointmentColumns.photo_status" class="photo-status-col">
+              <td v-if="appointmentColumns.photo_status && colVisible('photo_status')" v-lock-controls="!colEditable('photo_status', row, day)" class="photo-status-col">
                 <button
                   type="button"
                   class="appointment-photo-light"
@@ -1049,7 +1052,7 @@
                 ><span></span></button>
               </td>
 
-              <td v-if="appointmentColumns.photo_status" class="photo-status-col">
+              <td v-if="appointmentColumns.photo_status && colVisible('photo_status')" v-lock-controls="!colEditable('photo_status', row, day)" class="photo-status-col">
                 <button
                   type="button"
                   class="appointment-photo-light"
@@ -1077,10 +1080,10 @@
                 <div v-if="activeRowActionMenu === row._rowId" class="row-actions-menu" role="menu" @click.stop>
                   <header><strong>عملیات نوبت</strong><small>{{ row.lastname || row.time || 'ردیف خالی' }}</small></header>
                   <button v-if="automaticSmsSummary(row).total_count" type="button" role="menuitem" class="automatic-sms-menu-action" data-keep-enabled @click="openAutomaticSmsModal(row)"><i class="action-icon sms">✦</i><span><b>{{ automaticSmsSummary(row).active_count.toLocaleString('fa-IR') }} سناریوی پیامک فعال</b><small>سناریوهای پیگیری این مراجع؛ خاموش یا روشن کنید</small></span></button>
-                  <button type="button" role="menuitem" @click="handleRowAction('insert', day, row)"><i class="action-icon add">+</i><span><b>افزودن وقت</b><small>ساخت ردیف بعد از این ساعت</small></span></button>
+                  <button v-if="can.has('appointments.create')" type="button" role="menuitem" @click="handleRowAction('insert', day, row)"><i class="action-icon add">+</i><span><b>افزودن وقت</b><small>ساخت ردیف بعد از این ساعت</small></span></button>
                   <button type="button" role="menuitem" @click="handleRowAction('tracking', day, row)"><i class="action-icon clock">◷</i><span><b>گزارش زمان</b><small>ورود، انتظار و پایان نوبت</small></span></button>
                   <button type="button" role="menuitem" data-keep-enabled @click="handleRowAction('history', day, row)"><i class="action-icon history">≡</i><span><b>تاریخچه فعالیت</b><small>مشاهده کاربر و زمان تغییرات</small></span></button>
-                  <button type="button" role="menuitem" class="danger" @click="handleRowAction('delete', day, row)"><i class="action-icon remove">×</i><span><b>حذف ردیف</b><small>پاک‌کردن این نوبت یا زمان</small></span></button>
+                  <button v-if="can.has('appointments.delete')" type="button" role="menuitem" class="danger" @click="handleRowAction('delete', day, row)"><i class="action-icon remove">×</i><span><b>حذف ردیف</b><small>پاک‌کردن این نوبت یا زمان</small></span></button>
                 </div>
               </td>
 
@@ -1100,7 +1103,7 @@
             <span class="automatic-sms-modal-icon">✦</span>
             <div><small>سناریوهای فعال‌شده از پیگیری</small><h3 id="automatic-sms-modal-title">پیامک اتوماتیک این مراجع</h3><p>{{ automaticSmsModalRow.lastname || 'مراجعه‌کننده' }} · {{ automaticSmsModalRow.phone || 'بدون شماره' }}</p></div>
           </div>
-          <button type="button" class="automatic-sms-modal-close" title="بستن" aria-label="بستن" @click="closeAutomaticSmsModal">×</button>
+          <button data-keep-enabled type="button" class="automatic-sms-modal-close" title="بستن" aria-label="بستن" @click="closeAutomaticSmsModal">×</button>
         </header>
 
         <div class="automatic-sms-modal-summary">
@@ -1130,13 +1133,13 @@
           <div v-if="!automaticSmsItems(automaticSmsModalRow).length" class="automatic-sms-modal-empty">برای این مراجع سناریوی پیامک اتوماتیکی از پیگیری فعال نیست.</div>
         </div>
 
-        <footer><p>این سناریوها در پیگیری فعال شده‌اند. اگر مراجع نوبت گرفته و دیگر نیازی به یادآوری نیست، سناریو را خاموش کنید.</p><button type="button" @click="closeAutomaticSmsModal">بستن</button></footer>
+        <footer><p>این سناریوها در پیگیری فعال شده‌اند. اگر مراجع نوبت گرفته و دیگر نیازی به یادآوری نیست، سناریو را خاموش کنید.</p><button data-keep-enabled type="button" @click="closeAutomaticSmsModal">بستن</button></footer>
       </section>
     </div>
 
     <div v-if="appointmentHistoryOpen" class="appointment-history-overlay" @click.self="closeAppointmentHistory">
       <section class="appointment-history-modal" role="dialog" aria-modal="true" aria-labelledby="appointment-history-title" @click.stop>
-        <header><div><small>ردیابی کامل نوبت</small><h3 id="appointment-history-title">تاریخچه فعالیت</h3><p>{{ appointmentHistoryRow?.lastname || 'مراجعه‌کننده' }} · {{ appointmentHistoryRows.length.toLocaleString('fa-IR') }} رویداد</p></div><button type="button" title="بستن" @click="closeAppointmentHistory">×</button></header>
+        <header><div><small>ردیابی کامل نوبت</small><h3 id="appointment-history-title">تاریخچه فعالیت</h3><p>{{ appointmentHistoryRow?.lastname || 'مراجعه‌کننده' }} · {{ appointmentHistoryRows.length.toLocaleString('fa-IR') }} رویداد</p></div><button data-keep-enabled type="button" title="بستن" @click="closeAppointmentHistory">×</button></header>
         <nav class="appointment-history-filters"><button v-for="filter in appointmentHistoryFilters" :key="filter.value" type="button" :class="{ active: appointmentHistoryFilter === filter.value }" @click="appointmentHistoryFilter = filter.value">{{ filter.label }}</button></nav>
         <div v-if="appointmentHistoryLoading" class="appointment-history-empty">در حال دریافت تاریخچه...</div>
         <div v-else-if="!filteredAppointmentHistory.length" class="appointment-history-empty">برای این نوبت رویدادی ثبت نشده است.</div>
@@ -1194,8 +1197,8 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h18v11H3z"/><path d="m4 7 8 6 8-6"/></svg>
       </button>
       <div class="appointment-view-switch" role="tablist" aria-label="حالت نمایش نوبت‌ها">
-        <button type="button" role="tab" title="نمایش جدولی" aria-label="نمایش جدولی" :aria-selected="appointmentView === 'table'" :class="{ active: appointmentView === 'table' }" @click="switchAppointmentView('table')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg></button>
-        <button type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
+        <button v-if="canUseTableView" type="button" role="tab" title="نمایش جدولی" aria-label="نمایش جدولی" :aria-selected="appointmentView === 'table'" :class="{ active: appointmentView === 'table' }" @click="switchAppointmentView('table')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg></button>
+        <button v-if="canUseTimelineView" type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
       </div>
       <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" :title="bookingFiltersOpen ? 'بستن فیلترها' : 'نمایش فیلترها'" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
         <span>فیلترها</span><i>⌄</i>
@@ -1222,12 +1225,12 @@
         </button>
         <div id="timeline-monthly-financial-content" class="monthly-financial-content" :aria-hidden="!monthlyFinancialSummaryOpen">
           <span class="monthly-financial-period">{{ currentScheduleMonthLabel }}</span>
-          <span v-if="canViewAppointmentIncome" class="monthly-financial-item cashbox">
+          <span v-if="canViewMonthlyIncome" class="monthly-financial-item cashbox">
             <small>درآمد ماه</small>
             <strong>{{ formatDisplayMoney(monthlyCashboxTotal) }}</strong>
             <em>تومان</em>
           </span>
-          <span v-if="canViewClinicProfit" class="monthly-financial-item profit">
+          <span v-if="canViewMonthlyProfit" class="monthly-financial-item profit">
             <small>سود کلینیک ماه</small>
             <strong>{{ formatDisplayMoney(monthlyClinicProfit) }}</strong>
             <em>تومان</em>
@@ -1279,7 +1282,7 @@
           <small v-if="isBookingDayCapacityFull(day)" class="day-capacity-full">تکمیل ظرفیت</small>
           <div class="timeline-day-actions">
             <button
-              v-if="canCreateBookingOnDay(day)"
+              v-if="canCreateBookingOnDay(day) && can.has('appointments.timeline.create')"
               type="button"
               class="timeline-add-next-day-btn"
               title="افزودن نوبت"
@@ -1306,7 +1309,7 @@
               <div class="timeline-time-chip">{{ timelineTimeLabel(row) }}</div>
               <span v-if="normalizeCustomerLevel(row.customerLevel) === 'gold'" class="timeline-card-crown" aria-label="مشتری طلایی">♛</span>
               <button
-                v-if="!isEmptyAppointmentRow(row)"
+                v-if="!isEmptyAppointmentRow(row) && can.has('appointments.delete')"
                 type="button"
                 class="timeline-delete-appointment-btn"
                 title="حذف این نوبت"
@@ -1345,7 +1348,7 @@
               </div>
             </article>
             <button
-              v-if="timelineNextEmptySlot(day, row)"
+              v-if="can.has('appointments.timeline.update') && timelineNextEmptySlot(day, row)"
               type="button"
               class="timeline-merge-next-btn"
               :class="{ 'is-loading': timelineMergePendingId === row.appointmentId }"
@@ -1367,7 +1370,7 @@
             <span class="timeline-modal-date">{{ activeTimelineDay?.dateLabel || 'نوبت‌دهی' }}</span>
             <h3 id="timeline-modal-title">{{ timelineModalTitle }}</h3>
           </div>
-          <button type="button" title="بستن" @click="closeTimelineModal()">×</button>
+          <button data-keep-enabled type="button" title="بستن" @click="closeTimelineModal()">×</button>
         </header>
 
         <div v-if="activeTimelineDraft && timelineTransferMode" class="timeline-modal-body">
@@ -1400,13 +1403,13 @@
           <p v-if="timelineTransferError" class="timeline-validation-alert" role="alert">{{ timelineTransferError }}</p>
         </div>
         <div v-else-if="activeTimelineDraft" v-lock-controls="timelineDraftReadonly" class="timeline-modal-body">
-          <div v-if="timelineDraftReadonly" class="past-readonly-notice">این نوبت مربوط به روزهای گذشته است و نقش شما فقط اجازهٔ مشاهدهٔ آن را دارد.</div>
+          <div v-if="timelineDraftReadonly" class="past-readonly-notice">{{ activeTimelineDay && isDayReadonly(activeTimelineDay) ? 'این نوبت مربوط به روزهای گذشته است و نقش شما فقط اجازهٔ مشاهدهٔ آن را دارد.' : 'نقش شما فقط اجازهٔ مشاهدهٔ این نوبت را دارد.' }}</div>
           <div v-if="timelineValidationSummary" class="timeline-validation-alert" role="alert">
             {{ timelineValidationSummary }}
           </div>
 
           <div class="timeline-form-grid compact">
-            <label :class="{ 'timeline-field-error': timelineValidationErrors.time }">
+            <label v-lock-controls="!timelineColEditable('time')" :class="{ 'timeline-field-error': timelineValidationErrors.time }">
               ساعت نوبت
               <date-picker
                 v-model="activeTimelineDraft.time"
@@ -1449,7 +1452,7 @@
           </div>
 
           <div class="timeline-form-grid" :class="{ 'patient-search-open': timelinePatientSearchOpen || timelinePhoneSearchOpen }">
-            <label class="timeline-patient-search-field" :class="{ 'timeline-field-error': timelineValidationErrors.lastname }">
+            <label v-if="colVisible('name')" v-lock-controls="!timelineColEditable('name')" class="timeline-patient-search-field" :class="{ 'timeline-field-error': timelineValidationErrors.lastname }">
               نام و نام خانوادگی
               <input
                 v-model="activeTimelineDraft.lastname"
@@ -1483,7 +1486,7 @@
               </div>
             </label>
 
-            <label class="timeline-patient-search-field" :class="{ 'timeline-field-error': timelineValidationErrors.phone }">
+            <label v-if="canViewPatientPhone" v-lock-controls="!timelineColEditable('phone')" class="timeline-patient-search-field" :class="{ 'timeline-field-error': timelineValidationErrors.phone }">
               شماره تماس
               <input
                 v-if="canViewPatientPhone"
@@ -1525,7 +1528,7 @@
               </div>
             </label>
 
-            <label>
+            <label v-if="colVisible('file_number')" v-lock-controls="!timelineColEditable('file_number')">
               شماره پرونده
               <input
                 v-model="activeTimelineDraft.fileNumber"
@@ -1537,7 +1540,7 @@
               >
             </label>
 
-            <label>
+            <label v-if="colVisible('gender')" v-lock-controls="!timelineColEditable('gender')">
               جنسیت
               <select v-model="activeTimelineDraft.gender">
                 <option value=""></option>
@@ -1546,7 +1549,7 @@
               </select>
             </label>
 
-            <label class="timeline-source-field">
+            <label v-if="colVisible('source')" v-lock-controls="!timelineColEditable('source')" class="timeline-source-field">
               منبع ورودی / نحوهٔ آشنایی مشتری
               <select v-model="activeTimelineDraft.source" @change="onSourceChanged(activeTimelineDraft)">
                 <option value="">انتخاب نحوه آشنایی</option>
@@ -1562,7 +1565,7 @@
           </div>
 
 
-          <section class="timeline-service-panel">
+          <section v-if="colVisible('services')" v-lock-controls="!timelineColEditable('services')" class="timeline-service-panel">
             <div class="service-popup-header">
               <div class="service-popup-title">
                 خدمات {{ activeTimelineDraft.lastname || 'بیمار' }}
@@ -1753,12 +1756,12 @@
           </div>
 
           <!-- توضیحات همان ستون «توضیحات» جدول نوبت‌ها است. -->
-          <label class="timeline-wide-field timeline-description-field">
+          <label v-if="colVisible('description')" v-lock-controls="!timelineColEditable('description')" class="timeline-wide-field timeline-description-field">
             توضیحات
             <textarea v-model="activeTimelineDraft.description" rows="2" placeholder="توضیحات این نوبت (در ستون توضیحات جدول هم نمایش داده می‌شود)"></textarea>
           </label>
 
-          <section class="timeline-sms-options timeline-sms-options--compact">
+          <section v-lock-controls="!timelineColEditable('appointment_sms')" class="timeline-sms-options timeline-sms-options--compact">
             <label :class="{ active: activeTimelineDraft.sendAppointmentSms, disabled: activeTimelineDraft.waitingForSlot }">
               <input v-model="activeTimelineDraft.sendAppointmentSms" type="checkbox" :disabled="activeTimelineDraft.waitingForSlot">
               <span><b>پیامک وقت‌دهی</b><small>{{ activeTimelineDraft.waitingForSlot ? 'برای وضعیت در انتظار وقت غیرفعال است' : 'در انتظار ارسال قرار بگیرد' }}</small></span>
@@ -1771,7 +1774,7 @@
         </div>
 
         <footer class="timeline-modal-footer">
-          <button type="button" class="timeline-modal-cancel" @click="closeTimelineModal()">انصراف</button>
+          <button data-keep-enabled type="button" class="timeline-modal-cancel" @click="closeTimelineModal()">انصراف</button>
           <button v-if="!timelineDraftReadonly || timelineTransferMode" type="button" class="timeline-modal-save" :disabled="timelineSaving" @click="saveTimelineModal">
             {{ timelineSaving ? 'در حال ذخیره…' : (timelineTransferMode ? 'تأیید انتقال نوبت' : 'ثبت نوبت') }}
           </button>
@@ -1788,7 +1791,7 @@
             <h3 id="tracking-modal-title">{{ activeTrackingRow?.row?.lastname || 'مراجعه‌کننده' }}</h3>
             <p>{{ activeTrackingRow?.day?.dateLabel || '-' }}</p>
           </div>
-          <button type="button" title="بستن" @click="closeTrackingModal">×</button>
+          <button data-keep-enabled type="button" title="بستن" @click="closeTrackingModal">×</button>
         </header>
 
         <div class="tracking-grid">
@@ -1852,7 +1855,7 @@
             <input v-model="trackingTimeDraft.value" type="time" step="60" required>
           </label>
           <div>
-            <button type="button" class="tracking-edit-cancel" @click="closeTrackingTimeEditor">انصراف</button>
+            <button data-keep-enabled type="button" class="tracking-edit-cancel" @click="closeTrackingTimeEditor">انصراف</button>
             <button type="submit" class="tracking-edit-save" :disabled="trackingTimeSaving">
               {{ trackingTimeSaving ? 'در حال ذخیره...' : 'ثبت تغییر' }}
             </button>
@@ -1869,7 +1872,7 @@
             <h3 id="payment-link-title">{{ activePaymentLinkRow?.lastname || 'مراجعه‌کننده' }}</h3>
             <p>{{ displayPatientPhone(activePaymentLinkRow?.phone) || 'بدون شماره' }}</p>
           </div>
-          <button type="button" title="بستن" @click="closePaymentLinkModal">×</button>
+          <button data-keep-enabled type="button" title="بستن" @click="closePaymentLinkModal">×</button>
         </header>
 
         <div class="payment-link-body">
@@ -1908,7 +1911,7 @@
             <p>{{ activeDoctorNoteRow?.lastname || 'مراجعه‌کننده' }} <span v-if="activeDoctorNoteRow?.fileNumber">— پرونده {{ activeDoctorNoteRow.fileNumber }}</span></p>
             </div>
           </div>
-          <button type="button" class="doctor-note-close" title="بستن" @click="closeDoctorNoteModal">×</button>
+          <button data-keep-enabled type="button" class="doctor-note-close" title="بستن" @click="closeDoctorNoteModal">×</button>
         </header>
 
         <div ref="doctorNoteChat" class="doctor-note-chat">
@@ -1927,7 +1930,7 @@
                 <strong>{{ message.author?.name || 'کاربر' }}</strong>
                 <span class="doctor-note-message-meta">
                   <time>{{ formatDoctorNoteTime(message.created_at) }}</time>
-                  <button v-if="message.can_delete" type="button" class="doctor-note-delete" :disabled="doctorNoteDeletingId === message.id" title="حذف پیام" @click="deleteDoctorNoteMessage(message)">🗑</button>
+                  <button v-if="message.can_delete && canWriteDoctorNotes" type="button" class="doctor-note-delete" :disabled="doctorNoteDeletingId === message.id" title="حذف پیام" @click="deleteDoctorNoteMessage(message)">🗑</button>
                 </span>
               </header>
               <p v-if="message.message_type === 'text'">{{ message.message }}</p>
@@ -1940,7 +1943,7 @@
           </article>
         </div>
 
-        <footer class="doctor-note-composer">
+        <footer v-if="canWriteDoctorNotes" class="doctor-note-composer">
           <textarea ref="doctorNoteEditor" v-model="doctorNoteDraft" maxlength="20000" rows="2" placeholder="پیام بنویسید؛ Enter ارسال، Shift + Enter خط جدید" aria-label="پیام نوت پزشک" @keydown="handleDoctorNoteKeydown"></textarea>
           <label class="doctor-note-image-upload" :class="{ disabled: doctorNoteSending }" title="آپلود عکس نسخه">
             <input type="file" accept="image/*" :disabled="doctorNoteSending" @change="uploadDoctorNoteImage">
@@ -1958,16 +1961,16 @@
 
     <div v-if="smsQueueModalOpen" class="sms-queue-overlay" @click.self="closeSmsQueueModal">
       <section class="sms-queue-modal" @click.stop>
-        <header><div><span>صف ارسال پیامک</span><h3>{{ !smsQueueConfirmed ? 'تأیید ارسال پیامک‌ها' : smsQueueSending ? 'در حال ارسال پیامک‌ها' : smsQueueCompleted === smsQueue.length ? 'ارسال پیامک‌ها کامل شد' : 'پیامک‌های در انتظار' }}</h3><p>{{ !smsQueueConfirmed ? `${smsQueue.length} پیامک آمادهٔ ارسال است` : `${smsQueueCompleted} از ${smsQueue.length} پیامک پردازش شده است` }}</p></div><button type="button" :disabled="smsQueueSending" @click="closeSmsQueueModal">×</button></header>
+        <header><div><span>صف ارسال پیامک</span><h3>{{ !smsQueueConfirmed ? 'تأیید ارسال پیامک‌ها' : smsQueueSending ? 'در حال ارسال پیامک‌ها' : smsQueueCompleted === smsQueue.length ? 'ارسال پیامک‌ها کامل شد' : 'پیامک‌های در انتظار' }}</h3><p>{{ !smsQueueConfirmed ? `${smsQueue.length} پیامک آمادهٔ ارسال است` : `${smsQueueCompleted} از ${smsQueue.length} پیامک پردازش شده است` }}</p></div><button data-keep-enabled type="button" :disabled="smsQueueSending" @click="closeSmsQueueModal">×</button></header>
         <section v-if="!smsQueueConfirmed" class="sms-queue-confirm"><span>✉</span><div><strong>پیامک‌های در انتظار آمادهٔ ارسال هستند</strong><p><b>{{ pendingInfoSmsCount }} پیامک اطلاعات</b><b>{{ pendingAppointmentSmsCount }} پیامک وقت‌دهی</b></p><small>آیا از ارسال {{ smsQueue.length }} پیامک اطمینان دارید؟</small></div></section>
         <template v-else><div class="sms-queue-progress"><span :style="{ width: smsQueue.length ? `${(smsQueueCompleted / smsQueue.length) * 100}%` : '0%' }"></span></div><div class="sms-queue-list"><article v-for="item in smsQueue" :key="item.id" :class="['sms-queue-item', item.status]"><span class="sms-queue-state">{{ item.status === 'sending' ? '…' : item.status === 'sent' ? '✓' : item.status === 'failed' ? '!' : '○' }}</span><div><strong>{{ item.label }}</strong><small>{{ item.row.lastname || 'بیمار' }} — {{ displayPatientPhone(item.row.phone) || 'بدون شماره' }}</small><em v-if="item.status === 'failed'">{{ item.message }} <a v-if="isSmsSettingsDisabled(item.message)" href="#" class="sms-settings-link" @click.prevent="$emit('open-sms-settings')">تنظیمات پیامک</a></em><em v-else-if="item.status === 'sent'">ارسال شد</em><em v-else-if="item.status === 'sending'">در حال ارسال...</em></div></article></div></template>
-        <footer v-if="!smsQueueConfirmed"><span>ارسال واقعی پیامک با تأیید شما آغاز می‌شود.</span><div><button type="button" class="sms-queue-cancel" @click="closeSmsQueueModal">انصراف</button><button type="button" @click="confirmSmsQueue">ارسال پیامک‌ها</button></div></footer><footer v-else><span v-if="smsQueueSending">لطفاً تا پایان ارسال صبر کنید.</span><span v-else-if="smsQueue.some(item => item.status === 'failed')" class="error">برخی پیامک‌ها ارسال نشدند و در انتظار باقی مانده‌اند.</span><span v-else>همهٔ پیامک‌های در انتظار ارسال شدند.</span><button type="button" :disabled="smsQueueSending" @click="closeSmsQueueModal">بستن</button></footer>
+        <footer v-if="!smsQueueConfirmed"><span>ارسال واقعی پیامک با تأیید شما آغاز می‌شود.</span><div><button data-keep-enabled type="button" class="sms-queue-cancel" @click="closeSmsQueueModal">انصراف</button><button type="button" @click="confirmSmsQueue">ارسال پیامک‌ها</button></div></footer><footer v-else><span v-if="smsQueueSending">لطفاً تا پایان ارسال صبر کنید.</span><span v-else-if="smsQueue.some(item => item.status === 'failed')" class="error">برخی پیامک‌ها ارسال نشدند و در انتظار باقی مانده‌اند.</span><span v-else>همهٔ پیامک‌های در انتظار ارسال شدند.</span><button data-keep-enabled type="button" :disabled="smsQueueSending" @click="closeSmsQueueModal">بستن</button></footer>
       </section>
     </div>
 
     <div v-if="completionSmsModalOpen" class="completion-sms-overlay" @click.self="closeCompletionSmsModal">
       <section class="completion-sms-modal" @click.stop>
-        <header><div><span>پس از انجام درمان</span><h3>ارسال پیامک‌ها</h3><p>{{ activeCompletionSmsRow?.lastname || 'مراجعه‌کننده' }} — {{ displayPatientPhone(activeCompletionSmsRow?.phone) || 'بدون شماره' }}</p></div><button @click="closeCompletionSmsModal">×</button></header>
+        <header><div><span>پس از انجام درمان</span><h3>ارسال پیامک‌ها</h3><p>{{ activeCompletionSmsRow?.lastname || 'مراجعه‌کننده' }} — {{ displayPatientPhone(activeCompletionSmsRow?.phone) || 'بدون شماره' }}</p></div><button data-keep-enabled @click="closeCompletionSmsModal">×</button></header>
         <div v-if="availableCompletionSmsOptions.length" class="completion-sms-list">
           <label v-for="option in availableCompletionSmsOptions" :key="option.key" :class="['completion-sms-card', { sent: completionSmsWasSent(option.key), failed: completionSmsErrors[option.key] }]">
             <input v-model="selectedCompletionSms" type="checkbox" :value="option.key">
@@ -1994,7 +1997,7 @@
           <strong>پیامک‌های ارسال‌شده</strong>
           <span v-for="item in sentCompletionSmsOptions" :key="item.key">✓ {{ item.title }}<small>{{ formatCompletionSmsSentAt(item.sentAt) }}</small></span>
         </section>
-        <footer><button class="completion-sms-cancel" @click="closeCompletionSmsModal">بعداً</button><button class="completion-sms-send" :disabled="completionSmsSending || !selectedCompletionSms.length" @click="sendSelectedCompletionSms">{{ completionSmsSending ? 'در حال ارسال...' : `ارسال ${selectedCompletionSms.length || ''} پیامک` }}</button></footer>
+        <footer><button data-keep-enabled class="completion-sms-cancel" @click="closeCompletionSmsModal">بعداً</button><button class="completion-sms-send" :disabled="completionSmsSending || !selectedCompletionSms.length" @click="sendSelectedCompletionSms">{{ completionSmsSending ? 'در حال ارسال...' : `ارسال ${selectedCompletionSms.length || ''} پیامک` }}</button></footer>
       </section>
     </div>
 
@@ -2007,6 +2010,7 @@
       >
                 <div
                   ref="servicePopupPanel"
+                  v-lock-controls="!colEditable('services', activeServicePopupRow)"
                   class="service-popup"
                   role="dialog"
                   aria-modal="true"
@@ -2412,7 +2416,7 @@
             <span>{{ activeDailyReport?.day?.dateLabel || 'گزارش روز' }}</span>
             <h3>نمودار وضعیت نوبت‌ها</h3>
           </div>
-          <button type="button" @click="closeDailyReport">×</button>
+          <button data-keep-enabled type="button" @click="closeDailyReport">×</button>
         </header>
 
         <div v-if="activeDailyReport" class="daily-report-body">
@@ -2535,7 +2539,7 @@
             <span>ردیابی تغییرات طلب و بدهی</span>
             <h3>گزارش تغییرات مالی نوبت‌دهی</h3>
           </div>
-          <button type="button" @click="closeBalanceAuditModal">×</button>
+          <button data-keep-enabled type="button" @click="closeBalanceAuditModal">×</button>
         </header>
 
         <div v-if="balanceAuditLoading" class="balance-audit-empty">در حال دریافت گزارش...</div>
@@ -2569,13 +2573,13 @@
 
     <Teleport to="body">
     <div v-if="financialPanelOpen" class="financial-panel-overlay" @click.self="closeFinancialPanel">
-      <section class="financial-panel" @click.stop>
-        <header>
+      <section class="financial-panel" v-lock-controls="!colEditable('amount', activeFinancialRow)" @click.stop>
+        <header data-keep-enabled>
           <div>
             <small>وضعیت مالی بیمار</small>
             <h3>{{ activeFinancialRow?.lastname || 'مراجع' }}</h3>
           </div>
-          <button type="button" title="بستن" aria-label="بستن" @click="closeFinancialPanel">×</button>
+          <button data-keep-enabled type="button" title="بستن" aria-label="بستن" @click="closeFinancialPanel">×</button>
         </header>
         <div class="financial-summary">
           <article><span>مبلغ این جلسه</span><strong>{{ formatDisplayMoney(moneyToNumber(activeFinancialRow?.amount)) }}</strong></article>
@@ -2771,7 +2775,7 @@
         </section>
         <div v-if="!activeFinancialRow?.patientId" class="financial-patient-warning">برای ثبت بیعانه، ابتدا بیمار را از پرونده‌های موجود انتخاب کنید.</div>
         <footer>
-          <button type="button" class="financial-cancel" @click="closeFinancialPanel">انصراف</button>
+          <button data-keep-enabled type="button" class="financial-cancel" @click="closeFinancialPanel">انصراف</button>
           <button type="button" class="financial-save" :disabled="financialSaving || financialContextLoading" @click="saveFinancialPanel">{{ financialContextLoading ? 'در حال دریافت اطلاعات مالی...' : (financialSaving ? 'در حال ثبت...' : 'ثبت وضعیت مالی') }}</button>
         </footer>
       </section>
@@ -2794,7 +2798,7 @@
               <p>پرونده {{ activePatientProfile?.file_number || '-' }} · {{ displayPatientPhone(activePatientProfile?.phone) || '-' }}</p>
             </div>
           </div>
-          <button type="button" title="بستن" aria-label="بستن" @click="closePatientProfileModal">×</button>
+          <button data-keep-enabled type="button" title="بستن" aria-label="بستن" @click="closePatientProfileModal">×</button>
         </header>
 
         <div v-if="patientProfileLoading" class="time-profile-loading">
@@ -2976,36 +2980,11 @@ import {
   WAITING_SLOT_STATUS,
 } from '../utils/appointmentStatusColors';
 
+import { lockControls } from '../utils/lockControls';
+import { access, columnAccess, APPOINTMENT_COLUMNS } from '../utils/access';
+
 const directAppointmentSaves = new WeakMap();
 
-// کنترل‌های نوبتِ روزِ گذشته (نقش فقط مشاهده) و خدمتِ ثبت نهایی‌شده غیرفعال می‌شوند؛ دکمه‌های نمایشی
-// (پروفایل، خدمات، توضیحات، تاریخچه، جزئیات) با data-keep-enabled فعال می‌مانند. سرور هم همین را کنترل می‌کند.
-// هر قفل جدا ثبت می‌شود تا قفلِ بیرونی (روز گذشته) قفلِ درونی (ثبت نهایی) را باز نکند.
-let controlLockSequence = 0;
-const applyControlLock = (el, locked) => {
-  el.__controlLockId ||= String(++controlLockSequence);
-  const id = el.__controlLockId;
-  el.classList.toggle('readonly-locked', Boolean(locked));
-  el.querySelectorAll('input, select, textarea, button').forEach(control => {
-    if (control.closest('[data-keep-enabled]') || control.hasAttribute('data-keep-enabled')) return;
-    const owners = new Set((control.dataset.lockOwners || '').split(',').filter(Boolean));
-    const wasLocked = owners.size > 0;
-    if (locked) owners.add(id); else owners.delete(id);
-    if (owners.size) {
-      // کنترلی که خودش غیرفعال است (مثلاً دکمهٔ بدون داده) دست نمی‌خورد.
-      if (!wasLocked && control.disabled) return;
-      control.dataset.lockOwners = [...owners].join(',');
-      control.disabled = true;
-    } else if (wasLocked) {
-      delete control.dataset.lockOwners;
-      control.disabled = false;
-    }
-  });
-};
-const lockControls = {
-  mounted: (el, binding) => applyControlLock(el, binding.value),
-  updated: (el, binding) => applyControlLock(el, binding.value),
-};
 const tableFileNumberLookupTimers = new WeakMap();
 const patientFileLookupRequests = new WeakMap();
 
@@ -3588,8 +3567,36 @@ export default {
         .sort((a, b) => a.name.localeCompare(b.name, 'fa'));
     },
 
+    can() {
+      return access(this.permissions);
+    },
+
+    // سطح دسترسی هر ستون جدول: none / view / edit (config/roles.php → ستون‌های جدول نوبت‌دهی).
+    appointmentColumnLevels() {
+      return columnAccess(this.permissions, 'appointments.columns', APPOINTMENT_COLUMNS);
+    },
+
+    canUseTableView() {
+      return this.can.has('appointments.table.view');
+    },
+
+    canUseTimelineView() {
+      return this.can.has('appointments.timeline.view');
+    },
+
+    canViewDoctorNotes() {
+      return this.can.has('appointments.notes.view');
+    },
+
+    canWriteDoctorNotes() {
+      return this.can.has('appointments.notes.write');
+    },
+
     canViewPatientPhone() {
-      return this.permissions.includes("patients.view_phone") && !this.permissions.includes("patients.hide_phone");
+      if (!this.can.has("patients.view_phone")) return false;
+      return this.appointmentView === 'timeline'
+        ? this.can.has('appointments.timeline.phone')
+        : this.appointmentColumnLevels.phone !== 'none';
     },
 
     patientProfileDetails() {
@@ -3663,6 +3670,7 @@ export default {
     },
 
     timelineDraftReadonly() {
+      if (this.activeTimelineRow && !this.canWriteAppointmentRow(this.activeTimelineRow, 'timeline')) return true;
       return Boolean(this.activeTimelineDay) && this.isDayReadonly(this.activeTimelineDay);
     },
 
@@ -3692,15 +3700,28 @@ export default {
       return this.permissions.includes("reports.financial");
     },
 
+    // درآمد و سود روزانه و خلاصهٔ مالی ماه هر کدام مجوز مستقل دارند.
     canViewAppointmentIncome() {
-      return this.permissions.includes("appointments.income");
+      return this.can.has("appointments.daily_income");
     },
 
     canViewClinicProfit() {
-      return this.permissions.includes("reports.financial");
+      return this.can.has("appointments.daily_profit");
+    },
+
+    canViewMonthlyIncome() {
+      return this.can.has("appointments.monthly_summary") && this.canViewAppointmentIncome;
+    },
+
+    canViewMonthlyProfit() {
+      return this.can.has("appointments.monthly_summary") && this.canViewClinicProfit;
     },
 
     canViewMonthlyFinancialSummary() {
+      return this.can.has("appointments.monthly_summary") && (this.canViewAppointmentIncome || this.canViewClinicProfit);
+    },
+
+    canViewDailyFinancialSummary() {
       return this.canViewAppointmentIncome || this.canViewClinicProfit;
     },
 
@@ -3782,9 +3803,11 @@ export default {
       );
     },
     appointmentTableColspan() {
-      return 14 +
-        (this.appointmentColumns.payment_link ? 1 : 0) +
-        (this.appointmentColumns.photo_status ? 2 : 0);
+      const base = ['name', 'gender', 'phone', 'file_number', 'time', 'status', 'source', 'description', 'done',
+        'services', 'appointment_sms', 'info_sms', 'amount'].filter(key => this.colVisible(key)).length;
+      return base + 1 +
+        (this.appointmentColumns.payment_link && this.colVisible('payment_link') ? 1 : 0) +
+        (this.appointmentColumns.photo_status && this.colVisible('photo_status') ? 2 : 0);
     },
 
     appointmentMinuteStep() {
@@ -3824,6 +3847,8 @@ export default {
     document.addEventListener('keydown', this.handleServicePopupKeydown, true);
     window.addEventListener('beforeunload', this.handleBeforeUnload);
     this.unsubscribeAppointmentChanges = subscribeAppointmentChanges(this.handleRealtimeAppointmentChange);
+    // نقشی که فقط نمای تایم‌لاین را دارد مستقیم با تایم‌لاین شروع می‌کند.
+    if (!this.canUseTableView && this.canUseTimelineView) this.$nextTick(() => this.switchAppointmentView('timeline'));
     this.unsubscribeAppointmentNoteChanges = subscribeAppointmentNoteChanges(this.handleRealtimeAppointmentNoteChange);
 
     const savedMonths =
@@ -3933,6 +3958,8 @@ export default {
 
     async switchAppointmentView(view) {
       if (!['table', 'timeline'].includes(view) || this.appointmentView === view) return;
+      if (view === 'table' && !this.canUseTableView) return;
+      if (view === 'timeline' && !this.canUseTimelineView) return;
 
       if (view === 'timeline') {
         this.appointmentView = 'timeline';
@@ -4169,8 +4196,20 @@ export default {
       const display = { pending: 'در انتظار', done: 'انجام شد', cancelled: 'لغو شد', confirmed: 'تأیید شده', sent: 'ارسال شد', waiting: 'در انتظار ارسال', cash: 'نقدی', card: 'کارت', check: 'چک' }
       return display[String(value).trim().toLowerCase()] || String(value)
     },
-    handleRealtimeAppointmentChange(event) {
+    async handleRealtimeAppointmentChange(event) {
       if (!event || event.month !== this.months[this.currentMonth]) return;
+      // رویداد WebSocket فقط شناسهٔ نوبت را دارد؛ نوبت با فیلتر دسترسی همین کاربر دوباره گرفته می‌شود.
+      if (event.action !== 'deleted' && event.appointment?.stub) {
+        try {
+          const { data } = await axios.get(`/api/appointments/${event.appointment_id}`);
+          if (!data?.appointment) return;
+          event = { ...event, appointment: data.appointment };
+        } catch {
+          // دسترسی ندارد (مثلاً روز گذشته) یا شبکه قطع است؛ از رویداد صرف‌نظر می‌شود.
+          return;
+        }
+        if (event.month !== this.months[this.currentMonth]) return;
+      }
       this.applyRealtimeAppointmentChange(event);
     },
 
@@ -4873,6 +4912,7 @@ export default {
     },
     openPatientProfileFromRow(row) {
       if (!row?.hasPatientFile) return;
+      if (!this.can.has('patients.open')) return;
 
       const fileNumber = String(row?.fileNumber || "").trim();
       const phone = String(row?.phone || "").trim();
@@ -5463,6 +5503,8 @@ export default {
     },
 
     openTimelineAppointmentModal(day, row) {
+      // ساعت خالی فقط با «افزودن نوبت» تایم‌لاین باز می‌شود؛ نوبت ثبت‌شده بدون «تغییر اطلاعات» فقط‌خواندنی است.
+      if (!this.rowHasAppointment(row) && !this.can.has('appointments.timeline.create')) return;
       // اول پوستهٔ مودال را باز کن تا کلیک «+» فوری دیده شود؛ پیش‌نویس سنگین را بعد از paint بساز.
       this.activeTimelineDay = day;
       this.activeTimelineRow = row;
@@ -8609,6 +8651,33 @@ this.calculateFinalAmount(row)
 
     isDayReadonly(day) {
       return this.pastAppointmentAccess !== 'edit' && this.isPastScheduleDay(day);
+    },
+
+    colVisible(key) {
+      return this.appointmentColumnLevels[key] !== 'none';
+    },
+
+    // ویرایش یک ستون: مجوز ستون + افزودن (ردیف جدید) یا ویرایش (نوبت ثبت‌شده) در همان نما.
+    colEditable(key, row = null, day = null, view = this.appointmentView) {
+      if (day && this.isDayReadonly(day)) return false;
+      if (this.appointmentColumnLevels[key] !== 'edit') return false;
+      return this.canWriteAppointmentRow(row, view);
+    },
+
+    // ستون‌ها در فرم جزئیات تایم‌لاین هم همان محدودیت جدول را دارند.
+    timelineColEditable(key) {
+      return this.colEditable(key, this.activeTimelineRow, this.activeTimelineDay, 'timeline');
+    },
+
+    // ستون‌ها در فرم جزئیات تایم‌لاین هم همان محدودیت جدول را دارند.
+    timelineColEditable(key) {
+      return this.colEditable(key, this.activeTimelineRow, this.activeTimelineDay, 'timeline');
+    },
+
+    canWriteAppointmentRow(row = null, view = this.appointmentView) {
+      const existing = Boolean(row?.appointmentId);
+      if (view === 'timeline') return this.can.has(existing ? 'appointments.timeline.update' : 'appointments.timeline.create');
+      return this.can.has(existing ? 'appointments.update' : 'appointments.create');
     },
 
     serviceShowsQuantity(service, row = null) {
@@ -12971,6 +13040,11 @@ smsColor(val) {
   },
 
   watch: {
+    // هر مسیری (درخواست باز کردن نما، جست‌وجو و...) که به نمای غیرمجاز برسد به نمای مجاز برمی‌گردد.
+    appointmentView(view) {
+      if (view === 'table' && !this.canUseTableView && this.canUseTimelineView) this.$nextTick(() => this.switchAppointmentView('timeline'));
+      if (view === 'timeline' && !this.canUseTimelineView && this.canUseTableView) this.$nextTick(() => this.switchAppointmentView('table'));
+    },
 
     activeServicePopup(id) {
       this.stopServicePopupFit();

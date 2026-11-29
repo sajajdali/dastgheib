@@ -141,8 +141,7 @@ final class AssistantSettingsReader
     /** نام فارسی مجوزها از config/roles.php */
     private function permissionLabels(): array
     {
-        return collect(config('roles.groups', []))->flatMap(fn ($group) => collect($group['permissions'] ?? [])
-            ->mapWithKeys(fn ($permission) => [$permission['name'] => $group['label'].' ← '.$permission['label']]))->all();
+        return \App\Support\PermissionCatalog::labels();
     }
 
     private function access(User $user): array

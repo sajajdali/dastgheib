@@ -36,7 +36,7 @@
 
     <aside v-if="inventoryView !== 'movements' && inventoryView !== 'service-tags'" class="section-panel">
       <div class="inventory-structure-head">
-        <button class="structure-add-root-btn" type="button" @click="addRootSection">
+        <button v-if="can('inventory.sections.create')" class="structure-add-root-btn" type="button" @click="addRootSection">
           <span>+</span>
           خدمت جدید
         </button>
@@ -72,7 +72,7 @@
             aria-label="باز و بسته کردن"
             @click.stop="toggleTreeNode(node.section)"
           ></button>
-          <input v-model="node.section.name" :title="node.section.name || treePlaceholder(node.level)" :placeholder="treePlaceholder(node.level)" @click.stop @focus="selectTreeNode(node.section)">
+          <input v-model="node.section.name" :readonly="!can('inventory.update') && Boolean(node.section.id)" :title="node.section.name || treePlaceholder(node.level)" :placeholder="treePlaceholder(node.level)" @click.stop @focus="selectTreeNode(node.section)">
           <button
             type="button"
             class="tree-photo-btn"
@@ -88,7 +88,7 @@
             </svg>
             <i v-if="!sectionPhotosRequired(node.section)" class="tree-photo-off-mark" aria-hidden="true">×</i>
           </button>
-          <button
+          <button v-if="can('inventory.section_commission.view')"
             type="button"
             class="tree-commission-btn"
             :class="{ active: sectionHasCommissionRule(node.section) }"
@@ -113,9 +113,10 @@
             class="tree-add-btn"
             title="افزودن زیرشاخه"
             aria-label="افزودن زیرشاخه"
+            v-if="can('inventory.subsections.create')"
             @click.stop="addChildSection(sectionKey(node.section), node.level + 1)"
           >+</button>
-          <button type="button" class="tree-more-btn" title="حذف" aria-label="حذف" @click.stop="removeSectionNode(node.section)">×</button>
+          <button v-if="can('inventory.delete')" type="button" class="tree-more-btn" title="حذف" aria-label="حذف" @click.stop="removeSectionNode(node.section)">×</button>
         </div>
 
             <small v-if="!inventoryTreeNodes.length" class="tree-empty">اولین خدمت را بسازید</small>
@@ -243,7 +244,7 @@
           </div>
           <div class="panel-actions">
             <button
-              v-if="!isRootSelection"
+              v-if="!isRootSelection && can('inventory.create')"
               class="text-btn primary"
               type="button"
               :disabled="needsCompletedHierarchy"
@@ -285,15 +286,15 @@
                 <th>نام کالا / خدمت</th>
                 <th>نواحی</th>
                 <th title="جانبی‌های پیش‌فرض">جانبی‌ها</th>
-                <th>قیمت کالا</th>
-                <th>هزینه مواد</th>
-                <th>موجودی</th>
-                <th>حداقل</th>
+                <th v-if="fieldView('price')">قیمت کالا</th>
+                <th v-if="fieldView('cost')">هزینه مواد</th>
+                <th v-if="fieldView('stock')">موجودی</th>
+                <th v-if="fieldView('min_stock')">حداقل</th>
                 <th>دوره پیگیری<br><small>(روز)</small></th>
-                <th>پورسانت کلی</th>
+                <th v-if="fieldView('item_commission')">پورسانت کلی</th>
                 <th>فعال</th>
                 <th title="نمایش فیلد تعداد / سی‌سی در نوبت‌دهی">تعداد/سی‌سی</th>
-                <th>وقت‌دهی</th>
+                <th v-if="fieldView('booking')">وقت‌دهی</th>
                 <th></th>
               </tr>
             </thead>
@@ -307,12 +308,12 @@
                 :class="{ selected: selectedRow?.localId === row.localId, 'stock-low-row': row.trackStock && stockClass(row.stock, row.minStock) === 'stock-low', 'row-flash': flashRowId === row.localId }"
                 @click="selectRow(row)"
               >
-                <td data-label="نام کالا / خدمت" class="mobile-service-name">
+                <td v-lock-controls="!rowGeneralEditable(row)" data-label="نام کالا / خدمت" class="mobile-service-name">
                   <input v-model="row.name" type="text" placeholder="نام کالا">
                   <button v-if="lowStockOnly" type="button" class="row-section-name row-section-link" title="رفتن به همین زیرخدمت" @click.stop="goToLowStockRow(row)">{{ sectionNameForRow(row) }} ←</button>
                   <small v-else-if="searchQuery" class="row-section-name">{{ sectionNameForRow(row) }}</small>
                 </td>
-                <td data-label="نواحی" class="mobile-service-tags">
+                <td v-lock-controls="!rowGeneralEditable(row)" data-label="نواحی" class="mobile-service-tags">
                   <div class="service-tags-editor" @click.stop>
                     <span v-for="(tag, tagIndex) in row.serviceTags" :key="`${row.localId}-tag-${tagIndex}`">
                       {{ tag }}
@@ -329,35 +330,35 @@
                     </div>
                   </div>
                 </td>
-                <td data-label="جانبی‌ها">
+                <td v-lock-controls="!rowGeneralEditable(row)" data-label="جانبی‌ها">
                   <button class="inventory-addons-btn" type="button" @click.stop="openDefaultAddonsModal(row)">
                     <b>{{ row.addonDefinitionIds.length.toLocaleString('fa-IR') }}</b><span>+</span>
                   </button>
                 </td>
-                <td data-label="قیمت کالا">
+                <td v-if="fieldView('price')" v-lock-controls="!fieldEdit('price', row)" data-label="قیمت کالا">
                   <input
                     type="text"
                     :value="formatNumberWithCommas(row.amount)"
                     @input="e => onMoneyInput(e, row, 'amount')"
                   >
                 </td>
-                <td data-label="هزینه مواد">
+                <td v-if="fieldView('cost')" v-lock-controls="!fieldEdit('cost', row)" data-label="هزینه مواد">
                   <input
                     type="text"
                     :value="formatNumberWithCommas(row.price)"
                     @input="e => onMoneyInput(e, row, 'price')"
                   >
                 </td>
-                <td data-label="موجودی">
+                <td v-if="fieldView('stock')" v-lock-controls="!fieldEdit('stock', row)" data-label="موجودی">
                   <div class="stock-cell">
                     <strong :class="row.trackStock ? stockClass(row.stock, row.minStock) : ''">{{ row.trackStock ? Number(row.stock || 0).toLocaleString('fa-IR') : 'بدون پیگیری' }}</strong>
                     <button type="button" title="افزایش یا کاهش موجودی" @click.stop="openStockMovement(row)">±</button>
                     <label><input v-model="row.trackStock" type="checkbox"> پیگیری</label>
                   </div>
                 </td>
-                <td data-label="حداقل موجودی"><input v-model.number="row.minStock" type="number" min="0" step="1" @input="sanitizeStockInput($event, row, 'minStock')"></td>
-                <td data-label="دوره پیگیری (روز)"><input v-model.number="row.followupDays" type="number" min="0" placeholder="۰"></td>
-                <td data-label="پورسانت کلی">
+                <td v-if="fieldView('min_stock')" v-lock-controls="!fieldEdit('min_stock', row)" data-label="حداقل موجودی"><input v-model.number="row.minStock" type="number" min="0" step="1" @input="sanitizeStockInput($event, row, 'minStock')"></td>
+                <td v-lock-controls="!rowGeneralEditable(row)" data-label="دوره پیگیری (روز)"><input v-model.number="row.followupDays" type="number" min="0" placeholder="۰"></td>
+                <td v-if="fieldView('item_commission')" v-lock-controls="!fieldEdit('item_commission', row)" data-label="پورسانت کلی">
                   <div class="commission-cell">
                     <button
                       class="commission-chip"
@@ -379,8 +380,8 @@
                     >حذف</button>
                   </div>
                 </td>
-                <td data-label="فعال"><input class="check" type="checkbox" v-model="row.active"></td>
-                <td data-label="تعداد/سی‌سی" class="qty-toggle-cell">
+                <td v-lock-controls="!rowGeneralEditable(row)" data-label="فعال"><input class="check" type="checkbox" v-model="row.active"></td>
+                <td v-lock-controls="!rowGeneralEditable(row)" data-label="تعداد/سی‌سی" class="qty-toggle-cell">
                   <button
                     type="button"
                     class="row-qty-btn"
@@ -397,7 +398,7 @@
                     <i v-if="!rowShowQuantity(row)" class="row-qty-off-mark" aria-hidden="true">×</i>
                   </button>
                 </td>
-                <td data-label="وقت‌دهی">
+                <td v-if="fieldView('booking')" data-label="وقت‌دهی">
                   <button class="booking-table-cell" :class="{ enabled: row.bookingSetting?.booking_enabled }" type="button" title="بازکردن تنظیمات وقت‌دهی" @click.stop="openBookingSettings(row)">
                     <span class="booking-table-icon">{{ row.bookingSetting?.booking_enabled ? '✓' : '◷' }}</span>
                     <span><b>{{ row.bookingSetting?.booking_enabled ? 'فعال' : 'تنظیم نشده' }}</b><small>{{ row.bookingSetting?.booking_enabled ? 'مشاهده تنظیمات' : 'تنظیم وقت‌دهی' }}</small></span>
@@ -405,14 +406,14 @@
                 </td>
                 <td data-label="عملیات" class="mobile-service-actions">
                   <div class="row-actions">
-                    <button class="row-duplicate" type="button" title="کپی کامل خدمت" aria-label="کپی کامل خدمت" @click.stop="duplicateRow(row)">⧉</button>
-                  <button class="row-remove" type="button" @click.stop="removeRow(row, index)">×</button>
+                    <button v-if="can('inventory.create')" class="row-duplicate" type="button" title="کپی کامل خدمت" aria-label="کپی کامل خدمت" @click.stop="duplicateRow(row)">⧉</button>
+                  <button v-if="can('inventory.delete')" class="row-remove" type="button" @click.stop="removeRow(row, index)">×</button>
                   </div>
                 </td>
               </tr>
 
               <tr v-if="displayedRows.length === 0" class="inventory-empty-row">
-                <td colspan="13" class="empty-cell">
+                <td :colspan="inventoryColspan" class="empty-cell">
                   {{ inventoryEmptyMessage }}
                 </td>
               </tr>
@@ -452,7 +453,7 @@
       <section v-if="inventoryView === 'movements'" class="movement-page">
         <header class="panel-head">
           <div><h3>گردش موجودی {{ movementList.row?.name }}</h3><p>افزایش‌ها و کاهش‌های این آیتم با تاریخ و علت ثبت شده‌اند.</p></div>
-          <button class="text-btn ghost" type="button" @click="closeMovementList">بازگشت به خدمات</button>
+          <button data-keep-enabled class="text-btn ghost" type="button" @click="closeMovementList">بازگشت به خدمات</button>
         </header>
         <div class="movement-filters">
           <label>
@@ -495,14 +496,14 @@
     </main>
 
     <div v-if="faceProblemsSettings.open" class="modal-backdrop" @click.self="closeFaceProblemsSettings">
-      <section class="commission-modal face-problems-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-face-problems-title">
+      <section v-lock-controls="!can('beauty.manage')" class="commission-modal face-problems-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-face-problems-title">
         <div class="modal-head">
           <div>
             <small>تنظیمات زیبایار</small>
             <h3 id="inventory-face-problems-title">مشکلات چهره</h3>
             <p>موارد این فهرست هنگام ثبت نقطه روی چهره در زیبایار نمایش داده می‌شوند.</p>
           </div>
-          <button class="modal-close" type="button" aria-label="بستن" @click="closeFaceProblemsSettings">×</button>
+          <button data-keep-enabled class="modal-close" type="button" aria-label="بستن" @click="closeFaceProblemsSettings">×</button>
         </div>
         <form class="face-problems-form" @submit.prevent="addFaceProblem">
           <input v-model.trim="faceProblemsSettings.draftInput" type="text" maxlength="160" placeholder="مثلاً لک یا افتادگی">
@@ -517,7 +518,7 @@
         </div>
         <p v-if="faceProblemsSettings.error" class="face-problems-error">{{ faceProblemsSettings.error }}</p>
         <div class="modal-actions">
-          <button class="text-btn ghost" type="button" @click="closeFaceProblemsSettings">انصراف</button>
+          <button data-keep-enabled class="text-btn ghost" type="button" @click="closeFaceProblemsSettings">انصراف</button>
           <button class="text-btn primary" type="button" :disabled="faceProblemsSettings.saving" @click="saveFaceProblems">
             {{ faceProblemsSettings.saving ? 'در حال ذخیره...' : 'ذخیره تغییرات' }}
           </button>
@@ -526,13 +527,13 @@
     </div>
 
     <div v-if="sectionCommissionModal.open" class="modal-backdrop" @click.self="closeSectionCommissionModal">
-      <div class="commission-modal" role="dialog" aria-modal="true">
+      <div v-lock-controls="!can('inventory.section_commission.edit')" class="commission-modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
             <h3>{{ sectionCommissionModalTitle(sectionCommissionModal.section) }}</h3>
             <p>درصد، مبلغ ثابت، یا بدون قانون اختصاصی (ارث از والد).</p>
           </div>
-          <button class="modal-close" type="button" @click="closeSectionCommissionModal">×</button>
+          <button data-keep-enabled class="modal-close" type="button" @click="closeSectionCommissionModal">×</button>
         </div>
         <div class="modal-grid section-commission-modes">
           <label>
@@ -567,7 +568,7 @@
           <strong>{{ sectionCommissionModal.mode === 'inherit' ? 'بدون قانون اختصاصی' : commissionLabel(sectionCommissionModal.mode, sectionCommissionModal.value) }}</strong>
         </div>
         <div class="modal-actions">
-          <button class="text-btn ghost" type="button" @click="closeSectionCommissionModal">انصراف</button>
+          <button data-keep-enabled class="text-btn ghost" type="button" @click="closeSectionCommissionModal">انصراف</button>
           <button
             v-if="sectionHasCommissionRule(sectionCommissionModal.section)"
             class="text-btn ghost danger"
@@ -580,13 +581,13 @@
     </div>
 
     <div v-if="showDefaultCommissionModal" class="modal-backdrop" @click.self="closeDefaultCommissionModal">
-      <div class="commission-modal" role="dialog" aria-modal="true">
+      <div v-lock-controls="!can('inventory.item_commission.edit')" class="commission-modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
             <h3>ثبت پورسانت</h3>
             <p>{{ commissionScopeSubtitle }}</p>
           </div>
-          <button class="modal-close" type="button" @click="closeDefaultCommissionModal">×</button>
+          <button data-keep-enabled class="modal-close" type="button" @click="closeDefaultCommissionModal">×</button>
         </div>
 
         <div class="modal-grid">
@@ -670,14 +671,14 @@
         </section>
 
         <div class="modal-actions">
-          <button class="text-btn ghost" type="button" @click="closeDefaultCommissionModal">انصراف</button>
+          <button data-keep-enabled class="text-btn ghost" type="button" @click="closeDefaultCommissionModal">انصراف</button>
           <button class="text-btn primary" type="button" :disabled="!commissionScopeRows.length" @click="saveDefaultCommissionModal">{{ bulkCommission.target === 'group' ? 'ثبت پورسانت کلی گروه' : 'ثبت پورسانت' }}</button>
         </div>
       </div>
     </div>
 
     <div v-if="stockMovement.open" class="modal-backdrop sm-backdrop" @click.self="closeStockMovement">
-      <section class="sm-modal" :class="stockMovement.direction" role="dialog" aria-modal="true" aria-labelledby="sm-title">
+      <section v-lock-controls="!can('inventory.stock.edit')" class="sm-modal" :class="stockMovement.direction" role="dialog" aria-modal="true" aria-labelledby="sm-title">
         <header class="sm-head">
           <span class="sm-head-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8 12 3 3 8v8l9 5 9-5V8Z"/><path d="m3 8 9 5 9-5"/><path d="M12 13v8"/></svg>
@@ -686,7 +687,7 @@
             <h3 id="sm-title">گردش موجودی</h3>
             <p :title="stockMovement.row?.name">{{ stockMovement.row?.name || 'کالا / خدمت' }}</p>
           </div>
-          <button class="sm-close" type="button" aria-label="بستن" title="بستن" @click="closeStockMovement">
+          <button data-keep-enabled class="sm-close" type="button" aria-label="بستن" title="بستن" @click="closeStockMovement">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>
           </button>
         </header>
@@ -754,7 +755,7 @@
         </div>
 
         <footer class="sm-actions">
-          <button class="sm-btn ghost" type="button" @click="closeStockMovement">انصراف</button>
+          <button data-keep-enabled class="sm-btn ghost" type="button" @click="closeStockMovement">انصراف</button>
           <button class="sm-btn primary" :disabled="stockMovement.saving || !stockMovement.quantity || stockMovementPreview.next < 0" type="button" @click="saveStockMovement">
             <span v-if="stockMovement.saving" class="sm-spinner light" aria-hidden="true"></span>
             {{ stockMovement.saving ? 'در حال ثبت...' : stockMovement.direction === 'increase' ? 'ثبت افزایش موجودی' : 'ثبت کاهش موجودی' }}
@@ -764,8 +765,8 @@
     </div>
 
     <div v-if="defaultAddonsModal.open" class="modal-backdrop" @click.self="closeDefaultAddonsModal">
-      <section class="commission-modal inventory-addons-modal" role="dialog" aria-modal="true" aria-label="انتخاب جانبی‌ها">
-        <div class="modal-head"><div><h3>جانبی‌های پیش‌فرض</h3><p>{{ defaultAddonsModal.row?.name || 'کالا / خدمت' }}</p></div><button class="modal-close" type="button" @click="closeDefaultAddonsModal">×</button></div>
+      <section v-lock-controls="!can('inventory.update')" class="commission-modal inventory-addons-modal" role="dialog" aria-modal="true" aria-label="انتخاب جانبی‌ها">
+        <div class="modal-head"><div><h3>جانبی‌های پیش‌فرض</h3><p>{{ defaultAddonsModal.row?.name || 'کالا / خدمت' }}</p></div><button data-keep-enabled class="modal-close" type="button" @click="closeDefaultAddonsModal">×</button></div>
         <select v-if="defaultAddonsModal.globalMode" v-model="defaultAddonsModal.parentLocalId" class="inventory-addons-parent" @change="changeDefaultAddonsParent">
           <option v-for="item in rows.filter(item => item.name)" :key="item.localId" :value="item.localId">{{ item.name }}</option>
         </select>
@@ -778,21 +779,21 @@
           </label>
           <p v-if="!filteredDefaultAddonOptions.length" class="inventory-addons-empty">کالای فعال دیگری برای انتخاب پیدا نشد.</p>
         </div>
-        <div class="modal-actions"><button class="text-btn ghost" type="button" @click="closeDefaultAddonsModal">انصراف</button><button class="text-btn primary" type="button" @click="saveDefaultAddonsModal">ثبت جانبی‌ها</button></div>
+        <div class="modal-actions"><button data-keep-enabled class="text-btn ghost" type="button" @click="closeDefaultAddonsModal">انصراف</button><button class="text-btn primary" type="button" @click="saveDefaultAddonsModal">ثبت جانبی‌ها</button></div>
       </section>
     </div>
 
     <div v-if="addonManager.open" class="modal-backdrop" @click.self="closeAddonManager">
-      <section class="commission-modal addon-manager-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>مدیریت جانبی‌ها</h3><p>برای هر جانبی قیمت، هزینه مواد و موجودی مستقل ثبت کنید.</p></div><button class="modal-close" type="button" @click="closeAddonManager">×</button></div><div class="addon-manager-table"><div class="addon-manager-row addon-manager-head"><span>نام جانبی</span><span>قیمت کالا</span><span>هزینه مواد</span><span>موجودی</span><span>حداقل</span><span>فعال</span><span></span></div><div v-for="(item,index) in addonManager.items" :key="item._key" class="addon-manager-row"><input v-model.trim="item.name" placeholder="مثلاً ژل بی‌حسی"><input v-model.number="item.amount" type="number" min="0"><input v-model.number="item.price" type="number" min="0"><div><input v-model.number="item.stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'stock')"><label><input v-model="item.track_stock" type="checkbox"> پیگیری موجودی</label></div><input v-model.number="item.min_stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'min_stock')"><label class="addon-active"><input v-model="item.active" type="checkbox"><span>فعال</span></label><button class="addon-delete" type="button" title="حذف" @click="addonManager.items.splice(index,1)">×</button></div><p v-if="!addonManager.items.length" class="inventory-addons-empty">هنوز جانبی تعریف نشده است.</p></div><button class="text-btn ghost addon-add-btn" type="button" @click="addAddonDefinition">+ افزودن جانبی</button><div class="modal-actions"><button class="text-btn ghost" type="button" @click="closeAddonManager">انصراف</button><button class="text-btn primary" type="button" @click="saveAddonManager">ذخیره جانبی‌ها</button></div></section>
+      <section v-lock-controls="!can('inventory.update')" class="commission-modal addon-manager-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>مدیریت جانبی‌ها</h3><p>برای هر جانبی قیمت، هزینه مواد و موجودی مستقل ثبت کنید.</p></div><button data-keep-enabled class="modal-close" type="button" @click="closeAddonManager">×</button></div><div class="addon-manager-table"><div class="addon-manager-row addon-manager-head"><span>نام جانبی</span><span>قیمت کالا</span><span>هزینه مواد</span><span>موجودی</span><span>حداقل</span><span>فعال</span><span></span></div><div v-for="(item,index) in addonManager.items" :key="item._key" class="addon-manager-row"><input v-model.trim="item.name" placeholder="مثلاً ژل بی‌حسی"><input v-model.number="item.amount" type="number" min="0"><input v-model.number="item.price" type="number" min="0"><div><input v-model.number="item.stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'stock')"><label><input v-model="item.track_stock" type="checkbox"> پیگیری موجودی</label></div><input v-model.number="item.min_stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'min_stock')"><label class="addon-active"><input v-model="item.active" type="checkbox"><span>فعال</span></label><button class="addon-delete" type="button" title="حذف" @click="addonManager.items.splice(index,1)">×</button></div><p v-if="!addonManager.items.length" class="inventory-addons-empty">هنوز جانبی تعریف نشده است.</p></div><button class="text-btn ghost addon-add-btn" type="button" @click="addAddonDefinition">+ افزودن جانبی</button><div class="modal-actions"><button data-keep-enabled class="text-btn ghost" type="button" @click="closeAddonManager">انصراف</button><button class="text-btn primary" type="button" @click="saveAddonManager">ذخیره جانبی‌ها</button></div></section>
     </div>
 
     <div v-if="bookingModal.open" class="modal-backdrop" @click.self="closeBookingSettings">
-      <section class="commission-modal booking-settings-modal booking-wizard" role="dialog" aria-modal="true">
-        <div class="booking-hero"><div class="booking-hero-icon">◷</div><div><h3>تنظیمات وقت‌دهی خدمت</h3><p><b>خدمت:</b> {{ bookingModal.row?.name || 'بدون نام' }} <span class="booking-status-pill" :class="{on: bookingModal.settings.booking_enabled}">{{ bookingModal.settings.booking_enabled ? 'فعال' : 'غیرفعال' }}</span></p></div><button v-if="bookingModal.settings.booking_enabled" class="booking-disable-btn" type="button" @click="confirmDisableBooking">غیرفعال‌کردن</button><button class="modal-close" type="button" @click="closeBookingSettings">×</button></div>
+      <section v-lock-controls="!can('inventory.booking.edit')" class="commission-modal booking-settings-modal booking-wizard" role="dialog" aria-modal="true">
+        <div class="booking-hero"><div class="booking-hero-icon">◷</div><div><h3>تنظیمات وقت‌دهی خدمت</h3><p><b>خدمت:</b> {{ bookingModal.row?.name || 'بدون نام' }} <span class="booking-status-pill" :class="{on: bookingModal.settings.booking_enabled}">{{ bookingModal.settings.booking_enabled ? 'فعال' : 'غیرفعال' }}</span></p></div><button v-if="bookingModal.settings.booking_enabled" class="booking-disable-btn" type="button" @click="confirmDisableBooking">غیرفعال‌کردن</button><button data-keep-enabled class="modal-close" type="button" @click="closeBookingSettings">×</button></div>
         <p v-if="bookingModal.loading" class="inventory-addons-empty">در حال دریافت تنظیمات...</p>
         <template v-else-if="!bookingModal.settings.booking_enabled">
           <div class="booking-off-state"><div class="booking-off-art">⏱</div><h4>وقت‌دهی این خدمت هنوز فعال نیست</h4><p>با فعال‌کردن وقت‌دهی، می‌توانید پزشک‌ها، روزهای حضور، ساعت کاری و قوانین رزرو را تنظیم کنید.</p><button class="booking-primary-btn" type="button" @click="bookingModal.settings.booking_enabled = true; bookingModal.step = 1">فعال‌کردن وقت‌دهی</button></div>
-          <div class="modal-actions"><button class="text-btn ghost" type="button" @click="closeBookingSettings">بستن</button><button class="text-btn primary" type="button" :disabled="bookingModal.saving" @click="saveBookingSettings">{{ bookingModal.saving ? 'در حال ذخیره...' : 'ذخیره وضعیت' }}</button></div>
+          <div class="modal-actions"><button data-keep-enabled class="text-btn ghost" type="button" @click="closeBookingSettings">بستن</button><button class="text-btn primary" type="button" :disabled="bookingModal.saving" @click="saveBookingSettings">{{ bookingModal.saving ? 'در حال ذخیره...' : 'ذخیره وضعیت' }}</button></div>
         </template>
         <template v-else>
           <div class="booking-steps"><button v-for="item in [{id:1,title:'تنظیمات پایه',icon:'⚙'},{id:2,title:'منابع وقت‌دهی',icon:'♙'},{id:3,title:'روز و ساعت حضور',icon:'▦'},{id:4,title:'رزرو آنلاین',icon:'◎'}]" :key="item.id" type="button" :class="{active: bookingModal.step === item.id, done: bookingModal.step > item.id}" @click="bookingModal.step = item.id"><span>{{ bookingModal.step > item.id ? '✓' : item.icon }}</span><small>{{ item.title }}</small></button></div>
@@ -817,7 +818,7 @@
             <div v-if="!bookingModal.resources.length" class="booking-info-box">ابتدا در مرحله قبل حداقل یک پزشک یا اپراتور اضافه کنید.</div>
           </div>
           <div v-if="bookingModal.step === 4" class="booking-pane booking-online-pane"><div class="booking-pane-title"><div><h4>تنظیمات رزرو آنلاین</h4><p>مشخص کنید کاربران سایت چه زمانی و با چه شرایطی بتوانند رزرو کنند.</p></div><span class="booking-number">۴</span></div><div class="booking-card-grid"><label class="booking-toggle wide"><input v-model="bookingModal.settings.online_enabled" type="checkbox"><span><b>نمایش این خدمت در سایت</b><small>کاربران بتوانند این خدمت را آنلاین ببینند</small></span></label><label class="booking-toggle"><input v-model="bookingModal.settings.online_payment_enabled" type="checkbox"><span><b>پرداخت آنلاین</b><small>پرداخت هنگام رزرو</small></span></label><label class="booking-toggle"><input v-model="bookingModal.settings.online_cancellation_enabled" type="checkbox"><span><b>لغو توسط کاربر</b><small>اجازه لغو رزرو</small></span></label><label class="booking-field-card"><span>رزرو از چند روز بعد</span><small>کاربر از چند روز بعد بتواند رزرو کند</small><input v-model.number="bookingModal.settings.booking_start_after_days" type="number" min="0"></label><label class="booking-field-card"><span>رزرو تا چند روز آینده</span><small>بازه قابل مشاهده در سایت</small><input v-model.number="bookingModal.settings.booking_available_days" type="number" min="1"></label><label v-if="bookingModal.settings.online_enabled" class="booking-field-card"><span>ساعت شروع سایت</span><small>شروع پذیرش رزرو آنلاین</small><input v-model="bookingModal.settings.online_start_time" type="time"></label><label v-if="bookingModal.settings.online_enabled" class="booking-field-card"><span>ساعت پایان سایت</span><small>پایان پذیرش رزرو آنلاین</small><input v-model="bookingModal.settings.online_end_time" type="time"></label></div></div>
-          <div class="booking-wizard-footer"><button class="text-btn ghost" type="button" @click="closeBookingSettings">انصراف</button><div><button v-if="bookingModal.step > 1" class="text-btn ghost" type="button" @click="bookingModal.step--">مرحله قبل</button><button v-if="bookingModal.step < 4" class="booking-primary-btn" type="button" @click="bookingModal.step++">مرحله بعد</button><button v-else class="booking-primary-btn" type="button" :disabled="bookingModal.saving" @click="saveBookingSettings">{{ bookingModal.saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات' }}</button></div></div>
+          <div class="booking-wizard-footer"><button data-keep-enabled class="text-btn ghost" type="button" @click="closeBookingSettings">انصراف</button><div><button v-if="bookingModal.step > 1" class="text-btn ghost" type="button" @click="bookingModal.step--">مرحله قبل</button><button v-if="bookingModal.step < 4" class="booking-primary-btn" type="button" @click="bookingModal.step++">مرحله بعد</button><button v-else class="booking-primary-btn" type="button" :disabled="bookingModal.saving" @click="saveBookingSettings">{{ bookingModal.saving ? 'در حال ذخیره...' : 'ذخیره تنظیمات' }}</button></div></div>
         </template>
       </section>
     </div>
@@ -850,12 +851,17 @@ import DatePicker from "vue3-persian-datetime-picker"
 import Swal from "sweetalert2"
 import ServiceTagsManager from "./ServiceTagsManager.vue"
 import { applyMoneyInput, formatMoneyInput } from "../utils/moneyInput.js"
+import { lockControls } from "../utils/lockControls"
 
 const API = "/api"
 const INVENTORY_ZERO_NOTIFICATIONS_KEY = "inventory_zero_stock_notifs_v1"
 const SERVICE_SECTION_COLORS_KEY = "service_section_colors_v1"
 
 export default {
+  directives: { lockControls },
+  props: {
+    permissions: { type: Array, default: () => [] },
+  },
   name: "InventoryTable",
 
   components: {
@@ -955,6 +961,9 @@ export default {
   },
 
   computed: {
+    inventoryColspan() {
+      return 8 + ['price', 'cost', 'stock', 'min_stock', 'item_commission', 'booking'].filter(field => this.fieldView(field)).length - 1;
+    },
     sectionColorsList() {
       return ["#1e3a8a", "#2563eb", "#3b82f6", "#60a5fa", "#93c5fd", "#0e7490", "#0891b2", "#06b6d4", "#22d3ee", "#99f6e4", "#047857", "#059669", "#10b981", "#34d399", "#65a30d", "#84cc16", "#a3e635", "#ca8a04", "#d97706", "#f59e0b", "#ea580c", "#f97316", "#be123c", "#dc2626", "#ef4444", "#fb7185", "#db2777", "#ec4899", "#7c3aed", "#8b5cf6", "#a78bfa", "#4338ca", "#475569", "#64748b", "#0f172a"]
     },
@@ -1266,6 +1275,23 @@ export default {
   },
 
   methods: {
+    can(permission) {
+      return (this.permissions || []).includes(permission);
+    },
+    // هر فیلد کالا/خدمت سطح «مشاهده» و «مشاهده و ویرایش» مستقل دارد (config/roles.php → مدیریت خدمات و انبار).
+    fieldPermissions(field) {
+      return field === 'cost' ? ['inventory.cost', 'inventory.cost.edit'] : [`inventory.${field}.view`, `inventory.${field}.edit`];
+    },
+    fieldView(field) {
+      return this.can(this.fieldPermissions(field)[0]);
+    },
+    fieldEdit(field, row = null) {
+      if (!this.can(this.fieldPermissions(field)[1])) return false;
+      return row?.id ? true : this.can('inventory.create');
+    },
+    rowGeneralEditable(row) {
+      return row?.id ? this.can('inventory.update') : this.can('inventory.create');
+    },
     onTreeHoverStart() {
       this.treeHovered = true
       clearTimeout(this.treeHoverTimer)

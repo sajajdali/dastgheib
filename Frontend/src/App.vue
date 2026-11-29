@@ -48,7 +48,7 @@
         <span v-if="connectionStatus !== 'online'">{{ connectionStatusText }}</span>
       </div>
       <button
-        v-if="isClinicManager && storageWarningLevel"
+        v-if="can('settings.storage.view') && storageWarningLevel"
         type="button"
         class="storage-status-alert"
         :class="`is-${storageWarningLevel}`"
@@ -100,7 +100,7 @@
 
     <aside v-if="uiMenuOpen" id="utility-menu-panel" class="utility-menu-panel" dir="rtl">
       <header>
-        <button class="auth-avatar" type="button" :style="{ background: userAvatarUrl ? '#fff' : menuAvatarColor }" title="ویرایش پروفایل" @click="openProfileEditor">
+        <button class="auth-avatar" type="button" :style="{ background: userAvatarUrl ? '#fff' : menuAvatarColor }" :title="can('profile.edit') ? 'ویرایش پروفایل' : user.name" :disabled="!can('profile.edit')" @click="openProfileEditor">
           <img v-if="userAvatarUrl" :src="userAvatarUrl" :alt="user.name || 'کاربر'">
           <span v-else>{{ userInitial }}</span>
         </button>
@@ -111,7 +111,7 @@
         </div>
       </header>
 
-      <button type="button" @click="openProfileEditor">
+      <button v-if="can('profile.edit')" type="button" @click="openProfileEditor">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4 20a8 8 0 0 1 16 0"/></svg>
         <span>ویرایش پروفایل</span>
       </button>
@@ -123,7 +123,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/><circle cx="12" cy="12" r="4"/></svg>
         <span>{{ isDark ? 'حالت روشن' : 'حالت شب' }}</span>
       </button>
-      <button v-if="isClinicManager" type="button" @click="openServiceStatusPage">
+      <button v-if="can('service_status.view')" type="button" @click="openServiceStatusPage">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/><path d="M7 5v4M12 10v4M17 15v4"/></svg>
         <span>سرویس‌ها</span>
       </button>
@@ -131,15 +131,15 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 6 4Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
         <span>سوابق</span>
       </button>
-      <button v-if="canUseAssistant" type="button" @click="uiMenuOpen = false; changePage('AiUsage')">
+      <button v-if="canViewAiUsage" type="button" @click="uiMenuOpen = false; changePage('AiUsage')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.4 5.1L18.5 9.5l-5.1 1.4L12 16l-1.4-5.1L5.5 9.5l5.1-1.4L12 3Z"/><path d="M4 21h16"/></svg>
         <span>مصرف هوش مصنوعی</span>
       </button>
-      <button v-if="isClinicManager" type="button" @click="uiMenuOpen = false; changePage('Store')">
+      <button v-if="can('store.view')" type="button" @click="uiMenuOpen = false; changePage('Store')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/><path d="M9 13h6"/></svg>
         <span>فروشگاه</span>
       </button>
-      <button v-if="isClinicManager" type="button" @click="uiMenuOpen = false; changePage('Setting')">
+      <button v-if="can('settings.view')" type="button" @click="uiMenuOpen = false; changePage('Setting')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.8 1.8 0 0 0 .36 1.98l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06A1.8 1.8 0 0 0 15 19.4a1.8 1.8 0 0 0-1 .6l-.04.08a2 2 0 0 1-3.84 0L10.08 20A1.8 1.8 0 0 0 9 19.4a1.8 1.8 0 0 0-1.98.36l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.8 1.8 0 0 0 4.6 15a1.8 1.8 0 0 0-.6-1l-.08-.04a2 2 0 0 1 0-3.84L4 10.08A1.8 1.8 0 0 0 4.6 9a1.8 1.8 0 0 0-.36-1.98l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.8 1.8 0 0 0 9 4.6a1.8 1.8 0 0 0 1-.6l.04-.08a2 2 0 0 1 3.84 0L13.92 4A1.8 1.8 0 0 0 15 4.6a1.8 1.8 0 0 0 1.98-.36l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.8 1.8 0 0 0 19.4 9a1.8 1.8 0 0 0 .6 1l.08.04a2 2 0 0 1 0 3.84L20 13.92a1.8 1.8 0 0 0-.6 1.08Z"/></svg>
         <span>تنظیمات</span>
       </button>
@@ -172,11 +172,11 @@
     <div class="page-container">
 
       <!-- پیشفرض -->
-      <StorageWidget v-if="isClinicManager && currentPage === null" @open="openStorageSettings" />
-      <Saranj v-if="currentPage === null" :current-user="user" />
+      <StorageWidget v-if="can('settings.storage.view') && currentPage === null" @open="openStorageSettings" />
+      <Saranj v-if="currentPage === null" :current-user="user" :permissions="user.permissions || []" />
 
       <!-- صفحات -->
-      <section v-if="currentPage === 'Profile'" class="profile-page" dir="rtl">
+      <section v-if="currentPage === 'Profile' && can('profile.edit')" class="profile-page" dir="rtl">
         <PatientProfilePhotoUploader
           ref="userProfileUploader"
           mode="user"
@@ -284,11 +284,11 @@
 
       <Gozaresh v-if="currentPage === 'Gozaresh'" :permissions="user.permissions || []" :initial-view="reportInitialView" :assistant-report="pendingAssistantReport" @open-bills="changePage('Bills')" />
       <ActivityLogs v-if="currentPage === 'ActivityLogs'" :permissions="user.permissions || []" />
-      <AiUsageReport v-if="currentPage === 'AiUsage' && canUseAssistant" api-base="/api/assistant" />
+      <AiUsageReport v-if="currentPage === 'AiUsage' && canViewAiUsage" api-base="/api/assistant" />
 
-      <Anbar ref="inventory" v-if="currentPage === 'Anbar'" />
+      <Anbar ref="inventory" v-if="currentPage === 'Anbar'" :permissions="user.permissions || []" />
 
-      <AutomaticSmsScenarios v-if="currentPage === 'AutomaticSms'" />
+      <AutomaticSmsScenarios v-if="currentPage === 'AutomaticSms' && can('automatic_sms.view')" :can-manage="can('automatic_sms.manage')" />
 
       <Dermatracker
         v-if="currentPage === 'dermatracker'"
@@ -320,7 +320,7 @@
       />
 
       <!-- وظایف پرسنل (قالب استاتیک) -->
-      <StaffTasks v-if="currentPage === 'StaffTasks' && isClinicManager" />
+      <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
       <!-- تنظیمات -->
       <Setting v-if="currentPage === 'Setting' || currentPage === 'Satisfaction'" :current-user="user" :enabled-features="tenantEnabledFeatures" :initial-section="currentPage === 'Satisfaction' ? 'satisfaction' : settingsInitialSection" :initial-accordion="settingsInitialAccordion" :initial-resource-tab="settingsInitialResourceTab" :highlight-resource="settingsHighlightResource" />
@@ -439,8 +439,9 @@
     <GroupChat v-if="user && groupChatModuleEnabled" :dark="isDark" :user="user" />
     <!-- VoIP stack: kept at app shell; component Teleports to body above campaign/modals. -->
     <IncomingCallStack
-      v-if="user?.permissions?.includes('patients.view') && featureEnabledForTenant('patients')"
-      :can-create="user?.permissions?.includes('patients.create') && user?.permissions?.includes('patients.view_phone') && !user?.permissions?.includes('patients.hide_phone')"
+      v-if="can('voip.incoming.view') && featureEnabledForTenant('patients')"
+      :can-open="can('patients.open')"
+      :can-create="can('patients.create') && can('patients.view_phone')"
       @open-file="openIncomingCallPatient"
       @create-file="createIncomingCallPatient"
     />
@@ -453,6 +454,7 @@
 import axios from "axios";
 import Swal from "sweetalert2";
 import { CENTRAL_MODULES } from "./central/data/modules";
+import { canOpenPage } from "./utils/access";
 
 import Login from "./components/Login.vue";
 import CentralAdmin from "./components/CentralAdmin.vue";
@@ -807,6 +809,10 @@ export default {
       return (this.user?.roles || []).some(role => allowed.includes(String(role).trim().toLowerCase()));
     },
 
+    canViewAiUsage() {
+      return this.user?.tenant?.ai_assistant_enabled === true && this.can("assistant.usage_report");
+    },
+
     canUseAssistant() {
       return this.user?.tenant?.ai_assistant_enabled === true && (this.user?.permissions || []).includes("assistant.use");
     },
@@ -985,8 +991,12 @@ export default {
       event.returnValue = "";
     },
 
+    can(permission) {
+      return Array.isArray(this.user?.permissions) && this.user.permissions.includes(permission);
+    },
+
     openServiceStatusPage() {
-      if (!this.isClinicManager) return;
+      if (!this.can('service_status.view')) return;
       this.uiMenuOpen = false;
       this.currentPage = "ServiceStatus";
     },
@@ -1022,7 +1032,7 @@ export default {
       if (taskId) {
         window.dispatchEvent(new CustomEvent('app:open-staff-task', { detail: { taskId } }));
       }
-      if (this.isClinicManager) this.changePage('StaffTasks');
+      if (this.can('staff_tasks.view')) this.changePage('StaffTasks');
     },
 
     async loadMyReport() {
@@ -1194,19 +1204,10 @@ export default {
         Automation: 'automation', Bills: 'bills', HRtimes: 'attendance', Setting: 'settings', Satisfaction: 'satisfaction', AutomaticSms: null,
         StaffTasks: 'staff_tasks'
       };
-      const permissionMap = {
-        Parvande: 'patients.view', Photos: 'photos.view', Vaghtdahi: 'appointments.view',
-        Peygiri: 'followups.view', ServiceFollowups: 'followups.view', Gozaresh: 'reports.view', Anbar: 'inventory.view',
-        dermatracker: 'beauty.view', Ticket: 'tickets.view', Products: 'services.view',
-        Bills: 'bills.view', HRtimes: 'attendance.view', Payroll: 'payroll.view',
-        ActivityLogs: 'activity_logs.view',
-        AiUsage: 'assistant.use'
-      };
       const feature = featureMap[page];
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return false;
-      if (page === 'Setting' || page === 'Satisfaction' || page === 'AutomaticSms' || page === 'StaffTasks' || page === 'Store' || page === 'Storage' || page === 'ServiceStatus' || page === 'ServiceTickets') return this.isClinicManager;
       if (page === 'HRtimes' && !this.attendanceEnabled) return false;
-      return !permissionMap[page] || this.user?.permissions?.includes(permissionMap[page]);
+      return canOpenPage(this.user?.permissions, page);
     },
 
     restoreLastClinicPage() {
@@ -1512,7 +1513,7 @@ export default {
       };
       const feature = featureMap[menuValue];
       if (menuValue === "Setting" || menuValue === "Satisfaction" || menuValue === "AutomaticSms") {
-        if (this.isClinicManager && await this.confirmLeavingInventory(menuValue)) {
+        if (canOpenPage(this.user?.permissions, menuValue) && await this.confirmLeavingInventory(menuValue)) {
           if (menuValue === 'Setting') {
             this.settingsInitialSection = settingsSection;
             this.settingsInitialAccordion = '';
@@ -1523,30 +1524,9 @@ export default {
       }
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return;
 
-      const permissionMap = {
-        Parvande: 'patients.view',
-        Photos: 'photos.view',
-        Vaghtdahi: 'appointments.view',
-        Peygiri: 'followups.view',
-        ServiceFollowups: 'followups.view',
-        Notif: 'followups.view',
-        Gozaresh: 'reports.view',
-        ActivityLogs: 'activity_logs.view',
-        AiUsage: 'assistant.use',
-        Anbar: 'inventory.view',
-        dermatracker: 'beauty.view',
-        Ticket: 'tickets.view',
-        Products: 'services.view',
-        Bills: 'bills.view',
-        HRtimes: 'attendance.view',
-        Payroll: 'payroll.view'
-      };
-      const requiredPermission = permissionMap[menuValue];
-      if (requiredPermission && !this.user.permissions.includes(requiredPermission)) return;
+      if (!canOpenPage(this.user?.permissions, menuValue)) return;
 
       if (menuValue === "HRtimes" && !this.attendanceEnabled) return;
-      if (menuValue === "Store" && !this.isClinicManager) return;
-      if (menuValue === "StaffTasks" && !this.isClinicManager) return;
 
       if (menuValue === "Vaghtdahi") {
         this.pendingAppointmentViewRequest = null;

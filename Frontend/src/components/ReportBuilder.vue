@@ -12,7 +12,7 @@
         </div>
       </div>
 
-      <div v-if="filtersOpen" class="rb-body">
+      <div v-if="filtersOpen && canCreateReports" class="rb-body">
         <div class="rb-scope-row">
           <label class="rb-scope-label" for="report-scope">جست‌وجو در</label>
           <select id="report-scope" v-model="reportScope" class="rb-input rb-select rb-scope-select" @change="onFiltersMutated">
@@ -103,7 +103,7 @@
             >{{ presetSaving ? '…' : 'ذخیره' }}</button>
           </div>
           <div
-            v-else
+            v-else-if="canCreateReports"
             class="rb-btn rb-btn--dashed rb-push"
             role="button"
             tabindex="0"
@@ -129,6 +129,7 @@
           <span>{{ p.label }}</span>
           <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <button
+            v-if="canCreateReports"
             type="button"
             class="rb-presetedit"
             title="ویرایش قالب"
@@ -139,7 +140,7 @@
               <path fill="currentColor" d="M4 17.25V20h2.75L17.81 8.94l-2.75-2.75L4 17.25zm16.71-11.46a1 1 0 0 0 0-1.41l-2.09-2.09a1 1 0 0 0-1.41 0l-1.83 1.83 3.5 3.5 1.83-1.83z"/>
             </svg>
           </button>
-          <span class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
+          <span v-if="canCreateReports" class="rb-presetx" title="حذف قالب" @click.stop="askRemove(p)">✕</span>
         </div>
       </div>
     </div>
@@ -175,7 +176,7 @@
           {{ cols.length ? pd(totalRows) + ' رکورد · ' + pd(cols.length) + ' ستون' : 'بدون ستون' }}
           · برای نهایی شدن و مشاهدهٔ گزارش، روی «ایجاد گزارش» بزنید
         </div>
-        <div class="rb-btn rb-btn--teal rb-push" :style="{ opacity: busy || !reportId || !totalRows ? .6 : 1 }" @click="exportExcel">
+        <div v-if="canExportReports" class="rb-btn rb-btn--teal rb-push" :style="{ opacity: busy || !reportId || !totalRows ? .6 : 1 }" @click="exportExcel">
           <span v-if="busy === 'export'" class="rb-spin rb-spin--sm"></span>
           <span v-else class="rb-dl">⤓</span>
           <span>{{ busy === 'export' ? 'در حال آماده‌سازی…' : 'خروجی اکسل' }}</span>
@@ -424,6 +425,15 @@
               <span v-for="c in cols" :key="c.key" class="rb-chip">{{ c.label }}</span>
             </div>
             <div v-else class="rb-sub">ابتدا تیک «نمایش» فیلدهای موردنظر را در بالا بزنید.</div>
+          </div>
+          <div v-if="shareableRoles.length" class="rb-stack rb-share-roles">
+            <span class="rb-minilabel">نمایش این گزارش برای نقش‌ها (خالی = همهٔ نقش‌های دارای «گزارش‌های ذخیره‌شده»)</span>
+            <div class="rb-chips">
+              <label v-for="role in shareableRoles" :key="role.id" class="rb-chip rb-share-chip" :class="{ 'rb-share-chip--on': shareRoleIds.includes(role.id) }">
+                <input type="checkbox" :value="role.id" v-model="shareRoleIds" />
+                <span>{{ role.name }}</span>
+              </label>
+            </div>
           </div>
           <div v-if="editingPreset && !editingIsSystem" class="rb-update-note">
             تغییرات روی همین قالب ذخیره‌شده («{{ editingPreset.label }}») اعمال می‌شود؛ شناسه عوض نمی‌شود.
@@ -678,6 +688,7 @@ export default {
       systemForks: {},
       boundCustomPresetId: null, dirtySavePromptDismissed: false, skipPresetSaveConfirm: false,
       newOpen: false, newName: '', confirm: null, presetSaving: false,
+      shareableRoles: [], shareRoleIds: [],
       migratePrompt: null, migrateBusy: false, presetsLoading: false, presetError: '',
       busy: null, busyStep: '', timer: null,
       reportId: null, reportProgress: 0, reportError: '', resultRows: [], totalRows: 0,
@@ -696,7 +707,14 @@ export default {
       });
       return out;
     },
+    canCreateReports() { return this.permissions.includes('reports.builder.create'); },
+    canUseSavedReports() { return this.permissions.includes('reports.builder.saved'); },
+    canExportReports() { return this.permissions.includes('reports.export'); },
     visiblePresets() {
+      // بدون «ساخت گزارش جدید» فقط قالب‌های ذخیره‌شده روی سرور (که مدیر برای نقش ساخته) قابل اجراست.
+      if (!this.canCreateReports) {
+        return this.canUseSavedReports ? this.custom.filter(p => !p.localOnly) : [];
+      }
       const forks = this.systemForks || {};
       const forkIds = new Set(Object.values(forks).map(String));
       const system = PRESETS
@@ -1021,6 +1039,8 @@ export default {
       this.show = show; this.activePreset = p.id; this.page = 1;
       this.reportScope = p.scope || 'appointments';
       this.bindCustomPreset(p);
+      // ویرایش قالب نباید اشتراک‌گذاری نقش‌ها را پاک کند.
+      this.shareRoleIds = Array.isArray(p.role_ids) ? [...p.role_ids] : [];
       return true;
     },
     enterEditForPreset(p) {
@@ -1170,7 +1190,7 @@ export default {
       this.presetSaving = true;
       try {
         const { data } = await axios.post('/api/report-builder/templates', {
-          name, source: this.reportScope, columns: fields,
+          name, source: this.reportScope, columns: fields, role_ids: this.shareRoleIds,
         });
         const saved = this.normalizeServerPreset(data?.template || {});
         if (!saved.id || !saved.fields.length) throw new Error('invalid template');
@@ -1204,6 +1224,7 @@ export default {
         : 'appointments';
       return {
         id: String(template.id),
+        role_ids: Array.isArray(template.role_ids) ? template.role_ids.map(Number) : [],
         label: String(template.label || template.name || 'قالب بدون نام').trim() || 'قالب بدون نام',
         scope,
         fields: fields.filter(id => valid.has(id)),
@@ -1363,6 +1384,7 @@ export default {
           name,
           source: this.reportScope,
           columns: fields,
+          role_ids: this.shareRoleIds,
         });
         const saved = this.normalizeServerPreset(data?.template || {});
         if (!saved.id || !saved.fields.length) throw new Error('invalid template');
@@ -1397,7 +1419,7 @@ export default {
       this.presetSaving = true;
       try {
         const { data } = await axios.post('/api/report-builder/templates', {
-          name, source: this.reportScope, columns: fields,
+          name, source: this.reportScope, columns: fields, role_ids: this.shareRoleIds,
         });
         const saved = this.normalizeServerPreset(data?.template || {});
         if (!saved.id || !saved.fields.length) throw new Error('invalid template');
@@ -1690,8 +1712,18 @@ export default {
       }
     },
     // ساختار فیلترها برای ارسال به API
+    async loadShareableRoles() {
+      try {
+        const { data } = await axios.get('/api/settings');
+        this.shareableRoles = Array.isArray(data?.roles) ? data.roles.map(role => ({ id: Number(role.id), name: role.name })) : [];
+      } catch {
+        this.shareableRoles = [];
+      }
+    },
     payload() {
+      const template = this.boundCustomPresetId || (this.custom.find(p => this.samePresetId(p.id, this.activePreset)) || {}).id;
       return {
+        template_id: template || null,
         columns: this.cols.map(c => c.key),
         filters: { scope: this.reportScope, values: this.vals, multi: this.multi, range: this.range, birthDate: this.date, reportDate: this.reportDate, comparators: this.comparators, sort: this.sortDir },
         pagination: { page: this.page, pageSize: this.pageSize }
@@ -1703,6 +1735,7 @@ export default {
     this.loadSystemForks();
     this.loadCustomPresets();
     this.loadReportOptions();
+    if (this.canCreateReports) this.loadShareableRoles();
     this.applyAssistantRequest(this.assistantRequest);
   },
   beforeUnmount() { clearTimeout(this.timer); this.unsubscribeReport?.(); },
@@ -1716,6 +1749,10 @@ export default {
 .rb { direction: rtl; background: #F4F7F8; color: #1F2A37; padding: 18px 20px 60px;
   font-family: Vazirmatn, system-ui, sans-serif; }
 .rb * { box-sizing: border-box; }
+.rb-share-roles { margin-top: 10px; }
+.rb-share-chip { cursor: pointer; display: inline-flex; align-items: center; gap: 5px; }
+.rb-share-chip input { margin: 0; accent-color: #0E6B5E; }
+.rb-share-chip--on { background: #E1F2EE !important; color: #0E6B5E !important; }
 .rb-card { background: #fff; border-radius: 18px; box-shadow: 0 2px 12px rgba(20,45,60,.05); }
 .rb-card--rel { position: relative; padding: 22px 26px 26px; }
 .rb-mb { margin-bottom: 18px; overflow: hidden; }

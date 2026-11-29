@@ -1,5 +1,5 @@
 <template>
-  <section class="automatic-sms-page" dir="rtl">
+  <section class="automatic-sms-page" dir="rtl" v-lock-controls="!canManage">
     <header class="page-heading">
       <div>
         <h1>پیامک اتوماتیک</h1>
@@ -74,10 +74,13 @@
 
 <script>
 import Swal from 'sweetalert2'
+import { lockControls } from '../utils/lockControls'
 
 const defaultStep = (days = 3) => ({ days_after: days, send_at: '10:00', sms_template: '' })
 
 export default {
+  directives: { lockControls },
+  props: { canManage: { type: Boolean, default: true } },
   name: 'AutomaticSmsScenarios',
   data: () => ({ projects: [], tags: [], selectedProjectId: null, search: '', tagFilter: 'all', statusFilter: 'all', loading: true, creatingScenario: false, savingProject: false, savingScenarioIds: [], guideOpen: false }),
   computed: {

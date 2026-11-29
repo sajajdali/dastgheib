@@ -240,33 +240,31 @@ class Component extends DCLogic {
     }
   }
 
-  // همان قواعد صفحهٔ «پیگیری»: فقط کمپین فعال، ردیف بدون نوبت؛
-  // امروز = پاسخ نگرفته/اشتباه نبوده، عقب‌افتاده = تاریخ پیگیری گذشته و تغییر نکرده.
-  buildFollowupItems(campaigns) {
-    if (!Array.isArray(campaigns)) return [];
+  // پیگیری‌ها از /api/leads/feed می‌آیند و سرور دامنه را اعمال کرده است:
+  // «همه» = همهٔ مشاوران، «مرتبط با خود» = فقط ردیف‌هایی که مشاورشان همین کاربر است.
+  buildFollowupItems(followups) {
     const today = this.todayKey();
-    return campaigns.flatMap(campaign => {
-      const payload = campaign.ui_payload || {};
-      const status = String(payload.campaignStatus || (campaign.active === false ? 'archived' : 'active')).trim().toLowerCase();
-      if (status !== 'active') return [];
-      const title = payload.isGeneralFollowup ? 'پیگیری کلی' : (payload.title || campaign.name || '');
-      const rows = Array.isArray(payload.rows) ? payload.rows : [];
-      return rows.flatMap(row => {
-        if (!row || row.appointmentRegistered) return [];
-        const date = this.dateKey(row.followUpDate);
-        if (!date) return [];
-        const name = String(row.fullName || '').trim() || this.maskPhone(row.phone) || 'مشتری';
-        const id = `${campaign.id}:${row._localId || row.phone || name}:${date}`;
-        if (date === today) {
-          const rowStatus = String(row.status || '').trim();
-          if (['پاسخ داد', 'اشتباه'].includes(rowStatus)) return [];
-          return [{key: `fu:${id}`, p: 'r', ic: this.IC.phone, tag: 'پیگیری امروز', d: title, t: `${name} را امروز پیگیری کنید`}];
-        }
-        if (date < today) {
-          return [{key: `miss:${id}`, p: 'a', ic: this.IC.clock, tag: 'پیگیری عقب‌افتاده', d: `${title} — ${this.faDate(date)}`, t: `پیگیری ${name} انجام نشده است`}];
-        }
-        return [];
-      });
+    const item = (row, kind) => {
+      const date = this.dateKey(row.followUpDate);
+      const name = String(row.fullName || '').trim() || this.maskPhone(row.phone) || 'مشتری';
+      const id = `${row.campaignId}:${row._localId || row.phone || name}:${date}`;
+      const title = row.campaignTitle || '';
+      return kind === 'today'
+        ? {key: `fu:${id}`, p: 'r', ic: this.IC.phone, tag: 'پیگیری امروز', d: title, t: `${name} را امروز پیگیری کنید`}
+        : {key: `miss:${id}`, p: 'a', ic: this.IC.clock, tag: 'پیگیری عقب‌افتاده', d: `${title} — ${this.faDate(date)}`, t: `پیگیری ${name} انجام نشده است`};
+    };
+    return [
+      ...(followups?.today || []).filter(row => this.dateKey(row.followUpDate) === today).map(row => item(row, 'today')),
+      ...(followups?.missed || []).map(row => item(row, 'missed')),
+    ];
+  }
+
+  // برنامه‌های زیبایاری که تاریخشان گذشته و هنوز انجام نشده‌اند.
+  buildBeautyItems(beauty) {
+    return (Array.isArray(beauty) ? beauty : []).map(entry => {
+      const date = this.dateKey(entry.date);
+      const what = [entry.area, entry.problem].filter(Boolean).join(' — ');
+      return {key: `beauty:${entry.id}`, p: 'a', ic: this.IC.star, tag: 'زیبایار', d: date ? this.faDate(date) : '', t: `برنامهٔ زیبایی ${entry.patient || 'مراجعه‌کننده'} عقب افتاده است${what ? `: ${what}` : ''}`};
     });
   }
 
@@ -306,16 +304,13 @@ class Component extends DCLogic {
   }
 
   async loadItems() {
-    const [campaigns, tickets, inventory] = await Promise.all([
-      this.getJson('/api/campaigns?summary=1'),
-      this.getJson('/api/tickets'),
-      this.getJson('/api/inventory'),
-    ]);
-    this.ITEMS = [
-      ...this.buildFollowupItems(campaigns),
-      ...this.buildTicketItems(tickets),
-      ...this.buildLowStockItems(inventory),
-    ];
+    const feed = await this.getJson('/api/leads/feed');
+    this.ITEMS = feed ? [
+      ...this.buildFollowupItems(feed.followups),
+      ...this.buildTicketItems(feed.tickets),
+      ...this.buildLowStockItems(feed.inventory),
+      ...this.buildBeautyItems(feed.beauty),
+    ] : [];
     this.setState({loading: false});
   }
 

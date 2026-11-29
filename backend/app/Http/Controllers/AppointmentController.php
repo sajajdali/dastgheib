@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Events\AppointmentChanged;
+use App\Support\AppointmentColumnAccess;
 use Illuminate\Http\Request;
 use App\Models\Appointment;
 use App\Models\AppointmentBalanceAudit;
@@ -280,6 +281,7 @@ class AppointmentController extends Controller
 
     private function hideAppointmentPhones($appointments, Request $request)
     {
+        AppointmentColumnAccess::hideForRequest($appointments, $request);
         if (PatientPhoneVisibility::canView($request)) {
             return $appointments;
         }
@@ -764,6 +766,9 @@ class AppointmentController extends Controller
                         $incoming[$phoneField] = $previous?->{$phoneField} ?? '';
                     }
                 }
+                // مجوز افزودن/ویرایش نوبت و دسترسی ستونی: ستون بدون «ویرایش» مقدار قبلی‌اش را نگه می‌دارد.
+                AppointmentColumnAccess::assertCanWrite($request->user(), $previous);
+                $incoming = AppointmentColumnAccess::enforceWrite($request->user(), $incoming, $previous);
                 if ($previous && array_key_exists('payment_details', $incoming)) {
                     $submittedDetails = is_array($incoming['payment_details']) ? $incoming['payment_details'] : [];
                     $storedDetails = is_array($previous->payment_details) ? $previous->payment_details : [];
@@ -827,7 +832,7 @@ class AppointmentController extends Controller
         app(AppointmentAutomaticSmsService::class)->decorateAppointments(collect($saved));
         $this->withScheduleReferrerCommission($saved);
 
-        return response()->json(['message' => 'نوبت‌های تغییرکرده ثبت شدند.', 'appointments' => $saved]);
+        return response()->json(['message' => 'نوبت‌های تغییرکرده ثبت شدند.', 'appointments' => $this->hideAppointmentPhones(collect($saved), $request)->values()]);
     }
 
     /**
@@ -1194,7 +1199,7 @@ class AppointmentController extends Controller
 
         $this->broadcastAppointmentChange($updated);
 
-        return response()->json(['appointment' => $updated]);
+        return response()->json(['appointment' => $this->hideAppointmentPhones(collect([$updated]), $request)->first()]);
     }
 
     private function appointmentTimeMinutes(string $time): ?int
@@ -1785,8 +1790,20 @@ class AppointmentController extends Controller
     /**
      * ثبت یک نوبت از بخش‌هایی مانند پیگیری، بدون بازنویسی کل ماه.
      */
+    /** یک نوبت با همان فیلتر دسترسی فهرست؛ برای به‌روزرسانی لحظه‌ای بعد از رویداد broadcast. */
+    public function show(Request $request, Appointment $appointment, CustomerLevelService $levels)
+    {
+        AppointmentPastAccess::assertCanViewAppointment($request->user(), $appointment);
+        app(AppointmentAutomaticSmsService::class)->decorateAppointments(collect([$appointment]));
+        $items = $this->withPatientHistoryRegistrationMeta(collect([$appointment]));
+        $this->withScheduleReferrerCommission($items);
+
+        return response()->json(['appointment' => $this->hideAppointmentPhones(collect($items), $request)->first()]);
+    }
+
     public function storeSingle(Request $request)
     {
+        AppointmentColumnAccess::assertCanWrite($request->user(), null);
         $data = $request->validate([
             'month' => ['required', 'string', 'regex:/^1[34]\d{2}-(0[1-9]|1[0-2])$/'],
             'day_num' => ['required', 'integer', 'between:1,31'],
@@ -1840,7 +1857,7 @@ class AppointmentController extends Controller
         $this->broadcastAppointmentChange($appointment, 'created');
         app(AppointmentAutomaticSmsService::class)->decorateAppointments(collect([$appointment]));
 
-        return response()->json(['appointment' => $appointment], 201);
+        return response()->json(['appointment' => $this->hideAppointmentPhones(collect([$appointment]), $request)->first()], 201);
     }
 
 

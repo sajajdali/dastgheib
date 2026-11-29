@@ -34,7 +34,7 @@ final class AssistantToolExecutor
     {
         if (! $this->registry->allowed($user, $name)) throw new InvalidArgumentException('اجازهٔ دسترسی به این داده را ندارید.');
         $this->currentUser = $user;
-        return match ($name) {
+        $result = match ($name) {
             'find_doctors' => $this->doctors($arguments),
             'count_doctors' => $this->countDoctors(),
             'count_patients' => $this->countPatients(),
@@ -60,6 +60,40 @@ final class AssistantToolExecutor
             'open_clinic_page' => $this->page($user, $arguments),
             default => throw new InvalidArgumentException('ابزار نامعتبر است.'),
         };
+
+        return $this->sanitize($user, $name, $result);
+    }
+
+    /**
+     * آخرین لایهٔ حفاظت: هر خروجی دستیار (جدول، رکورد یا مدل) پیش از رسیدن به مدل زبانی و مرورگر
+     * از شمارهٔ تماس و مبالغ نوبت که نقش کاربر اجازهٔ دیدنشان را ندارد پاک می‌شود.
+     */
+    private function sanitize(User $user, string $tool, array $result): array
+    {
+        $hidden = [];
+        if (! $user->can('patients.view_phone')) {
+            array_push($hidden, 'phone', 'mobile', 'second_phone', 'referrer_phone', 'patient_phone', 'موبایل', 'شماره تماس');
+        }
+        $appointmentTool = in_array($tool, ['count_appointments', 'list_appointments', 'open_patient_result'], true)
+            || (in_array($tool, ['query_clinic_records', 'inspect_clinic_record'], true) && data_get($result, 'model.dataset') === 'appointments');
+        if ($appointmentTool && ! $user->can('appointments.columns.amount.view')) {
+            array_push($hidden, 'amount', 'debt', 'amount_sum', 'payment_method', 'مبلغ', 'بدهی', 'روش پرداخت');
+        }
+        if ($hidden === []) return $result;
+        $hidden = array_flip($hidden);
+
+        $walk = function ($value) use (&$walk, $hidden) {
+            if (! is_array($value)) return $value;
+            $clean = [];
+            foreach ($value as $key => $item) {
+                if (is_string($key) && isset($hidden[$key])) continue;
+                $clean[$key] = $walk($item);
+            }
+
+            return $clean;
+        };
+
+        return $walk($result);
     }
 
     private function doctors(array $arguments): array
@@ -365,6 +399,8 @@ final class AssistantToolExecutor
         }
         $person = $people->firstOrFail();
         $query = PatientMedia::query()->with('folder.parent.parent')->where('patient_id', $person->id)->where('media_type', 'image');
+        // همان محدودیت «فقط دارای رضایت / فقط برترین‌ها» صفحهٔ عکس‌ها.
+        \App\Support\PhotoAccess::scope($query, $this->currentUser);
         if ($stage !== 'all') $query->where('comparison_stage', $stage);
         $photoCount = (clone $query)->count();
         $items = $query->orderByDesc('created_at')->offset($offset)->limit($limit)->get(['id','patient_id','folder_id','original_name','media_type','comparison_stage','photo_angle_label','created_at']);
@@ -399,7 +435,7 @@ final class AssistantToolExecutor
         $page = 'patient_profile';
         if ($mediaId !== null) {
             if (! $user->can('photos.view')) throw new InvalidArgumentException('اجازهٔ مشاهدهٔ عکس‌ها را ندارید.');
-            $validPhoto = PatientMedia::query()->where('patient_id', $person->id)->where('media_type', 'image')->whereKey((int) $mediaId)->exists();
+            $validPhoto = \App\Support\PhotoAccess::scope(PatientMedia::query(), $user)->where('patient_id', $person->id)->where('media_type', 'image')->whereKey((int) $mediaId)->exists();
             if (! $validPhoto) throw new InvalidArgumentException('عکس در این پرونده پیدا نشد.');
             $page = 'patient_photo';
         }

@@ -50,8 +50,9 @@ class VoipIntegrationController extends Controller
                     'nickname' => $user->nickname ?? '',
                     'avatar_url' => $user->avatar_url,
                     'access_blocked' => (bool) ($user->access_blocked ?? false),
-                    'can_receive' => $user->can('patients.view'),
-                    'phone_hidden' => ! ($user->can('patients.view_phone') && ! $user->can('patients.hide_phone')),
+                    'can_receive' => $user->can('voip.incoming.view'),
+                    'receive_scope' => $user->can('voip.incoming.all') ? 'all' : ($user->can('voip.incoming.view') ? 'own' : 'none'),
+                    'phone_hidden' => ! $user->can('patients.view_phone'),
                     'incoming_calls_enabled' => ! in_array((int) $user->id, $disabled, true),
                 ])->values(),
         ]);

@@ -3,7 +3,7 @@
 
     <div class="top-tabs">
       <button
-        v-if="canViewSettings"
+        v-if="canViewSettings && can('settings.internal.view')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'internal' }"
@@ -22,7 +22,7 @@
         دسترسی ها
       </button>
       <button
-        v-if="canViewSettings"
+        v-if="canViewSettings && can('settings.sms.view')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'sms' }"
@@ -32,7 +32,7 @@
       </button>
 
       <button
-        v-if="canViewSettings"
+        v-if="canViewSettings && can('settings.payment.view')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'payments' }"
@@ -42,7 +42,7 @@
       </button>
 
       <button
-        v-if="canViewSettings && featureEnabled('satisfaction')"
+        v-if="canViewSettings && can('settings.satisfaction.view') && featureEnabled('satisfaction')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'satisfaction' }"
@@ -52,7 +52,7 @@
       </button>
 
       <button
-        v-if="canViewSettings"
+        v-if="canViewSettings && can('settings.voip.view')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'voip' }"
@@ -62,7 +62,7 @@
       </button>
 
       <button
-        v-if="canViewSettings"
+        v-if="canViewSettings && can('roles.view')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'roles' }"
@@ -72,7 +72,7 @@
       </button>
 
       <button
-        v-if="canViewSettings"
+        v-if="canViewSettings && can('settings.storage.view')"
         type="button"
         class="tab-btn"
         :class="{ active: activeSection === 'storage' }"
@@ -92,13 +92,13 @@
       </button>
     </div>
 
-    <div v-if="canViewSettings && activeSection === 'internal'" class="content-wrapper">
-      <div v-if="featureEnabled('patients')" class="accordion">
+    <div v-if="canViewSettings && can('settings.internal.view') && activeSection === 'internal'" class="content-wrapper">
+      <div v-if="(featureEnabled('patients')) && canViewInternal('profile')" class="accordion">
         <div class="accordion-header" @click="toggleAccordion('profile')">
           پرونده
         </div>
 
-        <div v-if="openAccordion === 'profile'" class="accordion-body">
+        <div v-if="openAccordion === 'profile'" class="accordion-body" v-lock-controls="!canEditInternal('profile')">
           <div class="compact-checks">
             <div class="profile-optional-fields">
               <strong class="profile-setting-group-title">فیلدهای قابل نمایش در پرونده</strong>
@@ -156,12 +156,12 @@
         </div>
       </div>
 
-      <div class="accordion">
+      <div v-if="canViewInternal('company')" class="accordion">
         <div class="accordion-header" @click="toggleAccordion('company')">
           اطلاعات مجموعه
         </div>
 
-        <div v-if="openAccordion === 'company'" class="accordion-body">
+        <div v-if="openAccordion === 'company'" class="accordion-body" v-lock-controls="!canEditInternal('company')">
           <input v-model="company.name" class="green-input" type="text" placeholder="نام مجموعه" />
           <input v-model.trim="company.address" class="green-input" type="text" maxlength="500" placeholder="آدرس مرکز" />
           <input v-model.trim="company.instagram_url" class="green-input" type="url" maxlength="2000" dir="ltr" placeholder="لینک اینستاگرام" />
@@ -186,12 +186,12 @@
         </div>
       </div>
 
-      <div v-if="featureEnabled('booking')" class="accordion">
+      <div v-if="(featureEnabled('booking')) && canViewInternal('appointment_columns')" class="accordion">
         <div class="accordion-header" @click="toggleAccordion('appointmentColumns')">
           ستون‌های نوبت‌دهی
         </div>
 
-        <div v-if="openAccordion === 'appointmentColumns'" class="accordion-body">
+        <div v-if="openAccordion === 'appointmentColumns'" class="accordion-body" v-lock-controls="!canEditInternal('appointment_columns')">
           <div class="compact-checks">
             <label><input type="checkbox" v-model="appointmentColumns.payment_method" /> <span>روش پرداخت</span></label>
             <label><input type="checkbox" v-model="appointmentColumns.payment_account" /> <span>حساب واریز</span></label>
@@ -202,12 +202,12 @@
         </div>
       </div>
 
-      <div class="accordion birthday-automation-accordion">
+      <div v-if="canViewInternal('birthday_sms')" class="accordion birthday-automation-accordion">
         <div class="accordion-header" @click="toggleAccordion('birthdaySmsAutomation')">
           پیامک تبریک تولد
         </div>
 
-        <div v-if="openAccordion === 'birthdaySmsAutomation'" class="accordion-body birthday-automation-body">
+        <div v-if="openAccordion === 'birthdaySmsAutomation'" class="accordion-body birthday-automation-body" v-lock-controls="!canEditInternal('birthday_sms')">
           <section class="birthday-automation-card">
             <header class="birthday-automation-head">
               <span class="birthday-automation-icon" aria-hidden="true">✦</span>
@@ -254,9 +254,9 @@
         </div>
       </div>
 
-      <div v-if="featureEnabled('patients')" class="accordion wallet-settings-card">
+      <div v-if="(featureEnabled('patients')) && canViewInternal('wallet')" class="accordion wallet-settings-card">
         <div class="accordion-header" @click="toggleAccordion('customerWallet')">کیف پول مشتری و پاداش معرف</div>
-        <div v-if="openAccordion === 'customerWallet'" class="accordion-body wallet-settings-body">
+        <div v-if="openAccordion === 'customerWallet'" class="accordion-body wallet-settings-body" v-lock-controls="!canEditInternal('wallet')">
           <header class="wallet-head">
             <div class="wallet-head-copy">
               <strong>فعال‌سازی پاداش معرفی</strong>
@@ -312,12 +312,12 @@
         </div>
       </div>
 
-      <div v-if="featureEnabled('booking')" class="accordion">
+      <div v-if="(featureEnabled('booking')) && canViewInternal('schedule')" class="accordion">
         <div class="accordion-header" @click="toggleAccordion('clinicSchedule')">
           برنامه نوبت‌دهی
         </div>
 
-        <div v-if="openAccordion === 'clinicSchedule'" class="accordion-body">
+        <div v-if="openAccordion === 'clinicSchedule'" class="accordion-body" v-lock-controls="!canEditInternal('schedule')">
           <label class="schedule-interval-field">
             فاصله هر نوبت
             <input v-model.number="clinicSchedule.interval_minutes" class="green-input" type="number" min="1" step="1" />
@@ -341,12 +341,12 @@
         </div>
       </div>
 
-      <div class="accordion">
+      <div v-if="canViewInternal('users')" class="accordion">
         <div class="accordion-header" @click="toggleAccordion('password')">
            تعریف کاربر
         </div>
 
-        <div v-if="openAccordion === 'password'" class="accordion-body">
+        <div v-if="openAccordion === 'password'" class="accordion-body" v-lock-controls="!canEditInternal('users')">
           <div v-for="(item, index) in passwords" :key="item.id || index" class="user-definition-card">
             <div class="user-definition-head">
               <div class="user-photo-row">
@@ -468,9 +468,9 @@
         </div>
       </div>
 
-      <div v-if="featureEnabled('patients')" class="accordion customer-level-settings">
+      <div v-if="(featureEnabled('patients')) && canViewInternal('customer_levels')" class="accordion customer-level-settings">
         <div class="accordion-header" @click="toggleAccordion('customerLevels')">دسته‌بندی خودکار مشتری‌ها</div>
-        <div v-if="openAccordion === 'customerLevels'" class="accordion-body">
+        <div v-if="openAccordion === 'customerLevels'" class="accordion-body" v-lock-controls="!canEditInternal('customer_levels')">
           <p class="level-settings-help">برای هر سطح، فقط معیارهایی را که می‌خواهید در محاسبه لحاظ شوند باز کنید؛ معیار بسته در محاسبه اثری ندارد. سطح‌ها از طلایی به آبی بررسی می‌شوند و رسیدن به یکی از معیارهای باز کافی است.</p>
           <div class="level-settings-columns">
             <section v-for="level in customerLevelColumns" :key="level.key" :class="['level-settings-card', level.key]">
@@ -523,11 +523,11 @@
           </div>
         </div>
       </div>
-      <button class="save-all-btn" @click="saveInternalSettings">ذخیره تنظیمات داخلی</button>
+      <button v-if="canEditAnyInternal" class="save-all-btn" @click="saveInternalSettings">ذخیره تنظیمات داخلی</button>
 
     </div>
 
-    <div v-if="canViewSettings && activeSection === 'payments'" class="payment-settings-wrapper">
+    <div v-if="canViewSettings && can('settings.payment.view') && activeSection === 'payments'" v-lock-controls="!can('settings.payment.edit')" class="payment-settings-wrapper">
       <header class="payment-settings-head">
         <div>
           <span class="section-eyebrow">تنظیمات مالی مجموعه</span>
@@ -632,7 +632,7 @@
       </div>
     </div>
 
-    <div v-if="canViewSettings && activeSection === 'sms'" class="sms-settings-wrapper">
+    <div v-if="canViewSettings && can('settings.sms.view') && activeSection === 'sms'" v-lock-controls="!can('settings.sms.edit')" class="sms-settings-wrapper">
       <section class="sms-provider-card">
         <div class="sms-provider-head">
           <span class="sms-provider-head-icon" aria-hidden="true">✦</span>
@@ -803,11 +803,11 @@
       </section>
     </div>
 
-    <div v-if="canViewSettings && activeSection === 'roles'" class="roles-settings-wrapper">
-      <Roles embedded :enabled-features="props.enabledFeatures" />
+    <div v-if="canViewSettings && can('roles.view') && activeSection === 'roles'" class="roles-settings-wrapper">
+      <Roles embedded :enabled-features="props.enabledFeatures" :can-edit="can('roles.manage')" />
     </div>
 
-    <div v-if="canViewSettings && featureEnabled('satisfaction') && activeSection === 'satisfaction'" class="satisfaction-settings-wrapper">
+    <div v-if="canViewSettings && can('settings.satisfaction.view') && featureEnabled('satisfaction') && activeSection === 'satisfaction'" v-lock-controls="!can('settings.satisfaction.edit')" class="satisfaction-settings-wrapper">
       <header class="satisfaction-settings-head">
         <div>
           <span>فرم‌ساز رضایت‌مندی</span>
@@ -985,7 +985,7 @@
       <button class="save-all-btn" @click="saveAccessSettings">ذخیره سطوح دسترسی</button>
     </div>
 
-    <div v-if="canViewSettings && activeSection === 'voip'" class="voip-settings-wrapper">
+    <div v-if="canViewSettings && can('settings.voip.view') && activeSection === 'voip'" v-lock-controls="!can('settings.voip.edit')" class="voip-settings-wrapper">
       <section class="satisfaction-integration-card voip-card" :class="{ 'is-active': voip.enabled }">
         <div class="satisfaction-integration-top">
           <div class="satisfaction-integration-icon">☎</div>
@@ -1097,8 +1097,8 @@
       </section>
     </div>
 
-    <StorageDashboard v-if="canViewSettings && activeSection === 'storage'" />
-    <Manabe v-if="canViewResources && activeSection === 'resources'" :initial-tab="initialResourceTab" :highlight-resource="highlightResource" />
+    <StorageDashboard v-if="canViewSettings && can('settings.storage.view') && activeSection === 'storage'" :can-order="can('settings.storage.edit')" />
+    <Manabe v-if="canViewResources && activeSection === 'resources'" v-lock-controls="!can('settings.resources.edit')" :initial-tab="initialResourceTab" :highlight-resource="highlightResource" />
 
   </div>
 </template>
@@ -1110,6 +1110,7 @@ import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import Swal from "sweetalert2";
 import Roles from "./Roles.vue";
+import { lockControls as vLockControls } from "@/utils/lockControls";
 import Manabe from "./manabe.vue";
 import StorageDashboard from "./StorageDashboard.vue";
 import axios from "axios";
@@ -1122,9 +1123,24 @@ const props = defineProps({
   initialResourceTab: { type: String, default: "doctor" },
   highlightResource: { type: Object, default: null }
 });
-const isSuperAdmin = computed(() => (props.currentUser?.roles || []).some(role => ['مدیر کل', 'مدیر سیستم', 'super admin', 'super-admin'].includes(String(role).trim().toLowerCase())));
-const canViewSettings = computed(() => isSuperAdmin.value);
-const canViewResources = computed(() => isSuperAdmin.value);
+// دسترسی هر تب و هر بخش داخلی تنظیمات از نقش کاربر می‌آید (config/roles.php → تنظیمات سامانه).
+const userPermissions = computed(() => Array.isArray(props.currentUser?.permissions) ? props.currentUser.permissions : []);
+const can = (permission) => userPermissions.value.includes(permission);
+const INTERNAL_SECTION_PERMISSIONS = { users: ['settings.users.view', 'settings.users'] };
+const internalPermission = (section, mode) => INTERNAL_SECTION_PERMISSIONS[section]?.[mode === 'view' ? 0 : 1] || `settings.internal.${section}.${mode}`;
+const canViewInternal = (section) => can('settings.internal.view') && can(internalPermission(section, 'view'));
+const canEditInternal = (section) => can('settings.internal.edit') && can(internalPermission(section, 'edit'));
+const canEditAnyInternal = computed(() => ['profile', 'company', 'appointment_columns', 'birthday_sms', 'wallet', 'schedule', 'users', 'customer_levels'].some(canEditInternal));
+const canViewSettings = computed(() => can('settings.view'));
+const canViewResources = computed(() => can('settings.view') && can('settings.resources.view'));
+const SETTINGS_TABS = [
+  ['internal', 'settings.internal.view'], ['sms', 'settings.sms.view'], ['payments', 'settings.payment.view'],
+  ['satisfaction', 'settings.satisfaction.view'], ['voip', 'settings.voip.view'], ['roles', 'roles.view'],
+  ['storage', 'settings.storage.view'], ['resources', 'settings.resources.view'],
+];
+const canOpenTab = (tab) => canViewSettings.value && SETTINGS_TABS.some(([key, permission]) => key === tab && can(permission))
+  && (tab !== 'satisfaction' || featureEnabled('satisfaction'));
+const firstAllowedTab = () => SETTINGS_TABS.map(([key]) => key).find(canOpenTab) || '';
 const featureEnabled = (feature) => {
   if (!feature || !Array.isArray(props.enabledFeatures)) return true;
   const aliases = {
@@ -1137,19 +1153,13 @@ const featureEnabled = (feature) => {
   const normalized = props.enabledFeatures.map(item => aliases[item] || item);
   return normalized.includes(feature);
 };
-const activeSection = ref(canViewSettings.value ? "internal" : "resources");
+const activeSection = ref(firstAllowedTab());
 const openAccordion = ref("");
 watch(() => props.initialSection, (section) => {
-  if (section === "satisfaction" && featureEnabled("satisfaction") && canViewSettings.value) {
-    activeSection.value = "satisfaction";
-  } else if (section === "resources" && canViewResources.value) {
-    activeSection.value = "resources";
-  } else if (["internal", "sms", "payments", "voip", "roles", "storage"].includes(section) && canViewSettings.value) {
-    activeSection.value = section;
-  }
+  if (canOpenTab(section)) activeSection.value = section;
 }, { immediate: true });
 watch(() => props.initialAccordion, (accordion) => {
-  if (accordion) {
+  if (accordion && canOpenTab('internal')) {
     activeSection.value = 'internal';
     openAccordion.value = accordion;
     revealOpenAccordion();
@@ -1751,7 +1761,7 @@ const accessSections = ref([
 ]);
 
 const toggleSection = (section) => {
-  if (section === "satisfaction" && !featureEnabled("satisfaction")) return;
+  if (!canOpenTab(section)) return;
   activeSection.value = activeSection.value === section ? "" : section;
   openAccordion.value = "";
 };
@@ -1811,7 +1821,7 @@ watch(
   () => props.enabledFeatures,
   () => {
     if (activeSection.value === "satisfaction" && !featureEnabled("satisfaction")) {
-      activeSection.value = canViewSettings.value ? "internal" : "resources";
+      activeSection.value = firstAllowedTab();
     }
   },
   { deep: true },

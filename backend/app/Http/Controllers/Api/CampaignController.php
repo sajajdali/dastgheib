@@ -9,6 +9,7 @@ use App\Services\CampaignRowMerger;
 use App\Services\FollowupSectionTree;
 use App\Support\CampaignFollowupNotes;
 use App\Support\FollowupLeadPhoneVisibility;
+use App\Support\FollowupAccess;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -25,7 +26,8 @@ class CampaignController extends Controller
         $wantFull = $request->boolean('full');
         $wantSummary = $request->boolean('summary');
 
-        $campaigns->each(function (Campaign $campaign) use ($sync, $visible, $wantFull, $wantSummary): void {
+        $user = $request->user();
+        $campaigns->each(function (Campaign $campaign) use ($sync, $visible, $wantFull, $wantSummary, $user): void {
             $sync->ensureSyncedFromPayload($campaign);
             $payload = is_array($campaign->ui_payload) ? $campaign->ui_payload : [];
 
@@ -47,7 +49,13 @@ class CampaignController extends Controller
             $campaign->setAttribute('lead_stats', $sync->statsForCampaign($campaign->getKey()));
             $campaign->setAttribute('rows_omitted', ! $wantFull);
             FollowupLeadPhoneVisibility::maskCampaign($campaign, $visible);
+            FollowupAccess::hideCampaign($campaign, $user);
         });
+
+        // آرشیو فقط برای کسی که «مشاهدهٔ آرشیو» دارد.
+        if (! $user?->can('followups.archive.view')) {
+            $campaigns = $campaigns->reject(fn (Campaign $campaign) => strtolower((string) data_get($campaign->ui_payload, 'campaignStatus', $campaign->active ? 'active' : 'archived')) === 'archived')->values();
+        }
 
         return $campaigns;
     }
@@ -83,7 +91,7 @@ class CampaignController extends Controller
         );
 
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
-        $rows = FollowupLeadPhoneVisibility::maskRows($paginator->items(), $visible);
+        $rows = FollowupAccess::hideRows(FollowupLeadPhoneVisibility::maskRows($paginator->items(), $visible), $request->user());
 
         return response()->json([
             'data' => array_values($rows),
@@ -94,7 +102,7 @@ class CampaignController extends Controller
                 'last_page' => $paginator->lastPage(),
                 'has_more' => $paginator->hasMorePages(),
             ],
-            'lead_stats' => $sync->statsForCampaign($campaign->getKey()),
+            'lead_stats' => $request->user()?->can('followups.campaigns.stats') ? $sync->statsForCampaign($campaign->getKey()) : null,
         ]);
     }
 
@@ -123,6 +131,12 @@ class CampaignController extends Controller
         $serverPayload = is_array($campaign->ui_payload) ? $campaign->ui_payload : [];
         $serverRows = is_array($serverPayload['rows'] ?? null) ? $serverPayload['rows'] : [];
         $upserts = FollowupLeadPhoneVisibility::restoreMaskedPhones($upserts, $serverRows);
+        if ($serverRows === []) {
+            app(CampaignLeadSync::class)->ensureSyncedFromPayload($campaign);
+            $serverRows = app(CampaignLeadSync::class)->rowsForCampaign($campaign->getKey());
+        }
+        $upserts = FollowupAccess::enforceRows($request->user(), $upserts, $serverRows, $upserts);
+        if (! $request->user()?->can('followups.rows.delete')) $deletes = [];
         $upserts = CampaignFollowupNotes::normalizePayloadRows($upserts, $request->user()?->name);
 
         $result = app(CampaignLeadSync::class)->applyBatch(
@@ -135,7 +149,7 @@ class CampaignController extends Controller
 
         return response()->json([
             'lead_stats' => $result['stats'],
-            'upserted' => FollowupLeadPhoneVisibility::maskRows(
+            'upserted' => FollowupAccess::hideRows(FollowupLeadPhoneVisibility::maskRows(
                 array_values(array_filter(
                     $result['rows'],
                     fn ($row) => in_array((string) ($row['_localId'] ?? ''), array_map(
@@ -144,7 +158,7 @@ class CampaignController extends Controller
                     ), true)
                 )),
                 $visible
-            ),
+            ), $request->user()),
             'deleted' => $deletes,
         ]);
     }
@@ -182,7 +196,7 @@ class CampaignController extends Controller
         );
 
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
-        $rows = FollowupLeadPhoneVisibility::maskRows($paginator->items(), $visible);
+        $rows = FollowupAccess::hideRows(FollowupLeadPhoneVisibility::maskRows($paginator->items(), $visible), $request->user());
 
         return response()->json([
             'data' => array_values($rows),
@@ -210,8 +224,8 @@ class CampaignController extends Controller
 
         $alerts = $sync->alerts(now(), max(1, min(500, (int) $request->input('limit', 200))));
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
-        $alerts['today'] = FollowupLeadPhoneVisibility::maskRows($alerts['today'], $visible);
-        $alerts['missed'] = FollowupLeadPhoneVisibility::maskRows($alerts['missed'], $visible);
+        $alerts['today'] = FollowupAccess::hideRows(FollowupLeadPhoneVisibility::maskRows($alerts['today'], $visible), $request->user());
+        $alerts['missed'] = FollowupAccess::hideRows(FollowupLeadPhoneVisibility::maskRows($alerts['missed'], $visible), $request->user());
 
         return response()->json($alerts);
     }
@@ -289,7 +303,15 @@ class CampaignController extends Controller
 
     public function store(Request $request)
     {
+        abort_unless($request->user()?->can('followups.campaigns'), 403, 'اجازهٔ ایجاد کمپین را ندارید.');
         $data = $this->data($request);
+        if (is_array($data['ui_payload']['rows'] ?? null)) {
+            $data['ui_payload']['rows'] = FollowupAccess::enforceRows($request->user(), $data['ui_payload']['rows'], []);
+        }
+        if (! $request->user()->can('followups.campaign_cost')) {
+            unset($data['budget']);
+            if (is_array($data['ui_payload'] ?? null)) unset($data['ui_payload']['cost']);
+        }
         if (is_array($data['ui_payload']['rows'] ?? null)) {
             $data['ui_payload']['rows'] = app(CampaignRowMerger::class)->withIds($data['ui_payload']['rows']);
             $data['ui_payload']['rows'] = CampaignFollowupNotes::normalizePayloadRows(
@@ -315,12 +337,21 @@ class CampaignController extends Controller
         $data = $this->data($request);
         $request->validate(['base_rows' => ['nullable', 'array']]);
         $sync = app(CampaignLeadSync::class);
+        $data = FollowupAccess::enforceCampaignMeta($request->user(), $data, $campaign);
+        $storedRows = function (Campaign $source) use ($sync): array {
+            $payload = is_array($source->ui_payload) ? $source->ui_payload : [];
+            if (is_array($payload['rows'] ?? null) && $payload['rows'] !== []) return $payload['rows'];
+            $sync->ensureSyncedFromPayload($source);
+
+            return $sync->rowsForCampaign($source->getKey());
+        };
 
         if (! $request->exists('base_rows') || ! is_array($data['ui_payload']['rows'] ?? null)) {
             $rowsProvided = is_array($data['ui_payload'] ?? null) && array_key_exists('rows', $data['ui_payload']);
             if ($rowsProvided) {
                 $serverPayload = is_array($campaign->ui_payload) ? $campaign->ui_payload : [];
                 $data['ui_payload']['rows'] = FollowupLeadPhoneVisibility::restoreMaskedPhones($data['ui_payload']['rows'], $serverPayload['rows'] ?? []);
+                $data['ui_payload']['rows'] = FollowupAccess::enforceRows($request->user(), (array) $data['ui_payload']['rows'], $storedRows($campaign));
                 $data['ui_payload']['rows'] = CampaignFollowupNotes::normalizePayloadRows(
                     $data['ui_payload']['rows'],
                     $request->user()?->name
@@ -338,7 +369,7 @@ class CampaignController extends Controller
             return $this->forViewer($campaign->fresh(), $request, lean: ! $rowsProvided);
         }
 
-        return DB::transaction(function () use ($request, $campaign, $data, $sync) {
+        return DB::transaction(function () use ($request, $campaign, $data, $sync, $storedRows) {
             $current = Campaign::query()->lockForUpdate()->findOrFail($campaign->getKey());
             $serverPayload = is_array($current->ui_payload) ? $current->ui_payload : [];
             $serverRows = is_array($serverPayload['rows'] ?? null) ? $serverPayload['rows'] : [];
@@ -347,10 +378,16 @@ class CampaignController extends Controller
                 $serverRows = $sync->rowsForCampaign($current->getKey());
             }
             // کاربری که شمارهٔ بعضی ردیف‌ها را ماسک‌شده دیده، همان را برمی‌گرداند؛ پیش از ادغام بازیابی می‌شود.
+            $baseRows = FollowupLeadPhoneVisibility::restoreMaskedPhones((array) $request->input('base_rows', []), $serverRows);
             $result = app(CampaignRowMerger::class)->merge(
-                FollowupLeadPhoneVisibility::restoreMaskedPhones((array) $request->input('base_rows', []), $serverRows),
+                $baseRows,
                 $serverRows,
-                FollowupLeadPhoneVisibility::restoreMaskedPhones($data['ui_payload']['rows'], $serverRows),
+                FollowupAccess::enforceRows(
+                    $request->user(),
+                    FollowupLeadPhoneVisibility::restoreMaskedPhones($data['ui_payload']['rows'], $serverRows),
+                    $serverRows,
+                    $baseRows,
+                ),
             );
 
             if ($result['conflicts']) {
@@ -372,8 +409,9 @@ class CampaignController extends Controller
         });
     }
 
-    public function destroy(Campaign $campaign)
+    public function destroy(Request $request, Campaign $campaign)
     {
+        abort_unless($request->user()?->can('followups.campaigns.delete'), 403, 'اجازهٔ حذف کمپین را ندارید.');
         $campaign->delete();
 
         return response()->noContent();
@@ -399,7 +437,10 @@ class CampaignController extends Controller
         $campaign->setAttribute('ui_payload', $payload);
         $campaign->setAttribute('lead_stats', $sync->statsForCampaign($campaign->getKey()));
 
-        return FollowupLeadPhoneVisibility::maskCampaign($campaign, FollowupLeadPhoneVisibility::visibleConsultants($request));
+        return FollowupAccess::hideCampaign(
+            FollowupLeadPhoneVisibility::maskCampaign($campaign, FollowupLeadPhoneVisibility::visibleConsultants($request)),
+            $request->user(),
+        );
     }
 
     private function data(Request $request)

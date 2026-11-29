@@ -7,14 +7,12 @@ use Illuminate\Http\Request;
 class PatientPhoneVisibility
 {
     public const PERMISSION = 'patients.view_phone';
-    public const HIDE_PERMISSION = 'patients.hide_phone';
 
     public static function canView(?Request $request): bool
     {
         $user = $request?->user();
 
-        return (bool) $user?->can(self::PERMISSION)
-            && ! $user?->can(self::HIDE_PERMISSION);
+        return (bool) $user?->can(self::PERMISSION);
     }
 
     public static function mask(?string $phone): ?string

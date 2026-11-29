@@ -40,11 +40,25 @@ class DynamicReportController extends Controller
     public function store(StoreDynamicReportRequest $request): JsonResponse
     {
         $data = $request->validated();
+        $filters = $request->normalizedFilters();
+
+        // بدون «ساخت گزارش جدید» فقط یک گزارش ذخیره‌شدهٔ مجاز اجرا می‌شود: ستون‌ها و منبع از همان قالب
+        // می‌آیند و از فیلترها فقط بازهٔ تاریخ و ترتیب پذیرفته می‌شود.
+        if (! $request->user()->can('reports.builder.create')) {
+            $template = \App\Models\ReportBuilderTemplate::query()->find($request->input('template_id'));
+            abort_unless($template && $template->visibleTo($request->user()), 403, 'فقط اجرای گزارش‌های ذخیره‌شدهٔ مجاز برای شما فعال است.');
+            $data['columns'] = array_values($template->columns ?? []);
+            $filters['values'] = array_map(fn ($value) => is_string($value) ? '' : null, $filters['values'] ?? []);
+            $filters['multi'] = array_map(fn () => [], $filters['multi'] ?? []);
+            $filters['range'] = ['amount' => ['from' => null, 'to' => null]];
+            $filters['birthDate'] = ['from' => null, 'to' => null];
+            $filters['scope'] = $template->source;
+        }
 
         $report = DynamicReport::query()->create([
             'user_id' => $request->user()->id,
             'columns' => array_values($data['columns']),
-            'filters' => $request->normalizedFilters(),
+            'filters' => $filters,
             'status' => 'queued',
             'stage' => 'در صف پردازش',
         ]);

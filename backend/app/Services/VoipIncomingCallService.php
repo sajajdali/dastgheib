@@ -91,11 +91,12 @@ class VoipIncomingCallService
         $todayCounts = $phones === [] ? collect() : DB::table('voip_calls')
             ->whereIn('phone', $phones)->where('started_at', '>=', $todayStart)
             ->select('phone', DB::raw('COUNT(*) as total'))->groupBy('phone')->pluck('total', 'phone');
+        $consultants = $this->responsibleConsultants($phones);
         $milestones = DB::table('voip_call_events')->whereIn('call_id', $calls->pluck('call_id'))
             ->whereIn('event', ['call.answered', 'survey.started', 'survey.completed', 'call.transferred'])
             ->orderBy('seq')->get(['call_id', 'event', 'occurred_at', 'payload'])->groupBy('call_id');
 
-        return $calls->map(function ($call) use ($patients, $appointments, $today, $totalCounts, $todayCounts, $milestones): array {
+        return $calls->map(function ($call) use ($patients, $appointments, $today, $totalCounts, $todayCounts, $milestones, $consultants): array {
             $patient = $patients->get($call->patient_id);
             $visits = $patient ? ($appointments->get($patient->file_number) ?? collect()) : collect();
             $next = $visits->filter(function ($appointment) use ($today): bool {
@@ -132,6 +133,8 @@ class VoipIncomingCallService
                     'appointmentsCount' => $visits->count(),
                     'nextAppointment' => $next ? str_replace('-', '/', $next->month).'/'.sprintf('%02d', $next->day_num).($next->time ? ' · '.$next->time : '') : null,
                 ] : null,
+                // مشاور مسئول = مشاور ثبت‌شده برای همین شماره در جدول پیگیری (آخرین ردیف).
+                'consultant' => $consultants[$this->phoneKey($call->phone)] ?? null,
                 'callsToday' => (int) ($todayCounts->get($call->phone) ?? 1),
                 'callsTotal' => (int) ($totalCounts->get($call->phone) ?? 1),
             ];
@@ -197,6 +200,29 @@ class VoipIncomingCallService
             'voicemail.left' => 'پیام صوتی',
             default => 'پایان‌یافته',
         };
+    }
+
+    /** @return array<string, string> ده رقم آخر شماره ⇐ نام مشاور مسئول در پیگیری */
+    public function responsibleConsultants(array $phones): array
+    {
+        $keys = collect($phones)->map(fn ($phone) => $this->phoneKey($phone))->filter()->unique()->values();
+        if ($keys->isEmpty()) return [];
+        $variants = $keys->flatMap(fn ($key) => [$key, '0'.$key, '98'.$key, '+98'.$key])->all();
+
+        return DB::table('campaign_leads')
+            ->whereIn('phone', $variants)
+            ->whereNotNull('consultant')->where('consultant', '!=', '')
+            ->orderBy('updated_at')->orderBy('id')
+            ->get(['phone', 'consultant'])
+            ->mapWithKeys(fn ($lead) => [$this->phoneKey($lead->phone) => trim((string) $lead->consultant)])
+            ->all();
+    }
+
+    public function phoneKey(mixed $phone): string
+    {
+        $digits = $this->normalizePhone(is_string($phone) ? $phone : (string) $phone) ?? '';
+
+        return strlen($digits) >= 10 ? substr($digits, -10) : $digits;
     }
 
     private function normalizePhone(mixed $value): ?string

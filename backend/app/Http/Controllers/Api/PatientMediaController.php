@@ -51,6 +51,13 @@ class PatientMediaController extends Controller
             $mediaQuery->where('folder_id', $folderId);
         }
 
+        // محدودیت رضایت/برترین‌های نقش؛ فایل‌های غیرتصویری (مثلاً PDF) مشمول نیستند.
+        if (\App\Support\PhotoAccess::restricted($request->user())) {
+            $mediaQuery->where(fn ($q) => \App\Support\PhotoAccess::scope(
+                $q->where('media_type', 'image'), $request->user()
+            )->orWhere('media_type', '!=', 'image'));
+        }
+
         $media = $mediaQuery->get()->map(function (PatientMedia $item) use ($patient) {
             $item->folder_path = $this->folderPath($patient, $item->folder_id);
             $item->uploaded_by_name = $item->uploader?->name;
@@ -459,9 +466,11 @@ class PatientMediaController extends Controller
         return response()->json($fresh);
     }
 
-    public function download(Patient $patient, PatientMedia $media)
+    public function download(Request $request, Patient $patient, PatientMedia $media)
     {
         abort_unless($media->patient_id === $patient->id, 404);
+        abort_unless(\App\Support\PhotoAccess::allows($media, $request->user()), 403, 'اجازهٔ دسترسی به این تصویر را ندارید.');
+        abort_unless(\App\Support\PhotoAccess::canDownload($request->user()), 403, 'اجازهٔ دانلود تصاویر را ندارید.');
         abort_unless($media->path && Storage::disk('public')->exists($media->path), 404);
 
         $downloadName = basename($media->original_name ?: $media->file_name ?: 'patient-photo');

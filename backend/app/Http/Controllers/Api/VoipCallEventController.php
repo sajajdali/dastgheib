@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Services\VoipIncomingCallService;
 use App\Support\VoipIntegration;
 use App\Support\PatientPhoneVisibility;
+use App\Support\FollowupLeadPhoneVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
@@ -46,12 +47,20 @@ class VoipCallEventController extends Controller
 
     public function live(Request $request, VoipIncomingCallService $calls): JsonResponse
     {
-        abort_unless($request->user()?->can('patients.view'), 403);
+        abort_unless($request->user()?->can('voip.incoming.view'), 403);
         $settings = VoipIntegration::settings();
         // روشن بودن کلی + روشن بودن برای همین کاربر (پیش‌فرض روشن است).
         $enabled = $settings['enabled'] && $settings['incoming_calls_enabled']
             && VoipIntegration::incomingCallsEnabledForUser($request->user()?->id);
         $live = $enabled ? $calls->live() : [];
+
+        // حالت «تماس‌های مشتریان خود»: فقط تماس‌هایی که مشاور مسئولشان در پیگیری همین کاربر است.
+        $scope = $request->user()->can('voip.incoming.all') ? 'all' : 'own';
+        if ($scope === 'own') {
+            $names = FollowupLeadPhoneVisibility::namesForUser($request->user());
+            $live = array_values(array_filter($live, fn (array $call) => $call['consultant'] !== null
+                && in_array(FollowupLeadPhoneVisibility::normalizeName($call['consultant']), $names, true)));
+        }
 
         // کاربری که به شمارهٔ بیماران دسترسی ندارد تماس را با نام می‌بیند، ولی شماره پوشیده است.
         $phoneVisible = PatientPhoneVisibility::canView($request);
@@ -59,6 +68,6 @@ class VoipCallEventController extends Controller
             $live = array_map(fn (array $call) => [...$call, 'phone' => PatientPhoneVisibility::mask($call['phone'] ?? null)], $live);
         }
 
-        return response()->json(['enabled' => $enabled, 'phone_visible' => $phoneVisible, 'calls' => $live]);
+        return response()->json(['enabled' => $enabled, 'scope' => $scope, 'phone_visible' => $phoneVisible, 'calls' => $live]);
     }
 }

@@ -53,6 +53,7 @@
               <div class="icp-name">{{ c.patient ? c.patient.name : 'شماره ناشناس' }}</div>
               <div class="icp-phone" dir="ltr">{{ c.phone ? fa(c.phone) : 'شماره نامشخص' }}</div>
               <div v-if="!c.patient" class="icp-nofile">پرونده‌ای برای این شماره ثبت نشده</div>
+              <div v-if="c.consultant" class="icp-consultant" :title="`مشتری تحت پیگیری ${c.consultant}`">مشاور مسئول: <b>{{ c.consultant }}</b></div>
             </div>
           </div>
 
@@ -98,7 +99,7 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
               بستن
             </button>
-            <button v-if="c.patient || canCreate" class="icp-btn primary" @click="onOpen(c)">
+            <button v-if="(c.patient && canOpen) || (!c.patient && canCreate)" class="icp-btn primary" @click="onOpen(c)">
               <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
               {{ c.patient ? 'مشاهده پرونده' : 'ایجاد پرونده' }}
             </button>
@@ -117,6 +118,7 @@ import { useIncomingCalls } from './useIncomingCalls'
 
 defineProps({
   canCreate: { type: Boolean, default: false },
+  canOpen: { type: Boolean, default: true },
 })
 const emit = defineEmits(['open-file', 'create-file'])
 
@@ -263,6 +265,8 @@ function onOpen(c) {
 .icp-info{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;padding-right:6px}
 .icp-name{font-size:16px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .icp-phone{font-size:13px;color:#64748b;text-align:right;font-weight:500}
+.icp-consultant { margin-top: 3px; font-size: 11px; color: #475569; }
+.icp-consultant b { color: #1d4ed8; font-weight: 800; }
 .icp-nofile{font-size:12px;color:#d97706;font-weight:600}
 .icp-file{display:grid;grid-template-columns:auto auto minmax(0,1fr);margin:2px 16px 4px;border:1px solid #eef2f7;border-radius:12px;overflow:hidden}
 .icp-file-cell{display:flex;flex-direction:column;gap:2px;padding:8px 12px;border-left:1px solid #eef2f7;min-width:0}

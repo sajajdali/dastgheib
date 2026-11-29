@@ -8,6 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use App\Support\ActivityLogger;
+use App\Support\PermissionCatalog;
 use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
@@ -16,7 +17,7 @@ class RoleController extends Controller
     public function index(): JsonResponse
     {
         return response()->json([
-            'permission_groups' => config('roles.groups', []),
+            'permission_modules' => PermissionCatalog::modules(),
             'roles' => Role::query()
                 ->where('guard_name', 'web')
                 ->with('permissions:id,name')
@@ -35,7 +36,7 @@ class RoleController extends Controller
                 'name' => $data['name'],
                 'guard_name' => 'web',
             ]);
-            $role->syncPermissions($data['permissions'] ?? []);
+            $role->syncPermissions($this->ensurePermissions($data['permissions'] ?? []));
             ActivityLogger::manual('created', 'نقش‌ها و دسترسی‌ها', $role, [], [
                 'name' => $role->name,
                 'permissions' => $data['permissions'] ?? [],
@@ -62,7 +63,7 @@ class RoleController extends Controller
 
         DB::transaction(function () use ($role, $data, $before) {
             $role->update(['name' => $data['name']]);
-            $role->syncPermissions($data['permissions'] ?? []);
+            $role->syncPermissions($this->ensurePermissions($data['permissions'] ?? []));
             ActivityLogger::manual('role_permissions_updated', 'نقش‌ها و دسترسی‌ها', $role, $before, [
                 'name' => $role->name,
                 'permissions' => $data['permissions'] ?? [],
@@ -103,11 +104,20 @@ class RoleController extends Controller
                     ->ignore($role?->id),
             ],
             'permissions' => ['present', 'array'],
-            'permissions.*' => [
-                'string',
-                Rule::exists('permissions', 'name')->where(fn ($query) => $query->where('guard_name', 'web')),
-            ],
+            'permissions.*' => ['string', Rule::in(PermissionCatalog::names()->all())],
         ]);
+    }
+
+    /** ویرایش ⇒ مشاهده و حذف اجزای ماژول خاموش؛ مجوز جاافتاده در دیتابیس ساخته می‌شود. */
+    private function ensurePermissions(array $permissions): array
+    {
+        $names = PermissionCatalog::normalize($permissions);
+        foreach ($names as $name) {
+            Permission::findOrCreate($name, 'web');
+        }
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $names;
     }
 
     private function roleData(Role $role): array

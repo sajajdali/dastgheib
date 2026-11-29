@@ -1,7 +1,7 @@
 <template>
   <main class="beauty-flow" dir="rtl">
     <section v-if="!activePatient" class="beauty-flow-card">
-      <div class="beauty-flow-main-toolbar">
+      <div v-if="can('beauty.create')" class="beauty-flow-main-toolbar">
         <div class="beauty-flow-search-grid beauty-flow-search-grid-compact">
           <input
             v-model.trim="search.file_number"
@@ -21,7 +21,7 @@
         </div>
       </div>
 
-      <div v-if="searched || searching || searchError" class="beauty-flow-create-panel" aria-live="polite">
+      <div v-if="can('beauty.create') && (searched || searching || searchError)" class="beauty-flow-create-panel" aria-live="polite">
         <div v-if="patients.length" class="beauty-flow-create-results">
           <button
             v-for="patient in patients"
@@ -47,7 +47,8 @@
         <p v-if="searchError" class="beauty-flow-error">{{ searchError }}</p>
       </div>
 
-      <header class="beauty-flow-card-header">
+      <p v-if="!can('beauty.records.view')" class="beauty-flow-muted">مشاهدهٔ پرونده‌های زیبایار برای نقش شما فعال نیست.</p>
+      <header v-if="can('beauty.records.view')" class="beauty-flow-card-header">
         <div class="beauty-flow-list-tabs" role="tablist" aria-label="فهرست‌های زیبایار">
           <button
             type="button"
@@ -84,7 +85,7 @@
         </button>
       </header>
 
-      <template v-if="listView === 'pending'">
+      <template v-if="can('beauty.records.view') && listView === 'pending'">
         <div class="beauty-flow-worklist-filters">
           <date-picker v-model="worklistFilters.date_from" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" placeholder="از تاریخ" auto-submit @change="loadWorklist" />
           <date-picker v-model="worklistFilters.date_to" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" placeholder="تا تاریخ" auto-submit @change="loadWorklist" />
@@ -96,7 +97,7 @@
             <tbody>
               <tr v-if="worklistLoading"><td colspan="8" class="beauty-flow-table-empty">در حال دریافت پرونده‌ها...</td></tr>
               <tr v-else-if="!worklist.length"><td colspan="8" class="beauty-flow-table-empty">پرونده در انتظاری برای این بازه پیدا نشد.</td></tr>
-              <template v-else>
+              <template v-else-if="can('beauty.records.view')">
                 <tr v-for="item in worklist" :key="item.patient_id">
                   <td class="bf-cell-name" data-label="نام"><div class="beauty-flow-patient-cell"><span :class="['beauty-flow-avatar', `beauty-flow-avatar-${item.patient?.customer_level || 'silver'}`]"><img v-if="item.patient?.avatar_url" :src="item.patient.avatar_url" alt=""><b v-else>{{ patientInitial(item.patient) }}</b></span><span>{{ patientName(item.patient) }}</span></div></td>
                   <td data-label="شماره پرونده">{{ item.patient?.file_number || '-' }}</td>
@@ -272,7 +273,7 @@
         </div>
         <div class="beauty-flow-record-actions">
           <button type="button" class="beauty-flow-back" @click="$emit('back-to-patient-profile', activePatient)">بازگشت به پرونده</button>
-          <button type="button" class="beauty-flow-back" @click="closeRecord">بازگشت</button>
+          <button data-keep-enabled type="button" class="beauty-flow-back" @click="closeRecord">بازگشت</button>
         </div>
       </header>
 
@@ -425,7 +426,7 @@
             </div>
           </section>
 
-          <section v-if="selectedAnnotation" class="beauty-flow-editor beauty-flow-editor-selected">
+          <section v-if="selectedAnnotation" v-lock-controls="!can('beauty.manage')" class="beauty-flow-editor beauty-flow-editor-selected">
             <div class="beauty-flow-editor-title">
               <h3>جزئیات نقطه</h3>
               <button
@@ -642,7 +643,7 @@
         <div class="bf-lightbox-tabs" role="tablist" aria-label="قبل یا بعد">
           <button v-for="side in compareSides" :key="side.key" type="button" role="tab" :aria-selected="lightbox.side === side.key" :class="{ on: lightbox.side === side.key }" :disabled="!side.photo" @click="switchLightboxSide(side.key)">{{ side.label }}</button>
         </div>
-        <button type="button" class="bf-lightbox-close" aria-label="بستن" title="بستن (Esc)" @click="closeLightbox">×</button>
+        <button data-keep-enabled type="button" class="bf-lightbox-close" aria-label="بستن" title="بستن (Esc)" @click="closeLightbox">×</button>
       </header>
 
       <div
@@ -687,6 +688,7 @@
 </template>
 
 <script>
+import { lockControls } from '../utils/lockControls'
 import DatePicker from 'vue3-persian-datetime-picker'
 import PatientProfilePhotoUploader from './PatientProfilePhotoUploader.vue'
 import LoadingImage from './LoadingImage.vue'
@@ -694,6 +696,7 @@ import LoadingImage from './LoadingImage.vue'
 const API = '/api'
 
 export default {
+  directives: { lockControls },
   name: 'Dermatracker',
   components: { DatePicker, PatientProfilePhotoUploader, LoadingImage },
   props: {
@@ -790,7 +793,7 @@ export default {
       return this.photoTimeline?.folders || []
     },
     canViewPatientPhone() {
-      return this.permissions.includes('patients.view_phone') && !this.permissions.includes('patients.hide_phone')
+      return this.permissions.includes('patients.view_phone') && this.permissions.includes('beauty.phone')
     },
 
     doneCount() {
@@ -802,8 +805,9 @@ export default {
     isTemplateSelected() {
       return this.selectedPhoto?.source === 'template'
     },
+    // نقطه‌گذاری و تغییر پرونده فقط در حالت «مشاهده و ویرایش» پروندهٔ زیبایار.
     canAnnotate() {
-      return this.isProfileSelected || this.isTemplateSelected
+      return this.can('beauty.manage') && (this.isProfileSelected || this.isTemplateSelected)
     },
     regionTabs() {
       if (this.regions.length) return this.regions
@@ -860,6 +864,9 @@ export default {
     window.removeEventListener('keydown', this.onLightboxKey)
   },
   methods: {
+    can(permission) {
+      return this.permissions.includes(permission)
+    },
     displayPatientPhone(value) {
       const text = String(value || '').trim()
       if (!text) return ''

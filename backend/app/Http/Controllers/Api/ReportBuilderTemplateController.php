@@ -11,12 +11,13 @@ use Illuminate\Validation\Rule;
 
 class ReportBuilderTemplateController extends Controller
 {
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
         $templates = ReportBuilderTemplate::query()
             ->orderBy('name')
             ->orderBy('created_at')
             ->get()
+            ->filter(fn (ReportBuilderTemplate $template) => $template->visibleTo($request->user()))
             ->map(fn (ReportBuilderTemplate $template) => $template->toFrontend())
             ->values();
 
@@ -44,6 +45,7 @@ class ReportBuilderTemplateController extends Controller
             'name' => $data['name'],
             'source' => $data['source'],
             'columns' => $data['columns'],
+            'role_ids' => $data['role_ids'] ?? null,
             'created_by' => $request->user()?->id,
             'creator_name' => $request->user()?->name ?: 'سیستم',
             'client_key' => $data['client_key'] ?? null,
@@ -69,6 +71,7 @@ class ReportBuilderTemplateController extends Controller
             'source' => $data['source'],
             'columns' => $data['columns'],
             'fingerprint' => $fingerprint,
+            ...($request->exists('role_ids') ? ['role_ids' => $data['role_ids']] : []),
         ]);
 
         return response()->json(['template' => $reportBuilderTemplate->fresh()->toFrontend()]);
@@ -154,11 +157,14 @@ class ReportBuilderTemplateController extends Controller
             'columns' => ['required', 'array', 'min:1', 'max:'.max(1, count(config('dynamic_reports.fields', [])))],
             'columns.*' => ['required', 'string', 'distinct', Rule::in(array_keys(config('dynamic_reports.fields', [])))],
             'client_key' => [$requireClientKey ? 'required' : 'nullable', 'string', 'max:64'],
+            'role_ids' => ['nullable', 'array'],
+            'role_ids.*' => ['integer', 'exists:roles,id'],
         ];
 
         $data = $request->validate($rules);
         $data['name'] = trim((string) $data['name']) ?: 'قالب بدون نام';
         $data['columns'] = array_values($data['columns']);
+        $data['role_ids'] = ! empty($data['role_ids']) ? array_values(array_unique(array_map('intval', $data['role_ids']))) : null;
 
         return $data;
     }

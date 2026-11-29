@@ -18,35 +18,39 @@ use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
+use App\Support\InventoryAccess;
+
 class InventoryController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         // Large demo/stress trees can exceed the default 128M ceiling while serializing relations.
         if (function_exists('ini_set')) {
             @ini_set('memory_limit', '512M');
         }
 
-        return response()->json(
-            Inventory::with(['section', 'commissions', 'defaultAddons', 'addonDefinitions', 'bookingSetting', 'bookingResources.availabilities.breaks'])
-                ->orderBy('section_id')
-                ->orderBy('sort_order')
-                ->orderBy('id')
-                ->get()
-        );
+        $items = Inventory::with(['section', 'commissions', 'defaultAddons', 'addonDefinitions', 'bookingSetting', 'bookingResources.availabilities.breaks'])
+            ->orderBy('section_id')
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+        InventoryAccess::hideItems($items, $request->user());
+        InventoryAccess::hideSections($items->pluck('section')->filter()->values(), $request->user());
+
+        return response()->json($items);
     }
 
-    public function context()
+    public function context(Request $request)
     {
         if (function_exists('ini_set')) {
             @ini_set('memory_limit', '512M');
         }
 
         return response()->json([
-            'sections' => InventorySection::query()
+            'sections' => InventoryAccess::hideSections(InventorySection::query()
                 ->orderBy('sort_order')
                 ->orderBy('id')
-                ->get(),
+                ->get(), $request->user()),
             'doctors' => Doctor::query()->orderBy('name')->get(['id', 'name', 'available_days']),
             'staff' => Staff::query()->orderBy('name')->get(['id', 'name']),
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'mobile']),
@@ -73,6 +77,17 @@ class InventoryController extends Controller
             'deleted_ids.*' => ['integer', 'distinct'],
         ]);
 
+        $user = $request->user();
+        $data['items'] = array_map(function (array $item) use ($user) {
+            foreach (['inventory.price.edit' => ['amount'], 'inventory.cost.edit' => ['price'],
+                'inventory.stock.edit' => ['stock', 'track_stock'], 'inventory.min_stock.edit' => ['min_stock', 'minStock']] as $permission => $fields) {
+                if (! $user?->can($permission)) foreach ($fields as $field) unset($item[$field]);
+            }
+
+            return $item;
+        }, $data['items']);
+        if (! $user?->can('inventory.delete')) $data['deleted_ids'] = [];
+
         DB::transaction(function () use ($data) {
             foreach (array_values($data['items']) as $index => $item) {
                 $record = ! empty($item['id'])
@@ -88,11 +103,11 @@ class InventoryController extends Controller
                 $previousStock = (int) ($record->stock ?? 0);
                 $record->fill([
                     'name' => trim($item['name']),
-                    'amount' => $item['amount'] ?? 0,
-                    'price' => $item['price'] ?? 0,
+                    'amount' => $item['amount'] ?? ($record->amount ?? 0),
+                    'price' => $item['price'] ?? ($record->price ?? 0),
                     'stock' => isset($item['stock']) ? (int) $item['stock'] : ($record->stock ?? 0),
                     'track_stock' => $item['track_stock'] ?? ($record->track_stock ?? ((int) ($item['stock'] ?? 0) !== 0)),
-                    'min_stock' => $item['min_stock'] ?? $item['minStock'] ?? 5,
+                    'min_stock' => $item['min_stock'] ?? $item['minStock'] ?? ($record->min_stock ?? 5),
                     'active' => $item['active'] ?? true,
                     'sort_order' => $item['sort_order'] ?? $index,
                 ]);
@@ -138,8 +153,17 @@ class InventoryController extends Controller
             'items.*.min_stock' => ['nullable', 'integer', 'min:0'],
             'items.*.minStock' => ['nullable', 'integer', 'min:0'],
         ]);
-        $items = $request->input('items', []);
-        $sections = $request->input('sections', []);
+        // هر فیلد (قیمت، هزینهٔ مواد، موجودی، پورسانت و...) فقط با مجوز ویرایش همان فیلد ذخیره می‌شود.
+        $allowed = InventoryAccess::enforceStore(
+            $request->user(),
+            (array) $request->input('items', []),
+            (array) $request->input('sections', []),
+            (array) $request->input('deleted_item_ids', []),
+            (array) $request->input('deleted_section_ids', []),
+        );
+        $request->merge(['deleted_item_ids' => $allowed['deleted_item_ids'], 'deleted_section_ids' => $allowed['deleted_section_ids']]);
+        $items = $allowed['items'];
+        $sections = $allowed['sections'];
 
         $this->ensureItemsBelongToSubsections($items, $sections);
 

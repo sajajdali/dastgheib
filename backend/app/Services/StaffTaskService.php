@@ -110,22 +110,27 @@ class StaffTaskService
         return Staff::query()->where('user_id', $user->id)->first();
     }
 
+    /** ایجاد و ویرایش وظیفه (مجوز staff_tasks.manage در نقش‌ها). */
     public function canManage(User $user): bool
     {
-        return $user->can('staff_tasks.manage')
-            || collect($user->getRoleNames())->intersect(['مدیر کل', 'مدیر سیستم', 'مدیر مجموعه', 'super admin', 'super-admin'])->isNotEmpty();
+        return $user->can('staff_tasks.manage');
     }
 
-    /** مدیر کل / super-admin — can delete any task or media. */
+    /** دامنهٔ مشاهده: وظایف همهٔ افراد یا فقط وظایف واگذارشده به خود/ساختهٔ خود. */
+    public function canViewAll(User $user): bool
+    {
+        return $user->can('staff_tasks.view_all');
+    }
+
+    /** حذف هر وظیفه/رسانه: مجوز حذف به‌همراه دامنهٔ «همهٔ افراد». */
     public function isClinicAdmin(User $user): bool
     {
-        return collect($user->getRoleNames())
-            ->intersect(['مدیر کل', 'مدیر سیستم', 'super admin', 'super-admin'])
-            ->isNotEmpty();
+        return $user->can('staff_tasks.delete') && $this->canViewAll($user);
     }
 
     public function canDeleteTask(User $user, StaffTask $task): bool
     {
+        if (! $user->can('staff_tasks.delete')) return false;
         if ($this->isClinicAdmin($user)) {
             return true;
         }
@@ -159,7 +164,8 @@ class StaffTaskService
 
     public function canAccessTask(User $user, StaffTask $task): bool
     {
-        if ($this->canManage($user)) return true;
+        if ($this->canViewAll($user)) return true;
+        if ((int) $task->created_by === (int) $user->id) return true;
         $staff = $this->staffForUser($user);
         if (! $staff) return false;
         return $task->assignees()->where('staff.id', $staff->id)->exists()
@@ -308,8 +314,13 @@ class StaffTaskService
             ->with(['status', 'assignees', 'voices', 'attachments'])
             ->whereBetween('task_date', [$from->toDateString(), $to->toDateString()]);
 
-        $tasks = $query->orderByDesc('task_date')->orderByDesc('id')->get();
         $staffId = $user ? $this->staffForUser($user)?->id : null;
+        // بدون دامنهٔ «همهٔ افراد»، گزارش فقط از وظایف خود کاربر ساخته می‌شود.
+        if ($user && ! $this->canViewAll($user)) {
+            $query->where(fn ($q) => $q->where('created_by', $user->id)
+                ->when($staffId, fn ($inner) => $inner->orWhereHas('assignees', fn ($aq) => $aq->where('staff.id', $staffId))));
+        }
+        $tasks = $query->orderByDesc('task_date')->orderByDesc('id')->get();
 
         $serialized = $tasks->map(fn (StaffTask $t) => $this->serialize($t));
 

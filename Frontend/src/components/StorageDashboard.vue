@@ -27,7 +27,7 @@
         </div>
         <div class="photo-settings-actions"><p v-if="photoSettingsMessage" role="status">{{ photoSettingsMessage }}</p><button type="button" :disabled="photoSettingsSaving || photoSettingsLoading" @click="savePhotoSettings">{{ photoSettingsSaving ? 'در حال ذخیره...' : 'ذخیره تنظیمات عکس‌ها' }}</button></div>
       </section>
-      <section class="storage-card storage-packages"><header><div><h2>افزایش فضا</h2><p>هزینهٔ بسته‌ها ماهانه است و فضا پس از بررسی پرداخت و تأیید مدیریت فعال می‌شود.</p></div></header><p v-if="!packages.length" class="storage-empty">هنوز بسته‌ای برای خرید تعریف نشده است.</p><div v-else class="package-grid"><article v-for="item in packages" :key="item.id"><span class="package-size">{{ Number(item.size_gb).toLocaleString('fa-IR') }} گیگابایت</span><h3>{{ item.name }}</h3><p><strong>{{ Number(item.monthly_price).toLocaleString('fa-IR') }}</strong> تومان / ماه</p><button type="button" :disabled="ordering" @click="order(item)">درخواست خرید <span aria-hidden="true">←</span></button></article></div><p v-if="message" class="storage-message" role="status">{{ message }}</p></section>
+      <section v-if="canOrder" class="storage-card storage-packages"><header><div><h2>افزایش فضا</h2><p>هزینهٔ بسته‌ها ماهانه است و فضا پس از بررسی پرداخت و تأیید مدیریت فعال می‌شود.</p></div></header><p v-if="!packages.length" class="storage-empty">هنوز بسته‌ای برای خرید تعریف نشده است.</p><div v-else class="package-grid"><article v-for="item in packages" :key="item.id"><span class="package-size">{{ Number(item.size_gb).toLocaleString('fa-IR') }} گیگابایت</span><h3>{{ item.name }}</h3><p><strong>{{ Number(item.monthly_price).toLocaleString('fa-IR') }}</strong> تومان / ماه</p><button type="button" :disabled="ordering" @click="order(item)">درخواست خرید <span aria-hidden="true">←</span></button></article></div><p v-if="message" class="storage-message" role="status">{{ message }}</p></section>
       <section v-if="orders.length" class="storage-card storage-orders"><header><h2>درخواست‌ها و بسته‌های من</h2></header><div v-for="item in orders" :key="item.id" class="storage-order"><div><strong>{{ item.package_name }}</strong><small>{{ formatSize(item.size_bytes) }} فضای اضافه</small></div><div><span :class="['order-status', item.status]">{{ orderStatus(item) }}</span><small v-if="item.expires_at">تا {{ formatDate(item.expires_at) }}</small></div></div></section>
     </template>
     <p v-else-if="loading" class="storage-loading">در حال دریافت وضعیت فضای ذخیره‌سازی...</p>
@@ -35,6 +35,7 @@
 </template>
 
 <script setup>
+defineProps({ canOrder: { type: Boolean, default: true } });
 import { onMounted, ref } from 'vue';
 import axios from 'axios';
 const storage = ref(null), packages = ref([]), orders = ref([]), databaseBytes = ref(null), databaseMeasuredAt = ref(null);

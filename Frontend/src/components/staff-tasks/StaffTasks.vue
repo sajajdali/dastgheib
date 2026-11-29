@@ -15,19 +15,19 @@
       <!-- نوار باریک یک‌ردیفه -->
       <div class="panel toolbar">
         <div class="tb">
-          <button type="button" class="icon-btn primary" title="افزودن وظیفه" @pointerdown.stop @click.stop="openNew(today)">
+          <button v-if="state.canManage" type="button" class="icon-btn primary" title="افزودن وظیفه" @pointerdown.stop @click.stop="openNew(today)">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           </button>
-          <button type="button" class="icon-btn" title="وضعیت‌ها" @click="showSettings = true">
+          <button v-if="state.canSettings" type="button" class="icon-btn" title="وضعیت‌ها" @click="showSettings = true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
           </button>
-          <button type="button" class="icon-btn" title="گزارش مدیریتی" @click="showReport = true">
+          <button v-if="state.canReport" type="button" class="icon-btn" title="گزارش مدیریتی" @click="showReport = true">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19V5M4 19h16M8 15v4M12 11v8M16 7v12"/></svg>
           </button>
-          <button type="button" class="icon-btn" title="خروجی اکسل" @click="exportCsv">
+          <button v-if="state.canExport" type="button" class="icon-btn" title="خروجی اکسل" @click="exportCsv">
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>
           </button>
-          <div v-if="state.canManage" class="staff-filter-wrap">
+          <div v-if="state.canViewAll" class="staff-filter-wrap">
             <button
               type="button"
               class="icon-btn"
@@ -108,7 +108,7 @@
             <div class="whead">
               <span class="wname" :class="{ today: d.today }">{{ WEEKDAYS[weekday(d.day)] }}</span>
               <span class="wnum" :class="{ today: d.today }">{{ fa(d.jd) }}</span>
-              <button type="button" class="add-ico" title="افزودن" @pointerdown.stop @click.stop="openNew(d.day)">
+              <button v-if="state.canManage" type="button" class="add-ico" title="افزودن" @pointerdown.stop @click.stop="openNew(d.day)">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
               </button>
             </div>
@@ -137,7 +137,7 @@
                     </div>
                   </div>
                   <div class="card-acts" @click.stop>
-                    <button type="button" class="edit-ico" title="ویرایش" @pointerdown.stop @click.stop="openEdit(t)">
+                    <button v-if="state.canManage" type="button" class="edit-ico" title="ویرایش" @pointerdown.stop @click.stop="openEdit(t)">
                       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
                     </button>
                     <button v-if="canDeleteTask(t)" type="button" class="edit-ico danger" title="حذف" @pointerdown.stop @click.stop="confirmDelete(t)">
@@ -162,7 +162,7 @@
           <div v-for="c in monthCells" :key="c.day" class="mcell" :class="{ holiday: c.holiday, out: !c.inMonth }">
             <div class="mc-top">
               <span class="mnum" :class="{ today: c.today }">{{ fa(c.jd) }}</span>
-              <button type="button" class="add-ico sm" title="افزودن" @pointerdown.stop @click.stop="openNew(c.day)">
+              <button v-if="state.canManage" type="button" class="add-ico sm" title="افزودن" @pointerdown.stop @click.stop="openNew(c.day)">
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
               </button>
             </div>
@@ -190,7 +190,7 @@
             <div class="st-mhead">
               <div class="col"><span class="h prewrap">{{ details.title }}</span><span class="sub">ثبت‌شده در تاریخ {{ registeredLabel(details) }}</span></div>
               <div class="row">
-                <button type="button" class="icon-btn" title="ویرایش" @click="openEdit(details)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+                <button v-if="state.canManage" type="button" class="icon-btn" title="ویرایش" @click="openEdit(details)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
                 <button v-if="canDeleteTask(details)" type="button" class="icon-btn danger" title="حذف وظیفه" @click="confirmDelete(details)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg></button>
                 <button type="button" class="st-x" @click="details = null"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
               </div>
@@ -611,6 +611,7 @@ function jalaliYmd(day) {
 }
 
 function exportCsv() {
+  if (!state.canExport) return
   const rows = [['عنوان', 'مسئولان', 'تاریخ', 'وضعیت', 'اولویت']]
   filteredTasks.value.forEach(t => {
     rows.push([

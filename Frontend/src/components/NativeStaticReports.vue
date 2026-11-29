@@ -8,7 +8,7 @@
         <h1 class="nsr-title">گزارشات</h1>
         <div class="nsr-tabs">
           <button :style="v.tR" @click="v.onTR">داشبورد</button>
-          <button :style="v.tA" @click="$emit('open-builder')">گزارش‌ساز</button>
+          <button v-if="canOpenBuilder" :style="v.tA" @click="$emit('open-builder')">گزارش‌ساز</button>
         </div>
       </div>
   
@@ -1050,6 +1050,7 @@ export default {
   components: { DatePicker },
   emits: ['open-builder', 'open-bills'],
   props: {
+    canOpenBuilder: { type: Boolean, default: true },
     estCancel: { type: Number, default: 30 },
     capacityDefault: { type: Number, default: 2500 },
   },

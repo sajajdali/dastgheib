@@ -1,6 +1,6 @@
 <template>
   <section class="leads-page" dir="rtl">
-    <div class="online-strip" aria-live="polite">
+    <div v-if="canViewPresence" class="online-strip" aria-live="polite">
       <div class="online-title">
         <span class="online-pulse" :class="{ muted: !presence.connected }"></span>
         <div>
@@ -26,7 +26,12 @@
       <span v-else-if="presence.connected" class="online-empty">کاربر دیگری آنلاین نیست</span>
     </div>
 
-    <div v-if="visibleReports.length > 1" class="leads-toolbar" role="tablist" aria-label="نوع نمایش سرنخ‌ها">
+    <div v-if="!canViewLeads" class="leads-disabled" role="status">
+      <strong>سرنخ‌ها برای نقش شما فعال نیست</strong>
+      <small>برای دسترسی به سرنخ‌ها و اعلان‌های صفحهٔ اول با مدیر مجموعه هماهنگ کنید.</small>
+    </div>
+
+    <div v-if="canViewLeads && visibleReports.length > 1" class="leads-toolbar" role="tablist" aria-label="نوع نمایش سرنخ‌ها">
       <button
         v-for="report in visibleReports"
         :key="report.key"
@@ -42,6 +47,7 @@
     </div>
 
     <iframe
+      v-if="canViewLeads"
       :key="activeReport"
       class="leads-frame"
       :src="activeReportSrc"
@@ -50,7 +56,7 @@
       @load="isLoading = false"
     ></iframe>
 
-    <div v-if="isLoading" class="leads-loading" role="status">
+    <div v-if="canViewLeads && isLoading" class="leads-loading" role="status">
       <span class="leads-spinner"></span>
       در حال بارگذاری سرنخ‌ها...
     </div>
@@ -68,6 +74,10 @@ export default {
     currentUser: {
       type: Object,
       required: true,
+    },
+    permissions: {
+      type: Array,
+      default: () => [],
     },
   },
   data() {
@@ -98,6 +108,12 @@ export default {
     },
   },
   computed: {
+    canViewPresence() {
+      return this.permissions.includes("presence.view");
+    },
+    canViewLeads() {
+      return this.permissions.includes("leads.view");
+    },
     visibleReports() {
       return this.reports.filter((report) => report.visible !== false);
     },
@@ -184,6 +200,21 @@ export default {
 .online-person img { width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
 .online-person i { position: absolute; right: -1px; bottom: -1px; width: 8px; height: 8px; border: 2px solid #fff; border-radius: 50%; background: #22c55e; }
 .online-more { min-width: 28px; height: 28px; margin-right: 7px; display: grid; place-items: center; border-radius: 50%; color: #334155; background: #eef3fb; font-size: 9px; font-weight: 800; }
+
+.leads-disabled {
+  margin: 40px auto;
+  max-width: 420px;
+  padding: 28px 22px;
+  display: grid;
+  gap: 6px;
+  text-align: center;
+  border: 1px solid #dbe5f3;
+  border-radius: 16px;
+  background: #fff;
+  color: #334155;
+}
+.leads-disabled strong { font-size: 14px; }
+.leads-disabled small { color: #64748b; font-size: 12px; }
 
 .leads-toolbar {
   width: fit-content;
@@ -274,6 +305,8 @@ html #app.dark .leads-spinner {
 }
 html body.dark .online-strip,
 html body.dark .leads-toolbar,
+html body.dark .leads-disabled,
+html #app.dark .leads-disabled,
 html #app.dark .online-strip,
 html #app.dark .leads-toolbar {
   background: #1a1c22 !important;

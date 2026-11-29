@@ -17,7 +17,7 @@
         </div>
         <select v-model="filters.gender"><option value="">جنسیت</option><option value="female">زن</option><option value="male">مرد</option></select>
         <select v-model="filters.age_group"><option value="">سن براساس تاریخ تولد</option><option value="young">جوان (زیر ۴۰ سال)</option><option value="old">پیر (۴۰ سال و بیشتر)</option></select>
-        <select v-model="filters.featured"><option value="">نوع تصویر</option><option value="featured">★ برترین‌ها</option><option value="regular">معمولی</option></select>
+        <select v-if="canSeeAllTypes" v-model="filters.featured"><option value="">نوع تصویر</option><option value="featured">★ برترین‌ها</option><option value="regular">معمولی</option></select>
       </div>
 
       <div class="photos-filter-row photos-filter-secondary">
@@ -28,7 +28,8 @@
           <date-picker v-model="filters.date_to" format="jYYYY-jMM-jDD" display-format="jYYYY/jMM/jDD" placeholder="تا تاریخ" auto-submit color="#2563eb" input-class="photos-date-input" />
         </div>
         <label class="complete-filter"><input v-model="filters.only_complete" type="checkbox"> جفت کامل</label>
-        <label class="complete-filter consent-filter"><input v-model="filters.consented_only" type="checkbox"> فقط دارای رضایت</label>
+        <label v-if="canSeeUnconsented" class="complete-filter consent-filter"><input v-model="filters.consented_only" type="checkbox"> فقط دارای رضایت</label>
+        <p v-if="!canSeeUnconsented || !canSeeAllTypes" class="photos-scope-note">نتایج طبق نقش شما محدود است: {{ [!canSeeUnconsented && 'فقط تصاویر دارای رضایت', !canSeeAllTypes && 'فقط برترین‌ها'].filter(Boolean).join(' و ') }}</p>
         <div class="photos-filter-actions">
           <button class="search-btn photo-icon-action" type="button" :disabled="loading" title="جست‌وجو" aria-label="جست‌وجو" @click="load">
             <i v-if="loading" class="photo-action-spinner"></i>
@@ -92,12 +93,12 @@
         <div class="viewer-tags"><span v-for="tag in selected.tags" :key="tag.id">{{ tag.name }}</span></div>
         <div class="before-after-grid">
           <article :class="{ 'no-consent-photo': selected.before?.usage_consent === false }">
-            <header><b>قبل</b><div><small>{{ selected.angle_label }}</small><a v-if="selected.before" :href="downloadUrl(selected.before)" class="photo-download-btn" title="دانلود عکس قبل" download>↓ دانلود</a></div></header>
+            <header><b>قبل</b><div><small>{{ selected.angle_label }}</small><a v-if="selected.before && canDownload" :href="downloadUrl(selected.before)" class="photo-download-btn" title="دانلود عکس قبل" download>↓ دانلود</a></div></header>
             <LoadingImage v-if="selected.before" :src="selected.before.url" alt="عکس قبل" fit="contain" dark show-label />
             <div v-else class="missing-photo">عکس قبل ثبت نشده</div>
           </article>
           <article :class="{ 'no-consent-photo': selected.after?.usage_consent === false }">
-            <header><b>بعد</b><div><small>{{ selected.angle_label }}</small><a v-if="selected.after" :href="downloadUrl(selected.after)" class="photo-download-btn" title="دانلود عکس بعد" download>↓ دانلود</a></div></header>
+            <header><b>بعد</b><div><small>{{ selected.angle_label }}</small><a v-if="selected.after && canDownload" :href="downloadUrl(selected.after)" class="photo-download-btn" title="دانلود عکس بعد" download>↓ دانلود</a></div></header>
             <LoadingImage v-if="selected.after" :src="selected.after.url" alt="عکس بعد" fit="contain" dark show-label />
             <div v-else class="missing-photo">عکس بعد ثبت نشده</div>
           </article>
@@ -130,7 +131,10 @@ export default {
     filters: { q: '', service_id: '', gender: '', age_group: '', featured: '', date_from: '', date_to: '', only_complete: false, consented_only: false }
   }),
   computed: {
-    canViewPatientPhone() { return this.permissions.includes('patients.view_phone') && !this.permissions.includes('patients.hide_phone') },
+    canViewPatientPhone() { return this.permissions.includes('patients.view_phone') },
+    canDownload() { return this.permissions.includes('photos.download') },
+    canSeeUnconsented() { return this.permissions.includes('photos.unconsented') },
+    canSeeAllTypes() { return this.permissions.includes('photos.all_types') },
     featuredComparisons() { return this.comparisons.filter(item => item.is_featured) },
     regularComparisons() { return this.comparisons.filter(item => !item.is_featured) },
     // هر نتیجه = یک بیمار در یک تاریخ و یک خدمت؛ برترین‌ها اول.
@@ -239,6 +243,7 @@ export default {
 .comparison-results>button.featured{border-color:#f6c453;background:linear-gradient(180deg,#fffdf4,#fff)}
 .result-section-title{display:flex;align-items:center;gap:6px;padding:7px 9px;color:#64748b;font-size:11px;font-weight:900}
 .result-section-title b{margin-right:auto;padding:2px 7px;border-radius:10px;background:#e2e8f0;color:#475569}
+.photos-scope-note{margin:0;font-size:11.5px;color:#92400e;background:#fffbeb;border-radius:8px;padding:6px 10px}
 .featured-title{color:#a16207}.featured-title span{color:#f59e0b;font-size:17px}.featured-title b{background:#fef3c7;color:#92400e}
 :deep(.photos-date-input){width:100%!important;height:41px!important;border:1px solid #dbe3ec!important;border-radius:10px!important;padding:0 10px!important;background:#fff!important;color:#0f172a!important;font-family:inherit!important;box-sizing:border-box!important}
 .photos-date-field{width:100%;min-width:0}

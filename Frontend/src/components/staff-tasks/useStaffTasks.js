@@ -16,6 +16,11 @@ const state = reactive({
   holidays: new Map(),
   canManage: true,
   canAdmin: false,
+  canViewAll: false,
+  canDelete: false,
+  canSettings: false,
+  canReport: false,
+  canExport: false,
   currentUserId: null,
   /** Manager-only: empty = all staff; otherwise show tasks assigned to any selected staff id. */
   staffFilterIds: [],
@@ -135,6 +140,12 @@ export async function bootstrap() {
     state.expiryDefault = data.settings?.expiry_default_status_id ?? null
     state.canManage = data.can_manage !== false
     state.canAdmin = !!data.can_admin
+    // هر عملیات مجوز مستقل دارد؛ مشاهدهٔ وظایف به‌تنهایی دسترسی تنظیمات، حذف، گزارش یا خروجی نمی‌دهد.
+    state.canViewAll = !!data.can_view_all
+    state.canDelete = !!data.can_delete
+    state.canSettings = !!data.can_settings
+    state.canReport = !!data.can_report
+    state.canExport = !!data.can_export
     state.currentUserId = data.current_user_id ?? null
     state.loaded = true
   } catch (e) {
@@ -194,7 +205,7 @@ export async function changeStatus(taskId, statusId, progress) {
 }
 
 export function canDeleteTask(task) {
-  if (!task) return false
+  if (!task || !state.canDelete) return false
   if (task.can_delete != null) return !!task.can_delete
   if (state.canAdmin) return true
   return state.currentUserId != null && Number(task.created_by) === Number(state.currentUserId)

@@ -281,7 +281,8 @@ class SettingController extends Controller
             'attendance_enabled' => AppSetting::getByKey('attendance_enabled', '0') === '1',
             'report_staff_target' => max(0, (float) AppSetting::getByKey('report_staff_target', 120)),
             'report_monthly_capacity' => max(0, (float) AppSetting::getByKey('report_monthly_capacity', 0)),
-            'users' => User::query()
+            // فهرست کاربران (موبایل، نقش‌ها و...) فقط برای مدیریت کاربران یا اتصال کاربر به منابع.
+            'users' => ! request()->user()?->canAny(['settings.users.view', 'settings.resources.view', 'resources.doctors', 'resources.staff']) ? [] : User::query()
                 ->with('roles:id,name')
                 ->orderBy('name')
                 ->get(array_values(array_filter([
@@ -403,6 +404,28 @@ class SettingController extends Controller
             'passwords.*.is_project_owner' => 'مالک پروژه',
             'passwords.*.role_ids' => 'نقش‌های کاربر',
         ]);
+        // هر بخش تب «تنظیمات داخلی» مجوز ویرایش مستقل دارد؛ بخشی که کاربر اجازهٔ تغییرش را
+        // ندارد نادیده گرفته می‌شود تا مقدار ذخیره‌شدهٔ قبلی دست نخورد.
+        $user = $request->user();
+        $canEdit = fn (string $section) => (bool) $user?->can("settings.internal.{$section}.edit");
+        if (! $user?->can('settings.users')) unset($validatedUsers['passwords']);
+        $drop = [];
+        foreach ([
+            'birthday_sms' => ['birthday_sms_automation'],
+            'profile' => ['education_options', 'profile_fields', 'patient_required_fields', 'followup_consultant_phone_restricted', 'appointment_file_number_locked'],
+            'customer_levels' => ['customer_levels'],
+            'appointment_columns' => ['appointment_columns'],
+            'schedule' => ['clinic_schedule'],
+            'wallet' => ['wallet_settings'],
+        ] as $section => $keys) {
+            if (! $canEdit($section)) array_push($drop, ...$keys);
+        }
+        if (! $user?->can('settings.resources.edit')) array_push($drop, 'report_staff_target', 'report_monthly_capacity');
+        if (! $user?->can('settings.sms.edit')) $drop[] = 'sms';
+        if ($drop !== []) $request->replace(\Illuminate\Support\Arr::except($request->all(), $drop));
+        $saveCompany = $canEdit('company');
+        $saveProfile = $canEdit('profile');
+
         $licensedUserLimit = app(\App\Services\TenantSubscriptionService::class)
             ->statusData(tenant())['licensed_users'];
         $managesUsers = array_key_exists('passwords', $validatedUsers);
@@ -612,6 +635,7 @@ class SettingController extends Controller
             AppSetting::updateOrCreate(['key' => 'sms_info'], ['value' => $request->input('sms.info')]);
             AppSetting::updateOrCreate(['key' => 'sms_welcome'], ['value' => $request->input('sms.welcome')]);
         }
+        if ($saveCompany) {
         AppSetting::updateOrCreate(['key' => 'company_name'], ['value' => $request->input('company.name')]);
         AppSetting::updateOrCreate(['key' => 'company_about'], ['value' => $request->input('company.about')]);
         AppSetting::updateOrCreate(['key' => 'clinic_address'], ['value' => trim((string) $request->input('company.address', ''))]);
@@ -620,8 +644,10 @@ class SettingController extends Controller
         AppSetting::updateOrCreate(['key' => 'clinic_location_url'], ['value' => trim((string) $request->input('company.location_url', ''))]);
         AppSetting::updateOrCreate(['key' => 'clinic_latitude'], ['value' => $request->input('company.latitude') ?? '']);
         AppSetting::updateOrCreate(['key' => 'clinic_longitude'], ['value' => $request->input('company.longitude') ?? '']);
+        }
 
         // ۲. فیلدهای پرونده (تبدیل به جیسون تمیز بدون کوتیشن بیرونی و با حفظ فونت فارسی)
+        if ($saveProfile) {
         $profileFields = $request->input('profile_fields');
         if (is_array($profileFields)) {
             // تبدیل دستی به جیسون بدون تغییر فونت فارسی
@@ -638,9 +664,11 @@ class SettingController extends Controller
         }
         AppSetting::updateOrCreate(['key' => 'followup_consultant_phone_restricted'], ['value' => $request->boolean('followup_consultant_phone_restricted') ? '1' : '0']);
         AppSetting::updateOrCreate(['key' => 'appointment_file_number_locked'], ['value' => $request->boolean('appointment_file_number_locked', true) ? '1' : '0']);
+        }
 
         // ۳. مدیریت کاربران
-        DB::transaction(function () use ($validatedUsers, $licensedUserLimit, $managesUsers) {
+        $canAssignRoles = (bool) $user?->can('roles.assign');
+        DB::transaction(function () use ($validatedUsers, $licensedUserLimit, $managesUsers, $canAssignRoles) {
         if ($managesUsers) {
             // Serialize user-list edits so two simultaneous requests cannot both
             // pass the capacity check and exceed the purchased seat count.
@@ -753,11 +781,14 @@ class SettingController extends Controller
                 DB::table('sessions')->where('user_id', $user->id)->delete();
             }
 
-            $roleIds = collect($userData['role_ids'] ?? [])
-                ->filter(fn ($id) => is_numeric($id))
-                ->values();
-            $roles = Role::query()->where('guard_name', 'web')->whereIn('id', $roleIds)->get();
-            $user->syncRoles($roles);
+            // تخصیص نقش مجوز مستقل دارد؛ بدون آن نقش‌های فعلی کاربر حفظ می‌شود.
+            if ($canAssignRoles && array_key_exists('role_ids', $userData)) {
+                $roleIds = collect($userData['role_ids'] ?? [])
+                    ->filter(fn ($id) => is_numeric($id))
+                    ->values();
+                $roles = Role::query()->where('guard_name', 'web')->whereIn('id', $roleIds)->get();
+                $user->syncRoles($roles);
+            }
         }
 
         if ($managesUsers) {

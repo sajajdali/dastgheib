@@ -1,9 +1,10 @@
 <template>
   <section class="reports-page" dir="rtl">
-    <NativeStaticReports v-if="activeView === 'reports'" @open-builder="activeView = 'builder'" @open-bills="$emit('open-bills')" />
+    <div v-if="!canDashboard && !canBuilder" class="reports-empty" role="status">داشبورد و گزارش‌ساز برای نقش شما فعال نیست.</div>
+    <NativeStaticReports v-else-if="effectiveView === 'reports'" :can-open-builder="canBuilder" @open-builder="activeView = 'builder'" @open-bills="$emit('open-bills')" />
     <template v-else>
       <div class="builder-page-tabs">
-        <button type="button" @click="activeView = 'reports'">داشبورد</button>
+        <button v-if="canDashboard" type="button" @click="activeView = 'reports'">داشبورد</button>
         <button type="button" class="active">گزارش‌ساز</button>
       </div>
       <ReportBuilder :permissions="permissions" :assistant-request="assistantReport" />
@@ -27,12 +28,22 @@ export default {
   data() {
     return { activeView: this.initialView }
   },
+  computed: {
+    canDashboard() { return this.permissions.includes('reports.dashboard.view') },
+    canBuilder() { return this.permissions.includes('reports.builder.view') },
+    // نمای مجاز: اگر یکی از دو بخش بسته باشد، مستقیم بخش دیگر باز می‌شود.
+    effectiveView() {
+      if (this.activeView === 'builder' && this.canBuilder) return 'builder'
+      return this.canDashboard ? 'reports' : 'builder'
+    }
+  },
   watch: { initialView(value) { this.activeView = value } }
 }
 </script>
 
 <style scoped>
 .reports-page { width: 100%; min-height: calc(100vh - 150px); background: #f1f4f9; }
+.reports-empty { margin: 40px auto; max-width: 420px; padding: 24px; text-align: center; border-radius: 14px; background: #fff; color: #475569; }
 .builder-page-tabs { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px 0; }
 .builder-page-tabs button {
   appearance: none; border: 0; border-radius: 999px; background: #e6ebf3; color: #64748b;

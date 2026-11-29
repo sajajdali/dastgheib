@@ -1,194 +1,487 @@
 <?php
 
+/*
+|--------------------------------------------------------------------------
+| کاتالوگ سلسله‌مراتبی دسترسی‌ها
+|--------------------------------------------------------------------------
+| هر ماژول یک مجوز اصلی (permission) دارد؛ تا وقتی روشن نشود اجزای داخلی آن
+| قابل تنظیم نیستند. انواع آیتم‌ها:
+|   toggle  : یک مجوز مستقل (عملیات یا نمایش).
+|   level   : دو مجوز «مشاهده» و «ویرایش»؛ ویرایش بدون مشاهده معنا ندارد.
+|   choice  : انتخاب یک حالت از چند حالت (مثلاً همه / فقط مربوط به خود / غیرفعال).
+|   section : گروه‌بندی آیتم‌ها؛ با requires فقط وقتی فعال است که آن مجوز باشد.
+| همهٔ نام‌ها مجوزهای Spatie روی guard «web» هستند و در دیتابیس هر tenant ساخته می‌شوند.
+*/
+
+$level = fn (string $base, string $label, ?string $view = null, ?string $edit = null) => [
+    'type' => 'level',
+    'label' => $label,
+    'view' => $view ?? "{$base}.view",
+    'edit' => $edit ?? "{$base}.edit",
+];
+$toggle = fn (string $name, string $label) => ['type' => 'toggle', 'name' => $name, 'label' => $label];
+$columns = fn (string $prefix, array $items) => array_map(
+    fn (string $key, string $label) => $level("{$prefix}.{$key}", $label),
+    array_keys($items),
+    array_values($items),
+);
+
 return [
-    'groups' => [
-        [
-            'key' => 'assistant',
-            'label' => 'دستیار هوش مصنوعی',
-            'permissions' => [
-                ['name' => 'assistant.use', 'label' => 'استفاده از دستیار'],
-                ['name' => 'assistant.manage', 'label' => 'تنظیم مدل و محدودیت دستیار'],
-                ['name' => 'assistant.usage.view', 'label' => 'گزارش مصرف و موجودی دستیار برای همهٔ کاربران'],
-            ],
-        ],
+    'modules' => [
         [
             'key' => 'patients',
-            'label' => 'پرونده‌ها',
-            'permissions' => [
-                ['name' => 'patients.view', 'label' => 'مشاهده پرونده‌ها'],
-                ['name' => 'patients.create', 'label' => 'تشکیل پرونده'],
-                ['name' => 'patients.update', 'label' => 'ویرایش پرونده'],
-                ['name' => 'patients.delete', 'label' => 'حذف پرونده'],
-                ['name' => 'patients.wallet', 'label' => 'مدیریت کیف پول'],
-                ['name' => 'patients.view_phone', 'label' => 'مشاهده شماره تماس بیمار'],
-                ['name' => 'patients.hide_phone', 'label' => 'عدم مشاهده شماره موبایل بیماران'],
+            'label' => 'پرونده‌های بیماران',
+            'feature' => 'patients',
+            'permission' => 'patients.view',
+            'items' => [
+                $toggle('patients.search', 'جست‌وجوی بیماران'),
+                $toggle('patients.open', 'باز کردن پرونده (پس از جست‌وجو)'),
+                $toggle('patients.create', 'تشکیل پرونده'),
+                $toggle('patients.update', 'ویرایش پرونده'),
+                $toggle('patients.delete', 'حذف پرونده'),
+                $toggle('patients.view_phone', 'مشاهده شماره تماس بیماران'),
+                [
+                    'type' => 'section',
+                    'label' => 'بخش‌های پروفایل مراجعه‌کننده',
+                    'requires' => 'patients.open',
+                    'items' => [
+                        ['type' => 'level', 'label' => 'کیف پول (ویرایش = عملیات مالی و تغییرات)', 'view' => 'patients.wallet.view', 'edit' => 'patients.wallet', 'feature' => 'wallet'],
+                        $level('patients.profile.photos', 'عکس‌ها و ابزارهای آن'),
+                        $toggle('patients.profile.beauty', 'ورود به پروندهٔ زیبایار'),
+                        $level('patients.profile.followups', 'پیگیری‌های مراجعه‌کننده'),
+                        $toggle('patients.profile.summary', 'گزارش کلی (تعداد مراجعات و مبالغ پرداختی)'),
+                        $toggle('patients.profile.auto_reports', 'اطلاعات و گزارش‌های خودکار پرونده'),
+                        $toggle('patients.profile.services', 'سوابق خدمات'),
+                        $toggle('patients.profile.satisfaction', 'اطلاعات رضایت‌مندی'),
+                    ],
+                ],
             ],
         ],
         [
             'key' => 'appointments',
             'label' => 'نوبت‌دهی',
-            // دو مجوز «گذشته» در صفحهٔ نقش‌ها به‌صورت یک انتخاب سه‌حالته نمایش داده می‌شوند.
-            'choices' => [[
-                'key' => 'past_appointments',
-                'label' => 'نوبت‌های روزهای گذشته',
-                'options' => [
-                    ['label' => 'مشاهده و ویرایش نوبت‌های گذشته', 'permissions' => ['appointments.past_view', 'appointments.past_update']],
-                    ['label' => 'مشاهده نوبت‌های گذشته بدون امکان ویرایش', 'permissions' => ['appointments.past_view']],
-                    ['label' => 'عدم مشاهده نوبت‌های گذشته', 'permissions' => []],
+            'feature' => 'booking',
+            'permission' => 'appointments.view',
+            'items' => [
+                [
+                    'type' => 'section',
+                    'label' => 'نماها',
+                    'items' => [
+                        $toggle('appointments.table.view', 'نمای جدولی'),
+                        $toggle('appointments.timeline.view', 'نمای تایم‌لاین'),
+                    ],
                 ],
-            ]],
-            'permissions' => [
-                ['name' => 'appointments.view', 'label' => 'مشاهده نوبت‌ها'],
-                ['name' => 'appointments.create', 'label' => 'ثبت نوبت'],
-                ['name' => 'appointments.update', 'label' => 'ویرایش نوبت'],
-                ['name' => 'appointments.delete', 'label' => 'حذف نوبت'],
-                ['name' => 'appointments.income', 'label' => 'مشاهده درآمد'],
-                ['name' => 'appointments.sms', 'label' => 'ارسال پیامک نوبت'],
-                ['name' => 'appointments.past_view', 'label' => 'مشاهده نوبت‌های گذشته'],
-                ['name' => 'appointments.past_update', 'label' => 'ویرایش نوبت‌های گذشته'],
-                ['name' => 'appointments.finalized_services_update', 'label' => 'ویرایش خدمات ثبت نهایی‌شده'],
-            ],
-        ],
-        [
-            'key' => 'photos',
-            'label' => 'عکس‌ها',
-            'permissions' => [
-                ['name' => 'photos.view', 'label' => 'مشاهده عکس‌ها و مقایسه قبل و بعد'],
+                [
+                    'type' => 'section',
+                    'label' => 'نمای جدولی',
+                    'requires' => 'appointments.table.view',
+                    'items' => [
+                        $toggle('appointments.create', 'افزودن نوبت'),
+                        $toggle('appointments.update', 'ویرایش اطلاعات نوبت'),
+                        $toggle('appointments.delete', 'حذف نوبت'),
+                        $toggle('appointments.sms', 'ارسال پیامک'),
+                        $toggle('appointments.day_report', 'نمودار و گزارش هر روز'),
+                        $toggle('appointments.daily_income', 'نمایش درآمد روزانه'),
+                        $toggle('appointments.daily_profit', 'نمایش سود روزانه'),
+                        $toggle('appointments.monthly_summary', 'خلاصهٔ مالی ماه (بالای صفحه)'),
+                        ['type' => 'level', 'label' => 'گفت‌وگو / یادداشت پزشک در ستون توضیحات (ویرایش = نوشتن پیام)', 'view' => 'appointments.notes.view', 'edit' => 'appointments.notes.write'],
+                    ],
+                ],
+                [
+                    'type' => 'section',
+                    'label' => 'ستون‌های جدول نوبت‌دهی',
+                    'requires' => 'appointments.table.view',
+                    'items' => $columns('appointments.columns', [
+                        'name' => 'نام مراجعه‌کننده',
+                        'gender' => 'جنسیت',
+                        'phone' => 'شماره تماس',
+                        'file_number' => 'شماره پرونده',
+                        'time' => 'ساعت',
+                        'status' => 'وضعیت',
+                        'source' => 'نحوهٔ آشنایی',
+                        'description' => 'توضیحات',
+                        'done' => 'انجام کار',
+                        'services' => 'خدمات',
+                        'payment_link' => 'لینک پرداخت',
+                        'appointment_sms' => 'پیامک وقت‌دهی',
+                        'info_sms' => 'پیامک اطلاعات',
+                        'amount' => 'مبلغ و اطلاعات مالی',
+                        'photo_status' => 'وضعیت عکس قبل و بعد',
+                    ]),
+                ],
+                [
+                    'type' => 'section',
+                    'label' => 'نمای تایم‌لاین',
+                    'requires' => 'appointments.timeline.view',
+                    'items' => [
+                        $toggle('appointments.timeline.create', 'افزودن نوبت'),
+                        $toggle('appointments.timeline.update', 'تغییر اطلاعات نوبت'),
+                        $toggle('appointments.timeline.phone', 'نمایش شماره تماس بیماران'),
+                    ],
+                ],
+                [
+                    'type' => 'choice',
+                    'key' => 'past_appointments',
+                    'label' => 'نوبت‌های روزهای گذشته',
+                    'options' => [
+                        ['label' => 'مشاهده و ویرایش', 'permissions' => ['appointments.past_view', 'appointments.past_update']],
+                        ['label' => 'فقط مشاهده', 'permissions' => ['appointments.past_view']],
+                        ['label' => 'عدم مشاهده', 'permissions' => []],
+                    ],
+                ],
+                $toggle('appointments.finalized_services_update', 'ویرایش خدمات ثبت نهایی‌شده'),
             ],
         ],
         [
             'key' => 'followups',
-            'label' => 'پیگیری',
-            'permissions' => [
-                ['name' => 'followups.view', 'label' => 'مشاهده پیگیری‌ها'],
-                ['name' => 'followups.create', 'label' => 'ثبت پیگیری'],
-                ['name' => 'followups.update', 'label' => 'ویرایش پیگیری'],
-                ['name' => 'followups.campaigns', 'label' => 'مدیریت کمپین‌ها'],
-                ['name' => 'followups.campaign_cost', 'label' => 'مشاهده هزینه کمپین و CPL'],
-            ],
-        ],
-        [
-            'key' => 'reports',
-            'label' => 'گزارش‌ها',
-            'permissions' => [
-                ['name' => 'reports.view', 'label' => 'مشاهده گزارش‌ها'],
-                ['name' => 'activity_logs.view', 'label' => 'مشاهده سوابق فعالیت'],
-                ['name' => 'reports.financial', 'label' => 'گزارش مالی'],
-                ['name' => 'reports.appointments', 'label' => 'گزارش نوبت‌دهی'],
-                ['name' => 'reports.marketing', 'label' => 'گزارش تبلیغات'],
-                ['name' => 'reports.staff', 'label' => 'گزارش پرسنل'],
-                ['name' => 'reports.doctors', 'label' => 'گزارش پزشکان'],
-                ['name' => 'reports.debtors', 'label' => 'گزارش بدهکاران'],
-            ],
-        ],
-        [
-            'key' => 'inventory',
-            'label' => 'انبار',
-            'permissions' => [
-                ['name' => 'inventory.view', 'label' => 'مشاهده انبار'],
-                ['name' => 'inventory.create', 'label' => 'افزودن کالا'],
-                ['name' => 'inventory.update', 'label' => 'ویرایش موجودی و قیمت'],
-                ['name' => 'inventory.delete', 'label' => 'حذف کالا'],
-                ['name' => 'inventory.cost', 'label' => 'مشاهده هزینه‌ها'],
+            'label' => 'پیگیری و کمپین‌ها',
+            'feature' => 'followups',
+            'permission' => 'followups.view',
+            'items' => [
+                $toggle('followups.filters', 'فیلترها'),
+                $toggle('followups.campaigns', 'ایجاد کمپین'),
+                $toggle('followups.archive.view', 'مشاهدهٔ آرشیو'),
+                [
+                    'type' => 'section',
+                    'label' => 'فهرست کمپین‌ها',
+                    'items' => [
+                        $toggle('followups.campaigns.stats', 'آمار کمپین (پاسخ‌داده، پاسخ‌نداده و سایر شاخص‌ها)'),
+                        $toggle('followups.campaign_cost', 'مبلغ، هزینه و شاخص‌های مالی کمپین'),
+                        $toggle('followups.campaigns.edit', 'ویرایش کمپین'),
+                        $toggle('followups.campaigns.archive', 'آرشیو کردن کمپین'),
+                        $toggle('followups.campaigns.delete', 'حذف کمپین'),
+                    ],
+                ],
+                [
+                    'type' => 'section',
+                    'label' => 'جدول کمپین',
+                    'items' => [
+                        ['type' => 'level', 'label' => 'دسترسی کلی به جدول', 'view' => 'followups.table.view', 'edit' => 'followups.update'],
+                        $toggle('followups.create', 'افزودن ردیف (دکمهٔ «+»)'),
+                        $toggle('followups.rows.delete', 'حذف ردیف (دکمهٔ «−»)'),
+                        $toggle('followups.sms', 'ارسال پیامک'),
+                        $toggle('followups.auto_assign', 'فعال‌سازی و تنظیم تقسیم خودکار بین مشاوران'),
+                        $toggle('followups.export', 'خروجی اکسل'),
+                        $toggle('followups.photo_preview', 'مشاهدهٔ عکس مراجعه‌کننده در پیش‌نمایش‌ها'),
+                    ],
+                ],
+                [
+                    'type' => 'section',
+                    'label' => 'ستون‌های جدول کمپین',
+                    'requires' => 'followups.table.view',
+                    'items' => $columns('followups.columns', [
+                        'full_name' => 'نام',
+                        'phone' => 'شماره تماس',
+                        'history' => 'سابقه',
+                        'contact_date' => 'تاریخ و ساعت تماس',
+                        'follow_up_date' => 'تاریخ پیگیری',
+                        'gender' => 'جنسیت',
+                        'consultant' => 'مشاور',
+                        'source' => 'نحوهٔ آشنایی',
+                        'subsection' => 'بخش',
+                        'status' => 'وضعیت',
+                        'description' => 'توضیحات',
+                        'reason' => 'علت',
+                        'landing_sms' => 'پیامک لندینگ',
+                        'automatic_sms' => 'پیامک اتوماتیک',
+                        'appointment' => 'نوبت‌دهی',
+                        'interest' => 'تمایل',
+                    ]),
+                ],
             ],
         ],
         [
             'key' => 'beauty',
             'label' => 'زیبایار',
-            'permissions' => [
-                ['name' => 'beauty.view', 'label' => 'مشاهده زیبایار'],
-                ['name' => 'beauty.manage', 'label' => 'مدیریت برنامه زیبایی'],
+            'feature' => 'beauty',
+            'permission' => 'beauty.view',
+            'items' => [
+                $toggle('beauty.create', 'تشکیل پرونده'),
+                ['type' => 'level', 'label' => 'پروندهٔ زیبایار (ویرایش = نقطه‌گذاری و تغییر پرونده)', 'view' => 'beauty.records.view', 'edit' => 'beauty.manage'],
+                $toggle('beauty.phone', 'نمایش شماره تماس'),
             ],
         ],
         [
-            'key' => 'resources',
-            'label' => 'منابع',
-            'permissions' => [
-                ['name' => 'resources.view', 'label' => 'مشاهده منابع'],
-                ['name' => 'resources.doctors', 'label' => 'مدیریت پزشکان'],
-                ['name' => 'resources.staff', 'label' => 'مدیریت پرسنل'],
-                ['name' => 'resources.channels', 'label' => 'مدیریت کانال‌ها'],
+            'key' => 'photos',
+            'label' => 'عکس‌ها و جست‌وجوی تصاویر',
+            'feature' => 'gallery',
+            'permission' => 'photos.view',
+            'items' => [
+                [
+                    'type' => 'choice',
+                    'key' => 'photos_consent',
+                    'label' => 'رضایت استفاده',
+                    'options' => [
+                        ['label' => 'همهٔ تصاویر مجاز', 'permissions' => ['photos.unconsented']],
+                        ['label' => 'فقط تصاویر دارای رضایت استفاده', 'permissions' => []],
+                    ],
+                ],
+                [
+                    'type' => 'choice',
+                    'key' => 'photos_featured',
+                    'label' => 'نوع تصاویر',
+                    'options' => [
+                        ['label' => 'همهٔ انواع تصاویر', 'permissions' => ['photos.all_types']],
+                        ['label' => 'فقط «برترین‌ها»', 'permissions' => []],
+                    ],
+                ],
+                $toggle('photos.download', 'دانلود تصاویر'),
             ],
         ],
         [
-            'key' => 'tickets',
-            'label' => 'تیکت‌ها',
-            'permissions' => [
-                ['name' => 'tickets.view', 'label' => 'مشاهده تیکت‌ها'],
-                ['name' => 'tickets.create', 'label' => 'ثبت تیکت'],
-                ['name' => 'tickets.update', 'label' => 'ویرایش تیکت'],
-                ['name' => 'tickets.close', 'label' => 'بستن تیکت'],
-                ['name' => 'tickets.delete', 'label' => 'حذف تیکت'],
+            'key' => 'reports',
+            'label' => 'گزارش‌ها',
+            'feature' => 'report',
+            'permission' => 'reports.view',
+            'items' => [
+                [
+                    'type' => 'section',
+                    'label' => 'داشبورد',
+                    'items' => [
+                        $toggle('reports.dashboard.view', 'دسترسی به داشبورد'),
+                        $toggle('reports.financial', 'گزارش مالی'),
+                        $toggle('reports.appointments', 'گزارش نوبت‌دهی'),
+                        $toggle('reports.marketing', 'گزارش تبلیغات'),
+                        $toggle('reports.staff', 'گزارش پرسنل'),
+                        $toggle('reports.doctors', 'گزارش پزشکان'),
+                        $toggle('reports.debtors', 'گزارش بدهکاران'),
+                    ],
+                ],
+                [
+                    'type' => 'section',
+                    'label' => 'گزارش‌ساز',
+                    'items' => [
+                        $toggle('reports.builder.view', 'دسترسی به گزارش‌ساز'),
+                        $toggle('reports.builder.saved', 'استفاده از گزارش‌های ذخیره‌شده'),
+                        $toggle('reports.builder.create', 'ساخت گزارش جدید (ابزارها و فیلترها)'),
+                    ],
+                ],
+                $toggle('reports.export', 'خروجی اکسل گزارش‌ها'),
+            ],
+        ],
+        [
+            'key' => 'inventory',
+            'label' => 'مدیریت خدمات و انبار',
+            'feature' => 'inventory',
+            'permission' => 'inventory.view',
+            'items' => [
+                $toggle('inventory.update', 'ویرایش کلی اطلاعات (نام، توضیح و تنظیمات عمومی)'),
+                $level('inventory.section_commission', 'پورسانت بخش‌ها و زیربخش‌ها'),
+                $level('inventory.item_commission', 'پورسانت کلی هر کالا یا خدمت'),
+                $level('inventory.price', 'قیمت کالا یا خدمت'),
+                ['type' => 'level', 'label' => 'هزینهٔ مواد مصرفی', 'view' => 'inventory.cost', 'edit' => 'inventory.cost.edit'],
+                $level('inventory.stock', 'موجودی انبار'),
+                $level('inventory.min_stock', 'حداقل موجودی'),
+                $level('inventory.booking', 'تنظیم وقت‌دهی خدمت'),
+                $toggle('inventory.sections.create', 'ایجاد بخش'),
+                $toggle('inventory.subsections.create', 'ایجاد زیربخش'),
+                $toggle('inventory.create', 'افزودن ردیف جدید کالا یا خدمت'),
+                $toggle('inventory.delete', 'حذف کالا یا خدمت'),
             ],
         ],
         [
             'key' => 'services',
-            'label' => 'خدمات',
-            'permissions' => [
-                ['name' => 'services.view', 'label' => 'مشاهده خدمات'],
-                ['name' => 'services.manage', 'label' => 'مدیریت خدمات'],
+            'label' => 'خدمت‌یاب',
+            'feature' => 'finder',
+            'permission' => 'services.view',
+            'items' => [
+                $toggle('services.manage', 'مدیریت خدمات'),
             ],
         ],
         [
-            'key' => 'bills',
-            'label' => 'هزینه‌ها',
-            'permissions' => [
-                ['name' => 'bills.view', 'label' => 'مشاهده هزینه‌ها'],
-                ['name' => 'bills.manage', 'label' => 'مدیریت هزینه‌ها'],
+            'key' => 'staff_tasks',
+            'label' => 'مدیریت وظایف',
+            'feature' => 'staff_tasks',
+            'permission' => 'staff_tasks.view',
+            'items' => [
+                [
+                    'type' => 'choice',
+                    'key' => 'staff_tasks_scope',
+                    'label' => 'دامنهٔ مشاهده',
+                    'options' => [
+                        ['label' => 'وظایف همهٔ افراد', 'permissions' => ['staff_tasks.view_all']],
+                        ['label' => 'فقط وظایف خود کاربر', 'permissions' => []],
+                    ],
+                ],
+                $toggle('staff_tasks.manage', 'ایجاد و ویرایش وظیفه'),
+                $toggle('staff_tasks.settings', 'تنظیمات بالای صفحه و وضعیت‌ها'),
+                $toggle('staff_tasks.delete', 'حذف وظیفه'),
+                $toggle('staff_tasks.report', 'مشاهدهٔ گزارش'),
+                $toggle('staff_tasks.export', 'خروجی اکسل'),
+            ],
+        ],
+        [
+            'key' => 'leads',
+            'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
+            'feature' => null,
+            'permission' => null,
+            'items' => [
+                [
+                    'type' => 'choice',
+                    'key' => 'leads_scope',
+                    'label' => 'دسترسی به سرنخ‌ها',
+                    'options' => [
+                        ['label' => 'مشاهدهٔ همهٔ سرنخ‌ها', 'permissions' => ['leads.view', 'leads.view_all']],
+                        ['label' => 'فقط سرنخ‌های مرتبط با خود کاربر', 'permissions' => ['leads.view']],
+                        ['label' => 'غیرفعال', 'permissions' => []],
+                    ],
+                ],
+            ],
+        ],
+        [
+            'key' => 'voip',
+            'label' => 'تماس‌های ورودی VoIP',
+            'feature' => null,
+            'permission' => null,
+            'items' => [
+                [
+                    'type' => 'choice',
+                    'key' => 'voip_incoming',
+                    'label' => 'نمایش پنجرهٔ تماس ورودی',
+                    'options' => [
+                        ['label' => 'همهٔ تماس‌ها', 'permissions' => ['voip.incoming.view', 'voip.incoming.all']],
+                        ['label' => 'فقط تماس مشتریانی که مشاور مسئولشان خود کاربر است', 'permissions' => ['voip.incoming.view']],
+                        ['label' => 'غیرفعال', 'permissions' => []],
+                    ],
+                ],
+            ],
+        ],
+        [
+            'key' => 'payroll',
+            'label' => 'حقوق، تسویه و گزارش شخصی',
+            'feature' => null,
+            'permission' => null,
+            'items' => [
+                $toggle('payroll.view', 'ورود به حقوق و تسویه'),
+                $toggle('personal_report.view', 'مشاهدهٔ گزارش شخصی خود'),
+                $toggle('personal_report.details', 'جزئیات مالی گزارش شخصی'),
+                $toggle('employee_portal.leave_request', 'ثبت درخواست مرخصی'),
+                $toggle('employee_portal.advance_request', 'ثبت درخواست مساعده'),
+                $toggle('employee_portal.message', 'ارسال پیام به مدیریت'),
+                $toggle('employee_portal.manage', 'مدیریت درخواست‌ها و ارتباط کارکنان'),
+                $toggle('employee_portal.templates_manage', 'مدیریت قالب گزارش شخصی'),
+                $toggle('employee_portal.adjustments_manage', 'مدیریت پاداش و کسورات'),
             ],
         ],
         [
             'key' => 'attendance',
             'label' => 'حضور و غیاب',
-            'permissions' => [
-                ['name' => 'attendance.view', 'label' => 'مشاهده حضور و غیاب'],
-                ['name' => 'attendance.clock', 'label' => 'ثبت ورود و خروج'],
-                ['name' => 'attendance.manage', 'label' => 'مدیریت حضور و غیاب'],
+            'feature' => 'attendance',
+            'permission' => 'attendance.view',
+            'items' => [
+                $toggle('attendance.clock', 'ثبت ورود و خروج'),
+                $toggle('attendance.manage', 'مدیریت حضور و غیاب'),
             ],
         ],
         [
-            'key' => 'payroll',
-            'label' => 'حقوق و تسویه',
-            'permissions' => [
-                ['name' => 'payroll.view', 'label' => 'مشاهده حقوق و تسویه'],
-                ['name' => 'personal_report.view', 'label' => 'مشاهده کارکرد شخصی'],
-                ['name' => 'personal_report.details', 'label' => 'مشاهده جزئیات مالی شخصی'],
-                ['name' => 'employee_portal.leave_request', 'label' => 'ثبت درخواست مرخصی'],
-                ['name' => 'employee_portal.advance_request', 'label' => 'ثبت درخواست مساعده'],
-                ['name' => 'employee_portal.message', 'label' => 'ارسال پیام به مدیریت'],
-                ['name' => 'employee_portal.manage', 'label' => 'مدیریت درخواست‌ها و ارتباط کارکنان'],
-                ['name' => 'employee_portal.templates_manage', 'label' => 'مدیریت قالب گزارش شخصی'],
-                ['name' => 'employee_portal.adjustments_manage', 'label' => 'مدیریت پاداش و کسورات'],
+            'key' => 'automatic_sms',
+            'label' => 'پیامک‌های خودکار',
+            'feature' => null,
+            'permission' => 'automatic_sms.view',
+            'items' => [
+                $toggle('automatic_sms.manage', 'ایجاد و ویرایش سناریوها'),
+            ],
+        ],
+        [
+            'key' => 'tickets',
+            'label' => 'تیکت‌ها',
+            'feature' => 'tickets',
+            'permission' => 'tickets.view',
+            'items' => [
+                $toggle('tickets.create', 'ثبت تیکت'),
+                $toggle('tickets.update', 'ویرایش تیکت'),
+                $toggle('tickets.close', 'بستن تیکت'),
+                $toggle('tickets.delete', 'حذف تیکت'),
+            ],
+        ],
+        [
+            'key' => 'bills',
+            'label' => 'هزینه‌ها',
+            'feature' => 'bills',
+            'permission' => 'bills.view',
+            'items' => [
+                $toggle('bills.manage', 'مدیریت هزینه‌ها'),
             ],
         ],
         [
             'key' => 'group_chat',
-            'label' => 'چت آنلاین گروهی',
-            'permissions' => [
-                ['name' => 'group_chat.view', 'label' => 'مشاهده چت گروهی'],
-                ['name' => 'group_chat.send', 'label' => 'ارسال پیام متنی، صوتی و تصویری'],
-                ['name' => 'group_chat.edit', 'label' => 'ویرایش پیام‌های خود'],
-                ['name' => 'group_chat.delete', 'label' => 'حذف پیام‌های خود'],
-                ['name' => 'group_chat.moderate', 'label' => 'حذف پیام‌های دیگران (مدیریت چت)'],
+            'label' => 'چت گروهی',
+            'feature' => 'group_chat',
+            'permission' => 'group_chat.view',
+            'items' => [
+                $toggle('group_chat.send', 'ارسال پیام متنی، صوتی و تصویری'),
+                $toggle('group_chat.edit', 'ویرایش پیام‌های خود'),
+                $toggle('group_chat.delete', 'حذف پیام‌های خود'),
+                $toggle('group_chat.moderate', 'حذف پیام‌های دیگران (مدیریت چت)'),
+            ],
+        ],
+        [
+            'key' => 'general',
+            'label' => 'ابزارهای عمومی سامانه',
+            'feature' => null,
+            'permission' => null,
+            'items' => [
+                $toggle('assistant.use', 'دستیار هوش مصنوعی'),
+                $toggle('assistant.manage', 'تنظیم مدل و محدودیت دستیار'),
+                $toggle('assistant.usage_report', 'گزارش مصرف هوش مصنوعی'),
+                $toggle('assistant.usage.view', 'گزارش مصرف همهٔ کاربران'),
+                $toggle('presence.view', 'فهرست افراد آنلاین بالای صفحه'),
+                $toggle('store.view', 'فروشگاه'),
+                $toggle('service_status.view', 'وضعیت سرویس و اشتراک'),
+                $toggle('activity_logs.view', 'سوابق فعالیت'),
+                $toggle('profile.edit', 'ویرایش پروفایل شخصی'),
+            ],
+        ],
+        [
+            'key' => 'resources',
+            'label' => 'منابع',
+            'feature' => 'resources',
+            'permission' => 'resources.view',
+            'items' => [
+                $toggle('resources.doctors', 'مدیریت پزشکان'),
+                $toggle('resources.staff', 'مدیریت پرسنل'),
+                $toggle('resources.channels', 'مدیریت کانال‌ها'),
             ],
         ],
         [
             'key' => 'settings',
-            'label' => 'تنظیمات',
-            'permissions' => [
-                ['name' => 'settings.view', 'label' => 'مشاهده تنظیمات'],
-                ['name' => 'settings.manage', 'label' => 'ویرایش تنظیمات'],
-                ['name' => 'settings.users', 'label' => 'مدیریت کاربران'],
+            'label' => 'تنظیمات سامانه',
+            'feature' => null,
+            'permission' => 'settings.view',
+            'items' => [
+                [
+                    'type' => 'section',
+                    'label' => 'تب تنظیمات داخلی',
+                    'items' => [
+                        $level('settings.internal', 'ورود به تب تنظیمات داخلی'),
+                        $level('settings.internal.profile', 'فیلدهای پرونده'),
+                        $level('settings.internal.company', 'اطلاعات مجموعه'),
+                        $level('settings.internal.appointment_columns', 'ستون‌های نوبت‌دهی'),
+                        $level('settings.internal.birthday_sms', 'پیامک خودکار تولد'),
+                        $level('settings.internal.wallet', 'کیف پول مشتری و پاداش معرف'),
+                        $level('settings.internal.schedule', 'برنامهٔ کاری مجموعه'),
+                        ['type' => 'level', 'label' => 'تعریف و مدیریت کاربران دیگر', 'view' => 'settings.users.view', 'edit' => 'settings.users'],
+                        $level('settings.internal.customer_levels', 'دسته‌بندی خودکار مشتری‌ها'),
+                    ],
+                ],
+                $level('settings.sms', 'تب پیامک'),
+                $level('settings.payment', 'تب پرداخت'),
+                ['type' => 'level', 'label' => 'تب رضایت‌مندی', 'view' => 'settings.satisfaction.view', 'edit' => 'settings.satisfaction.edit', 'feature' => 'satisfaction'],
+                $level('settings.voip', 'تب ارتباط با VoIP'),
+                ['type' => 'level', 'label' => 'تب نقش‌ها', 'view' => 'roles.view', 'edit' => 'roles.manage'],
+                $toggle('roles.assign', 'تخصیص نقش به کاربران'),
+                $level('settings.storage', 'تب فضای ذخیره‌سازی'),
+                ['type' => 'level', 'label' => 'تب منابع', 'view' => 'settings.resources.view', 'edit' => 'settings.resources.edit'],
             ],
         ],
-        [
-            'key' => 'roles',
-            'label' => 'نقش‌ها و دسترسی‌ها',
-            'permissions' => [
-                ['name' => 'roles.view', 'label' => 'مشاهده نقش‌ها'],
-                ['name' => 'roles.manage', 'label' => 'مدیریت نقش‌ها'],
-                ['name' => 'roles.assign', 'label' => 'تخصیص نقش به کاربران'],
-            ],
-        ],
+    ],
+
+    /*
+    | مجوزهای قدیمی که پس از مهاجرت به کاتالوگ جدید حذف شده‌اند (فقط برای مستندسازی).
+    */
+    'legacy' => [
+        'patients.hide_phone',
+        'appointments.income',
+        'settings.manage',
     ],
 ];

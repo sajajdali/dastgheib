@@ -50,6 +50,11 @@ class StaffTaskController extends Controller
             'staff' => $staff,
             'can_manage' => $this->tasks->canManage($user),
             'can_admin' => $this->tasks->isClinicAdmin($user),
+            'can_view_all' => $this->tasks->canViewAll($user),
+            'can_delete' => $user->can('staff_tasks.delete'),
+            'can_settings' => $user->can('staff_tasks.settings'),
+            'can_report' => $user->can('staff_tasks.report'),
+            'can_export' => $user->can('staff_tasks.export'),
             'current_user_id' => $user?->id,
         ]);
     }
@@ -81,12 +86,11 @@ class StaffTaskController extends Controller
             $query->whereHas('assignees', fn ($q) => $q->where('staff.id', (int) $data['staff_id']));
         }
 
-        if (! $this->tasks->canManage($request->user())) {
+        if (! $this->tasks->canViewAll($request->user())) {
             $staff = $this->tasks->staffForUser($request->user());
-            abort_unless($staff, 403);
             $query->where(function ($q) use ($staff, $request) {
-                $q->whereHas('assignees', fn ($aq) => $aq->where('staff.id', $staff->id))
-                    ->orWhere('created_by', $request->user()->id);
+                $q->where('created_by', $request->user()->id)
+                    ->when($staff, fn ($inner) => $inner->orWhereHas('assignees', fn ($aq) => $aq->where('staff.id', $staff->id)));
             });
         }
 
@@ -144,6 +148,7 @@ class StaffTaskController extends Controller
     public function update(Request $request, StaffTask $staffTask): JsonResponse
     {
         $this->assertManage($request);
+        abort_unless($this->tasks->canAccessTask($request->user(), $staffTask), 403);
         $data = $this->validatedTask($request, false);
         $previousAssigneeIds = $staffTask->assignees()->pluck('staff.id');
 
@@ -318,7 +323,7 @@ class StaffTaskController extends Controller
 
     public function storeStatus(Request $request): JsonResponse
     {
-        $this->assertManage($request);
+        abort_unless($request->user()->can('staff_tasks.settings'), 403);
         $data = $request->validate([
             'title' => ['required', 'string', 'max:80'],
             'color' => ['nullable', 'integer', 'min:0', 'max:7'],
@@ -339,7 +344,7 @@ class StaffTaskController extends Controller
 
     public function updateStatusDefinition(Request $request, StaffTaskStatus $status): JsonResponse
     {
-        $this->assertManage($request);
+        abort_unless($request->user()->can('staff_tasks.settings'), 403);
         $data = $request->validate([
             'title' => ['sometimes', 'string', 'max:80'],
             'color' => ['sometimes', 'integer', 'min:0', 'max:7'],
@@ -359,7 +364,7 @@ class StaffTaskController extends Controller
 
     public function destroyStatus(Request $request, StaffTaskStatus $status): JsonResponse
     {
-        $this->assertManage($request);
+        abort_unless($request->user()->can('staff_tasks.settings'), 403);
         $settings = StaffTaskSetting::current();
         if ((int) $settings->expiry_default_status_id === (int) $status->id) {
             $settings->update(['expiry_default_status_id' => null]);
@@ -372,7 +377,7 @@ class StaffTaskController extends Controller
 
     public function updateSettings(Request $request): JsonResponse
     {
-        $this->assertManage($request);
+        abort_unless($request->user()->can('staff_tasks.settings'), 403);
         $data = $request->validate([
             'expiry_default_status_id' => ['nullable', 'integer', 'exists:staff_task_statuses,id'],
         ]);
@@ -400,7 +405,7 @@ class StaffTaskController extends Controller
 
     public function runExpiry(Request $request): JsonResponse
     {
-        $this->assertManage($request);
+        abort_unless($request->user()->can('staff_tasks.settings'), 403);
         return response()->json([
             'expired' => $this->tasks->runExpiry(),
             'approaching' => $this->tasks->notifyApproachingDeadlines(),

@@ -6,9 +6,9 @@
         <div class="title-wrap">
           <div class="title">تماس‌ها و تبلیغات</div>
           <div class="top-actions" role="toolbar" aria-label="عملیات پیگیری">
-            <button type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
-            <button type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
-            <button type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
+            <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
+            <button v-if="can('followups.campaigns')" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
+            <button v-if="can('followups.archive.view')" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
             <button type="button" class="followup-action missed-action" :class="{ active: showMissedFollowups }" title="نمایش عدم پیگیری‌ها" aria-label="نمایش عدم پیگیری‌ها" @click.stop="showMissedFollowups = !showMissedFollowups; if (showMissedFollowups) showWaitingSlotList = false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><span>عدم پیگیری</span><b v-if="missedFollowups.length">{{ missedFollowups.length }}</b></button>
             <button type="button" class="followup-action waiting-slot-action" :class="{ active: showWaitingSlotList }" title="افراد در انتظار وقت" aria-label="در انتظار وقت" @click.stop="toggleWaitingSlotList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>در انتظار وقت</span><b v-if="waitingSlotItems.length">{{ waitingSlotItems.length }}</b></button>
             <button type="button" class="followup-action general-followup-action" title="ثبت پیگیری بدون کمپین" aria-label="پیگیری کلی" @click.stop="openGeneralFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>پیگیری کلی</span><b v-if="generalFollowupCount">{{ generalFollowupCount }}</b></button>
@@ -194,7 +194,7 @@
                     </span>
                   </div>
 
-                  <div class="meta-chip">
+                  <div v-if="canViewCampaignStats" class="meta-chip">
                     <span class="meta-label">تعداد لید</span>
                     <span class="meta-value">
                       {{ getLeadCount(campaign) }}
@@ -206,6 +206,7 @@
               </div>
 
               <div
+                v-if="canViewCampaignStats"
                 class="score-box"
                 :class="scoreClass(calculateCampaignScore(campaign))"
               >
@@ -226,7 +227,7 @@
 
             </div>
 
-            <div class="stats-grid">
+            <div v-if="canViewCampaignStats" class="stats-grid">
 
               <div class="stat-card answered">
                 <div class="stat-title">پاسخ دادند</div>
@@ -265,7 +266,7 @@
 
             </div>
 
-            <div class="chart-card">
+            <div v-if="canViewCampaignStats" class="chart-card">
 
               <div class="chart-title">
                 گزارش عملکرد تبلیغ
@@ -319,6 +320,7 @@
             <div class="campaign-footer">
 
               <button
+                v-if="can('followups.table.view')"
                 class="open-btn"
                 style="text-align:center !important;"
                 @click.stop="openCampaign(campaign.id)"
@@ -326,15 +328,16 @@
                 مشاهده جزئیات و جدول
               </button>
 
-              <button type="button" class="campaign-edit-btn" @click.stop="openEditCampaignModal(campaign)">
+              <button v-if="can('followups.campaigns.edit')" type="button" class="campaign-edit-btn" @click.stop="openEditCampaignModal(campaign)">
                 ویرایش
               </button>
 
-              <button class="archive-btn" @click.stop="toggleCampaignArchive(campaign)">
+              <button v-if="can('followups.campaigns.archive')" class="archive-btn" @click.stop="toggleCampaignArchive(campaign)">
                 {{ campaign.campaignStatus === 'archived' ? 'خروج از آرشیو' : 'آرشیو' }}
               </button>
 
               <button
+                v-if="can('followups.campaigns.delete')"
                 class="delete-btn"
                 @click.stop="removeCampaign(campaign.id)"
               >
@@ -458,7 +461,7 @@
         </div>
 
         <div class="modal-actions">
-          <button type="button" class="secondary-btn" :disabled="campaignFormSaving" @click="closeCampaignForm">
+          <button data-keep-enabled type="button" class="secondary-btn" :disabled="campaignFormSaving" @click="closeCampaignForm">
             انصراف
           </button>
           <button type="button" class="primary-btn" :disabled="campaignFormSaving || bannerUploadLoading" @click.stop="saveCampaignForm">
@@ -553,27 +556,27 @@
                       <div class="th-content">نام کمپین</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'campaignTitle')" @dblclick.stop="autoFitFollowupColumn('campaignTitle')"></div>
                     </th>
-                    <th class="center resizable" :style="{ width: colWidths.fullName + 'px' }">
+                    <th v-if="colVisible('full_name')" class="center resizable" :style="{ width: colWidths.fullName + 'px' }">
                       <div class="th-content">نام کامل</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'fullName')" @dblclick.stop="autoFitFollowupColumn('fullName')"></div>
                     </th>
-                    <th class="center resizable" :style="{ width: colWidths.phone + 'px' }">
+                    <th v-if="colVisible('phone')" class="center resizable" :style="{ width: colWidths.phone + 'px' }">
                       <div class="th-content">شماره تماس</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'phone')" @dblclick.stop="autoFitFollowupColumn('phone')"></div>
                     </th>
-                    <th class="center resizable" :style="{ width: colWidths.history + 'px' }">
+                    <th v-if="colVisible('history')" class="center resizable" :style="{ width: colWidths.history + 'px' }">
                       <div class="th-content">سابقه</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'history')" @dblclick.stop="autoFitFollowupColumn('history')"></div>
                     </th>
-                    <th class="center resizable" :style="{ width: colWidths.contactDate + 'px' }">
+                    <th v-if="colVisible('contact_date')" class="center resizable" :style="{ width: colWidths.contactDate + 'px' }">
                       <div class="th-content">تاریخ و ساعت تماس</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'contactDate')" @dblclick.stop="autoFitFollowupColumn('contactDate')"></div>
                     </th>
-                    <th class="center resizable" :style="{ width: colWidths.followUpDate + 'px' }">
+                    <th v-if="colVisible('follow_up_date')" class="center resizable" :style="{ width: colWidths.followUpDate + 'px' }">
                       <div class="th-content">تاریخ پیگیری</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'followUpDate')" @dblclick.stop="autoFitFollowupColumn('followUpDate')"></div>
                     </th>
-                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('gender') }" :style="{ width: colWidths.gender + 'px' }">
+                    <th v-if="colVisible('gender')" class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('gender') }" :style="{ width: colWidths.gender + 'px' }">
                       <div class="th-content">جنسیت <button class="filter-btn" @click.stop="toggleReportFilterMenu('gender', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'gender'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in getReportUniqueValues('gender')" :key="val" class="filter-option">
@@ -583,7 +586,7 @@
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'gender')" @dblclick.stop="autoFitFollowupColumn('gender')"></div>
                     </th>
-                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('consultant') }" :style="{ width: colWidths.consultant + 'px' }">
+                    <th v-if="colVisible('consultant')" class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('consultant') }" :style="{ width: colWidths.consultant + 'px' }">
                       <div class="th-content">مشاور <button class="filter-btn" @click.stop="toggleReportFilterMenu('consultant', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'consultant'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in getReportUniqueValues('consultant')" :key="val" class="filter-option">
@@ -593,7 +596,7 @@
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'consultant')" @dblclick.stop="autoFitFollowupColumn('consultant')"></div>
                     </th>
-                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('source') }" :style="{ width: colWidths.source + 'px' }">
+                    <th v-if="colVisible('source')" class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('source') }" :style="{ width: colWidths.source + 'px' }">
                       <div class="th-content">نحوه آشنایی <button class="filter-btn" @click.stop="toggleReportFilterMenu('source', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'source'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in getReportUniqueValues('source')" :key="val" class="filter-option">
@@ -603,7 +606,7 @@
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'source')" @dblclick.stop="autoFitFollowupColumn('source')"></div>
                     </th>
-                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('status') }" :style="{ width: colWidths.status + 'px' }">
+                    <th v-if="colVisible('status')" class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('status') }" :style="{ width: colWidths.status + 'px' }">
                       <div class="th-content">وضعیت <button class="filter-btn" @click.stop="toggleReportFilterMenu('status', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'status'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in statusFilterOptions()" :key="val.value" class="filter-option">
@@ -613,11 +616,11 @@
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'status')" @dblclick.stop="autoFitFollowupColumn('status')"></div>
                     </th>
-                    <th class="desc-col resizable" :style="{ width: colWidths.description + 'px' }">
+                    <th v-if="colVisible('description')" class="desc-col resizable" :style="{ width: colWidths.description + 'px' }">
                       <div class="th-content">توضیحات</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'description')" @dblclick.stop="autoFitFollowupColumn('description')"></div>
                     </th>
-                    <th class="center filterable resizable" :class="{ 'filtered-cell': isReportFiltered('reason') }" :style="{ width: colWidths.reason + 'px' }">
+                    <th v-if="colVisible('reason')" class="center filterable resizable" :class="{ 'filtered-cell': isReportFiltered('reason') }" :style="{ width: colWidths.reason + 'px' }">
                       <div class="th-content">علت <button class="filter-btn" @click.stop="toggleReportFilterMenu('reason', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'reason'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in reasonFilterOptions()" :key="val" class="filter-option">
@@ -627,11 +630,11 @@
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'reason')" @dblclick.stop="autoFitFollowupColumn('reason')"></div>
                     </th>
-                    <th class="resizable" :style="{ width: colWidths.landingSms + 'px' }">
+                    <th v-if="colVisible('landing_sms')" class="resizable" :style="{ width: colWidths.landingSms + 'px' }">
                       <div class="th-content">پیامک لندینگ</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'landingSms')" @dblclick.stop="autoFitFollowupColumn('landingSms')"></div>
                     </th>
-                    <th class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('interest') }" :style="{ width: colWidths.interest + 'px' }">
+                    <th v-if="colVisible('interest')" class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('interest') }" :style="{ width: colWidths.interest + 'px' }">
                       <div class="th-content">تمایل <button class="filter-btn" @click.stop="toggleReportFilterMenu('interest', $event)">⚙</button></div>
                       <div v-if="activeReportFilter === 'interest'" class="filter-dropdown" :style="reportFilterMenuStyle" @click.stop>
                         <label v-for="val in interestFilterOptions()" :key="val.value" class="filter-option">
@@ -652,9 +655,9 @@
                   >
                     <td class="row-number-cell" :title="`ردیف ${formatRowNumber(reportCustomerRowOffset + rowIndex)}`">{{ formatRowNumber(reportCustomerRowOffset + rowIndex) }}</td>
                     <td class="center report-readonly-cell">{{ row.campaignTitle || '—' }}</td>
-                    <td class="report-readonly-cell">{{ row.fullName || '—' }}</td>
-                    <td class="report-readonly-cell">{{ displayPatientPhone(row.phone, row) || '—' }}</td>
-                    <td class="history-cell">
+                    <td v-if="colVisible('full_name')" class="report-readonly-cell">{{ row.fullName || '—' }}</td>
+                    <td v-if="colVisible('phone')" class="report-readonly-cell">{{ displayPatientPhone(row.phone, row) || '—' }}</td>
+                    <td v-if="colVisible('history')" class="history-cell">
                       <button
                         type="button"
                         class="history-light-btn"
@@ -667,21 +670,21 @@
                         <b>{{ Math.max(0, followupHistoryCount(row) - 1) }}</b>
                       </button>
                     </td>
-                    <td class="report-readonly-cell">{{ formatDateFa(row.contactDate) || '—' }}{{ row.contactTime ? ` ${row.contactTime}` : '' }}</td>
-                    <td class="report-readonly-cell">{{ formatDateFa(row.followUpDate) || '—' }}</td>
-                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('gender') }, genderClass(row.gender)]">{{ row.gender || '—' }}</td>
-                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('consultant') }]">{{ row.consultant || '—' }}</td>
-                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('source') }]">{{ row.source || '—' }}</td>
-                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('status') }, statusClass(row.status)]">{{ row.status || '—' }}</td>
-                    <td class="desc-col">
+                    <td v-if="colVisible('contact_date')" class="report-readonly-cell">{{ formatDateFa(row.contactDate) || '—' }}{{ row.contactTime ? ` ${row.contactTime}` : '' }}</td>
+                    <td v-if="colVisible('follow_up_date')" class="report-readonly-cell">{{ formatDateFa(row.followUpDate) || '—' }}</td>
+                    <td v-if="colVisible('gender')" :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('gender') }, genderClass(row.gender)]">{{ row.gender || '—' }}</td>
+                    <td v-if="colVisible('consultant')" :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('consultant') }]">{{ row.consultant || '—' }}</td>
+                    <td v-if="colVisible('source')" :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('source') }]">{{ row.source || '—' }}</td>
+                    <td v-if="colVisible('status')" :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('status') }, statusClass(row.status)]">{{ row.status || '—' }}</td>
+                    <td v-if="colVisible('description')" class="desc-col">
                       <button type="button" class="description-preview" :class="{ empty: !latestFollowupDescription(row) }" :title="latestFollowupDescription(row) || 'بدون توضیح'" @click.stop="openDescriptionModal(row, true)">
                         <span class="description-preview-text">{{ truncateFollowupDescription(row) || 'بدون توضیح' }}</span>
                         <b v-if="followupNotesCount(row) > 1" class="description-notes-count" :title="`${followupNotesCount(row).toLocaleString('fa-IR')} یادداشت`">{{ followupNotesCount(row).toLocaleString('fa-IR') }}</b>
                       </button>
                     </td>
-                    <td class="report-readonly-cell">{{ row.reason || '—' }}</td>
-                    <td class="report-readonly-cell">{{ landingSmsText(row.landingSms) || '—' }}</td>
-                    <td :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('interest') }, interestClass(row.interest)]">{{ reportInterestLabel(row.interest) }}</td>
+                    <td v-if="colVisible('reason')" class="report-readonly-cell">{{ row.reason || '—' }}</td>
+                    <td v-if="colVisible('landing_sms')" class="report-readonly-cell">{{ landingSmsText(row.landingSms) || '—' }}</td>
+                    <td v-if="colVisible('interest')" :class="['report-readonly-cell', { 'filtered-cell': isReportFiltered('interest') }, interestClass(row.interest)]">{{ reportInterestLabel(row.interest) }}</td>
                   </tr>
                   <tr v-if="!reportCustomersLoading && !reportFilteredRows.length">
                     <td colspan="15" class="empty-state">موردی در این بازه تاریخی یافت نشد.</td>
@@ -740,7 +743,7 @@
           </div>
 
           <div class="campaign-header-actions">
-            <div class="auto-assign-control" @click.stop>
+            <div v-if="can('followups.auto_assign')" class="auto-assign-control" @click.stop>
               <button
                 type="button"
                 class="auto-assign-toggle"
@@ -782,11 +785,11 @@
                 </footer>
               </div>
             </div>
-            <button type="button" class="campaign-icon-action campaign-excel-action" title="خروجی اکسل از ردیف‌های نمایش‌داده‌شده" aria-label="خروجی اکسل" @click.stop="exportCampaignExcel">
+            <button v-if="can('followups.export')" type="button" class="campaign-icon-action campaign-excel-action" title="خروجی اکسل از ردیف‌های نمایش‌داده‌شده" aria-label="خروجی اکسل" @click.stop="exportCampaignExcel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 11l5 6M14 11l-5 6"/></svg>
               <b>خروجی اکسل</b>
             </button>
-            <button v-if="!isGeneralFollowupCampaign(activeCampaign)" type="button" class="campaign-icon-action" title="ویرایش اطلاعات کمپین" aria-label="ویرایش اطلاعات کمپین" @click.stop="openEditCampaignModal(activeCampaign)">
+            <button v-if="!isGeneralFollowupCampaign(activeCampaign) && can('followups.campaigns.edit')" type="button" class="campaign-icon-action" title="ویرایش اطلاعات کمپین" aria-label="ویرایش اطلاعات کمپین" @click.stop="openEditCampaignModal(activeCampaign)">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></svg>
             </button>
             <button
@@ -799,7 +802,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17 4.5-4 3.2 2.7 2.5-2.2L19 17"/></svg>
               <span v-if="campaignBanners(activeCampaign).length">{{ campaignBanners(activeCampaign).length.toLocaleString('fa-IR') }}</span>
             </button>
-            <button class="close-btn" title="بستن" aria-label="بستن" @click="closeCampaignModal">×</button>
+            <button data-keep-enabled class="close-btn" title="بستن" aria-label="بستن" @click="closeCampaignModal">×</button>
           </div>
         </div>
 
@@ -817,6 +820,7 @@
               />
 
               <button 
+                v-if="can('followups.sms')"
                 class="sms-send-btn"
                 @click.stop="openSmsPanel"
                 style="margin-right: 10px;"
@@ -849,24 +853,24 @@
                   <tr>
                     <th class="center row-number-head" :style="{ width: rowNumberColWidth + 'px' }"><div class="th-content">ردیف</div></th>
                     <!-- نام -->
-                    <th class="center resizable" :style="{ width: colWidths.fullName + 'px' }">
+                    <th v-if="colVisible('full_name')" class="center resizable" :style="{ width: colWidths.fullName + 'px' }">
                       <div class="th-content">نام کامل</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'fullName')" @dblclick.stop="autoFitFollowupColumn('fullName')"></div>
                     </th>
 
                     <!-- شماره -->
-                    <th class="center resizable" :style="{ width: colWidths.phone + 'px' }">
+                    <th v-if="colVisible('phone')" class="center resizable" :style="{ width: colWidths.phone + 'px' }">
                       <div class="th-content">شماره تماس</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'phone')" @dblclick.stop="autoFitFollowupColumn('phone')"></div>
                     </th>
 
-                    <th class="center resizable" :style="{ width: colWidths.history + 'px' }">
+                    <th v-if="colVisible('history')" class="center resizable" :style="{ width: colWidths.history + 'px' }">
                       <div class="th-content">سابقه</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'history')" @dblclick.stop="autoFitFollowupColumn('history')"></div>
                     </th>
 
                     <!-- تاریخ و ساعت تماس -->
-                    <th
+                    <th v-if="colVisible('contact_date')"
                       class="center resizable"
                       :class="{
                         filterable: isGeneralFollowupCampaign(activeCampaign),
@@ -892,7 +896,7 @@
                     </th>
 
                     <!-- تاریخ پیگیری بعدی -->
-                    <th
+                    <th v-if="colVisible('follow_up_date')"
                       class="center resizable"
                       :class="{
                         filterable: isGeneralFollowupCampaign(activeCampaign),
@@ -918,7 +922,7 @@
                     </th>
 
                     <!-- جنسیت -->
-                    <th
+                    <th v-if="colVisible('gender')"
                       class="filterable resizable"
                       :class="{ 'filtered-cell': isFiltered('gender') }"
                       :style="{ width: colWidths.gender + 'px' }"
@@ -933,7 +937,7 @@
                     </th>
 
                     <!-- مشاور -->
-                    <th
+                    <th v-if="colVisible('consultant')"
                       class="filterable resizable"
                       :class="{ 'filtered-cell': isFiltered('consultant') }"
                       :style="{ width: colWidths.consultant + 'px' }"
@@ -946,8 +950,8 @@
 
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'consultant')" @dblclick.stop="autoFitFollowupColumn('consultant')"></div>
                     </th>
-                    <th
-                      v-if="isGeneralFollowupCampaign(activeCampaign)"
+                    <th v-if="(isGeneralFollowupCampaign(activeCampaign)) && colVisible('source')"
+                      
                       class="filterable resizable"
                       :class="{ 'filtered-cell': isFiltered('source') }"
                       :style="{ width: colWidths.source + 'px' }"
@@ -956,8 +960,8 @@
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'source')" @dblclick.stop="autoFitFollowupColumn('source')"></div>
                     </th>
                     <!-- بخش (فقط زیربخش آخر) -->
-                    <th
-                      v-if="isGeneralFollowupCampaign(activeCampaign)"
+                    <th v-if="(isGeneralFollowupCampaign(activeCampaign)) && colVisible('subsection')"
+                      
                       class="filterable resizable"
                       :class="{ 'filtered-cell': isFiltered('subsection') }"
                       :style="{ width: colWidths.subsection + 'px' }"
@@ -966,7 +970,7 @@
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'subsection')" @dblclick.stop="autoFitFollowupColumn('subsection')"></div>
                     </th>
                     <!-- وضعیت -->
-                    <th
+                    <th v-if="colVisible('status')"
                       class="filterable resizable"
                       :class="{ 'filtered-cell': isFiltered('status') }"
                       :style="{ width: colWidths.status + 'px' }"
@@ -981,35 +985,35 @@
                     </th>
 
                     <!-- توضیحات -->
-                    <th class="desc-col resizable" :style="{ width: colWidths.description + 'px' }">
+                    <th v-if="colVisible('description')" class="desc-col resizable" :style="{ width: colWidths.description + 'px' }">
                       <div class="th-content">توضیحات</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'description')" @dblclick.stop="autoFitFollowupColumn('description')"></div>
                     </th>
 
-                    <th class="center filterable resizable" :class="{ 'filtered-cell': isFiltered('reason') }" :style="{ width: colWidths.reason + 'px' }">
+                    <th v-if="colVisible('reason')" class="center filterable resizable" :class="{ 'filtered-cell': isFiltered('reason') }" :style="{ width: colWidths.reason + 'px' }">
                       <div class="th-content">علت <button class="filter-btn" @click.stop="toggleFilterMenu('reason', $event)">⚙</button></div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'reason')" @dblclick.stop="autoFitFollowupColumn('reason')"></div>
                     </th>
 
                     <!-- پیامک لندینگ -->
-                    <th class="center resizable" :style="{ width: colWidths.landingSms + 'px' }">
+                    <th v-if="colVisible('landing_sms')" class="center resizable" :style="{ width: colWidths.landingSms + 'px' }">
                       <div class="th-content">پیامک لندینگ</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'landingSms')" @dblclick.stop="autoFitFollowupColumn('landingSms')"></div>
                     </th>
 
                     <!-- پیامک اتوماتیک: سناریوهای فعال پروژهٔ مدیر -->
-                    <th class="center resizable" :style="{ width: colWidths.automaticSms + 'px' }">
+                    <th v-if="colVisible('automatic_sms')" class="center resizable" :style="{ width: colWidths.automaticSms + 'px' }">
                       <div class="th-content">پیامک اتوماتیک</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'automaticSms')" @dblclick.stop="autoFitFollowupColumn('automaticSms')"></div>
                     </th>
 
-                    <th v-if="canOpenAppointments" class="center resizable" :style="{ width: colWidths.appointment + 'px' }">
+                    <th v-if="(canOpenAppointments) && colVisible('appointment')" class="center resizable" :style="{ width: colWidths.appointment + 'px' }">
                       <div class="th-content">نوبت‌دهی</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'appointment')" @dblclick.stop="autoFitFollowupColumn('appointment')"></div>
                     </th>
 
                     <!-- تمایل -->
-                    <th
+                    <th v-if="colVisible('interest')"
                       class="filterable resizable"
                       :class="{ 'filtered-cell': isFiltered('interest') }"
                       :style="{ width: colWidths.interest + 'px' }"
@@ -1022,7 +1026,7 @@
 
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'interest')" @dblclick.stop="autoFitFollowupColumn('interest')"></div>
                     </th>
-                    <th class="center followup-delete-head">حذف</th>
+                    <th v-if="canDeleteFollowupRows" class="center followup-delete-head">حذف</th>
                   </tr>
                 </thead>
 
@@ -1036,7 +1040,7 @@
                     @focusin="selectFollowupRow(row)"
                   >
                     <td class="row-number-cell" :title="`ردیف ${formatRowNumber(rowIndex)}`">{{ formatRowNumber(rowIndex) }}</td>
-                    <td>
+                    <td v-lock-controls="!colEditable('full_name', row)" v-if="colVisible('full_name')">
                       <div class="campaign-patient-cell" :class="{ 'patient-search-open': followupPatientSearchRowId === row._localId }">
                         <img
                           v-if="patientAvatar(row)"
@@ -1085,7 +1089,7 @@
                         </div>
                       </div>
                     </td>
-                    <td>
+                    <td v-lock-controls="!colEditable('phone', row)" v-if="colVisible('phone')">
                       <div
                         class="phone-input-wrap"
                         :class="{ duplicate: isDuplicatePhoneInCampaign(row) }"
@@ -1110,7 +1114,7 @@
                         <span v-if="isDuplicatePhoneInCampaign(row)" class="duplicate-phone-badge">تکراری</span>
                       </div>
                     </td>
-                    <td class="history-cell">
+                    <td v-if="colVisible('history')" class="history-cell">
                       <button
                         type="button"
                         class="history-light-btn"
@@ -1123,7 +1127,7 @@
                         <b>{{ Math.max(0, followupHistoryCount(row) - 1) }}</b>
                       </button>
                     </td>
-                    <td>
+                    <td v-lock-controls="!colEditable('contact_date', row)" v-if="colVisible('contact_date')">
                       <div v-if="isFollowupRowEditorsActive(row)" class="contact-date-time">
                         <DatePicker :key="`${row._localId}-contact`" v-model="row.contactDate" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="table-date-input" placeholder="تاریخ تماس" append-to="body" @open="raiseFollowupTableDatePicker" />
                         <input v-model="row.contactTime" class="contact-time-input" type="time" aria-label="ساعت تماس" @change="ensureContactDateTime(row)" />
@@ -1132,7 +1136,7 @@
                         {{ formatDateFa(row.contactDate) || '—' }}{{ row.contactTime ? ` ${row.contactTime}` : '' }}
                       </button>
                     </td>
-                    <td>
+                    <td v-lock-controls="!colEditable('follow_up_date', row)" v-if="colVisible('follow_up_date')">
                       <DatePicker
                         v-if="isFollowupRowEditorsActive(row)"
                         v-model="row.followUpDate"
@@ -1149,7 +1153,7 @@
                       </button>
                     </td>
 
-                    <td
+                    <td v-lock-controls="!colEditable('gender', row)" v-if="colVisible('gender')"
                       :class="[
                         { 'filtered-cell': isFiltered('gender') },
                         genderClass(row.gender)
@@ -1163,7 +1167,7 @@
                       <button v-else type="button" class="followup-readonly-cell" :class="genderClass(row.gender)" @click="selectFollowupRow(row)">{{ row.gender || '—' }}</button>
                     </td>
 
-                    <td :class="{ 'filtered-cell': isFiltered('consultant') }">
+                    <td v-lock-controls="!colEditable('consultant', row)" v-if="colVisible('consultant')" :class="{ 'filtered-cell': isFiltered('consultant') }">
                       <div class="resource-select-with-avatar">
                         <img v-if="consultantAvatar(row.consultant)" :src="consultantAvatar(row.consultant)" alt="" />
                         <span v-else>{{ consultantInitial(row.consultant) }}</span>
@@ -1181,7 +1185,7 @@
                       </div>
                     </td>
 
-                    <td v-if="isGeneralFollowupCampaign(activeCampaign)" :class="{ 'filtered-cell': isFiltered('source') }">
+                    <td v-lock-controls="!colEditable('source', row)" v-if="(isGeneralFollowupCampaign(activeCampaign)) && colVisible('source')" :class="{ 'filtered-cell': isFiltered('source') }">
                       <select v-if="isFollowupRowEditorsActive(row)" v-model="row.source" :title="channelsLoadError || 'انتخاب نحوه آشنایی'">
                         <option value="">{{ channelsLoading ? 'در حال بارگذاری نحوه آشنایی...' : 'انتخاب نحوه آشنایی' }}</option>
                         <option v-if="row.source && !channelOptions.some(channel => channel.name === row.source)" :value="row.source">{{ row.source }}</option>
@@ -1190,7 +1194,7 @@
                       <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">{{ row.source || '—' }}</button>
                     </td>
 
-                    <td v-if="isGeneralFollowupCampaign(activeCampaign)" class="subsection-cell" :class="{ 'filtered-cell': isFiltered('subsection') }" @click.stop>
+                    <td v-lock-controls="!colEditable('subsection', row)" v-if="(isGeneralFollowupCampaign(activeCampaign)) && colVisible('subsection')" class="subsection-cell" :class="{ 'filtered-cell': isFiltered('subsection') }" @click.stop>
                       <button
                         type="button"
                         class="subsection-trigger"
@@ -1287,7 +1291,7 @@
                       </teleport>
                     </td>
 
-                    <td
+                    <td v-lock-controls="!colEditable('status', row)" v-if="colVisible('status')"
                       :class="[
                         { 'filtered-cell': isFiltered('status') },
                         statusClass(row.status)
@@ -1303,21 +1307,21 @@
                       <button v-else type="button" class="followup-readonly-cell" :class="statusClass(row.status)" @click="selectFollowupRow(row)">{{ row.status || '—' }}</button>
                     </td>
 
-                    <td class="desc-col">
-                      <button type="button" class="description-preview" :class="{ empty: !latestFollowupDescription(row) }" :title="latestFollowupDescription(row) || 'ثبت توضیحات'" @click.stop="openDescriptionModal(row)">
+                    <td v-lock-controls="!colEditable('description', row)" v-if="colVisible('description')" class="desc-col">
+                      <button type="button" data-keep-enabled class="description-preview" :class="{ empty: !latestFollowupDescription(row) }" :title="latestFollowupDescription(row) || 'ثبت توضیحات'" @click.stop="openDescriptionModal(row)">
                         <span class="description-preview-text">{{ truncateFollowupDescription(row) || 'ثبت توضیحات' }}</span>
                         <b v-if="followupNotesCount(row) > 1" class="description-notes-count" :title="`${followupNotesCount(row).toLocaleString('fa-IR')} یادداشت`">{{ followupNotesCount(row).toLocaleString('fa-IR') }}</b>
                       </button>
                     </td>
 
-                    <td>
+                    <td v-lock-controls="!colEditable('reason', row)" v-if="colVisible('reason')">
                       <select v-if="isFollowupRowEditorsActive(row)" v-model="row.reason">
                         <option value=""></option><option v-for="reason in reasonOptions" :key="reason" :value="reason">{{ reason }}</option>
                       </select>
                       <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">{{ row.reason || '—' }}</button>
                     </td>
 
-                    <td class="landing-multi-cell" @click.stop>
+                    <td v-lock-controls="!colEditable('landing_sms', row)" v-if="colVisible('landing_sms')" class="landing-multi-cell" @click.stop>
                       <button type="button" class="landing-multi-trigger" :class="{ active: landingSmsValues(row).length }" @click="openLandingSmsModal(row)">
                         <span>{{ landingSmsValues(row).length ? `${landingSmsValues(row).length} لندینگ انتخاب شد` : 'انتخاب لندینگ‌ها' }}</span>
                         <b>⌄</b>
@@ -1345,14 +1349,14 @@
                       </teleport>
                     </td>
 
-                    <td class="landing-multi-cell automatic-sms-cell" @click.stop>
+                    <td v-lock-controls="!colEditable('automatic_sms', row)" v-if="colVisible('automatic_sms')" class="landing-multi-cell automatic-sms-cell" @click.stop>
                       <button type="button" class="landing-multi-trigger" :class="{ active: activeAutomaticSms(row).length }" :title="automaticSmsRowTitle(row)" @click="openFollowupAutomaticSms(row)">
                         <span>{{ activeAutomaticSms(row).length ? `${activeAutomaticSms(row).length.toLocaleString('fa-IR')} سناریو فعال` : 'انتخاب سناریو' }}</span>
                         <b>✦</b>
                       </button>
                     </td>
 
-                    <td v-if="canOpenAppointments" class="appointment-cell">
+                    <td v-lock-controls="!colEditable('appointment', row)" v-if="(canOpenAppointments) && colVisible('appointment')" class="appointment-cell">
                       <button
                         type="button"
                         class="row-appointment-btn"
@@ -1369,7 +1373,7 @@
                       </button>
                     </td>
 
-                    <td
+                    <td v-lock-controls="!colEditable('interest', row)" v-if="colVisible('interest')"
                       :class="[
                         { 'filtered-cell': isFiltered('interest') },
                         interestClass(row.interest)
@@ -1382,7 +1386,7 @@
                       </select>
                       <button v-else type="button" class="followup-readonly-cell" :class="interestClass(row.interest)" @click="selectFollowupRow(row)">{{ reportInterestLabel(row.interest) }}</button>
                     </td>
-                    <td class="followup-delete-cell">
+                    <td v-if="canDeleteFollowupRows" class="followup-delete-cell">
                       <button
                         type="button"
                         class="followup-row-delete-btn"
@@ -1404,15 +1408,15 @@
               </table>
             </div>
 
-            <div class="row-controls" @click.stop>
-              <button class="btn plus" style="    text-align: center !important;" @click="addMultipleRowsToActive">+</button>
+            <div v-if="canAddFollowupRows || canDeleteFollowupRows" class="row-controls" @click.stop>
+              <button v-if="canAddFollowupRows" class="btn plus" style="    text-align: center !important;" @click="addMultipleRowsToActive">+</button>
               <input
                 type="number"
                 min="1"
                 v-model.number="rowCount"
                 class="row-input"
               />
-              <button class="btn minus" style="    text-align: center !important;" title="حذف ردیف‌های خالی از انتهای جدول" @click="removeRowsFromActive">-</button>
+              <button v-if="canDeleteFollowupRows" class="btn minus" style="    text-align: center !important;" title="حذف ردیف‌های خالی از انتهای جدول" @click="removeRowsFromActive">-</button>
             </div>
             <div v-if="activeCampaign?._rowsMode === 'paged'" class="leads-pagination" @click.stop>
               <div class="leads-pagination-meta">
@@ -1591,7 +1595,7 @@
 
     <div v-if="landingSmsModalOpen" class="landing-sms-modal-overlay" @click.self="closeLandingSmsModal">
       <section class="landing-sms-modal" role="dialog" aria-modal="true">
-        <header><div><small>ارسال پیامک لندینگ</small><h3>{{ activeLandingSmsRow?.fullName || 'مخاطب' }}</h3><p>{{ displayPatientPhone(activeLandingSmsRow?.phone, activeLandingSmsRow) || 'شماره تماس وارد نشده' }}</p></div><button type="button" @click="closeLandingSmsModal">×</button></header>
+        <header><div><small>ارسال پیامک لندینگ</small><h3>{{ activeLandingSmsRow?.fullName || 'مخاطب' }}</h3><p>{{ displayPatientPhone(activeLandingSmsRow?.phone, activeLandingSmsRow) || 'شماره تماس وارد نشده' }}</p></div><button data-keep-enabled type="button" @click="closeLandingSmsModal">×</button></header>
         <div class="landing-sms-list">
           <label v-for="tag in landingSmsOptions" :key="landingTagName(tag)" :class="{ selected: landingSmsDraft.includes(landingTagName(tag)), sent: landingSmsWasSent(activeLandingSmsRow, landingTagName(tag)) }">
             <input type="checkbox" :value="landingTagName(tag)" v-model="landingSmsDraft">
@@ -1601,7 +1605,7 @@
           <p v-if="!landingSmsOptions.length" class="landing-sms-empty">ناحیه‌ای برای ارسال وجود ندارد.</p>
         </div>
         <p v-if="landingSmsSendError" class="landing-sms-error">{{ landingSmsSendError }}</p>
-        <footer><button type="button" class="landing-sms-cancel" @click="closeLandingSmsModal">بستن</button><button type="button" class="landing-sms-send" :disabled="landingSmsSending || !landingSmsDraft.length" @click="sendLandingSms">{{ landingSmsSending ? 'در حال ارسال...' : 'ارسال انتخاب‌شده' }}</button></footer>
+        <footer><button data-keep-enabled type="button" class="landing-sms-cancel" @click="closeLandingSmsModal">بستن</button><button type="button" class="landing-sms-send" :disabled="landingSmsSending || !landingSmsDraft.length" @click="sendLandingSms">{{ landingSmsSending ? 'در حال ارسال...' : 'ارسال انتخاب‌شده' }}</button></footer>
       </section>
     </div>
 
@@ -1609,7 +1613,7 @@
       <section class="followup-appointment-modal" role="dialog" aria-modal="true" aria-labelledby="followup-appointment-title">
         <header>
           <div><small>ثبت نوبت از پیگیری</small><h3 id="followup-appointment-title">{{ appointmentForm.lastname || 'مراجعه‌کننده' }}</h3><p>{{ displayPatientPhone(appointmentForm.phone) || 'شماره تماس وارد نشده' }}</p></div>
-          <button type="button" aria-label="بستن" @click="closeFollowupAppointmentModal">×</button>
+          <button data-keep-enabled type="button" aria-label="بستن" @click="closeFollowupAppointmentModal">×</button>
         </header>
         <div class="followup-appointment-form">
           <label><span>تاریخ نوبت</span><jalali-date-input v-model="appointmentForm.date" format="YYYY-MM-DD" display-format="jYYYY/jMM/jDD" input-class="date-input" placeholder="تاریخ را انتخاب کنید" auto-submit append-to="body" @open="raiseFollowupAppointmentDatePicker" /></label>
@@ -1619,7 +1623,7 @@
           <label class="full"><span>توضیحات نوبت</span><textarea v-model.trim="appointmentForm.description" placeholder="توضیحات یا درخواست مراجعه‌کننده"></textarea></label>
         </div>
         <p v-if="appointmentModalError" class="followup-appointment-error">{{ appointmentModalError }}</p>
-        <footer><button type="button" class="followup-appointment-cancel" @click="closeFollowupAppointmentModal">انصراف</button><button type="button" class="followup-appointment-save" :disabled="appointmentModalSaving" @click="saveFollowupAppointment">{{ appointmentModalSaving ? 'در حال ثبت...' : 'ثبت نوبت' }}</button></footer>
+        <footer><button data-keep-enabled type="button" class="followup-appointment-cancel" @click="closeFollowupAppointmentModal">انصراف</button><button type="button" class="followup-appointment-save" :disabled="appointmentModalSaving" @click="saveFollowupAppointment">{{ appointmentModalSaving ? 'در حال ثبت...' : 'ثبت نوبت' }}</button></footer>
       </section>
     </div>
 
@@ -1631,7 +1635,7 @@
             <h3>{{ historySubjectName }}</h3>
             <p>{{ displayPatientPhone(historySubjectPhone) || 'بدون شماره' }} · {{ followupHistory.length }} رکورد</p>
           </div>
-          <button type="button" title="بستن" @click="closeFollowupHistory">×</button>
+          <button data-keep-enabled type="button" title="بستن" @click="closeFollowupHistory">×</button>
         </header>
 
         <div v-if="historyLatestNotePreview" class="history-latest-banner">
@@ -1679,7 +1683,7 @@
             <h3 id="followup-description-title">{{ activeDescriptionRow?.fullName || 'مخاطب' }}</h3>
             <p v-if="descriptionNotesDraft.length">{{ descriptionNotesDraft.length.toLocaleString('fa-IR') }} یادداشت</p>
           </div>
-          <button type="button" aria-label="بستن" @click="closeDescriptionModal">×</button>
+          <button data-keep-enabled type="button" aria-label="بستن" @click="closeDescriptionModal">×</button>
         </header>
 
         <div class="description-notes-thread" ref="descriptionNotesThread">
@@ -1729,7 +1733,7 @@
         </div>
 
         <footer>
-          <button type="button" class="description-cancel" @click="closeDescriptionModal">بستن</button>
+          <button data-keep-enabled type="button" class="description-cancel" @click="closeDescriptionModal">بستن</button>
         </footer>
       </section>
     </div>
@@ -1746,7 +1750,7 @@
               <p>پرونده {{ followupProfile?.file_number || '-' }} · {{ displayPatientPhone(followupProfile?.phone) || '-' }}</p>
             </div>
           </div>
-          <button type="button" title="بستن" aria-label="بستن" @click="closeFollowupPatientProfile">×</button>
+          <button data-keep-enabled type="button" title="بستن" aria-label="بستن" @click="closeFollowupPatientProfile">×</button>
         </header>
         <div v-if="followupProfileLoading" class="followup-profile-loading">در حال دریافت پرونده...</div>
         <div v-else-if="followupProfileError" class="followup-profile-error">{{ followupProfileError }}</div>
@@ -1792,7 +1796,7 @@
               <input type="file" accept="image/*" multiple @change="handleGalleryBannerUpload">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
             </label>
-            <button type="button" class="campaign-icon-action" title="بستن گالری" aria-label="بستن گالری" @click="closeBannerGallery">
+            <button data-keep-enabled type="button" class="campaign-icon-action" title="بستن گالری" aria-label="بستن گالری" @click="closeBannerGallery">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
             </button>
           </div>
@@ -1838,6 +1842,8 @@ import JalaliDateInput from './JalaliDateInput.vue'
 import draggable from "vuedraggable";
 import { avatarInitial, avatarUrl, findResourceByName } from '@/utils/avatar';
 import { sectionLeafLabel, dateInInclusiveRange } from '@/utils/sectionLeafLabel';
+import { columnAccess, FOLLOWUP_COLUMNS } from '@/utils/access';
+import { lockControls } from '@/utils/lockControls';
 import {
   indexSectionTree,
   normalizeSectionSearch,
@@ -1967,6 +1973,7 @@ function mergeRowLists(base, theirs, mine, prefer = "mine") {
 }
 
 export default {
+  directives: { lockControls },
   name: "FlwUpCampaigns",
 
   props: {
@@ -2203,6 +2210,11 @@ export default {
       return !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_followups');
     },
     canViewCampaignCost() { return this.permissions.includes('followups.campaign_cost'); },
+    canViewCampaignStats() { return this.permissions.includes('followups.campaigns.stats'); },
+    canDeleteFollowupRows() { return this.permissions.includes('followups.rows.delete'); },
+    canAddFollowupRows() { return this.permissions.includes('followups.create'); },
+    // سطح هر ستون جدول کمپین: none / view / edit
+    followupColumnLevels() { return columnAccess(this.permissions, 'followups.columns', FOLLOWUP_COLUMNS); },
     // مشاوران تقسیم خودکار به ترتیب فهرست پرسنل.
     autoAssignParticipants() {
       const ids = new Set((this.autoAssign.staff_ids || []).map(Number));
@@ -2214,7 +2226,7 @@ export default {
       if (!names.length) return "";
       return names[this.nextAutoAssignIndex(this.activeCampaign, new Set())] || "";
     },
-    canViewPatientPhone() { return this.permissions.includes('patients.view_phone') && !this.permissions.includes('patients.hide_phone'); },
+    canViewPatientPhone() { return this.permissions.includes('patients.view_phone') && this.followupColumnLevels.phone !== 'none'; },
     followupProfileName() {
       const patient = this.followupProfile || {};
       return [patient.first_name, patient.last_name].filter(Boolean).join(' ').trim() || patient.full_name || 'مراجعه‌کننده';
@@ -2675,6 +2687,18 @@ export default {
   },
 
   methods: {
+    can(permission) {
+      return this.permissions.includes(permission);
+    },
+    colVisible(key) {
+      return this.followupColumnLevels[key] !== 'none';
+    },
+    // ویرایش ستون: ویرایش کلی جدول + ویرایش همان ستون؛ ردیف تازه (هنوز ذخیره‌نشده) با «افزودن ردیف» هم پر می‌شود.
+    colEditable(key, row = null) {
+      if (this.followupColumnLevels[key] !== 'edit') return false;
+      if (this.can('followups.update')) return true;
+      return Boolean(row && !row._serverPersisted && String(row._localId || '').startsWith('new-') && this.canAddFollowupRows);
+    },
     // دیالوگ‌های مرورگر (confirm/alert) را کاربر می‌تواند با «جلوگیری از دیالوگ‌های بیشتر» برای همیشه خاموش کند
     // و بعد از آن confirm بی‌صدا «نه» برمی‌گرداند و حذف کار نمی‌کند؛ پس از دیالوگ خود برنامه استفاده می‌شود.
     async confirmDanger(title, text, confirmButtonText = "بله") {
@@ -2809,10 +2833,12 @@ export default {
     consultantResource(name) { return findResourceByName(this.staffOptions, name); },
     consultantAvatar(name) { return avatarUrl(this.consultantResource(name)); },
     consultantInitial(name) { return avatarInitial(this.consultantResource(name) || { name }); },
-    patientAvatar(row) { return avatarUrl(row); },
+    // «مشاهدهٔ عکس مراجعه‌کننده در پیش‌نمایش‌ها» مجوز مستقل دارد؛ بدون آن فقط حرف اول نام دیده می‌شود.
+    patientAvatar(row) { return this.can('followups.photo_preview') ? avatarUrl(row) : ''; },
     patientInitial(row) { return avatarInitial(row); },
     // مثل نوبت‌دهی جدولی: برای پیش‌نمایش هاور ترجیح با عکس اصلی است.
     patientPreviewUrl(row) {
+      if (!this.can('followups.photo_preview')) return '';
       const original = row?.profile_photo_url || row?.profilePhotoUrl || '';
       if (original) return avatarUrl({ profile_photo_url: original });
       return this.patientAvatar(row);
@@ -2891,7 +2917,7 @@ export default {
     openDescriptionModal(row, readonly = false) {
       normalizeFollowupRowNotes(row);
       this.activeDescriptionRow = row;
-      this.descriptionModalReadonly = readonly;
+      this.descriptionModalReadonly = readonly || !this.colEditable('description', row);
       this.descriptionNotesDraft = this.followupNotesForRow(row).map(note => ({ ...note }));
       this.descriptionEditingNoteId = null;
       this.descriptionEditText = '';
@@ -4090,6 +4116,7 @@ export default {
     },
 
     openCampaign(id, rowId = null) {
+      if (!this.can('followups.table.view')) return;
       if (String(this.activeCampaignId ?? "") !== String(id ?? "")) this.selectedFollowupRowId = "";
       this.activeCampaignId = id;
       this.highlightedFollowupRowId = rowId == null ? "" : String(rowId);
@@ -4497,6 +4524,7 @@ export default {
 
     /** Excel export of the campaign rows currently shown (search and column filters applied). */
     exportCampaignExcel() {
+      if (!this.can('followups.export')) return;
       const campaign = this.activeCampaign;
       if (!campaign) return;
       const rows = this.activeFilteredRows.filter(row => String(row.fullName || '').trim() || String(row.phone || '').trim());
@@ -4507,23 +4535,24 @@ export default {
 
       const escape = value => String(value ?? '').replace(/[&<>"]/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[char]));
       const interestLabels = Object.fromEntries(this.interestFilterOptions().map(item => [item.value, item.label]));
+      // خروجی اکسل فقط ستون‌هایی را دارد که نقش کاربر اجازهٔ مشاهده‌شان را دارد.
       const columns = [
-        ['نام کامل', row => row.fullName],
-        ['شماره تماس', row => this.displayPatientPhone(row.phone, row)],
-        ['جنسیت', row => row.gender],
-        ['تاریخ تماس', row => this.formatDateFa(row.contactDate)],
-        ['ساعت تماس', row => row.contactTime],
-        ['تاریخ پیگیری', row => this.formatDateFa(row.followUpDate)],
-        ['مشاور', row => row.consultant],
-        ['نحوه آشنایی', row => row.source || campaign.source],
-        ...(this.isGeneralFollowupCampaign(campaign) ? [['بخش', row => this.followupSubsectionLabel(row)]] : []),
-        ['وضعیت', row => row.status],
-        ['تمایل', row => interestLabels[String(row.interest ?? '')] || ''],
-        ['علت', row => row.reason],
-        ['توضیحات', row => this.latestFollowupDescription(row)],
-        ['پیامک لندینگ', row => this.landingSmsValues(row).join('، ')],
-        ['نوبت', row => (row.appointmentRegistered ? this.appointmentSummary(row) || 'ثبت شده' : '')],
-      ];
+        ['full_name', 'نام کامل', row => row.fullName],
+        ['phone', 'شماره تماس', row => this.displayPatientPhone(row.phone, row)],
+        ['gender', 'جنسیت', row => row.gender],
+        ['contact_date', 'تاریخ تماس', row => this.formatDateFa(row.contactDate)],
+        ['contact_date', 'ساعت تماس', row => row.contactTime],
+        ['follow_up_date', 'تاریخ پیگیری', row => this.formatDateFa(row.followUpDate)],
+        ['consultant', 'مشاور', row => row.consultant],
+        ['source', 'نحوه آشنایی', row => row.source || campaign.source],
+        ...(this.isGeneralFollowupCampaign(campaign) ? [['subsection', 'بخش', row => this.followupSubsectionLabel(row)]] : []),
+        ['status', 'وضعیت', row => row.status],
+        ['interest', 'تمایل', row => interestLabels[String(row.interest ?? '')] || ''],
+        ['reason', 'علت', row => row.reason],
+        ['description', 'توضیحات', row => this.latestFollowupDescription(row)],
+        ['landing_sms', 'پیامک لندینگ', row => this.landingSmsValues(row).join('، ')],
+        ['appointment', 'نوبت', row => (row.appointmentRegistered ? this.appointmentSummary(row) || 'ثبت شده' : '')],
+      ].filter(([key]) => this.colVisible(key)).map(([, label, value]) => [label, value]);
       const title = this.isGeneralFollowupCampaign(campaign) ? 'پیگیری کلی' : (campaign.title || 'کمپین بدون عنوان');
       const textCell = value => `<td style="mso-number-format:'\\@'">${escape(value)}</td>`;
       const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body dir="rtl"><table border="1" dir="rtl">`
@@ -4842,7 +4871,7 @@ export default {
       if (targetIndex < 0) return;
 
       targetRow.phone = phones[0];
-      const insertedRows = phones.slice(1).map(phone => ({
+      const insertedRows = (this.canAddFollowupRows ? phones.slice(1) : []).map(phone => ({
         ...this.createEmptyRow(),
         phone,
       }));
@@ -5032,7 +5061,7 @@ export default {
     },
 
     addMultipleRowsToActive() {
-      if (!this.activeCampaign) return;
+      if (!this.activeCampaign || !this.canAddFollowupRows) return;
       const count = Math.max(1, Number(this.rowCount) || 1);
       const newRows = Array.from({ length: count }, () => this.createEmptyRow());
       // ردیف تازه بالای جدول؛ برای دیده شدن در بالا مرتب‌سازی تاریخ را هم ریست می‌کنیم.
@@ -5214,6 +5243,7 @@ export default {
     },
 
     async sendLandingSms() {
+      if (!this.can('followups.sms') && !this.colEditable('landing_sms', this.activeLandingSmsRow)) return;
       const row = this.activeLandingSmsRow;
       if (!row?.phone) { this.landingSmsSendError = 'شماره تماس مخاطب وارد نشده است.'; return; }
       this.landingSmsSending = true;

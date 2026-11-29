@@ -1,7 +1,7 @@
 <template>
   <section class="roles-page" :class="{ embedded }" dir="rtl">
     <header class="roles-header">
-      <button class="primary-btn" type="button" @click="startCreateRole">+ نقش جدید</button>
+      <button v-if="canEdit" class="primary-btn" type="button" @click="startCreateRole">+ نقش جدید</button>
       <div>
         <h1>مدیریت نقش‌ها</h1>
         <p>نقش‌ها، سطح دسترسی هر نقش و کاربران متصل را مدیریت کنید.</p>
@@ -31,7 +31,7 @@
           <div v-if="!roles.length" class="empty-state">هنوز نقشی تعریف نشده است.</div>
         </aside>
 
-        <main class="role-editor panel">
+        <main class="role-editor panel" v-lock-controls="!canEdit">
           <div class="editor-head">
             <div>
               <div class="panel-title">{{ draft.id ? 'ویرایش نقش' : 'تعریف نقش جدید' }}</div>
@@ -56,29 +56,36 @@
             </button>
           </div>
 
+          <p class="section-help">برای هر ماژول ابتدا دسترسی اصلی را روشن کنید؛ سپس کنار هر مورد «فقط مشاهده» یا «مشاهده و ویرایش» را انتخاب کنید.</p>
+
           <div class="permission-groups">
-            <article v-for="group in visiblePermissionGroups" :key="group.key" class="permission-group">
-              <label class="group-title">
-                <input type="checkbox" :checked="isGroupSelected(group)" @change="toggleGroup(group, $event.target.checked)" />
-                <span>{{ group.label }}</span>
-              </label>
-              <div class="permission-grid">
-                <label v-for="permission in plainPermissions(group)" :key="permission.name" class="permission-item">
-                  <input v-model="draft.permissions" type="checkbox" :value="permission.name" />
-                  <span>{{ permission.label }}</span>
+            <article
+              v-for="module in visibleModules"
+              :key="module.key"
+              class="permission-group"
+              :class="{ 'is-off': module.permission && !hasPermission(module.permission) }"
+            >
+              <header class="group-title">
+                <label v-if="module.permission" class="module-switch" :title="hasPermission(module.permission) ? 'غیرفعال کردن ماژول' : 'فعال کردن ماژول'">
+                  <input type="checkbox" :checked="hasPermission(module.permission)" @change="setModule(module, $event.target.checked)" />
+                  <span aria-hidden="true"></span>
                 </label>
-              </div>
-              <fieldset v-for="choice in group.choices || []" :key="choice.key" class="permission-choice">
-                <legend>{{ choice.label }}</legend>
-                <label v-for="(option, index) in choice.options" :key="index" class="permission-choice-option">
-                  <input type="radio" :name="`${draft.id || 'new'}-${choice.key}`" :checked="selectedChoiceIndex(choice) === index" @change="selectChoice(choice, option)" />
-                  <span>{{ option.label }}</span>
-                </label>
-              </fieldset>
+                <button type="button" class="module-toggle" data-keep-enabled :aria-expanded="isExpanded(module)" @click="toggleExpanded(module)">
+                  <span>{{ module.label }}</span>
+                  <small>{{ moduleSummary(module) }}</small>
+                  <i :class="{ open: isExpanded(module) }" aria-hidden="true">⌄</i>
+                </button>
+              </header>
+              <RolePermissionItems
+                v-if="isExpanded(module) && module.items.length"
+                :items="module.items"
+                :disabled="Boolean(module.permission) && !hasPermission(module.permission)"
+              />
             </article>
           </div>
 
-          <div class="editor-actions">
+          <p v-if="!canEdit" class="readonly-note">نقش‌ها برای شما فقط قابل مشاهده است.</p>
+          <div v-if="canEdit" class="editor-actions">
             <button class="primary-btn" type="button" :disabled="saving" @click="saveRole">
               {{ saving ? 'در حال ذخیره...' : 'ذخیره نقش' }}
             </button>
@@ -91,35 +98,123 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, provide, ref } from "vue";
 import axios from "axios";
 import Swal from "sweetalert2";
-import { filterRolePermissionGroups, replaceVisiblePermissions } from "@/utils/rolePermissionModules";
+import RolePermissionItems from "./RolePermissionItems.vue";
+import { lockControls as vLockControls } from "@/utils/lockControls";
+import { filterRolePermissionModules, itemPermissionNames, levelItems, modulePermissionNames, replaceVisiblePermissions } from "@/utils/rolePermissionModules";
 
 const API_URL = "/api";
 const props = defineProps({
   embedded: { type: Boolean, default: false },
   enabledFeatures: { type: Array, default: null },
+  canEdit: { type: Boolean, default: true },
 });
 const loading = ref(true);
 const saving = ref(false);
 const roles = ref([]);
-const permissionGroups = ref([]);
+const permissionModules = ref([]);
 const draft = ref(emptyDraft());
+const expanded = ref(new Set());
 
 function emptyDraft() {
   return { id: null, name: "", permissions: [], users_count: 0, protected: false };
 }
 
-const visiblePermissionGroups = computed(() =>
-  filterRolePermissionGroups(permissionGroups.value, props.enabledFeatures)
+const visibleModules = computed(() =>
+  filterRolePermissionModules(permissionModules.value, props.enabledFeatures)
 );
-const allPermissionNames = computed(() =>
-  visiblePermissionGroups.value.flatMap(group => group.permissions.map(permission => permission.name))
-);
+const allPermissionNames = computed(() => [...new Set(visibleModules.value.flatMap(modulePermissionNames))]);
 const allPermissionsSelected = computed(() =>
   allPermissionNames.value.length > 0 && allPermissionNames.value.every(name => draft.value.permissions.includes(name))
 );
+const permissionSet = computed(() => new Set(draft.value.permissions));
+const labels = computed(() => {
+  const map = {};
+  const walk = items => (items || []).forEach(item => {
+    if (item.type === "toggle") map[item.name] = item.label;
+    if (item.type === "section") walk(item.items);
+  });
+  permissionModules.value.forEach(module => {
+    if (module.permission) map[module.permission] = module.label;
+    walk(module.items);
+  });
+  return map;
+});
+
+function hasPermission(name) { return permissionSet.value.has(name); }
+function setPermissions(add = [], remove = []) {
+  const next = new Set(draft.value.permissions);
+  remove.forEach(name => next.delete(name));
+  add.forEach(name => next.add(name));
+  draft.value.permissions = [...next];
+}
+function levelOf(item) {
+  if (hasPermission(item.edit)) return "edit";
+  return hasPermission(item.view) ? "view" : "none";
+}
+function setLevel(item, value) {
+  if (value === "edit") setPermissions([item.view, item.edit]);
+  else if (value === "view") setPermissions([item.view], [item.edit]);
+  else setPermissions([], [item.view, item.edit]);
+}
+function choiceIndex(choice) {
+  const all = new Set(choice.options.flatMap(option => option.permissions));
+  const selected = draft.value.permissions.filter(name => all.has(name)).sort().join("|");
+  const index = choice.options.findIndex(option => [...option.permissions].sort().join("|") === selected);
+  if (index >= 0) return index;
+  const empty = choice.options.findIndex(option => !option.permissions.length);
+  return empty >= 0 ? empty : choice.options.length - 1;
+}
+function selectChoice(choice, index) {
+  const option = choice.options[index];
+  if (!option) return;
+  setPermissions(option.permissions, choice.options.flatMap(item => item.permissions));
+}
+function sectionEnabled(section) { return !section.requires || hasPermission(section.requires); }
+function setSectionLevel(section, value) { levelItems(section.items).forEach(item => setLevel(item, value)); }
+// روشن‌کردن ماژول: دسترسی اصلی + «فقط مشاهده» برای اجزای سطح‌دار؛ بقیهٔ عملیات خاموش می‌ماند تا مدیر انتخاب کند.
+function defaultModuleGrants(items) {
+  return (items || []).flatMap(item => {
+    if (item.type === "level") return [item.view];
+    if (item.type === "section") return [...(item.requires ? [item.requires] : []), ...defaultModuleGrants(item.items)];
+    return [];
+  });
+}
+function setModule(module, checked) {
+  if (checked) {
+    const alreadyConfigured = modulePermissionNames(module).some(name => name !== module.permission && hasPermission(name));
+    setPermissions([module.permission, ...(alreadyConfigured ? [] : defaultModuleGrants(module.items))]);
+    expanded.value = new Set([...expanded.value, module.key]);
+  } else {
+    setPermissions([], modulePermissionNames(module));
+  }
+}
+function isExpanded(module) { return expanded.value.has(module.key); }
+function toggleExpanded(module) {
+  const next = new Set(expanded.value);
+  next.has(module.key) ? next.delete(module.key) : next.add(module.key);
+  expanded.value = next;
+}
+function moduleSummary(module) {
+  if (module.permission && !hasPermission(module.permission)) return "غیرفعال";
+  const names = module.items.flatMap(itemPermissionNames);
+  const granted = names.filter(hasPermission).length;
+  return names.length ? `${granted.toLocaleString("fa-IR")} از ${names.length.toLocaleString("fa-IR")} مجوز` : "فعال";
+}
+
+provide("rolePermissionContext", {
+  has: hasPermission,
+  set: (name, checked) => checked ? setPermissions([name]) : setPermissions([], [name]),
+  level: levelOf,
+  setLevel,
+  choiceIndex,
+  selectChoice,
+  sectionEnabled,
+  setSectionLevel,
+  labelFor: name => labels.value[name] || name,
+});
 
 function selectRole(role) {
   draft.value = {
@@ -131,32 +226,6 @@ function selectRole(role) {
   };
 }
 function startCreateRole() { draft.value = emptyDraft(); }
-// مجوزهایی که در یک انتخاب چندحالته (مثل نوبت‌های گذشته) هستند به‌صورت دکمهٔ رادیویی نمایش داده می‌شوند.
-function choicePermissionNames(group) {
-  return new Set((group.choices || []).flatMap(choice => choice.options.flatMap(option => option.permissions)));
-}
-function plainPermissions(group) {
-  const inChoices = choicePermissionNames(group);
-  return group.permissions.filter(permission => !inChoices.has(permission.name));
-}
-function selectedChoiceIndex(choice) {
-  const all = new Set(choice.options.flatMap(option => option.permissions));
-  const selected = draft.value.permissions.filter(name => all.has(name)).sort().join("|");
-  const index = choice.options.findIndex(option => [...option.permissions].sort().join("|") === selected);
-  return index >= 0 ? index : choice.options.length - 1;
-}
-function selectChoice(choice, option) {
-  const all = new Set(choice.options.flatMap(item => item.permissions));
-  draft.value.permissions = [...draft.value.permissions.filter(name => !all.has(name)), ...option.permissions];
-}
-function isGroupSelected(group) {
-  return group.permissions.length > 0 && group.permissions.every(permission => draft.value.permissions.includes(permission.name));
-}
-function toggleGroup(group, checked) {
-  const next = new Set(draft.value.permissions);
-  group.permissions.forEach(permission => checked ? next.add(permission.name) : next.delete(permission.name));
-  draft.value.permissions = [...next];
-}
 function toggleAllPermissions() {
   draft.value.permissions = replaceVisiblePermissions(
     draft.value.permissions,
@@ -175,7 +244,7 @@ async function loadData(preferredRoleId = null) {
   try {
     const { data } = await axios.get(`${API_URL}/roles`);
     roles.value = data.roles || [];
-    permissionGroups.value = data.permission_groups || [];
+    permissionModules.value = data.permission_modules || [];
     const role = roles.value.find(item => item.id === preferredRoleId) || roles.value[0];
     draft.value = role ? {
       id: role.id,
@@ -251,9 +320,23 @@ onMounted(() => loadData());
 .text-input { width:100%; border:1px solid #d7dee8; border-radius:11px; padding:11px 13px; font-family:inherit; outline:none; }
 .text-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,.12); }
 .permissions-title { margin:22px 0 12px; font-weight:800; }
-.permission-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
-.permission-group { border:1px solid #e8edf4; border-radius:14px; padding:13px; }
-.group-title { display:flex; gap:8px; align-items:center; font-weight:800; margin-bottom:11px; }
+.permission-groups { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; align-items:start; }
+.permission-group { border:1px solid #e8edf4; border-radius:14px; padding:10px 12px; }
+.permission-group.is-off { background:#fbfcfe; }
+.group-title { display:flex; gap:10px; align-items:center; font-weight:800; }
+.module-toggle { flex:1; display:flex; align-items:center; gap:8px; border:0; padding:4px 0; background:transparent; color:inherit; font:inherit; font-weight:800; text-align:right; cursor:pointer; }
+.module-toggle small { margin-right:auto; color:#94a3b8; font-size:11px; font-weight:600; }
+.module-toggle i { font-style:normal; color:#94a3b8; transition:transform .15s; }
+.module-toggle i.open { transform:rotate(180deg); }
+.module-switch { position:relative; flex:0 0 auto; width:36px; height:20px; cursor:pointer; }
+.module-switch input { position:absolute; inset:0; opacity:0; margin:0; cursor:inherit; }
+.module-switch span { position:absolute; inset:0; border-radius:999px; background:#cbd5e1; transition:background .15s; }
+.module-switch span::after { content:""; position:absolute; top:2px; right:2px; width:16px; height:16px; border-radius:50%; background:#fff; box-shadow:0 1px 2px rgba(0,0,0,.2); transition:transform .15s; }
+.module-switch input:checked + span { background:#16a34a; }
+.module-switch input:checked + span::after { transform:translateX(-16px); }
+.module-switch input:focus-visible + span { box-shadow:0 0 0 3px rgba(22,163,74,.2); }
+.permission-group :deep(.rp-items) { margin-top:8px; padding-top:8px; border-top:1px solid #eef2f7; }
+.section-help { margin:-4px 0 12px !important; font-size:12.5px; }
 .permission-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; }
 .permission-item,.user-role-list label { display:flex; gap:7px; align-items:center; font-size:13px; }
 .primary-btn,.secondary-btn { border:0; border-radius:11px; padding:10px 16px; font-family:inherit; font-weight:700; cursor:pointer; }
@@ -263,6 +346,7 @@ onMounted(() => loadData());
 .text-btn,.danger-link { border:0; background:transparent; font-family:inherit; cursor:pointer; }
 .text-btn { color:#2563eb; }
 .danger-link { color:#dc2626; }
+.readonly-note { margin:16px 0 0; color:#92400e; background:#fffbeb; border-radius:10px; padding:9px 12px; font-size:12.5px; }
 .editor-actions { display:flex; justify-content:flex-end; margin-top:18px; }
 .protected-badge { display:inline-block; color:#92400e; background:#fef3c7; border-radius:999px; padding:4px 9px; }
 .roles-loading { min-height:260px; display:flex; align-items:center; justify-content:center; gap:10px; }
@@ -313,6 +397,8 @@ html #app.dark .roles-page .field-label {
 html body.dark .roles-page .panel,
 html body.dark .roles-page .permission-group,
 html body.dark .roles-page .permission-choice,
+html #app.dark .roles-page .permission-group.is-off,
+html body.dark .roles-page .permission-group.is-off,
 html #app.dark .roles-page .panel,
 html #app.dark .roles-page .permission-group,
 html #app.dark .roles-page .permission-choice {

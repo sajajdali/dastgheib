@@ -79,6 +79,8 @@
 </template>
 
 <script>
+import { canOpenPage } from '../utils/access'
+
 const API = '/api'
 const INVENTORY_ZERO_NOTIFICATIONS_KEY = 'inventory_zero_stock_notifs_v1'
 
@@ -117,29 +119,6 @@ export default {
       overflowOpen: false,
       // چند گزینهٔ اصلی در عرض فعلی منو جا می‌شود؛ بقیه به «بیشتر» می‌روند تا منو در گوشی بیرون نزند.
       primaryCapacity: 8,
-      permissionMap: {
-        Parvande: 'patients.view',
-        Photos: 'photos.view',
-        Vaghtdahi: 'appointments.view',
-        Peygiri: 'followups.view',
-        ServiceFollowups: 'followups.view',
-        Notif: 'followups.view',
-        Gozaresh: 'reports.view',
-        ActivityLogs: 'activity_logs.view',
-        Anbar: 'inventory.view',
-        dermatracker: 'beauty.view',
-        Ticket: 'tickets.view',
-        Products: 'services.view',
-        Automation: 'automation.view',
-        Bills: 'bills.view',
-        Payroll: 'payroll.view',
-        HRtimes: 'attendance.view',
-        Roles: 'roles.view',
-        Setting: 'settings.view',
-        Store: 'store.view',
-        Satisfaction: 'settings.view',
-        AutomaticSms: null
-      },
       items: [
         { label: 'پرونده', value: 'Parvande', feature: 'patients' },
         { label: 'وقت دهی', value: 'Vaghtdahi', feature: 'booking' },
@@ -169,16 +148,8 @@ export default {
     visibleItems() {
       return this.items.filter(item => {
         if (item.value === 'HRtimes' && !this.attendanceEnabled) return false
-        if (item.value === 'Setting') {
-          return this.isClinicManager
-        }
-        if (item.value === 'Satisfaction') return this.isClinicManager && this.featureEnabled(item.feature)
-        if (item.value === 'AutomaticSms') return this.isClinicManager
-        // نسخهٔ استاتیک هنوز مجوز اختصاصی ندارد؛ فعلاً فقط مدیر کلینیک آن را می‌بیند.
-        if (item.value === 'StaffTasks') return this.isClinicManager && this.featureEnabled(item.feature)
         if (!this.featureEnabled(item.feature)) return false
-        const requiredPermission = this.permissionMap[item.value]
-        return requiredPermission && this.permissions.includes(requiredPermission)
+        return canOpenPage(this.permissions, item.value)
       })
     },
 
@@ -941,6 +912,27 @@ export default {
       }
     },
     async refreshNotificationCounts() {
+      // اعلان‌ها و نشان‌های منو بخشی از «سرنخ‌ها» هستند: غیرفعال ⇒ هیچ نشانی،
+      // «مرتبط با خود» ⇒ نشان پیگیری فقط از موارد همین کاربر (فیلترشده روی سرور).
+      if (!this.permissions.includes('leads.view')) {
+        Object.keys(this.notificationCounts).forEach(key => { this.notificationCounts[key] = 0 })
+        return
+      }
+      if (!this.permissions.includes('leads.view_all')) {
+        Object.keys(this.notificationCounts).forEach(key => { this.notificationCounts[key] = 0 })
+        try {
+          const response = await fetch(`${API}/leads/feed`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+          if (!response.ok) return
+          const feed = await response.json()
+          this.notificationCounts.Peygiri = (feed.followups?.today || []).length
+          this.notificationCounts.Ticket = (feed.tickets || []).length
+          this.notificationCounts.dermatracker = (feed.beauty || []).length
+          this.notificationCounts.Notif = this.notificationCounts.Peygiri + this.notificationCounts.Ticket + this.notificationCounts.dermatracker
+        } catch {
+          // نشان‌ها اختیاری‌اند؛ خطای شبکه نباید منو را از کار بیندازد.
+        }
+        return
+      }
       await this.loadFollowupCampaigns()
       const delayedInterestFollowups = this.countDelayedInterestFollowups()
       const uncalledCampaignLeadWarnings = this.countUncalledCampaignLeadWarnings()

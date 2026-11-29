@@ -51,7 +51,16 @@ class AppointmentChanged implements ShouldBroadcastNow
             (int) $appointment->getKey(),
             (string) $appointment->month,
             (int) $appointment->lock_version,
-            $appointment->toArray(),
+            // فقط شناسه و جای نوبت پخش می‌شود؛ هر کاربر نوبت را با فیلتر دسترسی خودش دوباره می‌گیرد
+            // تا ستون‌های پنهان (شماره، مبالغ و...) از طریق WebSocket به دیگران نرسد.
+            [
+                'id' => (int) $appointment->getKey(),
+                'month' => (string) $appointment->month,
+                'day_num' => (int) $appointment->day_num,
+                'time' => $appointment->time,
+                'lock_version' => (int) $appointment->lock_version,
+                'stub' => true,
+            ],
         );
     }
 }

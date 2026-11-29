@@ -31,6 +31,12 @@ class FollowupLeadPhoneVisibility
         if (! self::enabled() || ($user instanceof User && $user->hasAnyRole(self::UNRESTRICTED_ROLES))) return null;
         if (! $user instanceof User) return [];
 
+        return self::namesForUser($user);
+    }
+
+    /** نام‌هایی که کاربر با آن‌ها به‌عنوان «مشاور» در ردیف‌های پیگیری ثبت می‌شود. */
+    public static function namesForUser(User $user): array
+    {
         return collect([$user->name, $user->nickname ?? null])
             ->merge(Staff::query()->where('user_id', $user->id)->pluck('name'))
             ->map(fn ($name) => self::normalizeName($name))
