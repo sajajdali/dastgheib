@@ -190,7 +190,7 @@
                 >
               </label>
               <label class="field">
-                <span class="field__title">حقوق ثابت</span>
+                <span class="field__title">حقوق ثابت <span class="field__optional">(اختیاری)</span></span>
                 <input
                   :value="formatMoney(row.salary)"
                   class="ltr-input"
