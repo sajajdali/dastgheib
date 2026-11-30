@@ -4,6 +4,22 @@
     :class="{ dark: isDark, 'is-splashing': splashActive }"
     dir="rtl"
   >
+    <!-- Parked emblem: outside the wizard card, top-center of the viewport -->
+    <div
+      ref="parkEmblem"
+      class="clinic-setup__park-emblem"
+      :class="{ visible: parkEmblemVisible }"
+      aria-hidden="true"
+    >
+      <img
+        src="/assets/salak-teb-emblem.png"
+        alt=""
+        width="1038"
+        height="1035"
+        draggable="false"
+      >
+    </div>
+
     <div
       v-if="splashActive"
       class="clinic-setup__splash"
@@ -19,19 +35,17 @@
         :style="splashLogoStyle"
       >
         <img
-          src="/assets/salak-teb-logo.png"
+          src="/assets/salak-teb-emblem.png"
           alt="سلاک طب پیشرو"
-          width="2000"
-          height="500"
+          width="1038"
+          height="1035"
           draggable="false"
         >
       </div>
-      <p
-        class="splash-welcome"
-        :class="{ visible: splashWelcomeVisible }"
-      >
-        خوش‌آمد به راه‌اندازی کلینیک
-      </p>
+      <div class="splash-welcome" :class="splashWelcomeClass">
+        <p class="splash-welcome__line splash-welcome__line--title">خوش آمدید</p>
+        <p class="splash-welcome__line splash-welcome__line--sub">سامانه مرکز خود را راه اندازی کنید</p>
+      </div>
     </div>
 
     <div
@@ -41,17 +55,6 @@
     >
       <header class="clinic-setup__header">
         <div class="clinic-setup__intro">
-          <div class="clinic-setup__brand">
-            <img
-              ref="headerLogo"
-              class="clinic-setup__brand-logo"
-              src="/assets/salak-teb-logo.png"
-              alt="سلاک طب پیشرو"
-              width="2000"
-              height="500"
-              draggable="false"
-            >
-          </div>
           <p class="clinic-setup__eyebrow">راه‌اندازی اولیه مجموعه</p>
           <h1>{{ currentStepMeta.title }}</h1>
           <p>{{ currentStepMeta.subtitle }}</p>
@@ -496,11 +499,14 @@ import axios from 'axios'
 import Swal from 'sweetalert2'
 
 const SPLASH_REDUCED_MOTION_MS = 120
-const SPLASH_REVEAL_MS = 1100
-const SPLASH_HOLD_MS = 420
-const SPLASH_FLY_MS = 900
-const SPLASH_WELCOME_MS = 900
-const SPLASH_SETTLE_MS = 480
+const SPLASH_REVEAL_MS = 1050
+const SPLASH_HOLD_MS = 380
+const SPLASH_LINE1_IN_MS = 520
+const SPLASH_LINE2_IN_MS = 560
+const SPLASH_WELCOME_HOLD_MS = 900
+const SPLASH_WELCOME_OUT_MS = 520
+const SPLASH_FLY_MS = 980
+const SPLASH_SETTLE_MS = 520
 
 const WEEK_DAYS = [
   { key: 'saturday', label: 'شنبه' },
@@ -571,9 +577,10 @@ export default {
       message: '',
       stepIndex: 0,
       // Splash plays once per wizard mount (first-run open). Step navigation does not remount, so it never replays mid-wizard.
-      splashPhase: 'reveal', // reveal → hold → fly → welcome → settle → done
+      // reveal → hold → welcome (line1→line2) → welcome-out → fly (to top-center park) → settle → done
+      splashPhase: 'reveal',
       splashLogoStyle: {},
-      splashWelcomeVisible: false,
+      splashWelcomeStage: 'idle', // idle | line1 | both | out
       splashTimers: [],
       weekDays: WEEK_DAYS,
       profileToggleFields: PROFILE_TOGGLE_FIELDS,
@@ -622,6 +629,16 @@ export default {
   computed: {
     splashActive() {
       return this.splashPhase !== 'done'
+    },
+    parkEmblemVisible() {
+      return this.splashPhase === 'settle' || this.splashPhase === 'done'
+    },
+    splashWelcomeClass() {
+      return {
+        'is-line1': this.splashWelcomeStage === 'line1',
+        'is-both': this.splashWelcomeStage === 'both',
+        'is-out': this.splashWelcomeStage === 'out',
+      }
     },
     walletEnabled() {
       return (this.enabledFeatures || []).includes('wallet')
@@ -689,13 +706,13 @@ export default {
     },
     finishSplash() {
       this.clearSplashTimers()
-      this.splashWelcomeVisible = false
+      this.splashWelcomeStage = 'idle'
       this.splashLogoStyle = {}
       this.splashPhase = 'done'
     },
     measureSplashFlyTransform() {
       const fromEl = this.$refs.splashLogo
-      const toEl = this.$refs.headerLogo
+      const toEl = this.$refs.parkEmblem
       if (!fromEl || !toEl) return null
       const from = fromEl.getBoundingClientRect()
       const to = toEl.getBoundingClientRect()
@@ -709,14 +726,29 @@ export default {
         transform: `translate3d(${toCx - fromCx}px, ${toCy - fromCy}px, 0) scale(${scale})`,
       }
     },
+    runSplashFlyThenSettle() {
+      this.splashPhase = 'fly'
+      this.$nextTick(() => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            const fly = this.measureSplashFlyTransform()
+            if (fly) this.splashLogoStyle = fly
+            this.scheduleSplash(() => {
+              this.splashPhase = 'settle'
+              this.scheduleSplash(() => this.finishSplash(), SPLASH_SETTLE_MS)
+            }, SPLASH_FLY_MS)
+          })
+        })
+      })
+    },
     startSplashSequence() {
       this.clearSplashTimers()
-      this.splashWelcomeVisible = false
+      this.splashWelcomeStage = 'idle'
       this.splashLogoStyle = {}
 
       if (this.prefersReducedMotion()) {
         this.splashPhase = 'welcome'
-        this.splashWelcomeVisible = true
+        this.splashWelcomeStage = 'both'
         this.scheduleSplash(() => {
           this.splashPhase = 'settle'
           this.scheduleSplash(() => this.finishSplash(), SPLASH_REDUCED_MOTION_MS)
@@ -728,24 +760,19 @@ export default {
       this.scheduleSplash(() => {
         this.splashPhase = 'hold'
         this.scheduleSplash(() => {
-          // Shell is invisible but laid out so header logo has a target rect.
-          this.splashPhase = 'fly'
-          this.$nextTick(() => {
-            requestAnimationFrame(() => {
-              requestAnimationFrame(() => {
-                const fly = this.measureSplashFlyTransform()
-                if (fly) this.splashLogoStyle = fly
-                this.scheduleSplash(() => {
-                  this.splashWelcomeVisible = true
-                  this.splashPhase = 'welcome'
-                  this.scheduleSplash(() => {
-                    this.splashPhase = 'settle'
-                    this.scheduleSplash(() => this.finishSplash(), SPLASH_SETTLE_MS)
-                  }, SPLASH_WELCOME_MS)
-                }, SPLASH_FLY_MS)
-              })
-            })
-          })
+          // Staggered welcome copy while emblem stays large and centered.
+          this.splashPhase = 'welcome'
+          this.splashWelcomeStage = 'line1'
+          this.scheduleSplash(() => {
+            this.splashWelcomeStage = 'both'
+            this.scheduleSplash(() => {
+              this.splashWelcomeStage = 'out'
+              this.scheduleSplash(() => {
+                this.splashWelcomeStage = 'idle'
+                this.runSplashFlyThenSettle()
+              }, SPLASH_WELCOME_OUT_MS)
+            }, SPLASH_WELCOME_HOLD_MS)
+          }, SPLASH_LINE1_IN_MS)
         }, SPLASH_HOLD_MS)
       }, SPLASH_REVEAL_MS)
     },
@@ -1224,6 +1251,9 @@ export default {
   z-index: 1;
   transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
+.clinic-setup {
+  padding-top: max(24px, calc(18px + min(92px, 18vw) + 18px));
+}
 .clinic-setup.is-splashing .clinic-setup__shell {
   opacity: 0;
   transform: translateY(18px) scale(0.985);
@@ -1233,20 +1263,32 @@ export default {
   opacity: 1;
   transform: none;
 }
-.clinic-setup__brand {
-  margin: 0 0 10px;
-  max-width: min(280px, 62vw);
+.clinic-setup__park-emblem {
+  position: fixed;
+  top: 14px;
+  left: 50%;
+  z-index: 6;
+  width: min(92px, 18vw);
+  transform: translate3d(-50%, 0, 0) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.45s ease,
+    transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.clinic-setup__brand-logo {
+.clinic-setup__park-emblem.visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0) scale(1);
+}
+.clinic-setup__park-emblem img {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 10px;
-  background: #000;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+  background: transparent;
+  filter: drop-shadow(0 12px 28px rgba(15, 23, 42, 0.22));
 }
-.clinic-setup.dark .clinic-setup__brand-logo {
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+.clinic-setup.dark .clinic-setup__park-emblem img {
+  filter: drop-shadow(0 14px 32px rgba(0, 0, 0, 0.5));
 }
 .clinic-setup__header {
   display: flex;
@@ -1308,74 +1350,103 @@ export default {
 .splash-logo {
   position: relative;
   z-index: 2;
-  width: min(560px, 78vw);
-  transform: translate3d(0, 18px, 0) scale(0.92);
+  width: min(280px, 58vw);
+  transform: translate3d(0, 22px, 0) scale(0.86);
   opacity: 0;
-  filter: saturate(0.92);
   will-change: transform, opacity;
   transition:
-    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.85s ease;
+    transform 1s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .clinic-setup__splash.phase-reveal .splash-logo,
 .clinic-setup__splash.phase-hold .splash-logo {
   opacity: 1;
   transform: translate3d(0, 0, 0) scale(1);
-  filter: saturate(1);
 }
-.clinic-setup__splash.phase-fly .splash-logo,
-.clinic-setup__splash.phase-welcome .splash-logo,
-.clinic-setup__splash.phase-settle .splash-logo {
+.clinic-setup__splash.phase-welcome .splash-logo {
   opacity: 1;
-  filter: saturate(1);
+  transform: translate3d(0, -7vh, 0) scale(0.92);
+}
+.clinic-setup__splash.phase-fly .splash-logo {
+  opacity: 1;
   transition:
-    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
-    opacity 0.45s ease;
+    transform 0.98s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.35s ease;
 }
 .clinic-setup__splash.phase-settle .splash-logo {
   opacity: 0;
+  transition: opacity 0.35s ease;
 }
 .splash-logo img {
   display: block;
   width: 100%;
   height: auto;
-  border-radius: 14px;
-  background: #000;
-  box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.35),
-    0 0 0 1px rgba(255, 255, 255, 0.06);
+  background: transparent;
+  border-radius: 0;
+  filter: drop-shadow(0 28px 60px rgba(15, 23, 42, 0.28));
 }
-.clinic-setup:not(.dark) .splash-logo img {
-  box-shadow:
-    0 28px 70px rgba(15, 23, 42, 0.18),
-    0 0 0 1px rgba(15, 23, 42, 0.06);
+.clinic-setup.dark .splash-logo img {
+  filter: drop-shadow(0 28px 70px rgba(0, 0, 0, 0.55));
 }
 .splash-welcome {
   position: absolute;
   z-index: 3;
-  top: calc(50% + min(18vh, 140px));
+  top: calc(50% + min(20vh, 168px));
+  left: 50%;
+  width: min(720px, 90vw);
   margin: 0;
-  padding: 0 24px;
-  max-width: min(420px, 86vw);
+  padding: 0 20px;
   text-align: center;
-  color: rgba(232, 238, 247, 0.88);
-  font-size: clamp(0.95rem, 2.2vw, 1.12rem);
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1.8;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.splash-welcome__line {
+  margin: 0;
   opacity: 0;
-  transform: translateY(10px);
+  transform: translate3d(0, 18px, 0);
+  filter: blur(4px);
   transition:
     opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.55s ease;
 }
-.clinic-setup:not(.dark) .splash-welcome {
-  color: rgba(15, 23, 42, 0.72);
+.splash-welcome__line--title {
+  color: rgba(248, 250, 252, 0.96);
+  font-size: clamp(2.2rem, 6vw, 3.4rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.25;
 }
-.splash-welcome.visible {
+.splash-welcome__line--sub {
+  margin-top: 12px;
+  color: rgba(226, 232, 240, 0.82);
+  font-size: clamp(1.05rem, 2.6vw, 1.45rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.75;
+  transition-delay: 0.12s;
+}
+.clinic-setup:not(.dark) .splash-welcome__line--title {
+  color: rgba(15, 23, 42, 0.92);
+}
+.clinic-setup:not(.dark) .splash-welcome__line--sub {
+  color: rgba(51, 65, 85, 0.78);
+}
+.splash-welcome.is-line1 .splash-welcome__line--title,
+.splash-welcome.is-both .splash-welcome__line--title,
+.splash-welcome.is-both .splash-welcome__line--sub {
   opacity: 1;
-  transform: translateY(0);
+  transform: translate3d(0, 0, 0);
+  filter: blur(0);
+}
+.splash-welcome.is-out .splash-welcome__line {
+  opacity: 0;
+  transform: translate3d(0, -14px, 0);
+  filter: blur(3px);
+  transition-duration: 0.48s;
+}
+.splash-welcome.is-out .splash-welcome__line--sub {
+  transition-delay: 0.06s;
 }
 .clinic-setup__splash.phase-settle .splash-atmosphere,
 .clinic-setup__splash.phase-settle .splash-atmosphere__veil,
@@ -1386,11 +1457,13 @@ export default {
 
 @media (prefers-reduced-motion: reduce) {
   .splash-logo,
-  .splash-welcome,
+  .splash-welcome__line,
   .clinic-setup__shell,
+  .clinic-setup__park-emblem,
   .clinic-setup__splash.phase-settle .splash-atmosphere {
     transition: opacity 0.12s ease !important;
     transform: none !important;
+    filter: none !important;
   }
 }
 .clinic-setup__header h1 {
