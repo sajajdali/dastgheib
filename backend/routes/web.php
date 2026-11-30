@@ -14,6 +14,8 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
     Route::domain($centralDomain)->group(function () {
         Route::prefix('central-api')->group(function () {
             Route::post('/login', [CentralAuthController::class, 'login'])->middleware('guest:central');
+            Route::get('/quick-login', [CentralAuthController::class, 'quickLoginStatus']);
+            Route::post('/quick-login', [CentralAuthController::class, 'quickLogin'])->middleware('guest:central');
             Route::post('/logout', [CentralAuthController::class, 'logout'])->middleware('central.admin');
             Route::get('/me', [CentralAuthController::class, 'me'])->middleware('central.admin');
 

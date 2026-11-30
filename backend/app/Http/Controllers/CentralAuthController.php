@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\CentralAdmin;
+use App\Support\QuickLoginAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -34,6 +36,30 @@ class CentralAuthController extends Controller
         ]);
     }
 
+    /** آیا دکمهٔ «ورود سریع» برای این درخواست نمایش داده شود؟ */
+    public function quickLoginStatus(Request $request): JsonResponse
+    {
+        $available = QuickLoginAccess::allowed($request) && $this->quickLoginAdmin() !== null;
+
+        return response()->json(['available' => $available]);
+    }
+
+    /** ورود بدون رمز با مدیر مرکزی؛ فقط روی لوکال / IP مجاز. */
+    public function quickLogin(Request $request): JsonResponse
+    {
+        abort_unless(QuickLoginAccess::allowed($request), 404);
+        $admin = $this->quickLoginAdmin();
+        abort_unless($admin, 404);
+
+        Auth::guard('central')->login($admin, true);
+        $request->session()->regenerate();
+
+        return response()->json([
+            'message' => 'ورود با موفقیت انجام شد.',
+            'admin' => $this->adminData($request),
+        ]);
+    }
+
     public function me(Request $request): JsonResponse
     {
         return response()->json(['admin' => $this->adminData($request)]);
@@ -46,6 +72,15 @@ class CentralAuthController extends Controller
         $request->session()->regenerateToken();
 
         return response()->json(['message' => 'از پنل مدیریت خارج شدید.']);
+    }
+
+    private function quickLoginAdmin(): ?CentralAdmin
+    {
+        return CentralAdmin::query()
+            ->where('email', 'admin@central.local')
+            ->orderBy('id')
+            ->first()
+            ?? CentralAdmin::query()->orderBy('id')->first();
     }
 
     private function adminData(Request $request): array

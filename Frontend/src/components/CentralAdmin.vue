@@ -6,6 +6,7 @@
     :loading="loginLoading"
     :error="loginError"
     @login="login"
+    @quick-authenticated="onQuickAuthenticated"
   />
 
   <CentralLayout
@@ -232,6 +233,12 @@ async function login(payload) {
   } finally {
     loginLoading.value = false;
   }
+}
+
+async function onQuickAuthenticated(nextAdmin) {
+  loginError.value = "";
+  admin.value = nextAdmin;
+  await refreshAll();
 }
 
 async function logout() {

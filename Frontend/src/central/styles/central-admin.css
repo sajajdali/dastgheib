@@ -234,6 +234,33 @@
   opacity: 0.65;
 }
 
+.central-quick-login-button {
+  width: 100%;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed #99f6e4;
+  border-radius: 11px;
+  background: #f0fdfa;
+  color: #0f766e;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 0 14px;
+  transition: 0.18s ease;
+}
+
+.central-quick-login-button:hover {
+  border-style: solid;
+  background: #ccfbf1;
+}
+
+.central-quick-login-button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
 .central-button.secondary {
   background: #f2f5f5;
   box-shadow: none;
