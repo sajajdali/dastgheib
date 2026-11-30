@@ -27,11 +27,13 @@
       <span class="cal-status-pill" :class="{ hot: holidayCount > 0 }">
         {{ holidayCount > 0 ? `${formatNumber(holidayCount)} روز تعطیل در این ماه` : "در این ماه تعطیل رسمی ثبت نشده" }}
       </span>
-      <span class="cal-status-note">تیک «تعطیل رسمی» بلافاصله ذخیره می‌شود؛ عنوان مناسبت را با دکمه ذخیره ثبت کنید.</span>
+      <span class="cal-status-note">تیک «تعطیل رسمی» بلافاصله و بدون رفرش ذخیره می‌شود؛ عنوان مناسبت را با دکمه ذخیره ثبت کنید.</span>
     </div>
 
-    <p v-if="error" class="central-error">{{ error }}</p>
-    <p v-if="message" class="central-message">{{ message }}</p>
+    <div class="cal-feedback" aria-live="polite">
+      <p v-if="error" class="central-error">{{ error }}</p>
+      <p v-else-if="message" class="central-message">{{ message }}</p>
+    </div>
 
     <section class="cal-panel">
       <div class="cal-grid">
@@ -39,22 +41,23 @@
           v-for="day in days"
           :key="day.day"
           class="cal-day"
-          :class="{ holiday: day.holiday, today: day.isToday }"
+          :class="{ holiday: day.holiday, today: day.isToday, saving: day.saving }"
         >
-          <header>
-            <div class="cal-day-meta">
-              <span class="cal-day-weekday">{{ day.weekday }}</span>
-              <span v-if="day.holiday" class="cal-holiday-flag">تعطیل</span>
-            </div>
+          <header class="cal-day-head">
+            <span class="cal-day-weekday">{{ day.weekday }}</span>
             <strong class="cal-day-num">{{ day.day.toLocaleString("fa-IR") }}</strong>
           </header>
+
+          <div class="cal-holiday-slot">
+            <div v-if="day.holiday" class="cal-holiday-banner">تعطیل رسمی</div>
+          </div>
+
           <input v-model="day.title" class="central-input" placeholder="عنوان مناسبت" />
           <label class="central-check" :class="{ 'cal-holiday-check': day.holiday }">
             <input
-              v-model="day.holiday"
+              :checked="day.holiday"
               type="checkbox"
-              :disabled="day.saving"
-              @change="saveHolidayFlag(day)"
+              @change="onHolidayToggle(day, $event)"
             />
             تعطیل رسمی
           </label>
@@ -63,7 +66,7 @@
             :class="{ 'cal-holiday-save': day.holiday }"
             type="button"
             :disabled="day.saving"
-            @click="save(day)"
+            @click="saveTitle(day)"
           >
             {{ day.saving ? "..." : "ذخیره عنوان" }}
           </button>
@@ -168,37 +171,38 @@ async function persist(day) {
   );
 }
 
-const save = async (day) => {
+const saveTitle = async (day) => {
+  if (day.saving) return;
   day.saving = true;
   error.value = "";
   message.value = "";
   try {
     await persist(day);
-    message.value = day.holiday
-      ? `روز ${day.day.toLocaleString("fa-IR")} به‌عنوان تعطیل ذخیره شد.`
-      : `روز ${day.day.toLocaleString("fa-IR")} ذخیره شد.`;
+    message.value = `عنوان روز ${day.day.toLocaleString("fa-IR")} ذخیره شد.`;
   } catch {
-    error.value = "ذخیره تعطیلی انجام نشد.";
+    error.value = "ذخیره عنوان انجام نشد.";
   } finally {
     day.saving = false;
   }
 };
 
-const saveHolidayFlag = async (day) => {
-  day.saving = true;
+/** In-place holiday toggle: mutate the existing day object only — no month reload, no checkbox disable flicker. */
+const onHolidayToggle = async (day, event) => {
+  const next = Boolean(event?.target?.checked);
+  const previous = day.holiday;
+  if (next === previous) return;
+
+  day.holiday = next;
   error.value = "";
+  // Keep layout stable: do not inject success banners on every tick.
   message.value = "";
-  const previous = !day.holiday;
+
   try {
     await persist(day);
-    message.value = day.holiday
-      ? `روز ${day.day.toLocaleString("fa-IR")} تعطیل رسمی شد.`
-      : `تعطیل بودن روز ${day.day.toLocaleString("fa-IR")} برداشته شد.`;
   } catch {
     day.holiday = previous;
+    if (event?.target) event.target.checked = previous;
     error.value = "ذخیره وضعیت تعطیل انجام نشد.";
-  } finally {
-    day.saving = false;
   }
 };
 
@@ -249,6 +253,12 @@ onMounted(load);
   font-weight: 700;
   line-height: 1.6;
 }
+.cal-feedback {
+  min-height: 0;
+}
+.cal-feedback:empty {
+  display: none;
+}
 .cal-panel {
   border: 1px solid var(--central-line, #dce6e3);
   border-radius: 14px;
@@ -270,50 +280,49 @@ onMounted(load);
   border-radius: 12px;
   background: linear-gradient(180deg, #fff, #fbfcfc);
 }
-.cal-day header {
+.cal-day-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   min-height: 30px;
 }
-.cal-day-meta {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1;
-}
 .cal-day-num {
   flex: none;
   font-size: 16px;
   font-weight: 900;
   color: var(--central-ink, #14221f);
+  line-height: 1;
 }
 .cal-day-weekday {
+  min-width: 0;
   color: var(--central-muted, #6f8480);
   font-size: 11px;
   font-weight: 800;
+  line-height: 1.2;
   white-space: nowrap;
 }
-.cal-holiday-flag {
-  display: inline-flex;
+.cal-holiday-slot {
+  min-height: 26px;
+}
+.cal-holiday-banner {
+  display: flex;
   align-items: center;
-  flex: none;
-  min-height: 22px;
-  padding: 0 8px;
-  border-radius: 7px;
+  justify-content: center;
+  width: 100%;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
   background: #dc2626;
   color: #fff;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 900;
-  line-height: 1;
-  white-space: nowrap;
+  letter-spacing: -0.01em;
 }
 .cal-day.holiday {
   border: 2px solid #dc2626;
   background:
-    linear-gradient(180deg, rgba(220, 38, 38, 0.14), rgba(254, 242, 242, 0.97) 45%, #fff7f7);
+    linear-gradient(180deg, rgba(220, 38, 38, 0.12), rgba(254, 242, 242, 0.98) 48%, #fff7f7);
   box-shadow: inset 4px 0 0 #b91c1c;
 }
 .cal-day.holiday .cal-day-num {
@@ -351,7 +360,7 @@ onMounted(load);
 .cal-day.today.holiday {
   box-shadow:
     inset 4px 0 0 #b91c1c,
-    inset 0 0 0 2px rgba(185, 28, 28, 0.45);
+    inset 0 0 0 2px rgba(185, 28, 28, 0.4);
 }
 .cal-day .central-input {
   min-height: 34px;
