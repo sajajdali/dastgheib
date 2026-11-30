@@ -1299,7 +1299,8 @@ export default {
 .profile-block__head,
 .payment-card__head {
   display: grid;
-  gap: 6px;
+  grid-auto-flow: row;
+  gap: 10px;
   align-content: start;
 }
 .entity-card__head strong,
@@ -1307,7 +1308,8 @@ export default {
 .payment-card__head strong,
 .roles-box__head strong {
   display: block;
-  font-size: 0.98rem;
+  font-size: 1rem;
+  font-weight: 700;
   line-height: 1.35;
   color: var(--cs-ink);
 }
@@ -1318,14 +1320,15 @@ export default {
 .empty-hint {
   display: block;
   color: var(--cs-muted);
-  font-size: 0.82rem;
-  line-height: 1.55;
+  font-size: 0.84rem;
+  font-weight: 400;
+  line-height: 1.6;
   margin: 0;
 }
 .payment-card__head {
-  padding-bottom: 2px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--cs-line);
-  margin-bottom: 2px;
+  margin-bottom: 4px;
 }
 .entity-grid {
   display: grid;
