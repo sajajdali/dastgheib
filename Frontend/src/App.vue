@@ -516,6 +516,26 @@ import IncomingCallStack from "./components/incoming-call/IncomingCallStack.vue"
 import PatientProfilePhotoUploader from "./components/PatientProfilePhotoUploader.vue";
 import { startPresence, stopPresence } from "./services/presence";
 
+const DEFAULT_DOCUMENT_TITLE = "نرم افزار مدیریت فرمان سلاک طب";
+const DEFAULT_FAVICON_PNG = "/favicon.png";
+const DEFAULT_FAVICON_ICO = "/favicon.ico";
+const DEFAULT_APPLE_TOUCH_ICON = "/apple-touch-icon.png";
+
+const ensureFaviconLink = (rel, attrs = {}) => {
+  let link = document.head.querySelector(`link[data-app-favicon="${rel}"]`);
+  if (!link) {
+    link = document.createElement("link");
+    link.setAttribute("data-app-favicon", rel);
+    link.rel = rel;
+    document.head.appendChild(link);
+  }
+  Object.entries(attrs).forEach(([key, value]) => {
+    if (value == null || value === "") link.removeAttribute(key);
+    else link.setAttribute(key, value);
+  });
+  return link;
+};
+
 const centralDomains = (import.meta.env.VITE_CENTRAL_DOMAINS || "localhost,127.0.0.1,admin.s8n.ir")
   .split(",")
   .map((domain) => domain.trim().toLowerCase())
@@ -647,6 +667,8 @@ export default {
     window.addEventListener("app:storage-full", this.handleStorageFull);
     window.addEventListener("app:subscription-expired", this.handleSubscriptionExpired);
     window.addEventListener("app:open-appointments-timeline", this.handleOpenAppointmentsTimelineEvent);
+    window.addEventListener("app:clinic-branding", this.handleClinicBranding);
+    this.syncDocumentBranding();
     if (this.surveyToken) {
       this.authLoading = false;
       return;
@@ -682,6 +704,7 @@ export default {
     window.removeEventListener("app:storage-full", this.handleStorageFull);
     window.removeEventListener("app:subscription-expired", this.handleSubscriptionExpired);
     window.removeEventListener("app:open-appointments-timeline", this.handleOpenAppointmentsTimelineEvent);
+    window.removeEventListener("app:clinic-branding", this.handleClinicBranding);
     window.removeEventListener("popstate", this.handleBrowserBack);
     window.removeEventListener("beforeunload", this.handleBeforeUnload);
     window.removeEventListener("online", this.handleBrowserOnline);
@@ -710,6 +733,13 @@ export default {
 
       }
 
+    },
+
+    user: {
+      deep: true,
+      handler() {
+        this.syncDocumentBranding();
+      },
     },
 
     currentPage(newPage) {
@@ -1080,10 +1110,76 @@ export default {
       return Number(value || 0).toLocaleString("fa-IR");
     },
 
+    handleClinicBranding(event) {
+      const detail = event?.detail || {};
+      if (!this.user?.tenant) {
+        this.syncDocumentBranding({
+          clinic_name: detail.clinic_name,
+          clinic_logo: detail.clinic_logo,
+        });
+        return;
+      }
+      this.user = {
+        ...this.user,
+        tenant: {
+          ...this.user.tenant,
+          clinic_name: detail.clinic_name != null ? String(detail.clinic_name).trim() : this.user.tenant.clinic_name,
+          clinic_logo: detail.clinic_logo != null
+            ? (String(detail.clinic_logo).trim() || null)
+            : this.user.tenant.clinic_logo,
+        },
+      };
+      this.syncDocumentBranding();
+    },
+
+    syncDocumentBranding(override = null) {
+      if (this.surveyToken) return;
+
+      if (this.isCentralApp) {
+        document.title = DEFAULT_DOCUMENT_TITLE;
+        this.syncFavicon(null);
+        return;
+      }
+
+      const tenant = this.user?.tenant || {};
+      const clinicName = String(override?.clinic_name ?? tenant.clinic_name ?? "").trim();
+      const clinicLogo = String(override?.clinic_logo ?? tenant.clinic_logo ?? "").trim();
+
+      document.title = clinicName || DEFAULT_DOCUMENT_TITLE;
+      this.syncFavicon(clinicLogo || null);
+    },
+
+    syncFavicon(logoUrl) {
+      const href = logoUrl || DEFAULT_FAVICON_PNG;
+      const icoHref = logoUrl || DEFAULT_FAVICON_ICO;
+      const appleHref = logoUrl || DEFAULT_APPLE_TOUCH_ICON;
+
+      ensureFaviconLink("icon-png", {
+        rel: "icon",
+        type: logoUrl ? undefined : "image/png",
+        sizes: logoUrl ? undefined : "32x32",
+        href,
+      });
+      ensureFaviconLink("icon-ico", {
+        rel: "icon",
+        sizes: logoUrl ? undefined : "any",
+        href: icoHref,
+      });
+      ensureFaviconLink("apple-touch-icon", {
+        rel: "apple-touch-icon",
+        href: appleHref,
+      });
+
+      // Keep static index.html icons from fighting the clinic logo.
+      document.head.querySelectorAll('link[rel="icon"]:not([data-app-favicon]), link[rel="apple-touch-icon"]:not([data-app-favicon])')
+        .forEach((link) => { link.remove(); });
+    },
+
     async checkAuth() {
       try {
         const { data } = await axios.get("/api/auth/user");
         this.user = data.user;
+        this.syncDocumentBranding();
         if (this.subscriptionExpired) {
           stopPresence();
           return;
@@ -1107,6 +1203,7 @@ export default {
           console.error("خطا در بررسی ورود", error);
         }
         this.user = null;
+        this.syncDocumentBranding();
       } finally {
         this.authLoading = false;
       }
@@ -1114,6 +1211,7 @@ export default {
 
     async handleAuthenticated(user) {
       this.user = user;
+      this.syncDocumentBranding();
       if (this.subscriptionExpired) {
         this.authLoading = false;
         stopPresence();
@@ -1161,13 +1259,20 @@ export default {
       this.isDark = Boolean(dark);
     },
 
-    handleClinicSetupCompleted() {
+    async handleClinicSetupCompleted() {
       if (this.user?.tenant) {
         this.user = {
           ...this.user,
           tenant: { ...this.user.tenant, clinic_setup_completed: true },
         };
       }
+      try {
+        const { data } = await axios.get("/api/auth/user");
+        if (data?.user) this.user = data.user;
+      } catch (error) {
+        console.error("به‌روزرسانی عنوان پس از نصب اولیه انجام نشد.", error);
+      }
+      this.syncDocumentBranding();
       this.currentPage = null;
       startPresence(this.user);
       this.loadAttendanceStatus();

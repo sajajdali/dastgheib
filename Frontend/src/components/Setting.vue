@@ -1913,6 +1913,12 @@ const handleLogoUpload = async (event) => {
       const { data } = await axios.post('/api/settings/company-logo', formData);
       company.value.logoUrl = data.logo || '';
       satisfactionSaveMessage.value = data.message || 'لوگوی مجموعه ذخیره شد.';
+      window.dispatchEvent(new CustomEvent('app:clinic-branding', {
+        detail: {
+          clinic_name: company.value.name || '',
+          clinic_logo: company.value.logoUrl || '',
+        },
+      }));
     } catch (error) {
       await Swal.fire({ icon:'error', title:'آپلود لوگو انجام نشد', text:error.response?.data?.message || 'فایل لوگو معتبر نیست.' });
     }
@@ -2223,6 +2229,12 @@ const saveInternalSettings = async (showMessage = true) => {
       if (showMessage) {
         Swal.fire({ icon: "success", title: "موفقیت آمیز", text: data.message, timer: 2000, showConfirmButton: false });
       }
+      window.dispatchEvent(new CustomEvent('app:clinic-branding', {
+        detail: {
+          clinic_name: company.value.name || '',
+          clinic_logo: company.value.logoUrl || '',
+        },
+      }));
       await fetchSettings();
       return true;
     } else {

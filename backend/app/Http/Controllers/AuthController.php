@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\Tenant;
 use App\Models\Doctor;
 use App\Models\Staff;
@@ -231,9 +232,13 @@ class AuthController extends Controller
                 ->all();
             $legacyModules = is_array(tenant('module_ids')) ? tenant('module_ids') : [];
 
+            $clinicLogo = trim((string) AppSetting::getByKey('company_logo', ''));
+
             $tenantData = [
                 'id' => tenant('id'),
                 'name' => $tenant->name ?? tenant('id'),
+                'clinic_name' => AppSetting::clinicName(),
+                'clinic_logo' => $clinicLogo !== '' ? $clinicLogo : null,
                 'status' => $tenant->status ?? 'active',
                 'ai_assistant_enabled' => $tenant->assistantEnabled(),
                 'module_ids' => Tenant::withBaseModules([

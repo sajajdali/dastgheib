@@ -491,7 +491,7 @@
       :disabled="saving"
       @click="declineWizard"
     >
-      نیازی به ویزارد ندارم
+      نیازی به نصب اولیه ندارم
     </button>
   </section>
 </template>
@@ -1109,8 +1109,17 @@ export default {
       }
       return deepNormalizeDigits(payload)
     },
+    emitClinicBranding() {
+      window.dispatchEvent(new CustomEvent('app:clinic-branding', {
+        detail: {
+          clinic_name: this.company.name || '',
+          clinic_logo: this.company.logo || '',
+        },
+      }))
+    },
     async saveInternal(extra = {}) {
       await axios.post('/api/settings/internal', this.baseInternalPayload(extra))
+      this.emitClinicBranding()
     },
     async onLogoChange(event) {
       const file = event.target.files?.[0]
@@ -1121,6 +1130,7 @@ export default {
         const { data } = await axios.post('/api/settings/company-logo', form)
         this.company.logo = data.logo || this.company.logo
         this.message = 'لوگو ذخیره شد.'
+        this.emitClinicBranding()
       } catch (error) {
         this.error = error.response?.data?.message || 'آپلود لوگو انجام نشد.'
       } finally {
