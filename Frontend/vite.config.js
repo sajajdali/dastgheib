@@ -38,7 +38,11 @@ export default defineConfig(({ mode }) => {
   return {
   plugins: [
     vue(),
-    vueDevTools(),
+    // Keep DevTools available in the browser extension, but hide the floating
+    // inspector / anchor badge that sits on top of the local Vite UI.
+    vueDevTools({
+      componentInspector: false,
+    }),
     mode === 'production' && {
       name: 'production-same-origin-api',
       enforce: 'pre',

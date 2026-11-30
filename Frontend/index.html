@@ -8,6 +8,17 @@
     <style>
       /* حالت شب از همان لحظهٔ اول (قبل از بارگذاری برنامه) تا صفحهٔ سفید دیده نشود */
       html.dark-boot, html.dark-boot body { background: #121417; color: #e8eaed; }
+      /* Hide Vite Vue DevTools floating inspector / anchor badge in local UI */
+      #__vue-devtools-container__,
+      .vue-devtools__anchor,
+      .vue-devtools-frame,
+      [data-v-inspector-container],
+      button[data-v-inspector],
+      .vite-plugin-vue-inspector-container {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
     </style>
     <script>
       try { if (localStorage.getItem('darkMode') === 'true') document.documentElement.classList.add('dark-boot'); } catch (e) {}
