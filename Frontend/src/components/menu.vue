@@ -9,17 +9,18 @@
         :class="{
           active: currentPage === item.value || (item.value === 'Peygiri' && currentPage === 'ServiceFollowups')
         }"
-        :title="item.value === 'Anbar' && notificationCounts.Anbar > 0 ? `${formatBadgeCount(notificationCounts.Anbar)} کالا با هشدار موجودی` : null"
+        :title="menuBadgeTitle(item)"
         @click="select(item.value)"
       >
         <div class="menu-dot"></div>
         <span>{{ item.label }}</span>
         <span
-          v-if="item.value !== 'Vaghtdahi' && item.value !== 'Photos' && notificationCounts[item.value] > 0"
+          v-if="item.value !== 'Photos' && visibleMenuBadgeCount(item) > 0"
           class="notification-badge"
-          :aria-label="`${notificationCounts[item.value]} مورد سررسید شده`"
+          :class="{ 'doctor-note-badge': item.value === 'Vaghtdahi' }"
+          :aria-label="menuBadgeAriaLabel(item)"
         >
-          {{ formatBadgeCount(notificationCounts[item.value]) }}
+          {{ formatBadgeCount(visibleMenuBadgeCount(item)) }}
         </span>
       </li>
 
@@ -57,7 +58,7 @@
             @click="selectOverflow(item.value)"
           >
             <span>{{ item.label }}</span>
-            <b v-if="notificationCounts[item.value] > 0">{{ formatBadgeCount(notificationCounts[item.value]) }}</b>
+            <b v-if="visibleMenuBadgeCount(item) > 0">{{ formatBadgeCount(visibleMenuBadgeCount(item)) }}</b>
           </button>
         </div>
       </li>
@@ -80,6 +81,7 @@
 
 <script>
 import { canOpenPage } from '../utils/access'
+import { subscribeAppointmentNoteChanges } from '../services/presence'
 
 const API = '/api'
 const INVENTORY_ZERO_NOTIFICATIONS_KEY = 'inventory_zero_stock_notifs_v1'
@@ -111,12 +113,15 @@ export default {
   data() {
     return {
       notificationCounts: { Peygiri: 0, dermatracker: 0, Ticket: 0, Notif: 0, Anbar: 0, Vaghtdahi: 0, HRtimes: 0, Payroll: 0, Gozaresh: 0, ActivityLogs: 0 },
+      doctorNoteUnreadCount: 0,
+      doctorNoteUnreadKeys: new Set(),
       notificationTimer: null,
       inventoryZeroCount: 0,
       inventoryLowStockCount: 0,
       followupCampaigns: [],
       followupCampaignsRequest: null,
       overflowOpen: false,
+      unsubscribeDoctorNoteChanges: null,
       // چند گزینهٔ اصلی در عرض فعلی منو جا می‌شود؛ بقیه به «بیشتر» می‌روند تا منو در گوشی بیرون نزند.
       primaryCapacity: 8,
       items: [
@@ -173,7 +178,7 @@ export default {
     },
 
     overflowNotificationCount() {
-      return this.overflowItems.reduce((sum, item) => sum + Number(this.notificationCounts[item.value] || 0), 0)
+      return this.overflowItems.reduce((sum, item) => sum + Number(this.visibleMenuBadgeCount(item) || 0), 0)
     }
   },
 
@@ -182,6 +187,8 @@ export default {
     this.notificationTimer = window.setInterval(this.refreshNotificationCounts, 60000)
     window.addEventListener('storage', this.refreshNotificationCounts)
     window.addEventListener('app:notifications-changed', this.refreshNotificationCounts)
+    window.addEventListener('app:doctor-note-unread', this.handleDoctorNoteUnreadEvent)
+    this.unsubscribeDoctorNoteChanges = subscribeAppointmentNoteChanges(this.handleRealtimeDoctorNoteBadge)
     document.addEventListener('pointerdown', this.closeOverflowOnOutsidePointer, true)
     this.measurePrimaryCapacity()
     if (window.ResizeObserver) {
@@ -198,10 +205,98 @@ export default {
     window.clearInterval(this.notificationTimer)
     window.removeEventListener('storage', this.refreshNotificationCounts)
     window.removeEventListener('app:notifications-changed', this.refreshNotificationCounts)
+    window.removeEventListener('app:doctor-note-unread', this.handleDoctorNoteUnreadEvent)
+    this.unsubscribeDoctorNoteChanges?.()
     document.removeEventListener('pointerdown', this.closeOverflowOnOutsidePointer, true)
   },
 
   methods: {
+    visibleMenuBadgeCount(item) {
+      if (!item?.value || item.value === 'Photos') return 0
+      if (item.value === 'Vaghtdahi') return Number(this.doctorNoteUnreadCount || 0)
+      return Number(this.notificationCounts[item.value] || 0)
+    },
+    menuBadgeTitle(item) {
+      const count = this.visibleMenuBadgeCount(item)
+      if (!count) return null
+      if (item.value === 'Anbar') return `${this.formatBadgeCount(count)} کالا با هشدار موجودی`
+      if (item.value === 'Ticket') return `${this.formatBadgeCount(count)} تیکت سررسیدشده`
+      if (item.value === 'Vaghtdahi') return `${this.formatBadgeCount(count)} پیام جدید پزشک در وقت‌دهی`
+      return null
+    },
+    menuBadgeAriaLabel(item) {
+      const count = this.visibleMenuBadgeCount(item)
+      if (item.value === 'Vaghtdahi') return `${count} پیام جدید پزشک`
+      if (item.value === 'Ticket') return `${count} تیکت سررسیدشده`
+      return `${count} مورد سررسید شده`
+    },
+    canSeeDoctorNoteMenuBadge() {
+      return !this.roles.some(role => /پزشک|doctor/i.test(String(role)))
+        && this.permissions.includes('appointments.notes.view')
+    },
+    syncDoctorNoteUnreadCount(keys) {
+      const next = new Set(
+        (Array.isArray(keys) ? keys : [...(keys || [])])
+          .map(key => String(key || '').trim())
+          .filter(Boolean)
+      )
+      this.doctorNoteUnreadKeys = next
+      this.doctorNoteUnreadCount = next.size
+    },
+    handleDoctorNoteUnreadEvent(event) {
+      if (!this.canSeeDoctorNoteMenuBadge()) {
+        this.syncDoctorNoteUnreadCount([])
+        return
+      }
+      if (Array.isArray(event?.detail?.appointment_keys)) {
+        this.syncDoctorNoteUnreadCount(event.detail.appointment_keys)
+        return
+      }
+      if (Number.isFinite(Number(event?.detail?.count))) {
+        this.doctorNoteUnreadCount = Math.max(0, Number(event.detail.count))
+      }
+    },
+    handleRealtimeDoctorNoteBadge(event) {
+      if (!this.canSeeDoctorNoteMenuBadge()) return
+      const key = String(event?.appointment_key || '').trim()
+      if (!key) return
+      const next = new Set(this.doctorNoteUnreadKeys || [])
+      if (event?.doctor_note_unread) next.add(key)
+      else next.delete(key)
+      this.syncDoctorNoteUnreadCount(next)
+    },
+    async countUnreadDoctorNotes() {
+      if (!this.canSeeDoctorNoteMenuBadge()) return 0
+      try {
+        const response = await fetch(`${API}/appointment-notes/unread-count`, { headers: { Accept: 'application/json' } })
+        if (!response.ok) throw new Error('doctor note unread request failed')
+        const data = await response.json()
+        this.syncDoctorNoteUnreadCount(data.appointment_keys || [])
+        return Number(data.unread_count || this.doctorNoteUnreadCount || 0)
+      } catch {
+        return this.doctorNoteUnreadCount
+      }
+    },
+    isTicketDueForAttention(ticket) {
+      const status = String(ticket?.status || '').trim()
+      if (status === 'done') return false
+      if (status === 'expired') return true
+      if (status !== 'active') return false
+
+      const date = this.normalizeDigits(ticket?.date)
+      if (!date) return false
+      const jalaliToday = this.jalaliToday()
+      const gregorianToday = this.gregorianToday()
+      if (date === jalaliToday || date === gregorianToday) return true
+      // Jalali and Gregorian yyyy-mm-dd compare lexicographically when zero-padded.
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        if (date.includes('-') && Number(date.slice(0, 4)) > 1500) {
+          return date <= gregorianToday
+        }
+        return date <= jalaliToday
+      }
+      return false
+    },
     // عرض تقریبی هر گزینه ~۸۶px (موبایل ~۷۴px) و دکمهٔ «بیشتر» ~۵۲px.
     measurePrimaryCapacity() {
       const width = this.$el?.clientWidth || window.innerWidth
@@ -425,27 +520,14 @@ export default {
       }
     },
     localTodayTicketCount() {
-      const jalaliToday = this.jalaliToday()
-      const gregorianToday = this.gregorianToday()
-      return this.readTicketState().tickets
-        .filter(ticket => {
-          const date = this.normalizeDigits(ticket.date)
-          return (ticket.status === 'active' && (date === jalaliToday || date === gregorianToday)) || ticket.status === 'expired'
-        }).length
+      return this.readTicketState().tickets.filter(ticket => this.isTicketDueForAttention(ticket)).length
     },
     async countTodayTickets() {
-      const jalaliToday = this.jalaliToday()
-      const gregorianToday = this.gregorianToday()
-
       try {
         const response = await fetch(`${API}/tickets`, { headers: { Accept: 'application/json' } })
         if (!response.ok) throw new Error('tickets request failed')
         const data = await response.json()
-        return (Array.isArray(data) ? data : [])
-          .filter(ticket => {
-            const date = this.normalizeDigits(ticket.date)
-            return (ticket.status === 'active' && (date === jalaliToday || date === gregorianToday)) || ticket.status === 'expired'
-          }).length
+        return (Array.isArray(data) ? data : []).filter(ticket => this.isTicketDueForAttention(ticket)).length
       } catch {
         return this.localTodayTicketCount()
       }
@@ -912,6 +994,10 @@ export default {
       }
     },
     async refreshNotificationCounts() {
+      // Doctor-chat badge is independent of leads permissions: any secretary-like
+      // user with notes.view should see وقت‌دهی attention without opening booking.
+      await this.countUnreadDoctorNotes()
+
       // اعلان‌ها و نشان‌های منو بخشی از «سرنخ‌ها» هستند: غیرفعال ⇒ هیچ نشانی،
       // «مرتبط با خود» ⇒ نشان پیگیری فقط از موارد همین کاربر (فیلترشده روی سرور).
       if (!this.permissions.includes('leads.view')) {
@@ -925,7 +1011,8 @@ export default {
           if (!response.ok) return
           const feed = await response.json()
           this.notificationCounts.Peygiri = (feed.followups?.today || []).length
-          this.notificationCounts.Ticket = (feed.tickets || []).length
+          this.notificationCounts.Ticket = (Array.isArray(feed.tickets) ? feed.tickets : [])
+            .filter(ticket => this.isTicketDueForAttention(ticket)).length
           this.notificationCounts.dermatracker = (feed.beauty || []).length
           this.notificationCounts.Notif = this.notificationCounts.Peygiri + this.notificationCounts.Ticket + this.notificationCounts.dermatracker
         } catch {
@@ -1117,6 +1204,10 @@ export default {
 }
 
 .menu-item.active .notification-badge { border-color: #318dfd; }
+.notification-badge.doctor-note-badge {
+  background: linear-gradient(145deg, #38bdf8, #2563eb);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.42);
+}
 
 @keyframes notification-pop {
   from { opacity: 0; transform: scale(0.45); }

@@ -4225,6 +4225,7 @@ export default {
       const wasUnread = this.doctorNoteUnreadSnapshot.has(key);
       if (unread) this.doctorNoteUnreadSnapshot.add(key);
       else this.doctorNoteUnreadSnapshot.delete(key);
+      this.emitDoctorNoteUnreadToMenu();
 
       const month = key.split('|')[0];
       delete this.monthDaysCache[month];
@@ -4240,6 +4241,14 @@ export default {
       if (this.doctorNoteModalOpen && this.appointmentNoteKey() === key) {
         this.loadDoctorNoteMessages();
       }
+    },
+
+    emitDoctorNoteUnreadToMenu() {
+      if (!this.canSeeDoctorNoteAlert) return;
+      const appointment_keys = [...(this.doctorNoteUnreadSnapshot || [])];
+      window.dispatchEvent(new CustomEvent('app:doctor-note-unread', {
+        detail: { count: appointment_keys.length, appointment_keys },
+      }));
     },
 
     applyRealtimeAppointmentChange(event) {
@@ -7750,7 +7759,10 @@ export default {
             row._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, row, rowIndex);
           });
         });
-        const nextUnreadKeys = new Set();
+        const monthPrefix = `${targetMonth}|`;
+        const nextUnreadKeys = new Set(
+          [...(this.doctorNoteUnreadSnapshot || [])].filter(key => !String(key).startsWith(monthPrefix))
+        );
         this.days.forEach(day => {
           day.rows.forEach(row => {
             if (row.doctorNoteUnread) nextUnreadKeys.add(this.appointmentNoteKey(row));
@@ -7760,6 +7772,7 @@ export default {
         if (this.doctorNoteUnreadInitialized && hasNewUnreadDoctorNote && this.canSeeDoctorNoteAlert) this.playDoctorNoteBell();
         this.doctorNoteUnreadSnapshot = nextUnreadKeys;
         this.doctorNoteUnreadInitialized = true;
+        this.emitDoctorNoteUnreadToMenu();
         this.monthDaysCache[targetMonth] = this.days;
 
       } catch (e) {
@@ -10038,6 +10051,7 @@ this.calculateFinalAmount(row)
         const key = this.appointmentNoteKey();
         if (this.activeDoctorNoteRow.doctorNoteUnread) this.doctorNoteUnreadSnapshot.add(key);
         else this.doctorNoteUnreadSnapshot.delete(key);
+        this.emitDoctorNoteUnreadToMenu();
         this.scrollDoctorNoteChat();
       } catch (error) {
         console.error(error);

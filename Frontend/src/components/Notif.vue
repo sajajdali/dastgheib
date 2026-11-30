@@ -130,6 +130,14 @@ export default {
       return date === this.gregorianToday() || date === this.jalaliToday()
     },
 
+    isPastTicketDate(value) {
+      const date = this.normalizeDigits(value)
+      if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false
+      if (this.isTodayDate(date)) return false
+      if (Number(date.slice(0, 4)) > 1500) return date < this.gregorianToday()
+      return date < this.jalaliToday()
+    },
+
     isTodayAppointment(appointment) {
       const current = this.currentJalaliParts()
       return String(appointment?.month || "") === `${current.year}-${String(current.month).padStart(2, "0")}`
@@ -1318,7 +1326,7 @@ export default {
         })
 
       tickets
-        .filter(ticket => ticket.status === "expired")
+        .filter(ticket => ticket.status === "expired" || (ticket.status === "active" && this.isPastTicketDate(ticket.date)))
         .forEach((ticket) => {
           const subject = ticket.subject || "تیکت بدون موضوع"
 

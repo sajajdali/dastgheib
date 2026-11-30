@@ -340,6 +340,7 @@ export default defineComponent({
         const response = await fetch("/api/tickets", { headers: { Accept: "application/json" } });
         if (!response.ok) throw new Error("دریافت تیکت‌ها انجام نشد");
         const all = await response.json();
+        await this.expirePastDueActiveTickets(all);
         this.tickets = all.filter(ticket => ticket.status === "active");
         this.doneTickets = all.filter(ticket => ticket.status === "done");
         this.expiredTickets = all.filter(ticket => ticket.status === "expired");
@@ -351,6 +352,26 @@ export default defineComponent({
         this.doneTickets = Array.isArray(state.doneTickets) ? state.doneTickets : [];
         this.expiredTickets = Array.isArray(state.expiredTickets) ? state.expiredTickets : [];
       }
+    },
+
+    async expirePastDueActiveTickets(all) {
+      const pastDue = (Array.isArray(all) ? all : [])
+        .filter(ticket => ticket.status === "active" && this.isExpired(ticket.date));
+      if (!pastDue.length) return;
+
+      await Promise.all(pastDue.map(async (ticket) => {
+        try {
+          const response = await fetch(`/api/tickets/${ticket.id}`, {
+            method: "PATCH",
+            headers: { Accept: "application/json", "Content-Type": "application/json" },
+            body: JSON.stringify({ status: "expired" }),
+          });
+          if (!response.ok) return;
+          ticket.status = "expired";
+        } catch {
+          // Keep local list usable even if one expire PATCH fails.
+        }
+      }));
     },
 
     async loadStaffOptions() {

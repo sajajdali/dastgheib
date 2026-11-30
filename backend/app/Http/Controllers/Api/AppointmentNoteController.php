@@ -10,6 +10,29 @@ use Illuminate\Support\Facades\Storage;
 
 class AppointmentNoteController extends Controller
 {
+    public function unreadCount(Request $request)
+    {
+        if ($this->isDoctor($request)) {
+            return response()->json([
+                'unread_count' => 0,
+                'appointment_keys' => [],
+            ]);
+        }
+
+        $keys = AppointmentNoteMessage::query()
+            ->where('requires_secretary_attention', true)
+            ->whereNull('secretary_seen_at')
+            ->distinct()
+            ->orderBy('appointment_key')
+            ->pluck('appointment_key')
+            ->values();
+
+        return response()->json([
+            'unread_count' => $keys->count(),
+            'appointment_keys' => $keys,
+        ]);
+    }
+
     public function index(Request $request)
     {
         $data = $request->validate(['appointment_key' => ['required', 'string', 'max:190']]);

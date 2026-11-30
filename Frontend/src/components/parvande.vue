@@ -1791,14 +1791,30 @@
               <figure :class="{ empty: !activeBeforeAfterPair.before }">
                 <b>قبل</b>
                 <a v-if="activeBeforeAfterPair.before" :href="mediaDownloadUrl(activeBeforeAfterPair.before)" class="compare-download-btn" title="دانلود عکس قبل" download>↓ دانلود</a>
-                <LoadingImage v-if="activeBeforeAfterPair.before" :src="activeBeforeAfterPair.before.url" :alt="activeBeforeAfterPair.before.original_name || 'عکس قبل'" fit="contain" dark show-label />
+                <LoadingImage
+                  v-if="activeBeforeAfterPair.before"
+                  :key="`compare-before-${activeBeforeAfterPair.before.id}`"
+                  :src="cachedBeforeAfterSrc(activeBeforeAfterPair.before)"
+                  :alt="activeBeforeAfterPair.before.original_name || 'عکس قبل'"
+                  fit="contain"
+                  dark
+                  show-label
+                />
                 <span v-if="!activeBeforeAfterPair.before" class="compare-missing-message">عکس قبل برای نمای «{{ activeBeforeAfterPair.angle || 'بدون عنوان' }}» آپلود نشده است.</span>
                 <button v-if="!activeBeforeAfterPair.before" type="button" class="compare-upload-missing" @click="goUploadMissingComparePhoto(activeBeforeAfterPair, 'before')">ورود به گالری برای آپلود</button>
               </figure>
               <figure :class="{ empty: !activeBeforeAfterPair.after }">
                 <b>بعد</b>
                 <a v-if="activeBeforeAfterPair.after" :href="mediaDownloadUrl(activeBeforeAfterPair.after)" class="compare-download-btn" title="دانلود عکس بعد" download>↓ دانلود</a>
-                <LoadingImage v-if="activeBeforeAfterPair.after" :src="activeBeforeAfterPair.after.url" :alt="activeBeforeAfterPair.after.original_name || 'عکس بعد'" fit="contain" dark show-label />
+                <LoadingImage
+                  v-if="activeBeforeAfterPair.after"
+                  :key="`compare-after-${activeBeforeAfterPair.after.id}`"
+                  :src="cachedBeforeAfterSrc(activeBeforeAfterPair.after)"
+                  :alt="activeBeforeAfterPair.after.original_name || 'عکس بعد'"
+                  fit="contain"
+                  dark
+                  show-label
+                />
                 <span v-if="!activeBeforeAfterPair.after" class="compare-missing-message">عکس بعد برای نمای «{{ activeBeforeAfterPair.angle || 'بدون عنوان' }}» آپلود نشده است.</span>
                 <button v-if="!activeBeforeAfterPair.after" type="button" class="compare-upload-missing" @click="goUploadMissingComparePhoto(activeBeforeAfterPair, 'after')">ورود به گالری برای آپلود</button>
               </figure>
@@ -2129,6 +2145,8 @@ export default {
       beforeAfterCompareLoading: false,
       beforeAfterCompareItems: [],
       beforeAfterCompareIndex: 0,
+      beforeAfterImageCache: {},
+      beforeAfterImageCachePending: {},
       profilePhotoUploading: false,
       profileCrop: {
         open: false,
@@ -2708,6 +2726,7 @@ export default {
 
   beforeUnmount() {
     if (this.fileNumberCheckTimer) clearTimeout(this.fileNumberCheckTimer)
+    this.clearBeforeAfterImageCache()
   },
 
   watch: {
@@ -2743,7 +2762,17 @@ export default {
           this.$nextTick(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
         } else if (request) this.openRequestedPatientProfile(request)
       }
-    }
+    },
+    beforeAfterCompareIndex() {
+      this.warmBeforeAfterCompareCache()
+    },
+    beforeAfterPairs() {
+      this.warmBeforeAfterCompareCache()
+    },
+    showBeforeAfterCompare(open) {
+      if (open) this.warmBeforeAfterCompareCache()
+      else this.clearBeforeAfterImageCache()
+    },
   },
 
   methods: {
@@ -3781,6 +3810,7 @@ export default {
     async openBeforeAfterCompare() {
       if (!this.activeMediaPatient?.id || this.beforeAfterCompareLoading) return
 
+      this.clearBeforeAfterImageCache()
       this.showBeforeAfterCompare = true
       this.beforeAfterCompareLoading = true
       try {
@@ -3789,6 +3819,8 @@ export default {
         if (!res.ok) throw new Error(data.message || 'دریافت عکس‌ها انجام نشد')
         this.beforeAfterCompareItems = data.media || []
         this.beforeAfterCompareIndex = 0
+        await this.$nextTick()
+        this.warmBeforeAfterCompareCache()
       } catch (error) {
         console.error(error)
         this.beforeAfterCompareItems = []
@@ -3800,6 +3832,81 @@ export default {
 
     closeBeforeAfterCompare() {
       this.showBeforeAfterCompare = false
+      this.clearBeforeAfterImageCache()
+    },
+
+    beforeAfterCacheKey(item) {
+      if (!item) return ''
+      return String(item.id || item.url || '')
+    },
+
+    cachedBeforeAfterSrc(item) {
+      if (!item?.url) return ''
+      const key = this.beforeAfterCacheKey(item)
+      return this.beforeAfterImageCache[key] || item.url
+    },
+
+    warmBeforeAfterCompareCache() {
+      if (!this.showBeforeAfterCompare || this.beforeAfterCompareLoading) return
+      const pairs = this.beforeAfterPairs || []
+      if (!pairs.length) return
+      const indexes = [this.beforeAfterCompareIndex, this.beforeAfterCompareIndex - 1, this.beforeAfterCompareIndex + 1]
+      indexes.forEach((index) => {
+        const pair = pairs[index]
+        if (!pair) return
+        this.ensureBeforeAfterImageCached(pair.before)
+        this.ensureBeforeAfterImageCached(pair.after)
+      })
+    },
+
+    ensureBeforeAfterImageCached(item) {
+      if (!item?.url) return Promise.resolve('')
+      const key = this.beforeAfterCacheKey(item)
+      if (!key) return Promise.resolve(item.url)
+      if (this.beforeAfterImageCache[key]) return Promise.resolve(this.beforeAfterImageCache[key])
+      if (this.beforeAfterImageCachePending[key]) return this.beforeAfterImageCachePending[key]
+
+      const pending = fetch(item.url, { credentials: 'same-origin', cache: 'force-cache' })
+        .then(async (response) => {
+          if (!response.ok) throw new Error(`compare image fetch failed: ${response.status}`)
+          const blob = await response.blob()
+          if (!blob || !String(blob.type || '').startsWith('image/')) {
+            throw new Error('compare image blob invalid')
+          }
+          const objectUrl = URL.createObjectURL(blob)
+          // Keep a reactive copy so returning to this angle binds the blob URL
+          // immediately instead of waiting on another network round-trip.
+          this.beforeAfterImageCache = {
+            ...this.beforeAfterImageCache,
+            [key]: objectUrl,
+          }
+          return objectUrl
+        })
+        .catch((error) => {
+          console.warn(error)
+          return item.url
+        })
+        .finally(() => {
+          const nextPending = { ...this.beforeAfterImageCachePending }
+          delete nextPending[key]
+          this.beforeAfterImageCachePending = nextPending
+        })
+
+      this.beforeAfterImageCachePending = {
+        ...this.beforeAfterImageCachePending,
+        [key]: pending,
+      }
+      return pending
+    },
+
+    clearBeforeAfterImageCache() {
+      Object.values(this.beforeAfterImageCache || {}).forEach((url) => {
+        if (typeof url === 'string' && url.startsWith('blob:')) {
+          try { URL.revokeObjectURL(url) } catch (_) { /* ignore */ }
+        }
+      })
+      this.beforeAfterImageCache = {}
+      this.beforeAfterImageCachePending = {}
     },
 
     async goUploadMissingComparePhoto(pair, stage) {

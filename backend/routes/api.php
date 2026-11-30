@@ -372,6 +372,7 @@ Route::delete('/appointments/{appointment}', [AppointmentController::class, 'des
 Route::post('/appointments/single', [AppointmentController::class, 'storeSingle'])->middleware('permission:appointments.create|appointments.update|appointments.timeline.create|appointments.timeline.update');
 Route::post('/appointments/hide-day', [AppointmentController::class, 'hideDay'])->middleware('permission:appointments.create|appointments.update');
 Route::post('/appointments/restore-day', [AppointmentController::class, 'restoreDay'])->middleware('permission:appointments.create|appointments.update');
+Route::get('/appointment-notes/unread-count', [AppointmentNoteController::class, 'unreadCount'])->middleware('permission:appointments.notes.view');
 Route::get('/appointment-notes', [AppointmentNoteController::class, 'index'])->middleware('permission:appointments.notes.view');
 Route::post('/appointment-notes', [AppointmentNoteController::class, 'store'])->middleware('permission:appointments.notes.write');
 Route::delete('/appointment-notes/{message}', [AppointmentNoteController::class, 'destroy'])->middleware('permission:appointments.notes.write');
