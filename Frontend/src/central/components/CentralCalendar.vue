@@ -42,10 +42,12 @@
           :class="{ holiday: day.holiday, today: day.isToday }"
         >
           <header>
+            <div class="cal-day-meta">
+              <span class="cal-day-weekday">{{ day.weekday }}</span>
+              <span v-if="day.holiday" class="cal-holiday-flag">تعطیل</span>
+            </div>
             <strong class="cal-day-num">{{ day.day.toLocaleString("fa-IR") }}</strong>
-            <span class="cal-day-weekday">{{ day.weekday }}</span>
           </header>
-          <div v-if="day.holiday" class="cal-holiday-flag">تعطیل رسمی</div>
           <input v-model="day.title" class="central-input" placeholder="عنوان مناسبت" />
           <label class="central-check" :class="{ 'cal-holiday-check': day.holiday }">
             <input
@@ -260,7 +262,6 @@ onMounted(load);
   gap: 8px;
 }
 .cal-day {
-  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -268,15 +269,23 @@ onMounted(load);
   border: 1px solid #e8efed;
   border-radius: 12px;
   background: linear-gradient(180deg, #fff, #fbfcfc);
-  overflow: hidden;
 }
 .cal-day header {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+}
+.cal-day-meta {
+  display: flex;
+  align-items: center;
   gap: 6px;
+  min-width: 0;
+  flex: 1;
 }
 .cal-day-num {
+  flex: none;
   font-size: 16px;
   font-weight: 900;
   color: var(--central-ink, #14221f);
@@ -285,38 +294,27 @@ onMounted(load);
   color: var(--central-muted, #6f8480);
   font-size: 11px;
   font-weight: 800;
+  white-space: nowrap;
 }
 .cal-holiday-flag {
   display: inline-flex;
-  align-self: flex-start;
   align-items: center;
-  min-height: 24px;
-  padding: 0 10px;
-  border-radius: 8px;
+  flex: none;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: 7px;
   background: #dc2626;
   color: #fff;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 900;
-  letter-spacing: -0.01em;
+  line-height: 1;
+  white-space: nowrap;
 }
 .cal-day.holiday {
-  border-color: #dc2626;
-  border-width: 2px;
+  border: 2px solid #dc2626;
   background:
-    linear-gradient(180deg, rgba(220, 38, 38, 0.16), rgba(254, 242, 242, 0.97) 42%, #fff5f5);
+    linear-gradient(180deg, rgba(220, 38, 38, 0.14), rgba(254, 242, 242, 0.97) 45%, #fff7f7);
   box-shadow: inset 4px 0 0 #b91c1c;
-}
-.cal-day.holiday::before {
-  position: absolute;
-  top: 0;
-  inset-inline-end: 0;
-  width: 0;
-  height: 0;
-  border-style: solid;
-  border-width: 0 28px 28px 0;
-  border-color: transparent #dc2626 transparent transparent;
-  content: "";
-  pointer-events: none;
 }
 .cal-day.holiday .cal-day-num {
   display: inline-grid;
