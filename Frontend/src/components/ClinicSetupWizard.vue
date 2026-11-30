@@ -1,8 +1,57 @@
 <template>
-  <section class="clinic-setup" :class="{ dark: isDark }" dir="rtl">
-    <div class="clinic-setup__shell">
+  <section
+    class="clinic-setup"
+    :class="{ dark: isDark, 'is-splashing': splashActive }"
+    dir="rtl"
+  >
+    <div
+      v-if="splashActive"
+      class="clinic-setup__splash"
+      :class="`phase-${splashPhase}`"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <div class="splash-atmosphere" aria-hidden="true"></div>
+      <div class="splash-atmosphere__veil" aria-hidden="true"></div>
+      <div
+        ref="splashLogo"
+        class="splash-logo"
+        :style="splashLogoStyle"
+      >
+        <img
+          src="/assets/salak-teb-logo.png"
+          alt="سلاک طب پیشرو"
+          width="2000"
+          height="500"
+          draggable="false"
+        >
+      </div>
+      <p
+        class="splash-welcome"
+        :class="{ visible: splashWelcomeVisible }"
+      >
+        خوش‌آمد به راه‌اندازی کلینیک
+      </p>
+    </div>
+
+    <div
+      class="clinic-setup__shell"
+      :class="{ 'shell-entering': splashPhase === 'settle', 'shell-ready': splashPhase === 'done' }"
+      :aria-hidden="splashActive ? 'true' : undefined"
+    >
       <header class="clinic-setup__header">
         <div class="clinic-setup__intro">
+          <div class="clinic-setup__brand">
+            <img
+              ref="headerLogo"
+              class="clinic-setup__brand-logo"
+              src="/assets/salak-teb-logo.png"
+              alt="سلاک طب پیشرو"
+              width="2000"
+              height="500"
+              draggable="false"
+            >
+          </div>
           <p class="clinic-setup__eyebrow">راه‌اندازی اولیه مجموعه</p>
           <h1>{{ currentStepMeta.title }}</h1>
           <p>{{ currentStepMeta.subtitle }}</p>
@@ -431,7 +480,7 @@
     </div>
 
     <button
-      v-if="!loading && currentStepId === 'welcome'"
+      v-if="!splashActive && !loading && currentStepId === 'welcome'"
       type="button"
       class="wizard-skip-link"
       :disabled="saving"
@@ -445,6 +494,13 @@
 <script>
 import axios from 'axios'
 import Swal from 'sweetalert2'
+
+const SPLASH_REDUCED_MOTION_MS = 120
+const SPLASH_REVEAL_MS = 1100
+const SPLASH_HOLD_MS = 420
+const SPLASH_FLY_MS = 900
+const SPLASH_WELCOME_MS = 900
+const SPLASH_SETTLE_MS = 480
 
 const WEEK_DAYS = [
   { key: 'saturday', label: 'شنبه' },
@@ -514,6 +570,11 @@ export default {
       error: '',
       message: '',
       stepIndex: 0,
+      // Splash plays once per wizard mount (first-run open). Step navigation does not remount, so it never replays mid-wizard.
+      splashPhase: 'reveal', // reveal → hold → fly → welcome → settle → done
+      splashLogoStyle: {},
+      splashWelcomeVisible: false,
+      splashTimers: [],
       weekDays: WEEK_DAYS,
       profileToggleFields: PROFILE_TOGGLE_FIELDS,
       company: { name: '', about: '', logo: '', address: '', phone: '', instagram_url: '', location_url: '', latitude: null, longitude: null },
@@ -559,6 +620,9 @@ export default {
     }
   },
   computed: {
+    splashActive() {
+      return this.splashPhase !== 'done'
+    },
     walletEnabled() {
       return (this.enabledFeatures || []).includes('wallet')
     },
@@ -601,10 +665,90 @@ export default {
     },
   },
   async mounted() {
+    this.startSplashSequence()
     await this.bootstrap()
+  },
+  beforeUnmount() {
+    this.clearSplashTimers()
   },
   methods: {
     normalizeDigits,
+    prefersReducedMotion() {
+      return typeof window !== 'undefined'
+        && window.matchMedia
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    },
+    clearSplashTimers() {
+      this.splashTimers.forEach(id => clearTimeout(id))
+      this.splashTimers = []
+    },
+    scheduleSplash(fn, ms) {
+      const id = setTimeout(fn, ms)
+      this.splashTimers.push(id)
+      return id
+    },
+    finishSplash() {
+      this.clearSplashTimers()
+      this.splashWelcomeVisible = false
+      this.splashLogoStyle = {}
+      this.splashPhase = 'done'
+    },
+    measureSplashFlyTransform() {
+      const fromEl = this.$refs.splashLogo
+      const toEl = this.$refs.headerLogo
+      if (!fromEl || !toEl) return null
+      const from = fromEl.getBoundingClientRect()
+      const to = toEl.getBoundingClientRect()
+      if (!from.width || !to.width) return null
+      const scale = Math.min(to.width / from.width, to.height / from.height)
+      const fromCx = from.left + from.width / 2
+      const fromCy = from.top + from.height / 2
+      const toCx = to.left + to.width / 2
+      const toCy = to.top + to.height / 2
+      return {
+        transform: `translate3d(${toCx - fromCx}px, ${toCy - fromCy}px, 0) scale(${scale})`,
+      }
+    },
+    startSplashSequence() {
+      this.clearSplashTimers()
+      this.splashWelcomeVisible = false
+      this.splashLogoStyle = {}
+
+      if (this.prefersReducedMotion()) {
+        this.splashPhase = 'welcome'
+        this.splashWelcomeVisible = true
+        this.scheduleSplash(() => {
+          this.splashPhase = 'settle'
+          this.scheduleSplash(() => this.finishSplash(), SPLASH_REDUCED_MOTION_MS)
+        }, SPLASH_REDUCED_MOTION_MS)
+        return
+      }
+
+      this.splashPhase = 'reveal'
+      this.scheduleSplash(() => {
+        this.splashPhase = 'hold'
+        this.scheduleSplash(() => {
+          // Shell is invisible but laid out so header logo has a target rect.
+          this.splashPhase = 'fly'
+          this.$nextTick(() => {
+            requestAnimationFrame(() => {
+              requestAnimationFrame(() => {
+                const fly = this.measureSplashFlyTransform()
+                if (fly) this.splashLogoStyle = fly
+                this.scheduleSplash(() => {
+                  this.splashWelcomeVisible = true
+                  this.splashPhase = 'welcome'
+                  this.scheduleSplash(() => {
+                    this.splashPhase = 'settle'
+                    this.scheduleSplash(() => this.finishSplash(), SPLASH_SETTLE_MS)
+                  }, SPLASH_WELCOME_MS)
+                }, SPLASH_FLY_MS)
+              })
+            })
+          })
+        }, SPLASH_HOLD_MS)
+      }, SPLASH_REVEAL_MS)
+    },
     emptyDoctor() {
       return { name: '', bonus: null, available_days: ['saturday', 'monday', 'wednesday'], salary: null }
     },
@@ -1076,6 +1220,33 @@ export default {
   flex-direction: column;
   gap: 14px;
   backdrop-filter: blur(10px);
+  position: relative;
+  z-index: 1;
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.clinic-setup.is-splashing .clinic-setup__shell {
+  opacity: 0;
+  transform: translateY(18px) scale(0.985);
+  pointer-events: none;
+}
+.clinic-setup.is-splashing .clinic-setup__shell.shell-entering {
+  opacity: 1;
+  transform: none;
+}
+.clinic-setup__brand {
+  margin: 0 0 10px;
+  max-width: min(280px, 62vw);
+}
+.clinic-setup__brand-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #000;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.14);
+}
+.clinic-setup.dark .clinic-setup__brand-logo {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
 }
 .clinic-setup__header {
   display: flex;
@@ -1089,6 +1260,138 @@ export default {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
+}
+
+/* —— First-run brand splash (once per wizard mount) —— */
+.clinic-setup__splash {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  overflow: hidden;
+}
+.splash-atmosphere,
+.splash-atmosphere__veil {
+  position: absolute;
+  inset: 0;
+}
+.splash-atmosphere {
+  background:
+    radial-gradient(900px 520px at 72% 28%, rgba(180, 40, 45, 0.18), transparent 58%),
+    radial-gradient(760px 480px at 18% 78%, rgba(15, 118, 110, 0.14), transparent 55%),
+    radial-gradient(1200px 700px at 50% 110%, rgba(15, 23, 42, 0.08), transparent 60%),
+    linear-gradient(165deg, #0b1220 0%, #121a28 42%, #1a2333 100%);
+  opacity: 1;
+  transition: opacity 0.45s ease;
+}
+.clinic-setup:not(.dark) .splash-atmosphere {
+  background:
+    radial-gradient(900px 520px at 78% 22%, rgba(180, 40, 45, 0.1), transparent 58%),
+    radial-gradient(760px 480px at 12% 82%, rgba(15, 118, 110, 0.12), transparent 55%),
+    linear-gradient(165deg, #eef2f7 0%, #e7edf4 45%, #dde6ef 100%);
+}
+.splash-atmosphere__veil {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(ellipse at center, #000 18%, transparent 72%);
+  opacity: 0.45;
+}
+.clinic-setup:not(.dark) .splash-atmosphere__veil {
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
+}
+.splash-logo {
+  position: relative;
+  z-index: 2;
+  width: min(560px, 78vw);
+  transform: translate3d(0, 18px, 0) scale(0.92);
+  opacity: 0;
+  filter: saturate(0.92);
+  will-change: transform, opacity;
+  transition:
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1),
+    filter 0.85s ease;
+}
+.clinic-setup__splash.phase-reveal .splash-logo,
+.clinic-setup__splash.phase-hold .splash-logo {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: saturate(1);
+}
+.clinic-setup__splash.phase-fly .splash-logo,
+.clinic-setup__splash.phase-welcome .splash-logo,
+.clinic-setup__splash.phase-settle .splash-logo {
+  opacity: 1;
+  filter: saturate(1);
+  transition:
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.45s ease;
+}
+.clinic-setup__splash.phase-settle .splash-logo {
+  opacity: 0;
+}
+.splash-logo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 14px;
+  background: #000;
+  box-shadow:
+    0 30px 80px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+.clinic-setup:not(.dark) .splash-logo img {
+  box-shadow:
+    0 28px 70px rgba(15, 23, 42, 0.18),
+    0 0 0 1px rgba(15, 23, 42, 0.06);
+}
+.splash-welcome {
+  position: absolute;
+  z-index: 3;
+  top: calc(50% + min(18vh, 140px));
+  margin: 0;
+  padding: 0 24px;
+  max-width: min(420px, 86vw);
+  text-align: center;
+  color: rgba(232, 238, 247, 0.88);
+  font-size: clamp(0.95rem, 2.2vw, 1.12rem);
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  line-height: 1.8;
+  opacity: 0;
+  transform: translateY(10px);
+  transition:
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.clinic-setup:not(.dark) .splash-welcome {
+  color: rgba(15, 23, 42, 0.72);
+}
+.splash-welcome.visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.clinic-setup__splash.phase-settle .splash-atmosphere,
+.clinic-setup__splash.phase-settle .splash-atmosphere__veil,
+.clinic-setup__splash.phase-settle .splash-welcome {
+  opacity: 0;
+  transition: opacity 0.45s ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .splash-logo,
+  .splash-welcome,
+  .clinic-setup__shell,
+  .clinic-setup__splash.phase-settle .splash-atmosphere {
+    transition: opacity 0.12s ease !important;
+    transform: none !important;
+  }
 }
 .clinic-setup__header h1 {
   margin: 0;
