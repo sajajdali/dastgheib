@@ -192,13 +192,13 @@
               <label class="field">
                 <span class="field__title">حقوق ثابت</span>
                 <input
-                  :value="displayOptionalNumber(row.salary)"
+                  :value="formatMoney(row.salary)"
                   class="ltr-input"
                   type="text"
                   inputmode="numeric"
                   dir="ltr"
-                  placeholder="تومان"
-                  @input="row.salary = parseOptionalNumber($event.target.value)"
+                  placeholder="مثلا 12,000,000"
+                  @input="row.salary = parseMoney($event.target.value)"
                 >
               </label>
             </div>
@@ -316,12 +316,12 @@
                 <label class="field">
                   <span class="field__title">حداقل پرداخت (تومان)</span>
                   <input
-                    :value="displayOptionalNumber(customerLevels[`${level.key}_min_period_amount`])"
+                    :value="formatMoney(customerLevels[`${level.key}_min_period_amount`])"
                     class="ltr-input"
                     type="text"
                     inputmode="numeric"
                     dir="ltr"
-                    @input="customerLevels[`${level.key}_min_period_amount`] = parseOptionalNumber($event.target.value) ?? 0"
+                    @input="customerLevels[`${level.key}_min_period_amount`] = parseMoney($event.target.value) ?? 0"
                   >
                 </label>
                 <label class="field">
@@ -368,12 +368,12 @@
           <label class="field">
             <span class="field__title">{{ walletSettings.default_type === 'percent' ? 'درصد پاداش' : 'مبلغ ثابت (تومان)' }}</span>
             <input
-              :value="displayOptionalNumber(walletSettings.default_value)"
+              :value="walletSettings.default_type === 'percent' ? displayOptionalNumber(walletSettings.default_value) : formatMoney(walletSettings.default_value)"
               class="ltr-input"
               type="text"
               inputmode="decimal"
               dir="ltr"
-              @input="walletSettings.default_value = parseOptionalNumber($event.target.value) ?? 0"
+              @input="walletSettings.default_value = (walletSettings.default_type === 'percent' ? parseOptionalNumber($event.target.value) : parseMoney($event.target.value)) ?? 0"
             >
           </label>
           <label class="field">
@@ -394,11 +394,9 @@
           <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → پرداخت</p>
           <div class="payment-grid">
             <article class="payment-card">
-              <header>
-                <div>
-                  <strong>روش‌های پرداخت</strong>
-                  <small>مثل کارتخوان، کارت‌به‌کارت یا نقد</small>
-                </div>
+              <header class="payment-card__head">
+                <strong>روش‌های پرداخت</strong>
+                <small>مثل کارتخوان، کارت‌به‌کارت یا نقد</small>
               </header>
               <div v-for="(row, index) in paymentMethods" :key="'pm'+index" class="payment-row">
                 <label class="field grow">
@@ -411,11 +409,9 @@
             </article>
 
             <article class="payment-card">
-              <header>
-                <div>
-                  <strong>حساب‌های واریز</strong>
-                  <small>حساب‌هایی که در ثبت پرداخت انتخاب می‌شوند</small>
-                </div>
+              <header class="payment-card__head">
+                <strong>حساب‌های واریز</strong>
+                <small>حساب‌هایی که در ثبت پرداخت انتخاب می‌شوند</small>
               </header>
               <div v-for="(row, index) in paymentAccounts" :key="'pa'+index" class="payment-row">
                 <label class="field grow">
@@ -632,6 +628,19 @@ export default {
     parseNumericInput(raw, fallback = 0) {
       const num = this.parseOptionalNumber(raw)
       return num == null ? fallback : num
+    },
+    // مبلغ‌ها در UI با کاما؛ برای ذخیره فقط عدد خام (بدون جداکننده).
+    formatMoney(value) {
+      if (value === null || value === undefined || value === '') return ''
+      const num = this.parseMoney(value)
+      if (num == null) return ''
+      return Math.trunc(num).toLocaleString('en-US')
+    },
+    parseMoney(raw) {
+      const normalized = normalizeDigits(raw).replace(/[^\d]/g, '')
+      if (!normalized) return null
+      const num = Number(normalized)
+      return Number.isFinite(num) ? num : null
     },
     setTheme(dark) {
       this.$emit('theme', dark)
@@ -1280,28 +1289,43 @@ export default {
   gap: 12px;
   background: var(--cs-card);
 }
-.entity-card__head,
-.roles-box__head,
-.profile-block__head,
-.payment-card header {
+.entity-card__head {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
 }
+.roles-box__head,
+.profile-block__head,
+.payment-card__head {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
 .entity-card__head strong,
 .profile-block__head strong,
-.payment-card strong,
+.payment-card__head strong,
 .roles-box__head strong {
-  font-size: 0.95rem;
+  display: block;
+  font-size: 0.98rem;
+  line-height: 1.35;
+  color: var(--cs-ink);
 }
 .entity-card__head small,
 .profile-block__head small,
-.payment-card small,
+.payment-card__head small,
 .roles-box__head small,
 .empty-hint {
+  display: block;
   color: var(--cs-muted);
   font-size: 0.82rem;
+  line-height: 1.55;
+  margin: 0;
+}
+.payment-card__head {
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--cs-line);
+  margin-bottom: 2px;
 }
 .entity-grid {
   display: grid;
