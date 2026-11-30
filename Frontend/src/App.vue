@@ -25,6 +25,14 @@
 
   <StorageFullScreen v-else-if="storageFull" :manager="isClinicManager" :initial-storage="storageFullData" @available="handleStorageAvailable" @logout="logout" />
 
+  <ClinicSetupWizard
+    v-else-if="needsClinicSetup"
+    :is-dark="isDark"
+    :enabled-features="tenantEnabledFeatures"
+    @theme="setClinicSetupTheme"
+    @completed="handleClinicSetupCompleted"
+  />
+
   <div
     v-else
     id="app"
@@ -494,6 +502,7 @@ import StorageFullScreen from "./components/StorageFullScreen.vue";
 import ServiceTickets from "./components/ServiceTickets.vue";
 import SatisfactionPublicPage from "./components/SatisfactionPublicPage.vue";
 import SubscriptionRenewal from "./components/SubscriptionRenewal.vue";
+import ClinicSetupWizard from "./components/ClinicSetupWizard.vue";
 
 import HRtimes from "./components/HRtimes.vue";
 import PayrollSettlement from "./components/PayrollSettlement.vue";
@@ -557,6 +566,7 @@ export default {
     ServiceTickets,
     SatisfactionPublicPage,
     SubscriptionRenewal,
+    ClinicSetupWizard,
 
     HRtimes,
     PayrollSettlement,
@@ -807,6 +817,11 @@ export default {
     isClinicManager() {
       const allowed = ["مدیر کل", "مدیر سیستم", "super admin", "super-admin"];
       return (this.user?.roles || []).some(role => allowed.includes(String(role).trim().toLowerCase()));
+    },
+
+    needsClinicSetup() {
+      if (!this.user || !this.isClinicManager || this.subscriptionExpired || this.storageFull) return false;
+      return this.user?.tenant?.clinic_setup_completed === false;
     },
 
     canViewAiUsage() {
@@ -1076,6 +1091,11 @@ export default {
         this.openDailySubscriptionWarning();
         await this.refreshStorageStatus();
         if (this.storageFull) return;
+        await this.maybeForceClinicSetupRestart();
+        if (this.needsClinicSetup) {
+          stopPresence();
+          return;
+        }
         startPresence(this.user);
         await this.loadAttendanceStatus();
         this.restoreLastClinicPage();
@@ -1104,9 +1124,52 @@ export default {
       await this.refreshStorageStatus();
       this.authLoading = false;
       if (this.storageFull) return;
+      await this.maybeForceClinicSetupRestart();
+      if (this.needsClinicSetup) {
+        stopPresence();
+        this.currentPage = null;
+        window.__intentionalLogout = false;
+        return;
+      }
       startPresence(user);
       this.currentPage = null;
       window.__intentionalLogout = false;
+      this.loadAttendanceStatus();
+    },
+
+    async maybeForceClinicSetupRestart() {
+      if (!this.isClinicManager) return;
+      const params = new URLSearchParams(window.location.search || "");
+      if (params.get("clinic_setup") !== "1") return;
+      try {
+        await axios.post("/api/settings/clinic-setup/reset");
+        if (this.user?.tenant) {
+          this.user = {
+            ...this.user,
+            tenant: { ...this.user.tenant, clinic_setup_completed: false },
+          };
+        }
+        params.delete("clinic_setup");
+        const next = `${window.location.pathname}${params.toString() ? `?${params}` : ""}${window.location.hash || ""}`;
+        window.history.replaceState({}, "", next);
+      } catch (error) {
+        console.error("فعال‌سازی دوباره ویزارد راه‌اندازی انجام نشد.", error);
+      }
+    },
+
+    setClinicSetupTheme(dark) {
+      this.isDark = Boolean(dark);
+    },
+
+    handleClinicSetupCompleted() {
+      if (this.user?.tenant) {
+        this.user = {
+          ...this.user,
+          tenant: { ...this.user.tenant, clinic_setup_completed: true },
+        };
+      }
+      this.currentPage = null;
+      startPresence(this.user);
       this.loadAttendanceStatus();
     },
 

@@ -251,6 +251,7 @@ class AuthController extends Controller
                 ] : null,
                 'subscription' => $subscription,
                 'sms_balance' => $smsBalance,
+                'clinic_setup_completed' => app(\App\Http\Controllers\Api\SettingController::class)->isClinicSetupCompleted(),
             ];
         }
 

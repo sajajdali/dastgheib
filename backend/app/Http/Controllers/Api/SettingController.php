@@ -4,6 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
+use App\Models\Channel;
+use App\Models\Doctor;
+use App\Models\Inventory;
+use App\Models\InventorySection;
+use App\Models\Staff;
 use App\Models\User;
 use App\Models\Module;
 use App\Models\UserPermission;
@@ -270,7 +275,8 @@ class SettingController extends Controller
             'customer_levels' => CustomerLevelService::settings(),
             'clinic_schedule' => $this->clinicScheduleSettings(),
             'wallet_settings' => $this->walletSettings(),
-            'wallet_services' => \App\Models\Inventory::query()->orderBy('name')->get(['id', 'name']),
+            'wallet_services' => Inventory::query()->orderBy('name')->get(['id', 'name']),
+            'clinic_setup_completed' => $this->isClinicSetupCompleted(),
             'appointment_columns' => [
                 'payment_method' => AppSetting::getByKey('appointment_column_payment_method', '1') !== '0',
                 'payment_account' => AppSetting::getByKey('appointment_column_payment_account', '1') !== '0',
@@ -1172,5 +1178,131 @@ class SettingController extends Controller
             : 0;
 
         return $settings;
+    }
+
+    /**
+     * وضعیت ویزارد راه‌اندازی اولیهٔ کلینیک برای مدیر مرکز.
+     * همهٔ گام‌ها روی همان جداول/APIهای تنظیمات موجود می‌نویسند.
+     */
+    public function clinicSetupStatus()
+    {
+        return response()->json([
+            'completed' => $this->isClinicSetupCompleted(),
+            'suggested_channels' => $this->clinicSetupSuggestedChannels(),
+            'suggested_services' => $this->clinicSetupSuggestedServices(),
+        ]);
+    }
+
+    public function completeClinicSetup(Request $request)
+    {
+        AppSetting::updateOrCreate(
+            ['key' => 'clinic_setup_completed'],
+            ['value' => '1']
+        );
+
+        return response()->json([
+            'completed' => true,
+            'message' => 'راه‌اندازی اولیه ذخیره شد؛ از این پس وارد محیط اصلی می‌شوید.',
+        ]);
+    }
+
+    public function resetClinicSetup(Request $request)
+    {
+        AppSetting::updateOrCreate(
+            ['key' => 'clinic_setup_completed'],
+            ['value' => '0']
+        );
+
+        return response()->json([
+            'completed' => false,
+            'message' => 'ویزارد راه‌اندازی دوباره فعال شد.',
+        ]);
+    }
+
+    public function isClinicSetupCompleted(): bool
+    {
+        $raw = AppSetting::getByKey('clinic_setup_completed');
+        if ($raw === '1' || $raw === 1 || $raw === true) {
+            return true;
+        }
+        if ($raw === '0' || $raw === 0 || $raw === false) {
+            return false;
+        }
+
+        // مستأجرهای از قبل فعال: بدون نمایش ویزارد، پرچم تکمیل را ثبت کن.
+        if ($this->clinicAppearsAlreadyConfigured()) {
+            AppSetting::updateOrCreate(
+                ['key' => 'clinic_setup_completed'],
+                ['value' => '1']
+            );
+
+            return true;
+        }
+
+        return false;
+    }
+
+    private function clinicAppearsAlreadyConfigured(): bool
+    {
+        if (trim((string) AppSetting::getByKey('company_name', '')) !== '') {
+            return true;
+        }
+        if (ClinicSchedule::settings()['is_configured'] ?? false) {
+            return true;
+        }
+        if (Schema::hasTable('doctors') && Doctor::query()->exists()) {
+            return true;
+        }
+        if (Schema::hasTable('staff') && Staff::query()->exists()) {
+            return true;
+        }
+        if (Schema::hasTable('channels') && Channel::query()->exists()) {
+            return true;
+        }
+        if (Schema::hasTable('inventory_sections') && InventorySection::query()->exists()) {
+            return true;
+        }
+        if (Schema::hasTable('inventories') && Inventory::query()->exists()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    private function clinicSetupSuggestedChannels(): array
+    {
+        return [
+            ['name' => 'اینستاگرام', 'icon' => 'instagram'],
+            ['name' => 'گوگل', 'icon' => 'google'],
+            ['name' => 'معرفی دوستان', 'icon' => 'users'],
+            ['name' => 'تابلو / ویترین', 'icon' => 'store'],
+            ['name' => 'وب‌سایت', 'icon' => 'globe'],
+            ['name' => 'سایر', 'icon' => 'other'],
+        ];
+    }
+
+    private function clinicSetupSuggestedServices(): array
+    {
+        return [
+            [
+                'name' => 'پوست',
+                'children' => [
+                    ['name' => 'تزریقات', 'services' => ['بوتاکس', 'فیلر لب', 'ژل گونه']],
+                    ['name' => 'مراقبت پوست', 'services' => ['پاکسازی صورت', 'میکرونیدلینگ']],
+                ],
+            ],
+            [
+                'name' => 'مو',
+                'children' => [
+                    ['name' => 'کاشت و تقویت', 'services' => ['مشاوره مو', 'مزوتراپی مو']],
+                ],
+            ],
+            [
+                'name' => 'لیزر',
+                'children' => [
+                    ['name' => 'لیزر بدن', 'services' => ['لیزر فول‌بادی', 'لیزر صورت']],
+                ],
+            ],
+        ];
     }
 }

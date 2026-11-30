@@ -133,6 +133,9 @@ Route::get('/patients/{patient}/satisfaction', [SatisfactionController::class, '
 Route::get('/calendar/events', [CalendarController::class, 'index']);
 Route::put('/calendar/overrides/{date}', [CalendarController::class, 'saveOverride'])->middleware('permission:settings.internal.schedule.edit');
 Route::post('/settings/internal', [SettingController::class, 'saveInternalSettings'])->middleware('permission:settings.internal.edit');
+Route::get('/settings/clinic-setup', [SettingController::class, 'clinicSetupStatus'])->middleware('permission:settings.view');
+Route::post('/settings/clinic-setup/complete', [SettingController::class, 'completeClinicSetup'])->middleware('permission:settings.internal.edit');
+Route::post('/settings/clinic-setup/reset', [SettingController::class, 'resetClinicSetup'])->middleware('permission:settings.internal.edit');
 Route::post('/settings/clinic-schedule/disable-preview', [SettingController::class, 'previewClinicScheduleDisable'])->middleware('permission:settings.internal.schedule.view');
 Route::post('/settings/report-targets', [SettingController::class, 'saveReportTargets'])->middleware('permission:settings.resources.edit');
 Route::post('/settings/company-logo', [SettingController::class, 'uploadCompanyLogo'])->middleware('permission:settings.internal.company.edit');
