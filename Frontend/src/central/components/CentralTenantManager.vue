@@ -32,9 +32,22 @@
           فضای پایه سایت (گیگابایت)
           <input v-model.number="form.storageQuotaGb" class="central-input" type="number" min="0" max="10000" required />
         </label>
+        <div class="central-section-title" style="margin-top:8px;">حساب مالک سایت</div>
+        <label class="central-form-label">
+          نام نمایشی مالک
+          <input v-model.trim="form.ownerName" class="central-input" placeholder="مثلاً مدیر کل" />
+        </label>
+        <label class="central-form-label">
+          نام کاربری مالک
+          <input v-model.trim="form.ownerUsername" class="central-input central-ltr" placeholder="موبایل، ایمیل یا نام کاربری" required autocomplete="off" />
+        </label>
+        <label class="central-form-label">
+          رمز عبور مالک
+          <input v-model="form.ownerPassword" class="central-input central-ltr" type="password" placeholder="حداقل ۴ کاراکتر" required minlength="4" autocomplete="new-password" />
+        </label>
         <label class="central-check">
           <input v-model="form.seed" type="checkbox" />
-          ساخت کاربر مدیر و دسترسی‌های اولیه
+          نقش‌ها و دسترسی‌های اولیه را هم بساز
         </label>
         <p v-if="error" class="central-error">{{ error }}</p>
         <p v-if="message" class="central-message">{{ message }}</p>
@@ -237,6 +250,9 @@ const form = reactive({
   planId: "",
   userCount: 1,
   storageQuotaGb: 2,
+  ownerName: "مدیر کل",
+  ownerUsername: "",
+  ownerPassword: "",
   seed: true,
 });
 const selectedModules = ref([]);
@@ -288,11 +304,17 @@ watch(
 );
 
 function submitTenant() {
+  if (!form.ownerUsername.trim() || !form.ownerPassword) {
+    return;
+  }
   emit("create-tenant", {
     id: form.id.trim().toLowerCase(),
     name: form.name.trim(),
     domain: normalizeDomain(form.domain),
     seed: form.seed,
+    owner_name: form.ownerName.trim() || "مدیر کل",
+    owner_username: form.ownerUsername.trim(),
+    owner_password: form.ownerPassword,
     plan_id: form.planId || null,
     user_count: Number(form.userCount || 1),
     storage_quota_gb: Number(form.storageQuotaGb),

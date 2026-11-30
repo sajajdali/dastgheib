@@ -2,17 +2,21 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AppSetting;
 use App\Models\CentralStoreTermAcceptance;
 use App\Models\CentralTenantSubscription;
 use App\Models\Tenant;
+use App\Models\User;
 use App\Services\ModuleSubscriptionService;
 use App\Services\TenantStorageService;
 use App\Services\TenantSubscriptionService;
 use Database\Seeders\CompleteDemoDataSeeder;
+use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Stancl\Tenancy\Database\Models\Domain;
@@ -44,6 +48,9 @@ class CentralTenantController extends Controller
             'id' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9][a-z0-9_-]*$/', Rule::unique('tenants', 'id')],
             'name' => ['required', 'string', 'max:255'],
             'domain' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9.-]+$/', Rule::unique('domains', 'domain')],
+            'owner_username' => ['required', 'string', 'max:255'],
+            'owner_password' => ['required', 'string', 'min:4', 'max:255'],
+            'owner_name' => ['nullable', 'string', 'max:255'],
             'seed' => ['sometimes', 'boolean'],
             'status' => ['sometimes', 'string', Rule::in(['active', 'inactive'])],
             'plan_id' => ['nullable', 'integer', 'exists:central_billing_plans,id'],
@@ -52,6 +59,10 @@ class CentralTenantController extends Controller
             'module_ids' => ['sometimes', 'array'],
             'module_ids.*' => ['string', 'max:120'],
             'ai_assistant_enabled' => ['sometimes', 'boolean'],
+        ], [
+            'owner_username.required' => 'نام کاربری مالک سایت الزامی است.',
+            'owner_password.required' => 'رمز عبور مالک سایت الزامی است.',
+            'owner_password.min' => 'رمز عبور مالک باید حداقل ۴ کاراکتر باشد.',
         ]);
 
         $tenant = Tenant::create([
@@ -78,6 +89,13 @@ class CentralTenantController extends Controller
                 '--force' => true,
             ]);
         }
+        $this->provisionOwnerAccount(
+            $tenant,
+            trim((string) $data['owner_username']),
+            (string) $data['owner_password'],
+            trim((string) ($data['owner_name'] ?? '')),
+            (bool) ($data['seed'] ?? true),
+        );
         $this->tenantSubscriptions->assignFromCentral(
             $tenant,
             $data['plan_id'] ?? null,
@@ -225,6 +243,81 @@ class CentralTenantController extends Controller
         return response()->json([
             'message' => 'درخواست تمدید رد شد.',
             'tenant' => $this->tenantData($tenant->fresh('domains')),
+        ]);
+    }
+
+    /**
+     * حساب مالک/مدیر کل را با نام‌کاربری و رمز اعلام‌شده در ایجاد سایت می‌سازد یا به‌روز می‌کند.
+     */
+    private function provisionOwnerAccount(
+        Tenant $tenant,
+        string $username,
+        string $password,
+        string $displayName = '',
+        bool $seeded = true,
+    ): void {
+        tenancy()->initialize($tenant);
+
+        try {
+            if (! $seeded) {
+                app(RolePermissionSeeder::class)->run();
+            }
+
+            $username = $this->normalizeOwnerDigits($username);
+            $password = $this->normalizeOwnerDigits($password);
+            $isEmail = filter_var($username, FILTER_VALIDATE_EMAIL) !== false;
+            $isMobile = preg_match('/^09\d{9}$/', $username) === 1;
+            $name = $displayName !== '' ? $displayName : ($isMobile || $isEmail ? 'مدیر کل' : $username);
+
+            $ownerId = (int) AppSetting::getByKey('project_owner_user_id', 0);
+            $user = $ownerId > 0 ? User::query()->find($ownerId) : null;
+            $user ??= User::query()
+                ->where(function ($query) {
+                    $query->where('email', 'manager@clinic.local')
+                        ->orWhere('mobile', '09121236686');
+                })
+                ->first();
+            if (! $user) {
+                $user = User::query()
+                    ->when($isMobile, fn ($query) => $query->where('mobile', $username))
+                    ->when($isEmail, fn ($query) => $query->where('email', $username))
+                    ->when(! $isMobile && ! $isEmail, fn ($query) => $query->where('name', $username))
+                    ->first();
+            }
+            $user ??= new User();
+
+            $payload = [
+                'name' => $name,
+                'password' => Hash::make($password),
+            ];
+            if ($isMobile) {
+                $payload['mobile'] = $username;
+                $payload['email'] = filled($user->email) ? $user->email : ($username.'@clinic.local');
+            } elseif ($isEmail) {
+                $payload['email'] = $username;
+            } else {
+                $payload['name'] = $name !== '' ? $name : $username;
+                $payload['email'] = filled($user->email) ? $user->email : (Str::slug($username, '_').'@clinic.local');
+            }
+
+            $user->fill($payload)->save();
+            $user->syncRoles(['مدیر سیستم']);
+            AppSetting::updateOrCreate(
+                ['key' => 'project_owner_user_id'],
+                ['value' => (string) $user->id],
+            );
+        } finally {
+            tenancy()->end();
+        }
+    }
+
+    private function normalizeOwnerDigits(string $value): string
+    {
+        return strtr($value, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
         ]);
     }
 

@@ -439,11 +439,22 @@
         </div>
       </footer>
     </div>
+
+    <button
+      v-if="!loading && currentStepId === 'welcome'"
+      type="button"
+      class="wizard-skip-link"
+      :disabled="saving"
+      @click="declineWizard"
+    >
+      نیازی به ویزارد ندارم
+    </button>
   </section>
 </template>
 
 <script>
 import axios from 'axios'
+import Swal from 'sweetalert2'
 
 const WEEK_DAYS = [
   { key: 'saturday', label: 'شنبه' },
@@ -783,6 +794,29 @@ export default {
       await axios.post('/api/settings/clinic-setup/complete')
       this.$emit('completed')
     },
+    async declineWizard() {
+      const result = await Swal.fire({
+        icon: 'question',
+        title: 'مطمئن هستید نیازی ندارید؟',
+        text: 'می‌توانید تنظیمات را بعداً از منوی تنظیمات کامل کنید.',
+        showCancelButton: true,
+        confirmButtonText: 'بله، ورود به سامانه',
+        cancelButtonText: 'انصراف',
+        reverseButtons: true,
+        confirmButtonColor: '#0f766e',
+      })
+      if (!result.isConfirmed) return
+      try {
+        this.saving = true
+        this.error = ''
+        await this.finish()
+      } catch (error) {
+        console.error(error)
+        this.error = error.response?.data?.message || error.message || 'رد کردن ویزارد انجام نشد.'
+      } finally {
+        this.saving = false
+      }
+    },
     companyPayload() {
       return deepNormalizeDigits({
         name: this.company.name || '',
@@ -1006,8 +1040,11 @@ export default {
   --cs-placeholder: #94a3b8;
   color-scheme: light;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
   padding: 24px;
   background:
     radial-gradient(1100px 480px at 100% -8%, rgba(14, 116, 144, 0.16), transparent 55%),
@@ -1171,6 +1208,30 @@ export default {
 }
 .clinic-setup:not(.dark) .welcome-hero {
   background: linear-gradient(135deg, rgba(15, 118, 110, 0.08), rgba(14, 116, 144, 0.05));
+}
+.wizard-skip-link {
+  border: 0;
+  background: transparent;
+  color: var(--cs-muted);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  opacity: 0.38;
+  cursor: pointer;
+  text-decoration: none;
+  padding: 4px 6px;
+  line-height: 1.4;
+}
+.wizard-skip-link:hover {
+  opacity: 0.62;
+  color: var(--cs-muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.wizard-skip-link:disabled {
+  opacity: 0.22;
+  cursor: not-allowed;
 }
 .welcome-hero__mark {
   width: 38px;
