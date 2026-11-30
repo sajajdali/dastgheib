@@ -136,7 +136,7 @@
                 <input v-model.trim="doc.name" type="text" placeholder="مثلاً دکتر رضایی">
               </label>
               <label class="field">
-                <span class="field__title">پورسانت (٪)</span>
+                <span class="field__title">پورسانت (٪) <span class="field__optional">(اختیاری)</span></span>
                 <input
                   :value="displayOptionalNumber(doc.bonus)"
                   class="ltr-input"
@@ -146,7 +146,6 @@
                   placeholder="مثلا 10"
                   @input="doc.bonus = parseOptionalNumber($event.target.value)"
                 >
-                <small class="field__faint">اختیاری و در صورتی خالی گذاشته محاسبه نمی‌شود</small>
               </label>
             </div>
             <div class="field">
@@ -179,7 +178,7 @@
                 <input v-model.trim="row.name" type="text" placeholder="نام پرسنل">
               </label>
               <label class="field">
-                <span class="field__title">پورسانت (٪)</span>
+                <span class="field__title">پورسانت (٪) <span class="field__optional">(اختیاری)</span></span>
                 <input
                   :value="displayOptionalNumber(row.bonus)"
                   class="ltr-input"
@@ -189,7 +188,6 @@
                   placeholder="مثلا 5"
                   @input="row.bonus = parseOptionalNumber($event.target.value)"
                 >
-                <small class="field__faint">اختیاری و در صورتی خالی گذاشته محاسبه نمی‌شود</small>
               </label>
               <label class="field">
                 <span class="field__title">حقوق ثابت</span>
@@ -1272,13 +1270,11 @@ export default {
   font-weight: 700;
   color: var(--cs-ink);
 }
-.field__faint {
-  margin: 0;
-  font-size: 0.7rem;
+.field__optional {
+  font-size: 0.72em;
   font-weight: 400;
-  line-height: 1.45;
   color: var(--cs-muted);
-  opacity: 0.42;
+  opacity: 0.7;
 }
 .field--narrow { max-width: 220px; }
 .clinic-setup input[type="text"],
