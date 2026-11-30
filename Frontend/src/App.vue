@@ -517,9 +517,12 @@ import PatientProfilePhotoUploader from "./components/PatientProfilePhotoUploade
 import { startPresence, stopPresence } from "./services/presence";
 
 const DEFAULT_DOCUMENT_TITLE = "نرم افزار مدیریت فرمان سلاک طب";
-const DEFAULT_FAVICON_PNG = "/favicon.png";
-const DEFAULT_FAVICON_ICO = "/favicon.ico";
-const DEFAULT_APPLE_TOUCH_ICON = "/apple-touch-icon.png";
+
+const clearFaviconLinks = () => {
+  document.head
+    .querySelectorAll('link[rel="icon"], link[rel="apple-touch-icon"], link[data-app-favicon]')
+    .forEach((link) => { link.remove(); });
+};
 
 const ensureFaviconLink = (rel, attrs = {}) => {
   let link = document.head.querySelector(`link[data-app-favicon="${rel}"]`);
@@ -1150,29 +1153,18 @@ export default {
     },
 
     syncFavicon(logoUrl) {
-      const href = logoUrl || DEFAULT_FAVICON_PNG;
-      const icoHref = logoUrl || DEFAULT_FAVICON_ICO;
-      const appleHref = logoUrl || DEFAULT_APPLE_TOUCH_ICON;
+      // No Salak / shared default: empty tab icon unless the clinic uploaded a logo.
+      clearFaviconLinks();
+      if (!logoUrl) return;
 
-      ensureFaviconLink("icon-png", {
+      ensureFaviconLink("icon", {
         rel: "icon",
-        type: logoUrl ? undefined : "image/png",
-        sizes: logoUrl ? undefined : "32x32",
-        href,
-      });
-      ensureFaviconLink("icon-ico", {
-        rel: "icon",
-        sizes: logoUrl ? undefined : "any",
-        href: icoHref,
+        href: logoUrl,
       });
       ensureFaviconLink("apple-touch-icon", {
         rel: "apple-touch-icon",
-        href: appleHref,
+        href: logoUrl,
       });
-
-      // Keep static index.html icons from fighting the clinic logo.
-      document.head.querySelectorAll('link[rel="icon"]:not([data-app-favicon]), link[rel="apple-touch-icon"]:not([data-app-favicon])')
-        .forEach((link) => { link.remove(); });
     },
 
     async checkAuth() {
