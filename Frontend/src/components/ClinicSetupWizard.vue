@@ -733,45 +733,42 @@ export default {
         resume.then(() => {
           const now = ctx.currentTime
           const master = ctx.createGain()
+          // Soft first-boot welcome: quiet, airy, no alarm bed.
           master.gain.setValueAtTime(0.0001, now)
-          master.gain.exponentialRampToValueAtTime(0.055, now + 0.04)
-          master.gain.exponentialRampToValueAtTime(0.0001, now + 1.05)
+          master.gain.exponentialRampToValueAtTime(0.042, now + 0.05)
+          master.gain.exponentialRampToValueAtTime(0.0001, now + 1.15)
           master.connect(ctx.destination)
 
-          // Soft warm chime with a quiet low bed — short and pleasant.
-          const bed = ctx.createOscillator()
-          const bedGain = ctx.createGain()
-          bed.type = 'sine'
-          bed.frequency.setValueAtTime(196, now)
-          bedGain.gain.setValueAtTime(0.0001, now)
-          bedGain.gain.exponentialRampToValueAtTime(0.08, now + 0.06)
-          bedGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.95)
-          bed.connect(bedGain)
-          bedGain.connect(master)
-          bed.start(now)
-          bed.stop(now + 1)
+          // Gentle low-pass keeps the chime warm instead of piercing.
+          const tone = ctx.createBiquadFilter()
+          tone.type = 'lowpass'
+          tone.frequency.setValueAtTime(2400, now)
+          tone.Q.setValueAtTime(0.7, now)
+          tone.connect(master)
 
+          // Major arpeggio (C5–E5–G5) + a faint high sparkle — phone setup vibe.
           ;[
-            { f: 523.25, t: 0.02, d: 0.62 },
-            { f: 659.25, t: 0.12, d: 0.7 },
-            { f: 830.61, t: 0.24, d: 0.78 },
-          ].forEach(({ f, t, d }) => {
+            { f: 523.25, t: 0.00, peak: 0.16, d: 0.72 },
+            { f: 659.25, t: 0.16, peak: 0.14, d: 0.78 },
+            { f: 783.99, t: 0.32, peak: 0.12, d: 0.86 },
+            { f: 1046.5, t: 0.48, peak: 0.045, d: 0.7 },
+          ].forEach(({ f, t, peak, d }) => {
             const osc = ctx.createOscillator()
             const gain = ctx.createGain()
-            osc.type = 'triangle'
+            osc.type = 'sine'
             osc.frequency.setValueAtTime(f, now + t)
             gain.gain.setValueAtTime(0.0001, now + t)
-            gain.gain.exponentialRampToValueAtTime(0.2, now + t + 0.05)
+            gain.gain.exponentialRampToValueAtTime(peak, now + t + 0.08)
             gain.gain.exponentialRampToValueAtTime(0.0001, now + t + d)
             osc.connect(gain)
-            gain.connect(master)
+            gain.connect(tone)
             osc.start(now + t)
-            osc.stop(now + t + d + 0.05)
+            osc.stop(now + t + d + 0.04)
           })
 
           this.scheduleSplash(() => {
             ctx.close().catch(() => {})
-          }, 1200)
+          }, 1300)
         }).catch(() => {
           ctx.close().catch(() => {})
         })
