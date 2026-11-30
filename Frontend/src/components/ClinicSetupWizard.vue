@@ -146,6 +146,7 @@
                   placeholder="مثلا 10"
                   @input="doc.bonus = parseOptionalNumber($event.target.value)"
                 >
+                <small class="field__faint">اختیاری و در صورتی خالی گذاشته محاسبه نمی‌شود</small>
               </label>
             </div>
             <div class="field">
@@ -188,6 +189,7 @@
                   placeholder="مثلا 5"
                   @input="row.bonus = parseOptionalNumber($event.target.value)"
                 >
+                <small class="field__faint">اختیاری و در صورتی خالی گذاشته محاسبه نمی‌شود</small>
               </label>
               <label class="field">
                 <span class="field__title">حقوق ثابت</span>
@@ -575,9 +577,9 @@ export default {
     },
     allSteps() {
       return [
-        { id: 'welcome', title: 'خوش آمدید', subtitle: 'تم ظاهر سامانه را انتخاب کنید', skippable: false },
-        { id: 'company', title: 'اطلاعات مجموعه', subtitle: 'نام، لوگو و معرفی مرکز', skippable: false },
-        { id: 'schedule', title: 'برنامه کاری', subtitle: 'روزهای حضور و فاصله نوبت', skippable: false },
+        { id: 'welcome', title: 'خوش آمدید', subtitle: 'تم ظاهر سامانه را انتخاب کنید', skippable: true },
+        { id: 'company', title: 'اطلاعات مجموعه', subtitle: 'نام، لوگو و معرفی مرکز', skippable: true },
+        { id: 'schedule', title: 'برنامه کاری', subtitle: 'روزهای حضور و فاصله نوبت', skippable: true },
         { id: 'doctors', title: 'پزشکان', subtitle: 'حضور و پورسانت پزشکان', skippable: true },
         { id: 'staff', title: 'پرسنل و نقش‌ها', subtitle: 'پرسنل، حقوق و لینک به حساب کاربری', skippable: true },
         { id: 'channels', title: 'کانال‌های جذب', subtitle: 'گزینه‌های نحوه آشنایی', skippable: true },
@@ -585,7 +587,7 @@ export default {
         { id: 'profile', title: 'فیلدهای پرونده', subtitle: 'نمایش و اجباری بودن فیلدها', skippable: true },
         { id: 'levels', title: 'سطوح مشتری', subtitle: 'معیار نقره‌ای، آبی و طلایی', skippable: true },
         { id: 'wallet', title: 'کیف پول و معرف', subtitle: 'درصد پاداش معرفی', skippable: true, requiresWallet: true },
-        { id: 'payments', title: 'پرداخت', subtitle: 'روش‌های پرداخت و حساب واریز', skippable: false },
+        { id: 'payments', title: 'پرداخت', subtitle: 'روش‌های پرداخت و حساب واریز', skippable: true },
       ].filter(step => !step.requiresWallet || this.walletEnabled)
     },
     visibleSteps() {
@@ -830,15 +832,19 @@ export default {
       })
     },
     baseInternalPayload(extra = {}) {
-      return deepNormalizeDigits({
+      const payload = {
         company: this.companyPayload(),
         profile_fields: this.profileFields,
         patient_required_fields: this.patientRequiredFields,
-        education_options: this.educationOptions,
         followup_consultant_phone_restricted: this.followupConsultantPhoneRestricted,
         appointment_file_number_locked: this.appointmentFileNumberLocked,
         ...extra,
-      })
+      }
+      // Backend requires min:1 when education_options is present — omit if empty so wizard Next never blocks.
+      if (Array.isArray(this.educationOptions) && this.educationOptions.length) {
+        payload.education_options = this.educationOptions
+      }
+      return deepNormalizeDigits(payload)
     },
     async saveInternal(extra = {}) {
       await axios.post('/api/settings/internal', this.baseInternalPayload(extra))
@@ -895,15 +901,14 @@ export default {
       if (id === 'welcome') return
       if (id === 'company') {
         this.company.phone = normalizeDigits(this.company.phone)
-        if (!this.company.name.trim()) throw new Error('نام مجموعه را وارد کنید.')
         await this.saveInternal()
         return
       }
       if (id === 'schedule') {
-        if (!(this.clinicSchedule.active_days || []).length) throw new Error('حداقل یک روز کاری را انتخاب کنید.')
         await this.saveInternal({
           clinic_schedule: deepNormalizeDigits({
             ...this.clinicSchedule,
+            active_days: Array.isArray(this.clinicSchedule.active_days) ? this.clinicSchedule.active_days : [],
             interval_minutes: Math.max(1, Number(this.clinicSchedule.interval_minutes) || 15),
           }),
         })
@@ -957,7 +962,6 @@ export default {
       if (id === 'payments') {
         const methods = this.paymentMethods.map(r => normalizeDigits(r.name).trim()).filter(Boolean)
         const accounts = this.paymentAccounts.map(r => normalizeDigits(r.name).trim()).filter(Boolean)
-        if (!methods.length || !accounts.length) throw new Error('حداقل یک روش پرداخت و یک حساب واریز وارد کنید.')
         await axios.post('/api/payment-options', { methods, accounts })
       }
     },
@@ -1279,6 +1283,14 @@ export default {
   font-size: 0.84rem;
   font-weight: 700;
   color: var(--cs-ink);
+}
+.field__faint {
+  margin: 0;
+  font-size: 0.7rem;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--cs-muted);
+  opacity: 0.42;
 }
 .field--narrow { max-width: 220px; }
 .clinic-setup input[type="text"],
