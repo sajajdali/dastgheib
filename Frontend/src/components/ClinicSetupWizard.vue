@@ -206,16 +206,6 @@
             </div>
           </div>
           <button type="button" class="add-row" @click="staff.push(emptyStaff())">+ افزودن پرسنل</button>
-          <div v-if="roles.length" class="roles-box">
-            <div class="roles-box__head">
-              <strong>نقش‌های فعلی سامانه</strong>
-              <small>حذف یا ویرایش نقش‌ها از تنظیمات → نقش‌ها</small>
-            </div>
-            <div class="roles-box__list">
-              <span v-for="role in roles" :key="role.id" class="role-pill">{{ role.name }}</span>
-            </div>
-          </div>
-          <p class="clinic-setup__note">پس از ورود به سامانه می‌توانید از تنظیمات → نقش‌ها و تعریف کاربر، حساب و نقش بسازید.</p>
         </section>
 
         <!-- 6. Channels -->
@@ -532,7 +522,6 @@ export default {
       clinicSchedule: { active_days: ['saturday', 'monday', 'wednesday'], interval_minutes: 15, day_times: defaultDayTimes() },
       doctors: [],
       staff: [],
-      roles: [],
       suggestedChannels: [],
       selectedChannelNames: [],
       customChannel: '',
@@ -701,7 +690,6 @@ export default {
         this.appointmentFileNumberLocked = data.appointment_file_number_locked !== false
         if (data.customer_levels) this.customerLevels = { ...this.customerLevels, ...data.customer_levels }
         if (data.wallet_settings) this.walletSettings = { ...this.walletSettings, ...data.wallet_settings, service_overrides: data.wallet_settings.service_overrides || [] }
-        this.roles = Array.isArray(data.roles) ? data.roles : []
 
         const setup = setupRes.data || {}
         this.suggestedChannels = setup.suggested_channels || []
@@ -1353,8 +1341,7 @@ export default {
 .service-tree,
 .level-card,
 .payment-card,
-.profile-block,
-.roles-box {
+.profile-block {
   border: 1px solid var(--cs-line);
   border-radius: 16px;
   padding: 14px;
@@ -1368,7 +1355,6 @@ export default {
   align-items: flex-start;
   gap: 10px;
 }
-.roles-box__head,
 .profile-block__head,
 .payment-card__head {
   display: grid;
@@ -1378,8 +1364,7 @@ export default {
 }
 .entity-card__head strong,
 .profile-block__head strong,
-.payment-card__head strong,
-.roles-box__head strong {
+.payment-card__head strong {
   display: block;
   font-size: 1rem;
   font-weight: 700;
@@ -1389,7 +1374,6 @@ export default {
 .entity-card__head small,
 .profile-block__head small,
 .payment-card__head small,
-.roles-box__head small,
 .empty-hint {
   display: block;
   color: var(--cs-muted);
@@ -1496,15 +1480,6 @@ export default {
   box-shadow: 0 10px 22px color-mix(in srgb, var(--cs-accent) 28%, transparent);
 }
 .btn-primary:disabled, .btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
-
-.roles-box__list { display: flex; flex-wrap: wrap; gap: 6px; }
-.role-pill {
-  background: var(--cs-soft);
-  color: var(--cs-accent);
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 12px;
-}
 
 .profile-step { gap: 16px; }
 .profile-toggles {
