@@ -2,7 +2,7 @@
   <section class="clinic-setup" :class="{ dark: isDark }" dir="rtl">
     <div class="clinic-setup__shell">
       <header class="clinic-setup__header">
-        <div>
+        <div class="clinic-setup__intro">
           <p class="clinic-setup__eyebrow">راه‌اندازی اولیه مجموعه</p>
           <h1>{{ currentStepMeta.title }}</h1>
           <p>{{ currentStepMeta.subtitle }}</p>
@@ -21,25 +21,37 @@
           class="clinic-setup__step-dot"
           :class="{ active: index === stepIndex, done: index < stepIndex }"
           :title="step.title"
+          :aria-current="index === stepIndex ? 'step' : undefined"
           @click="goToStep(index)"
         >
-          {{ (index + 1).toLocaleString('fa-IR') }}
+          <span v-if="index < stepIndex" aria-hidden="true">✓</span>
+          <span v-else>{{ (index + 1).toLocaleString('fa-IR') }}</span>
         </button>
       </nav>
 
-      <div v-if="loading" class="clinic-setup__state">در حال بارگذاری تنظیمات…</div>
+      <div v-if="loading" class="clinic-setup__state" role="status">
+        <span class="clinic-setup__spinner" aria-hidden="true"></span>
+        <strong>در حال آماده‌سازی راه‌اندازی</strong>
+        <small>تنظیمات فعلی مجموعه در حال بارگذاری است…</small>
+      </div>
+
       <div v-else class="clinic-setup__body">
         <!-- 1. Welcome + theme -->
         <section v-if="currentStepId === 'welcome'" class="clinic-setup__panel">
-          <p class="clinic-setup__lead">
-            چند دقیقه کافی است تا اطلاعات پایه مجموعه را بگذارید. همهٔ این موارد بعداً از همان صفحات تنظیمات قابل ویرایش هستند.
-          </p>
+          <div class="welcome-hero">
+            <div class="welcome-hero__mark" aria-hidden="true">✦</div>
+            <p class="clinic-setup__lead">
+              چند دقیقه کافی است تا اطلاعات پایه مجموعه را بگذارید. همهٔ این موارد بعداً از همان صفحات تنظیمات قابل ویرایش هستند.
+            </p>
+          </div>
           <div class="theme-picker">
             <button type="button" :class="{ active: !isDark }" @click="setTheme(false)">
+              <span class="theme-picker__swatch light" aria-hidden="true"></span>
               <strong>حالت روشن</strong>
               <span>پس‌زمینه روشن برای کار روزانه</span>
             </button>
             <button type="button" :class="{ active: isDark }" @click="setTheme(true)">
+              <span class="theme-picker__swatch dark" aria-hidden="true"></span>
               <strong>حالت شب</strong>
               <span>کم‌نور برای محیط‌های تاریک</span>
             </button>
@@ -49,29 +61,62 @@
         <!-- 2. Clinic info -->
         <section v-else-if="currentStepId === 'company'" class="clinic-setup__panel">
           <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → اطلاعات مجموعه</p>
-          <label>نام مجموعه<input v-model.trim="company.name" type="text" maxlength="255" placeholder="نام مرکز"></label>
-          <label>درباره مجموعه<textarea v-model.trim="company.about" rows="4" maxlength="2000" placeholder="معرفی کوتاه مجموعه"></textarea></label>
-          <label>آدرس<input v-model.trim="company.address" type="text" maxlength="500" placeholder="آدرس مرکز"></label>
-          <label>شماره تماس<input v-model.trim="company.phone" type="text" maxlength="100" dir="ltr" placeholder="021..."></label>
-          <label class="logo-upload">
-            <span>لوگو</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" @change="onLogoChange">
-            <img v-if="company.logo" :src="company.logo" alt="لوگو">
-          </label>
+          <div class="form-stack">
+            <label class="field">
+              <span class="field__title">نام مجموعه</span>
+              <input v-model.trim="company.name" type="text" maxlength="255" placeholder="نام مرکز">
+            </label>
+            <label class="field">
+              <span class="field__title">درباره مجموعه</span>
+              <textarea v-model.trim="company.about" rows="4" maxlength="2000" placeholder="معرفی کوتاه مجموعه"></textarea>
+            </label>
+            <label class="field">
+              <span class="field__title">آدرس</span>
+              <textarea v-model.trim="company.address" rows="3" maxlength="500" placeholder="آدرس مرکز"></textarea>
+            </label>
+            <label class="field">
+              <span class="field__title">شماره تماس</span>
+              <input
+                v-model.trim="company.phone"
+                class="ltr-input"
+                type="text"
+                inputmode="tel"
+                maxlength="100"
+                dir="ltr"
+                placeholder="021..."
+                @blur="company.phone = normalizeDigits(company.phone)"
+              >
+            </label>
+            <label class="logo-upload">
+              <span class="field__title">لوگو</span>
+              <div class="logo-upload__row">
+                <input type="file" accept="image/jpeg,image/png,image/webp" @change="onLogoChange">
+                <img v-if="company.logo" :src="company.logo" alt="لوگو">
+              </div>
+            </label>
+          </div>
         </section>
 
         <!-- 3. Schedule -->
         <section v-else-if="currentStepId === 'schedule'" class="clinic-setup__panel">
           <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → برنامه نوبت‌دهی</p>
-          <label>فاصله هر نوبت (دقیقه)
-            <input v-model.number="clinicSchedule.interval_minutes" type="number" min="1" step="1">
+          <label class="field field--narrow">
+            <span class="field__title">فاصله هر نوبت (دقیقه)</span>
+            <input
+              :value="displayNumeric(clinicSchedule.interval_minutes)"
+              class="ltr-input"
+              type="text"
+              inputmode="numeric"
+              dir="ltr"
+              @input="clinicSchedule.interval_minutes = parseNumericInput($event.target.value, 1)"
+            >
           </label>
           <div class="day-grid">
             <label v-for="day in weekDays" :key="day.key" class="day-row">
               <input v-model="clinicSchedule.active_days" type="checkbox" :value="day.key">
               <span>{{ day.label }}</span>
-              <input v-model="clinicSchedule.day_times[day.key].start" type="time">
-              <input v-model="clinicSchedule.day_times[day.key].end" type="time">
+              <input v-model="clinicSchedule.day_times[day.key].start" class="ltr-input" type="time" dir="ltr">
+              <input v-model="clinicSchedule.day_times[day.key].end" class="ltr-input" type="time" dir="ltr">
             </label>
           </div>
         </section>
@@ -79,16 +124,39 @@
         <!-- 4. Doctors -->
         <section v-else-if="currentStepId === 'doctors'" class="clinic-setup__panel">
           <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → منابع → پزشک — این مرحله اختیاری است.</p>
+          <div v-if="!doctors.length" class="empty-hint">هنوز پزشکی اضافه نشده؛ می‌توانید رد کنید یا یکی اضافه کنید.</div>
           <div v-for="(doc, index) in doctors" :key="'d'+index" class="entity-card">
-            <input v-model.trim="doc.name" type="text" placeholder="نام پزشک">
-            <input v-model.number="doc.bonus" type="number" min="0" max="100" placeholder="پورسانت ٪">
-            <div class="chip-row">
-              <label v-for="day in weekDays" :key="day.key" class="chip" :class="{ on: doc.available_days.includes(day.key) }">
-                <input v-model="doc.available_days" type="checkbox" :value="day.key" hidden>
-                {{ day.label }}
+            <div class="entity-card__head">
+              <strong>پزشک {{ (index + 1).toLocaleString('fa-IR') }}</strong>
+              <button type="button" class="btn-delete" @click="doctors.splice(index, 1)">حذف</button>
+            </div>
+            <div class="entity-grid">
+              <label class="field">
+                <span class="field__title">نام پزشک</span>
+                <input v-model.trim="doc.name" type="text" placeholder="مثلاً دکتر رضایی">
+              </label>
+              <label class="field">
+                <span class="field__title">پورسانت (٪)</span>
+                <input
+                  :value="displayOptionalNumber(doc.bonus)"
+                  class="ltr-input"
+                  type="text"
+                  inputmode="decimal"
+                  dir="ltr"
+                  placeholder="مثلا 10"
+                  @input="doc.bonus = parseOptionalNumber($event.target.value)"
+                >
               </label>
             </div>
-            <button type="button" class="ghost" @click="doctors.splice(index, 1)">حذف</button>
+            <div class="field">
+              <span class="field__title">روزهای حضور</span>
+              <div class="chip-row">
+                <label v-for="day in weekDays" :key="day.key" class="chip" :class="{ on: doc.available_days.includes(day.key) }">
+                  <input v-model="doc.available_days" type="checkbox" :value="day.key" hidden>
+                  {{ day.label }}
+                </label>
+              </div>
+            </div>
           </div>
           <button type="button" class="add-row" @click="doctors.push(emptyDoctor())">+ افزودن پزشک</button>
         </section>
@@ -98,16 +166,52 @@
           <p class="clinic-setup__hint">
             ویرایش بعدی: تنظیمات → منابع → پرسنل؛ حساب کاربری و نقش‌ها از «تعریف کاربر» و تب «نقش‌ها».
           </p>
+          <div v-if="!staff.length" class="empty-hint">هنوز پرسنلی اضافه نشده؛ می‌توانید رد کنید یا یکی اضافه کنید.</div>
           <div v-for="(row, index) in staff" :key="'s'+index" class="entity-card">
-            <input v-model.trim="row.name" type="text" placeholder="نام پرسنل">
-            <input v-model.number="row.salary" type="number" min="0" placeholder="حقوق ثابت">
-            <input v-model.number="row.bonus" type="number" min="0" max="100" placeholder="پورسانت پایه ٪">
-            <button type="button" class="ghost" @click="staff.splice(index, 1)">حذف</button>
+            <div class="entity-card__head">
+              <strong>پرسنل {{ (index + 1).toLocaleString('fa-IR') }}</strong>
+              <button type="button" class="btn-delete" @click="staff.splice(index, 1)">حذف</button>
+            </div>
+            <div class="entity-grid entity-grid--3">
+              <label class="field">
+                <span class="field__title">نام</span>
+                <input v-model.trim="row.name" type="text" placeholder="نام پرسنل">
+              </label>
+              <label class="field">
+                <span class="field__title">پورسانت (٪)</span>
+                <input
+                  :value="displayOptionalNumber(row.bonus)"
+                  class="ltr-input"
+                  type="text"
+                  inputmode="decimal"
+                  dir="ltr"
+                  placeholder="مثلا 5"
+                  @input="row.bonus = parseOptionalNumber($event.target.value)"
+                >
+              </label>
+              <label class="field">
+                <span class="field__title">حقوق ثابت</span>
+                <input
+                  :value="displayOptionalNumber(row.salary)"
+                  class="ltr-input"
+                  type="text"
+                  inputmode="numeric"
+                  dir="ltr"
+                  placeholder="تومان"
+                  @input="row.salary = parseOptionalNumber($event.target.value)"
+                >
+              </label>
+            </div>
           </div>
           <button type="button" class="add-row" @click="staff.push(emptyStaff())">+ افزودن پرسنل</button>
-          <div v-if="roles.length" class="roles-note">
-            <strong>نقش‌های فعلی:</strong>
-            <span v-for="role in roles" :key="role.id">{{ role.name }}</span>
+          <div v-if="roles.length" class="roles-box">
+            <div class="roles-box__head">
+              <strong>نقش‌های فعلی سامانه</strong>
+              <small>حذف یا ویرایش نقش‌ها از تنظیمات → نقش‌ها</small>
+            </div>
+            <div class="roles-box__list">
+              <span v-for="role in roles" :key="role.id" class="role-pill">{{ role.name }}</span>
+            </div>
           </div>
           <p class="clinic-setup__note">پس از ورود به سامانه می‌توانید از تنظیمات → نقش‌ها و تعریف کاربر، حساب و نقش بسازید.</p>
         </section>
@@ -123,7 +227,7 @@
           </div>
           <div class="custom-row">
             <input v-model.trim="customChannel" type="text" placeholder="کانال سفارشی">
-            <button type="button" @click="addCustomChannel">افزودن</button>
+            <button type="button" class="btn-soft" @click="addCustomChannel">افزودن</button>
           </div>
           <div class="chip-row wrap">
             <span v-for="name in selectedChannelNames" :key="name" class="chip on">{{ name }}</span>
@@ -147,30 +251,55 @@
           </div>
           <div class="custom-row">
             <input v-model.trim="customSectionName" type="text" placeholder="بخش سفارشی">
-            <button type="button" @click="addCustomSection">افزودن بخش</button>
+            <button type="button" class="btn-soft" @click="addCustomSection">افزودن بخش</button>
           </div>
         </section>
 
         <!-- 8. Patient fields -->
-        <section v-else-if="currentStepId === 'profile'" class="clinic-setup__panel">
+        <section v-else-if="currentStepId === 'profile'" class="clinic-setup__panel profile-step">
           <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → پرونده</p>
-          <strong class="group-title">فیلدهای قابل نمایش</strong>
-          <div class="check-grid">
-            <label v-for="field in profileToggleFields" :key="field.key">
-              <input v-model="profileFields[field.key]" type="checkbox">
-              <span>{{ field.label }}</span>
-            </label>
-          </div>
-          <strong class="group-title">اجباری / اختیاری</strong>
-          <div class="required-grid">
-            <label v-for="field in visibleRequiredFields" :key="field.key">
-              <span>{{ field.label }}</span>
-              <select v-model="patientRequiredFields[field.key]">
-                <option :value="false">اختیاری</option>
-                <option :value="true">اجباری</option>
-              </select>
-            </label>
-          </div>
+
+          <article class="profile-block">
+            <header class="profile-block__head">
+              <strong>فیلدهای قابل نمایش</strong>
+              <small>فقط فیلدهایی که برای تشکیل پرونده لازم دارید را روشن کنید</small>
+            </header>
+            <div class="profile-toggles">
+              <label
+                v-for="field in profileToggleFields"
+                :key="field.key"
+                class="profile-toggle"
+                :class="{ on: profileFields[field.key] }"
+              >
+                <input v-model="profileFields[field.key]" type="checkbox">
+                <span>{{ field.label }}</span>
+              </label>
+            </div>
+          </article>
+
+          <article class="profile-block">
+            <header class="profile-block__head">
+              <strong>اجباری یا اختیاری</strong>
+              <small>فیلد اجباری بدون تکمیل قابل ثبت نیست</small>
+            </header>
+            <div class="required-list">
+              <div v-for="field in visibleRequiredFields" :key="field.key" class="required-row">
+                <span>{{ field.label }}</span>
+                <div class="required-seg" role="group" :aria-label="`وضعیت ${field.label}`">
+                  <button
+                    type="button"
+                    :class="{ active: !patientRequiredFields[field.key] }"
+                    @click="patientRequiredFields[field.key] = false"
+                  >اختیاری</button>
+                  <button
+                    type="button"
+                    :class="{ active: patientRequiredFields[field.key] }"
+                    @click="patientRequiredFields[field.key] = true"
+                  >اجباری</button>
+                </div>
+              </div>
+            </div>
+          </article>
         </section>
 
         <!-- 9. Customer levels -->
@@ -184,14 +313,38 @@
                 <p>مشتریانی که به آبی یا طلایی نرسند نقره‌ای می‌مانند.</p>
               </template>
               <template v-else>
-                <label>حداقل پرداخت (تومان)
-                  <input v-model.number="customerLevels[`${level.key}_min_period_amount`]" type="number" min="0">
+                <label class="field">
+                  <span class="field__title">حداقل پرداخت (تومان)</span>
+                  <input
+                    :value="displayOptionalNumber(customerLevels[`${level.key}_min_period_amount`])"
+                    class="ltr-input"
+                    type="text"
+                    inputmode="numeric"
+                    dir="ltr"
+                    @input="customerLevels[`${level.key}_min_period_amount`] = parseOptionalNumber($event.target.value) ?? 0"
+                  >
                 </label>
-                <label>حداقل مراجعه
-                  <input v-model.number="customerLevels[`${level.key}_visit_count`]" type="number" min="0">
+                <label class="field">
+                  <span class="field__title">حداقل مراجعه</span>
+                  <input
+                    :value="displayOptionalNumber(customerLevels[`${level.key}_visit_count`])"
+                    class="ltr-input"
+                    type="text"
+                    inputmode="numeric"
+                    dir="ltr"
+                    @input="customerLevels[`${level.key}_visit_count`] = parseOptionalNumber($event.target.value) ?? 0"
+                  >
                 </label>
-                <label>بازه (ماه)
-                  <input v-model.number="customerLevels[`${level.key}_visit_period_months`]" type="number" min="1" max="60">
+                <label class="field">
+                  <span class="field__title">بازه (ماه)</span>
+                  <input
+                    :value="displayOptionalNumber(customerLevels[`${level.key}_visit_period_months`])"
+                    class="ltr-input"
+                    type="text"
+                    inputmode="numeric"
+                    dir="ltr"
+                    @input="customerLevels[`${level.key}_visit_period_months`] = parseOptionalNumber($event.target.value) ?? 1"
+                  >
                 </label>
               </template>
             </article>
@@ -205,40 +358,74 @@
             <input v-model="walletSettings.enabled" type="checkbox">
             <span>فعال‌سازی پاداش معرفی</span>
           </label>
-          <label>نوع پاداش
+          <label class="field">
+            <span class="field__title">نوع پاداش</span>
             <select v-model="walletSettings.default_type">
               <option value="percent">درصد از مبلغ دریافتی</option>
               <option value="fixed">مبلغ ثابت</option>
             </select>
           </label>
-          <label>{{ walletSettings.default_type === 'percent' ? 'درصد پاداش' : 'مبلغ ثابت (تومان)' }}
-            <input v-model.number="walletSettings.default_value" type="number" min="0" :max="walletSettings.default_type === 'percent' ? 100 : undefined">
+          <label class="field">
+            <span class="field__title">{{ walletSettings.default_type === 'percent' ? 'درصد پاداش' : 'مبلغ ثابت (تومان)' }}</span>
+            <input
+              :value="displayOptionalNumber(walletSettings.default_value)"
+              class="ltr-input"
+              type="text"
+              inputmode="decimal"
+              dir="ltr"
+              @input="walletSettings.default_value = parseOptionalNumber($event.target.value) ?? 0"
+            >
           </label>
-          <label>مهلت استفاده (روز)
-            <input v-model.number="walletSettings.expiry_days" type="number" min="1" max="3650">
+          <label class="field">
+            <span class="field__title">مهلت استفاده (روز)</span>
+            <input
+              :value="displayOptionalNumber(walletSettings.expiry_days)"
+              class="ltr-input"
+              type="text"
+              inputmode="numeric"
+              dir="ltr"
+              @input="walletSettings.expiry_days = parseOptionalNumber($event.target.value) ?? 30"
+            >
           </label>
         </section>
 
         <!-- 11. Payments -->
         <section v-else-if="currentStepId === 'payments'" class="clinic-setup__panel">
           <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → پرداخت</p>
-          <div class="two-col">
-            <div>
-              <strong>روش‌های پرداخت</strong>
-              <div v-for="(row, index) in paymentMethods" :key="'pm'+index" class="custom-row">
-                <input v-model.trim="row.name" type="text" placeholder="مثلاً کارتخوان">
-                <button type="button" class="ghost" @click="paymentMethods.splice(index, 1)">×</button>
+          <div class="payment-grid">
+            <article class="payment-card">
+              <header>
+                <div>
+                  <strong>روش‌های پرداخت</strong>
+                  <small>مثل کارتخوان، کارت‌به‌کارت یا نقد</small>
+                </div>
+              </header>
+              <div v-for="(row, index) in paymentMethods" :key="'pm'+index" class="payment-row">
+                <label class="field grow">
+                  <span class="field__title">روش {{ (index + 1).toLocaleString('fa-IR') }}</span>
+                  <input v-model.trim="row.name" type="text" placeholder="مثلاً کارتخوان">
+                </label>
+                <button type="button" class="btn-delete" :disabled="paymentMethods.length <= 1" @click="paymentMethods.splice(index, 1)">حذف</button>
               </div>
-              <button type="button" class="add-row" @click="paymentMethods.push({ name: '' })">+ روش</button>
-            </div>
-            <div>
-              <strong>حساب‌های واریز</strong>
-              <div v-for="(row, index) in paymentAccounts" :key="'pa'+index" class="custom-row">
-                <input v-model.trim="row.name" type="text" placeholder="مثلاً حساب اصلی">
-                <button type="button" class="ghost" @click="paymentAccounts.splice(index, 1)">×</button>
+              <button type="button" class="add-row" @click="paymentMethods.push({ name: '' })">+ افزودن روش</button>
+            </article>
+
+            <article class="payment-card">
+              <header>
+                <div>
+                  <strong>حساب‌های واریز</strong>
+                  <small>حساب‌هایی که در ثبت پرداخت انتخاب می‌شوند</small>
+                </div>
+              </header>
+              <div v-for="(row, index) in paymentAccounts" :key="'pa'+index" class="payment-row">
+                <label class="field grow">
+                  <span class="field__title">حساب {{ (index + 1).toLocaleString('fa-IR') }}</span>
+                  <input v-model.trim="row.name" type="text" placeholder="مثلاً حساب اصلی">
+                </label>
+                <button type="button" class="btn-delete" :disabled="paymentAccounts.length <= 1" @click="paymentAccounts.splice(index, 1)">حذف</button>
               </div>
-              <button type="button" class="add-row" @click="paymentAccounts.push({ name: '' })">+ حساب</button>
-            </div>
+              <button type="button" class="add-row" @click="paymentAccounts.push({ name: '' })">+ افزودن حساب</button>
+            </article>
           </div>
         </section>
       </div>
@@ -247,10 +434,10 @@
       <p v-if="message" class="clinic-setup__message">{{ message }}</p>
 
       <footer class="clinic-setup__footer">
-        <button type="button" class="ghost" :disabled="saving || stepIndex === 0" @click="prev">قبلی</button>
+        <button type="button" class="btn-ghost" :disabled="saving || stepIndex === 0" @click="prev">قبلی</button>
         <div class="clinic-setup__footer-actions">
-          <button v-if="currentStepMeta.skippable" type="button" class="ghost" :disabled="saving" @click="skip">رد کردن</button>
-          <button type="button" class="primary" :disabled="saving || loading" @click="next">
+          <button v-if="currentStepMeta.skippable" type="button" class="btn-ghost" :disabled="saving" @click="skip">رد کردن</button>
+          <button type="button" class="btn-primary" :disabled="saving || loading" @click="next">
             {{ saving ? 'در حال ذخیره…' : (isLastStep ? 'پایان و ورود به سامانه' : 'بعدی') }}
           </button>
         </div>
@@ -297,6 +484,24 @@ const PATIENT_FIELD_OPTIONS = [
 ].map(([key, label]) => ({ key, label }))
 
 const PROFILE_TOGGLE_KEYS = new Set(PROFILE_TOGGLE_FIELDS.map(f => f.key))
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹'
+const ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩'
+
+function normalizeDigits(value) {
+  return String(value ?? '')
+    .replace(/[۰-۹]/g, digit => String(PERSIAN_DIGITS.indexOf(digit)))
+    .replace(/[٠-٩]/g, digit => String(ARABIC_DIGITS.indexOf(digit)))
+}
+
+function deepNormalizeDigits(value) {
+  if (typeof value === 'string') return normalizeDigits(value)
+  if (typeof value === 'number' || typeof value === 'boolean' || value == null) return value
+  if (Array.isArray(value)) return value.map(deepNormalizeDigits)
+  if (typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, deepNormalizeDigits(item)]))
+  }
+  return value
+}
 
 export default {
   name: 'ClinicSetupWizard',
@@ -403,17 +608,33 @@ export default {
     await this.bootstrap()
   },
   methods: {
+    normalizeDigits,
     emptyDoctor() {
-      return { name: '', bonus: 0, available_days: ['saturday', 'monday', 'wednesday'], salary: 0 }
+      return { name: '', bonus: null, available_days: ['saturday', 'monday', 'wednesday'], salary: null }
     },
     emptyStaff() {
-      return { name: '', salary: 0, bonus: 0 }
+      return { name: '', salary: null, bonus: null }
+    },
+    displayOptionalNumber(value) {
+      if (value === null || value === undefined || value === '') return ''
+      return String(value)
+    },
+    displayNumeric(value) {
+      if (value === null || value === undefined || value === '') return ''
+      return String(value)
+    },
+    parseOptionalNumber(raw) {
+      const normalized = normalizeDigits(raw).replace(/[^\d.]/g, '')
+      if (!normalized) return null
+      const num = Number(normalized)
+      return Number.isFinite(num) ? num : null
+    },
+    parseNumericInput(raw, fallback = 0) {
+      const num = this.parseOptionalNumber(raw)
+      return num == null ? fallback : num
     },
     setTheme(dark) {
       this.$emit('theme', dark)
-    },
-    feature(name) {
-      return (this.enabledFeatures || []).includes(name)
     },
     async bootstrap() {
       this.loading = true
@@ -435,7 +656,7 @@ export default {
             about: data.company.about || '',
             logo: data.company.logo || '',
             address: data.company.address || '',
-            phone: data.company.phone || '',
+            phone: normalizeDigits(data.company.phone || ''),
             instagram_url: data.company.instagram_url || '',
             location_url: data.company.location_url || '',
             latitude: data.company.latitude === '' || data.company.latitude == null ? null : Number(data.company.latitude),
@@ -469,26 +690,22 @@ export default {
           : this.suggestedChannels.map(ch => ch.name)
 
         const docs = Array.isArray(doctorsRes.data) ? doctorsRes.data : []
-        this.doctors = docs.length
-          ? docs.map(d => ({
-            id: d.id,
-            name: d.name || '',
-            bonus: Number(d.bonus || 0),
-            salary: Number(d.salary || 0),
-            available_days: Array.isArray(d.available_days) ? [...d.available_days] : [],
-            save_version: d.save_version,
-          }))
-          : []
+        this.doctors = docs.map(d => ({
+          id: d.id,
+          name: d.name || '',
+          bonus: d.bonus == null || d.bonus === '' ? null : Number(d.bonus),
+          salary: d.salary == null || d.salary === '' ? null : Number(d.salary),
+          available_days: Array.isArray(d.available_days) ? [...d.available_days] : [],
+          save_version: d.save_version,
+        }))
         const staffRows = Array.isArray(staffRes.data) ? staffRes.data : []
-        this.staff = staffRows.length
-          ? staffRows.map(s => ({
-            id: s.id,
-            name: s.name || '',
-            salary: Number(s.salary || 0),
-            bonus: Number(s.bonus || 0),
-            save_version: s.save_version,
-          }))
-          : []
+        this.staff = staffRows.map(s => ({
+          id: s.id,
+          name: s.name || '',
+          salary: s.salary == null || s.salary === '' ? null : Number(s.salary),
+          bonus: s.bonus == null || s.bonus === '' ? null : Number(s.bonus),
+          save_version: s.save_version,
+        }))
 
         const pay = paymentRes.data || {}
         if (Array.isArray(pay.methods) && pay.methods.length) this.paymentMethods = pay.methods.map(name => ({ name }))
@@ -558,7 +775,7 @@ export default {
       this.$emit('completed')
     },
     companyPayload() {
-      return {
+      return deepNormalizeDigits({
         name: this.company.name || '',
         about: this.company.about || '',
         address: this.company.address || '',
@@ -567,12 +784,10 @@ export default {
         location_url: this.company.location_url || '',
         latitude: this.company.latitude,
         longitude: this.company.longitude,
-      }
+      })
     },
     baseInternalPayload(extra = {}) {
-      // saveInternalSettings همیشه company/profile را برای مدیر دارای مجوز بازنویسی می‌کند؛
-      // بنابراین وضعیت فعلی را همراه هر ذخیره جزئی می‌فرستیم تا پاک نشوند.
-      return {
+      return deepNormalizeDigits({
         company: this.companyPayload(),
         profile_fields: this.profileFields,
         patient_required_fields: this.patientRequiredFields,
@@ -580,7 +795,7 @@ export default {
         followup_consultant_phone_restricted: this.followupConsultantPhoneRestricted,
         appointment_file_number_locked: this.appointmentFileNumberLocked,
         ...extra,
-      }
+      })
     },
     async saveInternal(extra = {}) {
       await axios.post('/api/settings/internal', this.baseInternalPayload(extra))
@@ -615,37 +830,60 @@ export default {
       }
       this.customSectionName = ''
     },
+    doctorPayload(doc) {
+      return deepNormalizeDigits({
+        ...(doc.id ? { id: doc.id, save_version: doc.save_version } : {}),
+        name: String(doc.name || '').trim(),
+        bonus: doc.bonus == null || doc.bonus === '' ? 0 : Number(doc.bonus),
+        salary: doc.salary == null || doc.salary === '' ? 0 : Number(doc.salary),
+        available_days: Array.isArray(doc.available_days) ? doc.available_days : [],
+      })
+    },
+    staffPayload(row) {
+      return deepNormalizeDigits({
+        ...(row.id ? { id: row.id, save_version: row.save_version } : {}),
+        name: String(row.name || '').trim(),
+        bonus: row.bonus == null || row.bonus === '' ? 0 : Number(row.bonus),
+        salary: row.salary == null || row.salary === '' ? 0 : Number(row.salary),
+      })
+    },
     async saveCurrentStep() {
       const id = this.currentStepId
       if (id === 'welcome') return
       if (id === 'company') {
+        this.company.phone = normalizeDigits(this.company.phone)
         if (!this.company.name.trim()) throw new Error('نام مجموعه را وارد کنید.')
         await this.saveInternal()
         return
       }
       if (id === 'schedule') {
         if (!(this.clinicSchedule.active_days || []).length) throw new Error('حداقل یک روز کاری را انتخاب کنید.')
-        await this.saveInternal({ clinic_schedule: this.clinicSchedule })
+        await this.saveInternal({
+          clinic_schedule: deepNormalizeDigits({
+            ...this.clinicSchedule,
+            interval_minutes: Math.max(1, Number(this.clinicSchedule.interval_minutes) || 15),
+          }),
+        })
         return
       }
       if (id === 'doctors') {
-        const items = this.doctors.filter(d => d.name.trim())
+        const items = this.doctors.filter(d => String(d.name || '').trim()).map(this.doctorPayload)
         await axios.post('/api/doctors', { items, deleted_ids: [] })
         return
       }
       if (id === 'staff') {
-        const items = this.staff.filter(s => s.name.trim())
+        const items = this.staff.filter(s => String(s.name || '').trim()).map(this.staffPayload)
         await axios.post('/api/staff', { items, deleted_ids: [] })
         return
       }
       if (id === 'channels') {
         const byName = new Map(this.existingChannels.map(ch => [ch.name, ch]))
-        const payload = this.selectedChannelNames.map(name => {
+        const payload = deepNormalizeDigits(this.selectedChannelNames.map(name => {
           const existing = byName.get(name)
           return existing
             ? { id: existing.id, name: existing.name, icon: existing.icon || null }
             : { name, icon: this.suggestedChannels.find(ch => ch.name === name)?.icon || null }
-        })
+        }))
         if (payload.length) {
           const { data } = await axios.post('/api/channels', payload)
           this.existingChannels = Array.isArray(data) ? data : this.existingChannels
@@ -661,28 +899,27 @@ export default {
         return
       }
       if (id === 'levels') {
-        await this.saveInternal({ customer_levels: this.customerLevels })
+        await this.saveInternal({ customer_levels: deepNormalizeDigits(this.customerLevels) })
         return
       }
       if (id === 'wallet') {
         await this.saveInternal({
-          wallet_settings: {
+          wallet_settings: deepNormalizeDigits({
             ...this.walletSettings,
             service_overrides: (this.walletSettings.service_overrides || []).filter(rule => rule.service_id && rule.service_name),
-          },
+          }),
         })
         return
       }
       if (id === 'payments') {
-        const methods = this.paymentMethods.map(r => r.name.trim()).filter(Boolean)
-        const accounts = this.paymentAccounts.map(r => r.name.trim()).filter(Boolean)
+        const methods = this.paymentMethods.map(r => normalizeDigits(r.name).trim()).filter(Boolean)
+        const accounts = this.paymentAccounts.map(r => normalizeDigits(r.name).trim()).filter(Boolean)
         if (!methods.length || !accounts.length) throw new Error('حداقل یک روش پرداخت و یک حساب واریز وارد کنید.')
         await axios.post('/api/payment-options', { methods, accounts })
       }
     },
     async saveSuggestedServices() {
       if (this.existingInventory.sections.length) {
-        // از بازنویسی ساختار موجود انبار خودداری می‌کنیم؛ فقط بخش‌های سفارشی خالی اضافه می‌شود.
         const existingNames = new Set(this.existingInventory.sections.map(s => s.name))
         const newCustom = this.customSections.filter(s => this.selectedServiceRoots.includes(s.name) && !existingNames.has(s.name))
         if (!newCustom.length) return
@@ -692,7 +929,7 @@ export default {
           parent_id: null,
           sort_order: this.existingInventory.sections.length + index,
         }))
-        await axios.post('/api/inventory', { sections, items: [], deleted_item_ids: [], deleted_section_ids: [] })
+        await axios.post('/api/inventory', deepNormalizeDigits({ sections, items: [], deleted_item_ids: [], deleted_section_ids: [] }))
         return
       }
 
@@ -735,7 +972,7 @@ export default {
         pushSection(custom.name)
       }
       if (!sections.length) return
-      await axios.post('/api/inventory', { sections, items, deleted_item_ids: [], deleted_section_ids: [] })
+      await axios.post('/api/inventory', deepNormalizeDigits({ sections, items, deleted_item_ids: [], deleted_section_ids: [] }))
     },
   },
 }
@@ -743,36 +980,66 @@ export default {
 
 <style scoped>
 .clinic-setup {
+  --cs-accent: #0f766e;
+  --cs-accent-2: #0e7490;
+  --cs-ink: #0f172a;
+  --cs-muted: #64748b;
+  --cs-line: rgba(15, 23, 42, 0.1);
+  --cs-soft: rgba(15, 118, 110, 0.1);
+  --cs-shell: rgba(255, 255, 255, 0.96);
+  --cs-card: #ffffff;
+  --cs-surface: #f8fafc;
+  --cs-input: #ffffff;
+  --cs-danger: #b91c1c;
+  --cs-danger-soft: rgba(185, 28, 28, 0.08);
+  --cs-shadow: 0 28px 70px rgba(15, 23, 42, 0.12);
+  --cs-bar-track: rgba(15, 23, 42, 0.08);
+  --cs-placeholder: #94a3b8;
+  color-scheme: light;
   min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
   background:
-    radial-gradient(1200px 500px at 100% -10%, rgba(14, 116, 144, 0.18), transparent 55%),
-    radial-gradient(900px 420px at 0% 100%, rgba(15, 118, 110, 0.14), transparent 50%),
-    linear-gradient(160deg, #f4f7fb 0%, #eef3f8 45%, #e8eef5 100%);
-  color: #0f172a;
+    radial-gradient(1100px 480px at 100% -8%, rgba(14, 116, 144, 0.16), transparent 55%),
+    radial-gradient(900px 420px at 0% 110%, rgba(15, 118, 110, 0.12), transparent 50%),
+    linear-gradient(160deg, #f5f8fc 0%, #eef3f8 48%, #e8eef5 100%);
+  color: var(--cs-ink);
+  font-family: Vazirmatn, "IRANSansX", Tahoma, sans-serif;
 }
 .clinic-setup.dark {
+  --cs-accent: #2dd4bf;
+  --cs-accent-2: #22d3ee;
+  --cs-ink: #e8eef7;
+  --cs-muted: #9fb0c3;
+  --cs-line: rgba(148, 163, 184, 0.22);
+  --cs-soft: rgba(45, 212, 191, 0.14);
+  --cs-shell: #111827;
+  --cs-card: #1a2333;
+  --cs-surface: #151c2b;
+  --cs-input: #0f172a;
+  --cs-danger: #f87171;
+  --cs-danger-soft: rgba(248, 113, 113, 0.14);
+  --cs-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+  --cs-bar-track: rgba(148, 163, 184, 0.18);
+  --cs-placeholder: #7c8ea3;
+  color-scheme: dark;
   background:
-    radial-gradient(1200px 500px at 100% -10%, rgba(34, 211, 238, 0.12), transparent 55%),
-    linear-gradient(160deg, #0b1220 0%, #111827 55%, #0f172a 100%);
-  color: #e5eef7;
+    radial-gradient(1100px 480px at 100% -8%, rgba(34, 211, 238, 0.12), transparent 55%),
+    radial-gradient(800px 420px at 0% 100%, rgba(45, 212, 191, 0.08), transparent 50%),
+    linear-gradient(160deg, #070b14 0%, #0b1220 48%, #111827 100%);
 }
 .clinic-setup__shell {
-  width: min(920px, 100%);
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 22px;
-  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.12);
+  width: min(960px, 100%);
+  background: var(--cs-shell);
+  border: 1px solid var(--cs-line);
+  border-radius: 24px;
+  box-shadow: var(--cs-shadow);
   padding: 22px 22px 16px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-.clinic-setup.dark .clinic-setup__shell {
-  background: rgba(17, 24, 39, 0.92);
-  border-color: rgba(148, 163, 184, 0.18);
+  gap: 14px;
+  backdrop-filter: blur(10px);
 }
 .clinic-setup__header {
   display: flex;
@@ -782,102 +1049,129 @@ export default {
 }
 .clinic-setup__eyebrow {
   margin: 0 0 4px;
-  color: #0f766e;
+  color: var(--cs-accent);
   font-size: 12px;
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 .clinic-setup__header h1 {
   margin: 0;
-  font-size: 1.55rem;
+  font-size: clamp(1.35rem, 2vw, 1.7rem);
+  letter-spacing: -0.02em;
 }
-.clinic-setup__header p {
+.clinic-setup__header p,
+.clinic-setup__lead,
+.clinic-setup__hint,
+.clinic-setup__note {
   margin: 6px 0 0;
-  color: #64748b;
+  color: var(--cs-muted);
   font-size: 0.92rem;
+  line-height: 1.7;
 }
-.clinic-setup.dark .clinic-setup__header p { color: #94a3b8; }
-.clinic-setup__progress { min-width: 160px; text-align: left; }
-.clinic-setup__progress span { font-size: 12px; color: #64748b; }
+.clinic-setup__hint { color: var(--cs-accent); }
+.clinic-setup__progress { min-width: 168px; text-align: left; }
+.clinic-setup__progress span { font-size: 12px; color: var(--cs-muted); }
 .clinic-setup__bar {
-  margin-top: 6px;
+  margin-top: 7px;
   height: 8px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.08);
+  background: var(--cs-bar-track);
   overflow: hidden;
 }
 .clinic-setup__bar i {
   display: block;
   height: 100%;
-  background: linear-gradient(90deg, #0f766e, #0891b2);
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--cs-accent), var(--cs-accent-2));
+  transition: width 0.25s ease;
+}
+.clinic-setup.dark .clinic-setup__step-dot.active,
+.clinic-setup.dark .btn-primary {
+  color: #042f2e;
+}
+.clinic-setup.dark .clinic-setup__step-dot.done {
+  color: var(--cs-accent);
+  border-color: rgba(45, 212, 191, 0.35);
 }
 .clinic-setup__steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 7px;
+  padding: 2px 0 4px;
 }
 .clinic-setup__step-dot {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
+  border: 1px solid var(--cs-line);
   background: transparent;
   color: inherit;
   font-size: 11px;
   cursor: pointer;
+  display: inline-grid;
+  place-items: center;
+  transition: 0.15s ease;
 }
 .clinic-setup__step-dot.active {
-  background: #0f766e;
-  border-color: #0f766e;
+  background: linear-gradient(135deg, var(--cs-accent), var(--cs-accent-2));
+  border-color: transparent;
   color: #fff;
+  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.28);
+  transform: translateY(-1px);
 }
 .clinic-setup__step-dot.done {
-  background: rgba(15, 118, 110, 0.15);
-  border-color: rgba(15, 118, 110, 0.35);
+  background: var(--cs-soft);
+  border-color: rgba(15, 118, 110, 0.28);
+  color: var(--cs-accent);
 }
 .clinic-setup__body {
-  min-height: 320px;
-  max-height: min(58vh, 560px);
+  min-height: 340px;
+  max-height: min(60vh, 600px);
   overflow: auto;
-  padding: 4px 2px 8px;
+  padding: 2px 4px 8px;
 }
-.clinic-setup__panel {
+.clinic-setup__panel { display: grid; gap: 14px; }
+.clinic-setup__state {
+  min-height: 280px;
   display: grid;
-  gap: 12px;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--cs-muted);
 }
-.clinic-setup__lead, .clinic-setup__hint, .clinic-setup__note {
-  margin: 0;
-  color: #64748b;
-  font-size: 0.9rem;
-  line-height: 1.7;
+.clinic-setup__state strong { color: var(--cs-ink); font-size: 1.05rem; }
+.clinic-setup__spinner {
+  width: 42px;
+  height: 42px;
+  border-radius: 999px;
+  border: 3px solid color-mix(in srgb, var(--cs-accent) 22%, transparent);
+  border-top-color: var(--cs-accent);
+  animation: cs-spin 0.8s linear infinite;
+  margin-bottom: 6px;
 }
-.clinic-setup__hint { color: #0f766e; }
-.clinic-setup label {
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+
+.welcome-hero {
   display: grid;
-  gap: 6px;
-  font-size: 0.88rem;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 18px;
+  background: var(--cs-surface);
+  border: 1px solid var(--cs-line);
 }
-.clinic-setup input[type="text"],
-.clinic-setup input[type="number"],
-.clinic-setup input[type="time"],
-.clinic-setup input[type="url"],
-.clinic-setup textarea,
-.clinic-setup select {
-  width: 100%;
-  border: 1px solid rgba(15, 23, 42, 0.12);
+.clinic-setup:not(.dark) .welcome-hero {
+  background: linear-gradient(135deg, rgba(15, 118, 110, 0.08), rgba(14, 116, 144, 0.05));
+}
+.welcome-hero__mark {
+  width: 38px;
+  height: 38px;
   border-radius: 12px;
-  padding: 10px 12px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-}
-.clinic-setup.dark input[type="text"],
-.clinic-setup.dark input[type="number"],
-.clinic-setup.dark input[type="time"],
-.clinic-setup.dark input[type="url"],
-.clinic-setup.dark textarea,
-.clinic-setup.dark select {
-  background: #0b1220;
-  border-color: rgba(148, 163, 184, 0.22);
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--cs-accent), var(--cs-accent-2));
+  color: #fff;
+  font-size: 18px;
 }
 .theme-picker {
   display: grid;
@@ -886,97 +1180,299 @@ export default {
 }
 .theme-picker button {
   text-align: right;
-  border-radius: 16px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  background: rgba(255, 255, 255, 0.7);
-  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--cs-line);
+  background: var(--cs-card);
+  padding: 16px;
   cursor: pointer;
   color: inherit;
+  display: grid;
+  gap: 6px;
+  justify-items: start;
 }
 .theme-picker button.active {
-  border-color: #0f766e;
-  box-shadow: inset 0 0 0 1px #0f766e;
+  border-color: var(--cs-accent);
+  box-shadow: inset 0 0 0 1px var(--cs-accent), 0 10px 24px rgba(15, 118, 110, 0.12);
 }
-.theme-picker strong { display: block; margin-bottom: 6px; }
-.theme-picker span { color: #64748b; font-size: 0.85rem; }
+.theme-picker__swatch {
+  width: 42px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--cs-line);
+}
+.theme-picker__swatch.light { background: linear-gradient(135deg, #fff, #e2e8f0); }
+.theme-picker__swatch.dark { background: linear-gradient(135deg, #0f172a, #334155); }
+.theme-picker span:last-child { color: var(--cs-muted); font-size: 0.85rem; }
+
+.form-stack, .field { display: grid; gap: 7px; }
+.field__title {
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--cs-ink);
+}
+.field--narrow { max-width: 220px; }
+.clinic-setup input[type="text"],
+.clinic-setup input[type="number"],
+.clinic-setup input[type="time"],
+.clinic-setup input[type="tel"],
+.clinic-setup input[type="url"],
+.clinic-setup input[type="file"],
+.clinic-setup textarea,
+.clinic-setup select {
+  width: 100%;
+  border: 1px solid var(--cs-line);
+  border-radius: 12px;
+  padding: 11px 12px;
+  background: var(--cs-input);
+  color: var(--cs-ink);
+  font: inherit;
+  caret-color: var(--cs-accent);
+}
+.clinic-setup input::placeholder,
+.clinic-setup textarea::placeholder {
+  color: var(--cs-placeholder);
+  opacity: 1;
+}
+.clinic-setup input[type="file"] {
+  color: var(--cs-muted);
+  background: var(--cs-surface);
+}
+.clinic-setup select option {
+  background: var(--cs-input);
+  color: var(--cs-ink);
+}
+.clinic-setup input:-webkit-autofill,
+.clinic-setup textarea:-webkit-autofill,
+.clinic-setup select:-webkit-autofill {
+  -webkit-text-fill-color: var(--cs-ink);
+  box-shadow: 0 0 0 1000px var(--cs-input) inset;
+  transition: background-color 99999s ease-out;
+}
+.clinic-setup textarea { resize: vertical; min-height: 84px; }
+.ltr-input {
+  direction: ltr !important;
+  text-align: left !important;
+  font-variant-numeric: lining-nums tabular-nums;
+  unicode-bidi: isolate;
+}
 .day-grid { display: grid; gap: 8px; }
 .day-row {
   display: grid !important;
-  grid-template-columns: 18px 72px 1fr 1fr;
+  grid-template-columns: 18px 78px 1fr 1fr;
   align-items: center;
   gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--cs-line);
+  border-radius: 12px;
+  background: var(--cs-surface);
 }
-.entity-card, .service-tree, .level-card {
-  border: 1px solid rgba(15, 23, 42, 0.08);
-  border-radius: 14px;
-  padding: 12px;
+
+.entity-card,
+.service-tree,
+.level-card,
+.payment-card,
+.profile-block,
+.roles-box {
+  border: 1px solid var(--cs-line);
+  border-radius: 16px;
+  padding: 14px;
   display: grid;
-  gap: 8px;
-  background: rgba(248, 250, 252, 0.7);
+  gap: 12px;
+  background: var(--cs-card);
 }
-.clinic-setup.dark .entity-card,
-.clinic-setup.dark .service-tree,
-.clinic-setup.dark .level-card {
-  background: rgba(15, 23, 42, 0.45);
-  border-color: rgba(148, 163, 184, 0.16);
+.entity-card__head,
+.roles-box__head,
+.profile-block__head,
+.payment-card header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
 }
+.entity-card__head strong,
+.profile-block__head strong,
+.payment-card strong,
+.roles-box__head strong {
+  font-size: 0.95rem;
+}
+.entity-card__head small,
+.profile-block__head small,
+.payment-card small,
+.roles-box__head small,
+.empty-hint {
+  color: var(--cs-muted);
+  font-size: 0.82rem;
+}
+.entity-grid {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr;
+  gap: 10px;
+}
+.entity-grid--3 { grid-template-columns: 1.2fr 0.7fr 0.9fr; }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip {
-  border: 1px solid rgba(15, 23, 42, 0.12);
+  border: 1px solid var(--cs-line);
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 5px 11px;
   font-size: 12px;
   cursor: pointer;
+  background: transparent;
+  user-select: none;
 }
-.chip.on { background: rgba(15, 118, 110, 0.14); border-color: rgba(15, 118, 110, 0.4); }
-.suggest-grid, .check-grid {
+.chip.on {
+  background: var(--cs-soft);
+  border-color: color-mix(in srgb, var(--cs-accent) 40%, transparent);
+  color: var(--cs-accent);
+}
+.suggest-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
 }
 .suggest-item {
   display: flex !important;
   align-items: center;
   gap: 8px;
-  border: 1px solid rgba(15, 23, 42, 0.1);
+  border: 1px solid var(--cs-line);
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: 11px 12px;
+  background: var(--cs-card);
 }
-.suggest-item.on { border-color: #0f766e; background: rgba(15, 118, 110, 0.08); }
-.custom-row { display: flex; gap: 8px; }
-.custom-row input { flex: 1; }
-.custom-row button, .add-row, .clinic-setup__footer button, .logo-upload {
+.suggest-item.on {
+  border-color: var(--cs-accent);
+  background: var(--cs-soft);
+}
+.custom-row, .payment-row {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+.custom-row input, .grow { flex: 1; }
+.btn-delete,
+.btn-soft,
+.add-row,
+.btn-ghost,
+.btn-primary {
   border-radius: 12px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  background: #fff;
+  border: 1px solid var(--cs-line);
+  background: var(--cs-card);
   padding: 10px 14px;
   cursor: pointer;
   font: inherit;
   color: inherit;
 }
-.clinic-setup.dark .custom-row button,
-.clinic-setup.dark .add-row,
-.clinic-setup.dark .clinic-setup__footer button {
-  background: #0b1220;
-  border-color: rgba(148, 163, 184, 0.22);
+.btn-delete {
+  border: none;
+  background: transparent;
+  color: var(--cs-danger);
+  padding: 6px 8px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  align-self: end;
+  min-height: 42px;
 }
-.add-row { justify-self: start; }
-.ghost { background: transparent !important; }
-.primary {
-  background: linear-gradient(135deg, #0f766e, #0e7490) !important;
-  color: #fff !important;
-  border: none !important;
+.btn-delete:hover { background: var(--cs-danger-soft); }
+.btn-delete:disabled { opacity: 0.35; cursor: not-allowed; }
+.btn-soft {
+  background: var(--cs-soft);
+  border-color: color-mix(in srgb, var(--cs-accent) 28%, transparent);
+  color: var(--cs-accent);
 }
-.group-title { margin-top: 8px; }
-.required-grid, .level-cards, .two-col {
+.add-row {
+  justify-self: start;
+  border-style: dashed;
+  color: var(--cs-accent);
+  background: var(--cs-surface);
+}
+.btn-ghost {
+  background: transparent;
+  color: var(--cs-ink);
+}
+.btn-ghost:hover { background: var(--cs-surface); }
+.btn-primary {
+  background: linear-gradient(135deg, var(--cs-accent), var(--cs-accent-2));
+  color: #fff;
+  border: none;
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--cs-accent) 28%, transparent);
+}
+.btn-primary:disabled, .btn-ghost:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+
+.roles-box__list { display: flex; flex-wrap: wrap; gap: 6px; }
+.role-pill {
+  background: var(--cs-soft);
+  color: var(--cs-accent);
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+}
+
+.profile-step { gap: 16px; }
+.profile-toggles {
   display: grid;
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
 }
-.required-grid label {
-  grid-template-columns: 1fr 120px;
+.profile-toggle {
+  display: flex !important;
+  flex-direction: row;
   align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cs-line);
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+  cursor: pointer;
 }
-.level-cards, .two-col { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+.profile-toggle.on {
+  border-color: color-mix(in srgb, var(--cs-accent) 45%, transparent);
+  background: var(--cs-soft);
+}
+.profile-toggle input { width: 16px; height: 16px; margin: 0; flex: 0 0 auto; accent-color: var(--cs-accent); }
+.profile-toggle span { font-size: 0.9rem; line-height: 1.3; color: var(--cs-ink); }
+.required-list { display: grid; gap: 8px; }
+.required-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--cs-line);
+  background: var(--cs-surface);
+  color: var(--cs-ink);
+}
+.required-seg {
+  display: inline-flex;
+  border: 1px solid var(--cs-line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--cs-input);
+}
+.required-seg button {
+  border: 0;
+  background: transparent;
+  color: var(--cs-muted);
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.required-seg button.active {
+  background: var(--cs-accent);
+  color: #fff;
+}
+.clinic-setup.dark .required-seg button.active {
+  color: #042f2e;
+}
+
+.level-cards,
+.payment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
 .level-card.silver { border-top: 3px solid #94a3b8; }
 .level-card.blue { border-top: 3px solid #2563eb; }
 .level-card.gold { border-top: 3px solid #ca8a04; }
@@ -985,48 +1481,59 @@ export default {
   align-items: center;
   gap: 10px;
 }
-.roles-note {
+.logo-upload__row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  gap: 12px;
   align-items: center;
 }
-.roles-note span {
-  background: rgba(15, 118, 110, 0.1);
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 12px;
-}
-.logo-upload {
-  display: grid;
-  gap: 8px;
-}
 .logo-upload img {
-  width: 88px;
-  height: 88px;
+  width: 72px;
+  height: 72px;
   object-fit: contain;
   border-radius: 12px;
-  background: #fff;
-  border: 1px solid rgba(15, 23, 42, 0.08);
+  background: var(--cs-input);
+  border: 1px solid var(--cs-line);
 }
+.service-tree ul { margin: 0; padding: 0 18px; color: var(--cs-muted); font-size: 0.88rem; }
+.service-tree small { display: block; margin-top: 2px; }
+.switch-row input { accent-color: var(--cs-accent); }
+.day-row input[type="checkbox"],
+.suggest-item input { accent-color: var(--cs-accent); }
+
+.clinic-setup__body::-webkit-scrollbar { width: 10px; }
+.clinic-setup__body::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--cs-muted) 45%, transparent);
+  border-radius: 999px;
+}
+.clinic-setup__body::-webkit-scrollbar-track { background: transparent; }
+
 .clinic-setup__footer {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(15, 23, 42, 0.08);
+  padding-top: 10px;
+  border-top: 1px solid var(--cs-line);
 }
 .clinic-setup__footer-actions { display: flex; gap: 8px; }
-.clinic-setup__error { color: #b91c1c; margin: 0; }
-.clinic-setup__message { color: #0f766e; margin: 0; }
-.clinic-setup__state { padding: 40px; text-align: center; color: #64748b; }
-.service-tree ul { margin: 0; padding: 0 18px; color: #64748b; font-size: 0.88rem; }
-.service-tree small { display: block; margin-top: 2px; }
-@media (max-width: 720px) {
+.clinic-setup__error { color: var(--cs-danger); margin: 0; }
+.clinic-setup__message { color: var(--cs-accent); margin: 0; }
+.clinic-setup.dark .level-card.blue { border-top-color: #60a5fa; }
+.clinic-setup.dark .level-card.gold { border-top-color: #fbbf24; }
+.clinic-setup.dark .theme-picker button.active {
+  box-shadow: inset 0 0 0 1px var(--cs-accent), 0 10px 24px rgba(45, 212, 191, 0.12);
+}
+
+@media (max-width: 760px) {
   .clinic-setup { padding: 12px; }
   .clinic-setup__header { flex-direction: column; }
-  .theme-picker { grid-template-columns: 1fr; }
+  .theme-picker,
+  .entity-grid,
+  .entity-grid--3,
+  .payment-grid { grid-template-columns: 1fr; }
   .day-row { grid-template-columns: 18px 1fr; }
   .day-row input[type="time"] { grid-column: 1 / -1; }
+  .required-row { grid-template-columns: 1fr; }
+  .payment-row { align-items: stretch; flex-direction: column; }
+  .btn-delete { align-self: start; min-height: auto; }
 }
 </style>
