@@ -108,6 +108,7 @@
 
 <script setup>
 import axios from "axios";
+import Swal from "sweetalert2";
 import { computed, onMounted, ref } from "vue";
 import CentralDashboard from "../central/components/CentralDashboard.vue";
 import CentralLayout from "../central/components/CentralLayout.vue";
@@ -596,7 +597,35 @@ async function removeDomain({ tenant, domain }) {
 }
 
 async function seedDemoData(tenant) {
-  if (!window.confirm(`برای سایت ${tenant.name || tenant.id} دیتای تستی کامل ساخته شود؟`)) return;
+  const siteLabel = tenant.name || tenant.id;
+  const confirmation = await Swal.fire({
+    icon: "warning",
+    title: "ساخت دیتای تستی؟",
+    html: `
+      <div style="text-align:right;line-height:1.9;font-size:14px">
+        <p>با تأیید، روی سایت <strong>${siteLabel}</strong> دیتای نمایشی کامل ساخته می‌شود.</p>
+        <p><strong>بعد از تأیید چه اتفاقی می‌افتد؟</strong></p>
+        <ul style="padding-inline-start:1.2em;margin:8px 0 0">
+          <li>کاربر مدیر نمونه، پزشکان و پرسنل دمو اضافه یا به‌روزرسانی می‌شوند</li>
+          <li>بیماران نمونه، نوبت‌های دمو، موجودی و حضور و غیاب ساخته می‌شود</li>
+          <li>خطوط حقوق/کمیسیون نمونه برای ماه‌های دمو همگام می‌شود</li>
+          <li>این عملیات برای محیط تست است و ممکن است داده‌های دموی قبلی را دوباره بنویسد یا گسترش دهد</li>
+          <li>سایت یا دیتابیس حذف نمی‌شود، ولی محتوای نمایشی داخل همان سایت تغییر می‌کند</li>
+        </ul>
+        <p style="margin-top:12px;color:#b45309">فقط اگر عمداً می‌خواهید این سایت را با دادهٔ تستی پر کنید، ادامه دهید.</p>
+      </div>
+    `,
+    showCancelButton: true,
+    focusCancel: true,
+    confirmButtonText: "بله، دیتای تستی ساخته شود",
+    cancelButtonText: "انصراف",
+    confirmButtonColor: "#0d6b63",
+    cancelButtonColor: "#64748b",
+    reverseButtons: true,
+    width: 560,
+  });
+  if (!confirmation.isConfirmed) return;
+
   saving.value = true;
   error.value = "";
   message.value = "";
@@ -605,8 +634,21 @@ async function seedDemoData(tenant) {
     replaceTenant(data.tenant);
     const summary = data.summary || {};
     message.value = `${data.message || "دیتای تستی ساخته شد."} نوبت‌ها: ${summary.appointments || 0}، بیماران: ${summary.patients || 0}، ریزحقوق: ${summary.payroll_lines || 0}`;
+    await Swal.fire({
+      icon: "success",
+      title: "دیتای تستی ساخته شد",
+      text: message.value,
+      confirmButtonText: "باشه",
+      confirmButtonColor: "#0d6b63",
+    });
   } catch (requestError) {
     error.value = responseMessage(requestError, "ساخت دیتای تستی انجام نشد.");
+    await Swal.fire({
+      icon: "error",
+      title: "ساخت دیتای تستی انجام نشد",
+      text: error.value,
+      confirmButtonText: "باشه",
+    });
   } finally {
     saving.value = false;
   }

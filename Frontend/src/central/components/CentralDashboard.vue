@@ -1,18 +1,33 @@
 <template>
   <div class="central-view">
-    <section class="central-stats-grid">
-      <article
-        v-for="stat in stats"
-        :key="stat.label"
-        class="central-stat-card"
-        :style="{ '--stat-color': stat.color, '--icon-bg': stat.iconBg, '--accent': stat.accent }"
-      >
-        <div class="central-stat-head">
-          <span>{{ stat.label }}</span>
-          <div class="central-stat-icon">{{ stat.icon }}</div>
+    <section class="central-hero">
+      <div class="central-hero-inner">
+        <div>
+          <div class="central-hero-brand">کلینیک‌یار · مدیریت مرکزی</div>
+          <h1 class="central-hero-title">نمای کلی سایت‌ها و موعد اشتراک</h1>
+          <p class="central-hero-lead">
+            وضعیت شعب، اشتراک‌های نزدیک به پایان، و سوالات باز سرویس — در یک نگاه.
+          </p>
         </div>
-        <div class="central-stat-value">{{ formatNumber(stat.value) }}</div>
-      </article>
+        <div class="central-hero-pulse">
+          <div class="central-hero-metric">
+            <span>کل سایت‌ها</span>
+            <strong>{{ formatNumber(tenants.length) }}</strong>
+          </div>
+          <div class="central-hero-metric ok">
+            <span>فعال</span>
+            <strong>{{ formatNumber(activeTenants.length) }}</strong>
+          </div>
+          <div class="central-hero-metric warn">
+            <span>نزدیک انقضا</span>
+            <strong>{{ formatNumber(soonCount) }}</strong>
+          </div>
+          <div class="central-hero-metric muted">
+            <span>بسته‌های زمانی</span>
+            <strong>{{ formatNumber(billingPlans.length) }}</strong>
+          </div>
+        </div>
+      </div>
     </section>
 
     <section v-if="openServiceQuestions.length" class="central-panel central-open-questions">
@@ -104,21 +119,15 @@ const activeFilter = ref("all");
 const expiryFilters = EXPIRY_FILTERS;
 
 const activeTenants = computed(() => props.tenants.filter((tenant) => tenant.status === "active"));
-const inactiveTenants = computed(() => props.tenants.length - activeTenants.value.length);
 const openServiceQuestions = computed(() => props.serviceTickets
   .filter((ticket) => ticket.status === "open")
   .slice(0, 5));
 
-const stats = computed(() => [
-  { label: "کل سایت‌ها", value: props.tenants.length, color: "#0f766e", accent: "linear-gradient(90deg,#2dd4bf,#0f766e)", iconBg: "#ecfdf9", icon: "◆" },
-  { label: "فعال", value: activeTenants.value.length, color: "#15803d", accent: "linear-gradient(90deg,#4ade80,#15803d)", iconBg: "#f0fdf4", icon: "✓" },
-  { label: "غیرفعال", value: inactiveTenants.value, color: "#dc2626", accent: "linear-gradient(90deg,#f87171,#dc2626)", iconBg: "#fef2f2", icon: "×" },
-  { label: "بسته‌های زمانی", value: props.billingPlans.length, color: "#7c3aed", accent: "linear-gradient(90deg,#c4b5fd,#7c3aed)", iconBg: "#f5f3ff", icon: "▤" },
-]);
-
 const normalizedTenants = computed(() => props.tenants
   .map(normalizeTenantExpiry)
   .sort(compareBySoonestExpiry));
+
+const soonCount = computed(() => normalizedTenants.value.filter((tenant) => matchesExpiryFilter(tenant, "soon")).length);
 
 const filterCounts = computed(() => {
   const counts = { all: 0, expired: 0, soon: 0, active: 0 };
@@ -173,7 +182,6 @@ function normalizeTenantExpiry(tenant) {
 }
 
 function compareBySoonestExpiry(a, b) {
-  // Managed timed subscriptions first (expired / soonest first); unmanaged last.
   const aRank = a.managed && a.expiresAt ? 0 : 1;
   const bRank = b.managed && b.expiresAt ? 0 : 1;
   if (aRank !== bRank) return aRank - bRank;
@@ -211,7 +219,24 @@ function formatDate(value) {
 </script>
 
 <style scoped>
-.central-open-questions{border-color:#fed7aa;background:linear-gradient(135deg,#fff,#fff7ed)}.central-question-row{border-color:#ffedd5}.central-question-row .central-row-icon{background:#fff7ed;color:#c2410c}
-.central-filter-count{margin-inline-start:6px;opacity:.85;font-weight:800}
-.central-filter.active .central-filter-count{opacity:1}
+.central-open-questions {
+  border-color: #fed7aa;
+  background: linear-gradient(180deg, #fffefb, #fff7ed);
+}
+.central-question-row {
+  border-color: #ffedd5;
+  background: #fff;
+}
+.central-question-row .central-row-icon {
+  background: #fff7ed;
+  color: #c2410c;
+}
+.central-filter-count {
+  margin-inline-start: 6px;
+  opacity: 0.85;
+  font-weight: 800;
+}
+.central-filter.active .central-filter-count {
+  opacity: 1;
+}
 </style>

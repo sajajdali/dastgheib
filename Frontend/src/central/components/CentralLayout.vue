@@ -31,13 +31,13 @@
     <section class="central-main">
       <header class="central-topbar">
         <div>
-          <div class="central-kicker">مدیریت مرکزی</div>
+          <div class="central-kicker">کلینیک‌یار · مدیریت مرکزی</div>
           <div class="central-title">{{ pageTitle }}</div>
         </div>
         <div class="central-topbar-actions">
           <button class="central-button secondary" type="button" :disabled="loading" @click="$emit('refresh')">بروزرسانی</button>
           <button class="central-button danger" type="button" @click="$emit('logout')">خروج</button>
-          <div class="central-admin-chip">{{ adminInitial }}</div>
+          <div class="central-admin-chip" :title="admin?.name || 'مدیر'">{{ adminInitial }}</div>
         </div>
       </header>
 

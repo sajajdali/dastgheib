@@ -1,39 +1,46 @@
 <template>
-  <div class="central-view">
-    <section class="central-panel">
-      <div class="central-panel-head">
-        <div>
-          <div class="central-section-title">امکانات سیستم</div>
-          <div class="central-section-subtitle">قیمت‌ها در دیتابیس مرکزی ذخیره می‌شوند و در همه فروشگاه‌ها اعمال می‌گردند</div>
-        </div>
-        <div class="central-module-head-actions">
-          <label class="central-check">
-            <input :checked="allEnabled" type="checkbox" @change="toggleAll" />
-            فعال‌سازی همه
-          </label>
-          <button class="central-button" type="button" :disabled="saving" @click="emitSave">
-            {{ saving ? "در حال ذخیره..." : "ذخیره در دیتابیس مرکزی" }}
-          </button>
-        </div>
+  <div class="central-view central-stack">
+    <header class="central-page-intro">
+      <div>
+        <div class="central-section-title">ماژول‌های نوبت‌دهی</div>
+        <div class="central-section-subtitle">قیمت‌ها در دیتابیس مرکزی ذخیره می‌شوند و در همه فروشگاه‌ها اعمال می‌گردند</div>
       </div>
-      <p v-if="message" class="central-success">{{ message }}</p>
-      <p v-if="error" class="central-error">{{ error }}</p>
+      <div class="cm-head-actions">
+        <label class="central-check">
+          <input :checked="allEnabled" type="checkbox" @change="toggleAll" />
+          فعال‌سازی همه
+        </label>
+        <button class="central-button" type="button" :disabled="saving" @click="emitSave">
+          {{ saving ? "در حال ذخیره..." : "ذخیره در دیتابیس مرکزی" }}
+        </button>
+      </div>
+    </header>
 
-      <form class="central-feature-form" @submit.prevent="saveModule">
-        <label class="central-form-label">
+    <p v-if="message" class="central-message">{{ message }}</p>
+    <p v-if="error" class="central-error">{{ error }}</p>
+
+    <section class="central-panel cm-editor">
+      <div class="cm-editor-head">
+        <div class="central-section-title">{{ editingModuleId ? "ویرایش امکان" : "افزودن امکان" }}</div>
+        <div class="central-section-subtitle">نام، دوره‌های فروش و قیمت هر دوره را مشخص کنید</div>
+      </div>
+
+      <form class="cm-form" @submit.prevent="saveModule">
+        <label class="central-form-label cm-name-field">
           نام امکان
           <input v-model.trim="moduleForm.name" class="central-input" placeholder="مثلا باشگاه مشتریان" required />
         </label>
-        <div class="central-module-period-editor">
+
+        <div class="cm-period-grid">
           <label
             v-for="period in periodOptions"
             :key="period.key"
-            class="central-period-price"
+            class="cm-period-card"
             :class="{ active: moduleForm.periods[period.key].enabled }"
           >
-            <span>
+            <span class="cm-period-top">
               <input v-model="moduleForm.periods[period.key].enabled" type="checkbox" />
-              {{ period.label }}
+              <strong>{{ period.label }}</strong>
             </span>
             <input
               v-model.number="moduleForm.periods[period.key].price"
@@ -42,34 +49,44 @@
               min="0"
               step="1000"
               :disabled="!moduleForm.periods[period.key].enabled"
-              placeholder="قیمت به تومان"
+              placeholder="قیمت تومان"
             />
           </label>
         </div>
-        <button class="central-button" type="submit">{{ editingModuleId ? "ذخیره تغییرات" : "افزودن امکان" }}</button>
-        <button v-if="editingModuleId" class="central-button secondary" type="button" @click="resetForm">انصراف</button>
-      </form>
 
-      <div class="central-module-grid">
-        <article v-for="module in visibleModules" :key="module.id" class="central-module-card">
-          <div>
-            <div class="central-row-title">{{ module.name }}</div>
-            <div class="central-period-list">
-              <span v-for="period in normalizedPeriods(module)" :key="`${module.id}-${period.key}`">
-                {{ period.label }}: {{ formatMoney(period.price) }}
-              </span>
-            </div>
+        <div class="central-actions">
+          <button class="central-button" type="submit">{{ editingModuleId ? "ذخیره تغییرات" : "افزودن امکان" }}</button>
+          <button v-if="editingModuleId" class="central-button secondary" type="button" @click="resetForm">انصراف</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="cm-list">
+      <article v-for="module in visibleModules" :key="module.id" class="cm-row" :class="{ disabled: !module.enabled }">
+        <div class="cm-row-main">
+          <div class="cm-row-title">{{ module.name }}</div>
+          <div class="cm-row-price">{{ primaryPriceLabel(module) }}</div>
+          <div class="cm-row-meta">
+            <span
+              v-for="period in normalizedPeriods(module)"
+              :key="`${module.id}-${period.key}`"
+              class="cm-meta-chip"
+            >
+              {{ period.label }} · {{ formatMoney(period.price) }}
+            </span>
+            <span class="cm-meta-chip muted">{{ module.enabled ? "فعال در کاتالوگ" : "غیرفعال" }}</span>
           </div>
-          <div class="central-module-actions">
-            <button class="central-button secondary compact" type="button" @click="editModule(module)">ویرایش</button>
-            <button class="central-button danger compact" type="button" @click="removeModule(module)">حذف</button>
-            <label class="central-switch" title="فعال/غیرفعال">
-              <input v-model="module.enabled" type="checkbox" @change="emitSave" />
-              <span></span>
-            </label>
-          </div>
-        </article>
-      </div>
+        </div>
+        <div class="cm-row-actions">
+          <button class="central-button secondary compact" type="button" @click="editModule(module)">ویرایش</button>
+          <button class="central-button danger compact" type="button" @click="removeModule(module)">حذف</button>
+          <label class="central-switch" title="فعال/غیرفعال">
+            <input v-model="module.enabled" type="checkbox" @change="emitSave" />
+            <span></span>
+          </label>
+        </div>
+      </article>
+      <div v-if="!visibleModules.length" class="central-empty">امکانی ثبت نشده است.</div>
     </section>
   </div>
 </template>
@@ -197,6 +214,14 @@ function normalizedPeriods(module) {
   return [{ key: "one_time", label: "یک‌باره", price: Number(module.price || 0) }];
 }
 
+function primaryPriceLabel(module) {
+  const periods = normalizedPeriods(module);
+  const oneTime = periods.find((period) => period.key === "one_time");
+  const primary = oneTime || periods[0];
+  if (!primary) return "بدون قیمت";
+  return `${primary.label}: ${formatMoney(primary.price)}`;
+}
+
 function moduleId(name) {
   const base = String(name || "")
     .trim()
@@ -219,5 +244,150 @@ function formatMoney(value) {
 </script>
 
 <style scoped>
-.central-module-head-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.central-module-period-editor{grid-column:1/-1;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}.central-period-price{display:grid;gap:7px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;color:#64748b;font-size:12px;font-weight:900}.central-period-price.active{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}.central-period-price span{display:flex;align-items:center;gap:7px}.central-period-price input[type="checkbox"]{width:16px;height:16px;accent-color:#2563eb}.central-period-list{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.central-period-list span{padding:5px 8px;border-radius:999px;background:#eff6ff;color:#1d4ed8;font-size:10px;font-weight:1000}@media(max-width:900px){.central-module-period-editor{grid-template-columns:1fr 1fr}}@media(max-width:560px){.central-module-period-editor{grid-template-columns:1fr}}
+.cm-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.cm-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.cm-editor-head .central-section-subtitle {
+  margin-top: 4px;
+}
+.cm-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.cm-name-field {
+  max-width: 420px;
+}
+.cm-period-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.cm-period-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--central-line, #dce6e3);
+  border-radius: 12px;
+  background: #f8fbfb;
+  cursor: pointer;
+}
+.cm-period-card.active {
+  border-color: #9fd5cb;
+  background: #ecfdf9;
+}
+.cm-period-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+.cm-period-top strong {
+  font-weight: 900;
+  color: var(--central-ink, #14221f);
+}
+.cm-period-card input[type="checkbox"] {
+  accent-color: var(--central-green, #0d6b63);
+}
+.cm-period-card .central-input {
+  min-height: 38px;
+}
+
+.cm-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cm-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid var(--central-line, #dce6e3);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: var(--central-shadow, 0 1px 0 rgba(20, 34, 31, 0.04));
+}
+.cm-row.disabled {
+  opacity: 0.72;
+}
+.cm-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+.cm-row-title {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--central-ink, #14221f);
+  letter-spacing: -0.01em;
+}
+.cm-row-price {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--central-green, #0d6b63);
+}
+.cm-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.cm-meta-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #eef5f3;
+  color: #3d5c56;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.cm-meta-chip.muted {
+  background: #f1f5f4;
+  color: var(--central-muted, #6f8480);
+}
+.cm-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+@media (max-width: 1000px) {
+  .cm-period-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .cm-period-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .cm-row,
+  .cm-row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .central-page-intro {
+    align-items: stretch;
+  }
+}
+@media (max-width: 480px) {
+  .cm-period-grid {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

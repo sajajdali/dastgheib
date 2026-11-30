@@ -1,19 +1,34 @@
 <template>
   <div class="central-view central-stack" dir="rtl">
-    <section class="central-panel central-stack">
-      <div class="central-panel-head">
-        <div>
-          <div class="central-section-title">دستیار هوش مصنوعی</div>
-          <div class="central-section-subtitle">موجودی دلاری هر سایت، شارژ، ضریب سود و نرخ مدل‌ها. موجودی هیچ سایتی منفی نمی‌شود و زیر حداقل موجودی، استفاده بسته می‌شود.</div>
-        </div>
+    <header class="central-page-intro">
+      <div>
+        <div class="central-section-title">دستیار هوش مصنوعی</div>
+        <div class="central-section-subtitle">موجودی دلاری هر سایت، شارژ، ضریب سود و نرخ مدل‌ها. موجودی منفی نمی‌شود و زیر حداقل، استفاده بسته می‌شود.</div>
       </div>
-      <div class="cai-tabs">
-        <button v-for="item in tabs" :key="item.key" type="button" :class="{ active: tab === item.key }" @click="tab = item.key">{{ item.label }}</button>
+      <button class="central-button" type="button" @click="showAddSite = true">افزودن سایت</button>
+    </header>
+
+    <section class="central-panel central-stack">
+      <div class="central-filters cai-tabs" role="tablist">
+        <button
+          v-for="item in tabs"
+          :key="item.key"
+          type="button"
+          class="central-filter"
+          :class="{ active: tab === item.key }"
+          role="tab"
+          :aria-selected="tab === item.key"
+          @click="tab = item.key"
+        >{{ item.label }}</button>
       </div>
       <p v-if="error" class="central-error">{{ error }}</p>
       <p v-if="message" class="central-message">{{ message }}</p>
 
       <template v-if="tab === 'wallets'">
+        <div class="cai-wallets-head">
+          <div class="central-section-subtitle">سایت‌های ثبت‌شده و وضعیت کیف پول AI</div>
+          <button class="central-button secondary compact" type="button" @click="showAddSite = true">افزودن سایت</button>
+        </div>
         <div class="cai-table-wrap">
           <table class="cai-table">
             <thead><tr><th>سایت</th><th>دستیار</th><th>موجودی</th><th>رزرو در جریان</th><th>ضریب سود</th><th>مصرف ۳۰ روز</th><th>تمام‌شده ۳۰ روز</th><th>سود ۳۰ روز</th><th></th></tr></thead>
@@ -119,13 +134,69 @@
 
       <AiUsageReport v-else-if="tab === 'report'" api-base="/central-api/ai" central />
     </section>
+
+    <div v-if="showAddSite" class="central-modal-backdrop" @click.self="closeAddSite">
+      <div class="central-modal cai-add-site" role="dialog" aria-modal="true" aria-labelledby="cai-enable-title">
+        <header class="cai-enable-head">
+          <div>
+            <div id="cai-enable-title" class="central-section-title">فعال‌سازی AI برای سایت</div>
+            <p class="central-section-subtitle">از بین سایت‌هایی که هنوز دستیار ندارند یکی را انتخاب کنید. سایت جدید ساخته نمی‌شود.</p>
+          </div>
+          <button class="central-icon-button" type="button" aria-label="بستن" @click="closeAddSite">×</button>
+        </header>
+
+        <div class="cai-enable-toolbar">
+          <label class="cai-enable-search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input
+              v-model="enableSearch"
+              type="text"
+              inputmode="search"
+              autocomplete="off"
+              placeholder="جستجو در نام یا شناسه..."
+            />
+          </label>
+          <span class="cai-enable-count">{{ formatCount(eligibleSites.length) }} سایت</span>
+        </div>
+
+        <p v-if="siteError" class="central-error">{{ siteError }}</p>
+
+        <div v-if="eligibleSites.length" class="cai-enable-list">
+          <button
+            v-for="site in eligibleSites"
+            :key="site.tenant_id"
+            type="button"
+            class="cai-enable-row"
+            :disabled="!!enablingTenantId"
+            @click="enableSiteAi(site)"
+          >
+            <span class="cai-enable-avatar">{{ (site.name || site.tenant_id || '?').charAt(0) }}</span>
+            <span class="cai-enable-meta">
+              <strong>{{ site.name || site.tenant_id }}</strong>
+              <small class="central-ltr">{{ site.tenant_id }}</small>
+            </span>
+            <span class="cai-enable-action">
+              {{ enablingTenantId === site.tenant_id ? '...' : 'فعال‌سازی' }}
+            </span>
+          </button>
+        </div>
+        <div v-else class="cai-enable-empty">
+          <strong>{{ enableSearch.trim() ? 'نتیجه‌ای پیدا نشد' : 'سایتی برای فعال‌سازی نیست' }}</strong>
+          <span>{{ enableSearch.trim() ? 'عبارت جستجو را تغییر دهید.' : 'همه سایت‌ها از قبل ماژول AI فعال دارند.' }}</span>
+        </div>
+
+        <div class="cai-enable-foot">
+          <button class="central-button secondary" type="button" @click="closeAddSite">بستن</button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup>
 import axios from 'axios';
 import moment from 'moment-jalaali';
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import AiUsageReport from '../../components/AiUsageReport.vue';
 
 const tabs = [
@@ -140,11 +211,36 @@ const transactions = ref([]);
 const saving = ref(false);
 const error = ref('');
 const message = ref('');
+const showAddSite = ref(false);
+const enablingTenantId = ref('');
+const enableSearch = ref('');
+const siteError = ref('');
 const settingsForm = reactive({ markup_multiplier: 1.3, min_balance_usd: 1, low_balance_usd: 3 });
 const chargeForm = reactive({ amount_usd: '', paid_toman: '', reference: '', note: '' });
 const adjustForm = reactive({ amount_usd: '', note: '' });
 const multiplierForm = ref('');
 const priceForms = reactive({});
+
+function normalizeSearch(value) {
+  return String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+    .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+}
+
+const eligibleSites = computed(() => {
+  const q = normalizeSearch(enableSearch.value);
+  return wallets.value
+    .filter((wallet) => wallet && wallet.ai_enabled !== true)
+    .filter((wallet) => {
+      if (!q) return true;
+      const haystack = normalizeSearch(`${wallet.name || ''} ${wallet.tenant_id || ''}`);
+      return haystack.includes(q);
+    });
+});
+
+const formatCount = (value) => Number(value || 0).toLocaleString('fa-IR');
 
 const num = (value) => Number(value || 0).toLocaleString('fa-IR', { maximumFractionDigits: 4 });
 function usd(value) {
@@ -211,32 +307,356 @@ const saveMultiplier = () => run(() => axios.patch(`/central-api/ai/wallets/${se
 const saveSettings = () => run(() => axios.patch('/central-api/ai/settings', settingsForm));
 const savePrice = (model) => run(() => axios.post('/central-api/ai/prices', { model: model.id, ...clean(priceForms[model.id]) }));
 
+function closeAddSite() {
+  showAddSite.value = false;
+  enableSearch.value = '';
+  siteError.value = '';
+  enablingTenantId.value = '';
+}
+
+async function enableSiteAi(site) {
+  enablingTenantId.value = site.tenant_id;
+  siteError.value = '';
+  error.value = '';
+  message.value = '';
+  try {
+    await axios.patch(`/central-api/tenants/${site.tenant_id}`, { ai_assistant_enabled: true });
+    message.value = `دستیار هوش مصنوعی برای «${site.name}» فعال شد.`;
+    closeAddSite();
+    await load();
+    const wallet = wallets.value.find((item) => item.tenant_id === site.tenant_id);
+    if (wallet) await select(wallet);
+    tab.value = 'wallets';
+  } catch (e) {
+    siteError.value = errorText(e);
+  } finally {
+    enablingTenantId.value = '';
+  }
+}
+
 onMounted(load);
 </script>
 
 <style scoped>
-.cai-tabs{display:flex;flex-wrap:wrap;gap:8px}
-.cai-tabs button{height:36px;border:1px solid #dbe3ef;border-radius:999px;padding:0 14px;background:#f8fafc;color:#334155;font-family:inherit;font-weight:800;cursor:pointer}
-.cai-tabs button.active{border-color:#2563eb;background:#2563eb;color:#fff}
-.cai-table-wrap{overflow:auto;border:1px solid #e2e8f0;border-radius:12px}
-.cai-table{width:100%;border-collapse:collapse;background:#fff;font-size:12px;white-space:nowrap}
-.cai-table th,.cai-table td{padding:10px;border-bottom:1px solid #eef2f7;text-align:right;vertical-align:middle}
-.cai-table th{background:#f8fafc;color:#475569;font-size:11px}
-.cai-table td small{display:block;color:#94a3b8;font-size:10px}
-.cai-table tr.selected td{background:#eff6ff}
-.cai-danger{color:#b91c1c}.cai-warn{color:#b45309}.cai-ok{color:#047857}
-.cai-empty{padding:20px;color:#94a3b8;text-align:center}
-.cai-wallet{display:grid;gap:14px}
-.cai-wallet-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
-.cai-wallet-head strong{display:block;font-size:15px}.cai-wallet-head small{color:#64748b}
-.cai-wallet-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.cai-form{display:grid;gap:10px;align-content:start;padding:14px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}
-.cai-form h4,.cai-wallet h4{margin:0;font-size:13px}.cai-form small,.cai-settings small{color:#64748b;line-height:1.8}
-.cai-prices{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px}
-.cai-price{display:grid;gap:12px}
-.cai-current{display:flex;flex-wrap:wrap;gap:6px 14px;padding:10px;border-radius:10px;background:#f8fafc;font-size:12px}.cai-current small{width:100%;color:#94a3b8}
-.cai-price-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
-.cai-history{padding:4px 0;color:#64748b;font-size:11px}
-.cai-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}.cai-settings small,.cai-settings .central-actions{grid-column:1/-1}
-@media(max-width:900px){.cai-wallet-grid,.cai-settings,.cai-price-form{grid-template-columns:1fr}}
+.cai-tabs {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+}
+.cai-wallets-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cai-add-site {
+  width: min(480px, 100%);
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+.cai-enable-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 20px 20px 14px;
+  border-bottom: 1px solid var(--central-line, #dce6e3);
+  background: linear-gradient(180deg, #f7fbfa, #fff);
+}
+.cai-enable-head .central-section-subtitle {
+  margin-top: 6px;
+  max-width: 36ch;
+  line-height: 1.7;
+}
+.cai-enable-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 20px 8px;
+}
+.cai-enable-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--central-line, #dce6e3);
+  border-radius: 11px;
+  background: #fff;
+  color: var(--central-muted, #6f8480);
+}
+.cai-enable-search:focus-within {
+  border-color: var(--central-green, #0d6b63);
+  box-shadow: 0 0 0 3px rgba(13, 107, 99, 0.12);
+}
+.cai-enable-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--central-ink, #14221f);
+}
+.cai-enable-count {
+  flex: none;
+  color: var(--central-muted, #6f8480);
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.cai-enable-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(360px, 50vh);
+  overflow: auto;
+  padding: 8px 20px 16px;
+}
+.cai-enable-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--central-line, #dce6e3);
+  border-radius: 12px;
+  background: #fff;
+  cursor: pointer;
+  text-align: right;
+  font: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+.cai-enable-row:hover:not(:disabled) {
+  border-color: #9fd5cb;
+  background: #f0fdfa;
+}
+.cai-enable-row:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+.cai-enable-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: #e7f5f2;
+  color: var(--central-green, #0d6b63);
+  font-size: 14px;
+  font-weight: 900;
+}
+.cai-enable-meta {
+  min-width: 0;
+}
+.cai-enable-meta strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--central-ink, #14221f);
+}
+.cai-enable-meta small {
+  display: block;
+  margin-top: 2px;
+  color: var(--central-muted, #6f8480);
+  font-size: 11px;
+  font-weight: 700;
+}
+.cai-enable-action {
+  flex: none;
+  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: linear-gradient(145deg, #12a393, #0d6b63);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.cai-enable-empty {
+  display: grid;
+  gap: 4px;
+  place-items: center;
+  min-height: 140px;
+  margin: 8px 20px 16px;
+  padding: 20px;
+  border: 1px dashed var(--central-line, #dce6e3);
+  border-radius: 12px;
+  background: #f7fbfa;
+  text-align: center;
+  color: var(--central-muted, #6f8480);
+  font-size: 13px;
+  font-weight: 700;
+}
+.cai-enable-empty strong {
+  color: var(--central-ink, #14221f);
+  font-weight: 900;
+}
+.cai-enable-foot {
+  display: flex;
+  justify-content: flex-start;
+  padding: 12px 20px 18px;
+  border-top: 1px solid var(--central-line, #dce6e3);
+  background: #fafcfb;
+}
+.cai-add-site .central-error {
+  margin: 0 20px;
+}
+.cai-table-wrap {
+  overflow: auto;
+  border: 1px solid var(--central-line, #dce6e3);
+  border-radius: 12px;
+}
+.cai-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.cai-table th,
+.cai-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid #eef2f2;
+  text-align: right;
+  vertical-align: middle;
+}
+.cai-table th {
+  background: linear-gradient(180deg, #f3f8f6, #eef4f2);
+  color: var(--central-muted, #6f8480);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.cai-table td small {
+  display: block;
+  color: #8aa09b;
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+.cai-table tr.selected td {
+  background: #ecfdf9;
+}
+.cai-table tbody tr:hover td {
+  background: #f9fcfb;
+}
+.cai-table tr.selected:hover td {
+  background: #e6faf5;
+}
+.cai-danger { color: #b91c1c; }
+.cai-warn { color: #b45309; }
+.cai-ok { color: #047857; }
+.cai-empty {
+  padding: 28px;
+  color: #8aa09b;
+  text-align: center;
+}
+.cai-wallet {
+  display: grid;
+  gap: 14px;
+  margin-top: 4px;
+}
+.cai-wallet-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cai-wallet-head strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 900;
+}
+.cai-wallet-head small {
+  color: var(--central-muted, #6f8480);
+}
+.cai-wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.cai-form {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 16px;
+  border: 1px solid var(--central-line, #dce6e3);
+  border-radius: 12px;
+  background: linear-gradient(180deg, #fbfcfc, #f3f8f6);
+}
+.cai-form h4,
+.cai-wallet h4 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--central-ink, #14221f);
+}
+.cai-form small,
+.cai-settings small {
+  color: var(--central-muted, #6f8480);
+  line-height: 1.8;
+}
+.cai-prices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.cai-price {
+  display: grid;
+  gap: 12px;
+}
+.cai-current {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f3f8f6;
+  font-size: 12px;
+}
+.cai-current small {
+  width: 100%;
+  color: #8aa09b;
+}
+.cai-price-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.cai-history {
+  padding: 4px 0;
+  color: var(--central-muted, #6f8480);
+  font-size: 11px;
+}
+.cai-settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+.cai-settings small,
+.cai-settings .central-actions {
+  grid-column: 1 / -1;
+}
+@media (max-width: 900px) {
+  .cai-wallet-grid,
+  .cai-settings,
+  .cai-price-form {
+    grid-template-columns: 1fr;
+  }
+  .cai-tabs {
+    width: 100%;
+  }
+}
 </style>
