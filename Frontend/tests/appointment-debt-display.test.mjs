@@ -60,7 +60,8 @@ test("selecting a payment method prefills the current session payable amount", (
 });
 
 test("opening checkout prefills payment and service debt reduces that payment", () => {
-  assert.match(source, /const initialPaymentAmount = Math\.max\(0, this\.moneyToNumber\(row\?\.amount\) - this\.financialOriginalRecordedPayment\)/);
+  // پرداخت پیش‌فرض فقط برای نوبت انجام‌شده؛ نوبت انجام‌نشده با ثبت بیعانه نباید پرداخت کامل هم ذخیره کند.
+  assert.match(source, /const initialPaymentAmount = this\.isCompletedAppointmentDone\(row\?\.done\)\s*\? Math\.max\(0, this\.moneyToNumber\(row\?\.amount\) - this\.financialOriginalRecordedPayment\)\s*: 0;/);
   assert.match(source, /this\.financialDebtLines = this\.debtLinesForInvoice\(this\.financialInvoiceLines, 0/);
   assert.match(source, /formatFinancialDebtLine\(line\)[\s\S]*?this\.syncFinancialPaymentsWithDebt\(\)/);
   assert.match(source, /target = Math\.max\(0, payable - this\.financialOriginalRecordedPayment - this\.financialWalletApplied - this\.financialDebtLinesTotal\(\)\)/);

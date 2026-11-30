@@ -2584,7 +2584,7 @@
         <div class="financial-summary">
           <article><span>مبلغ این جلسه</span><strong>{{ formatDisplayMoney(moneyToNumber(activeFinancialRow?.amount)) }}</strong></article>
           <article class="paid"><span>پرداخت ثبت‌شده</span><strong>{{ formatDisplayMoney(financialDraftPaymentTotal()) }}</strong></article>
-          <article class="session-debt"><span>بدهی همین جلسه</span><strong>{{ formatDisplayMoney(financialRemainingDebtPreview()) }}</strong></article>
+          <article class="session-debt" :class="{ 'is-pending-visit': !isCompletedAppointmentDone(activeFinancialRow?.done) }"><span>{{ isCompletedAppointmentDone(activeFinancialRow?.done) ? 'بدهی همین جلسه' : 'مانده تا انجام نوبت (بدهی نیست)' }}</span><strong>{{ formatDisplayMoney(financialRemainingDebtPreview()) }}</strong></article>
           <article class="debt"><span>بدهی قبلی</span><strong>{{ formatDisplayMoney(financialTotalDebtPreview()) }}</strong></article>
           <article class="deposit"><span>بیعانه قبلی</span><strong>{{ formatDisplayMoney(activeFinancialRow?.walletBalance || 0) }}</strong></article>
         </div>
@@ -2665,6 +2665,8 @@
                 placeholder="انتخاب تاریخ"
                 auto-submit
                 color="#2563eb"
+                append-to="body"
+                @open="raiseTimelineTimePicker"
               />
             </label>
             <label>روش پرداخت
@@ -2767,6 +2769,8 @@
               placeholder="انتخاب تاریخ"
               auto-submit
               color="#2563eb"
+              append-to="body"
+              @open="raiseTimelineTimePicker"
             />
           </label>
           </div>
@@ -2981,6 +2985,7 @@ import {
 } from '../utils/appointmentStatusColors';
 
 import { lockControls } from '../utils/lockControls';
+import { mergeConflictedRow } from '../utils/appointmentConflictMerge';
 import { access, columnAccess, APPOINTMENT_COLUMNS } from '../utils/access';
 
 const directAppointmentSaves = new WeakMap();
@@ -5920,7 +5925,16 @@ export default {
 
     persistDirectAppointment(row, notify = false) {
       // Blur, patient lookup and the modal can request the same save together.
-      if (directAppointmentSaves.has(row)) return directAppointmentSaves.get(row);
+      // اگر ردیف بعد از شروع ذخیرهٔ قبلی دوباره تغییر کرده (مثلاً توضیحات در مودال)،
+      // بعد از تمام شدن آن ذخیره یک بار دیگر ذخیره می‌شود تا تغییر تازه گم نشود.
+      if (directAppointmentSaves.has(row)) {
+        return directAppointmentSaves.get(row).then(() => {
+          const day = this.days.find(item => (item.rows || []).includes(row));
+          const rowIndex = day ? day.rows.indexOf(row) : -1;
+          const stillDirty = rowIndex >= 0 && row._persistedStateFingerprint !== this.appointmentRowStateFingerprint(day, row, rowIndex);
+          return stillDirty ? this.persistDirectAppointment(row, notify) : true;
+        });
+      }
       const pending = this.confirmDirectAppointment(row, notify)
         .finally(() => directAppointmentSaves.delete(row));
       directAppointmentSaves.set(row, pending);
@@ -8240,6 +8254,47 @@ export default {
       return confirmed;
     },
 
+    // وقتی سرور نوبت را خارج از ذخیرهٔ ردیف تغییر می‌دهد (تسویه با بیعانه، پرداخت بدهی و...)،
+    // نسخه و «وضعیت ذخیره‌شده» ردیف باید همان لحظه به‌روز شود؛ وگرنه ذخیرهٔ بعدی همین ردیف
+    // (مثلاً توضیحات) با نسخهٔ قدیمی رفته و با خطای 409 کل ذخیره رد می‌شد.
+    markRowSyncedWithServer(row, lockVersion = null) {
+      if (!row) return;
+      if (lockVersion) row.lockVersion = Number(lockVersion);
+      const day = this.days.find(item => (item.rows || []).includes(row));
+      const rowIndex = day ? day.rows.indexOf(row) : -1;
+      if (rowIndex >= 0) row._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, row, rowIndex);
+    },
+
+    // تعارض نسخه (409): آخرین نسخهٔ سرور گرفته می‌شود و فقط فیلدهایی که کاربر در این صفحه
+    // تغییر داده (نسبت به آخرین وضعیت ذخیره‌شده) روی آن می‌نشیند؛ بعد دوباره ذخیره می‌شود.
+    async recoverConflictedRows(conflicts, scheduledDays) {
+      let recovered = 0;
+      for (const row of conflicts) {
+        if (!row?.appointmentId || !row._persistedStateFingerprint) continue;
+        let base;
+        try { base = JSON.parse(row._persistedStateFingerprint)?.row; } catch { base = null; }
+        if (!base) continue;
+        try {
+          const { data } = await axios.get(`/api/appointments/${row.appointmentId}`);
+          if (!data?.appointment?.id) continue;
+          const server = this.realtimeAppointmentRow(data.appointment);
+          const day = scheduledDays.find(item => (item.rows || []).includes(row));
+          const rowIndex = day ? day.rows.indexOf(row) : -1;
+          if (rowIndex < 0) continue;
+          const edited = mergeConflictedRow(row, base, server);
+          const localEdits = Object.fromEntries(edited.map(key => [key, row[key]]));
+          row.lockVersion = Number(data.appointment.lock_version || row.lockVersion || 1);
+          // «ذخیره‌شده» = نسخهٔ سرور؛ پس ویرایش‌های کاربر تغییر به حساب می‌آیند و دوباره فرستاده می‌شوند.
+          const snapshot = { ...row, ...Object.fromEntries(Object.keys(localEdits).map(key => [key, server[key]])) };
+          row._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, snapshot, rowIndex);
+          recovered += 1;
+        } catch {
+          // دسترسی یا شبکه؛ همان خطای معمول به کاربر نشان داده می‌شود.
+        }
+      }
+      return recovered;
+    },
+
     retrySave(error) {
       if (!this.isRetriableSaveError(error) || this.saveRetryCount >= 3) return false;
 
@@ -8521,10 +8576,15 @@ this.calculateFinalAmount(row)
             );
             let firstError = null;
             const occupiedRejections = [];
+            const versionConflicts = [];
             rowResponses.forEach((result, index) => {
               if (result.status === 'rejected') {
                 if (result.reason?.response?.data?.code === 'slot_occupied') {
                   occupiedRejections.push({ row: payloadRows[index], data: result.reason.response.data });
+                  return;
+                }
+                if (Number(result.reason?.response?.status) === 409 && payloadRows[index]?.appointmentId && !this._conflictRecoveryUsed) {
+                  versionConflicts.push({ row: payloadRows[index], error: result.reason });
                   return;
                 }
                 firstError ||= result.reason;
@@ -8579,6 +8639,16 @@ this.calculateFinalAmount(row)
             });
             if (occupiedRejections.length && await this.resolveOccupiedRejections(occupiedRejections, scheduledDays)) {
               setTimeout(() => this.saveData(0, true), 0);
+            }
+            if (versionConflicts.length) {
+              const recovered = await this.recoverConflictedRows(versionConflicts.map(item => item.row), scheduledDays);
+              if (recovered === versionConflicts.length) {
+                // فقط یک بار پشت سر هم؛ اگر دوباره تعارض شد، خطا به کاربر نشان داده می‌شود.
+                this._conflictRecoveryUsed = true;
+                setTimeout(() => this.saveData(0, true).finally(() => { this._conflictRecoveryUsed = false; }), 0);
+              } else {
+                firstError ||= versionConflicts[0].error;
+              }
             }
             if (firstError) throw firstError;
             saveSucceeded = true;
@@ -9026,6 +9096,8 @@ this.calculateFinalAmount(row)
     appointmentDisplayedDebtAmount(row) {
       const explicitDebt = this.appointmentDebtAmount(row);
       if (explicitDebt > 0) return explicitDebt;
+      // نوبتی که هنوز انجام نشده بدهی ندارد (سرور هم بدهی نمی‌سازد)؛ مبلغ آن فقط «قابل پرداخت» است.
+      if (!this.isCompletedAppointmentDone(row?.done)) return 0;
 
       const serviceAmount = Math.max(0, this.moneyToNumber(row?.amount));
       return Math.max(0, serviceAmount - this.recordedPaymentAmount(row));
@@ -9041,11 +9113,20 @@ this.calculateFinalAmount(row)
     },
 
     appointmentAmountColumnValue(row) {
+      if (!this.isCompletedAppointmentDone(row?.done) && this.appointmentPaidAmount(row) <= 0) {
+        return this.formatDisplayMoney(Math.max(0, this.moneyToNumber(row?.amount)));
+      }
       const debt = this.appointmentDisplayedDebtAmount(row);
       return this.formatDisplayMoney(debt > 0 ? debt : this.appointmentPaidAmount(row));
     },
 
     appointmentAmountColumnTitle(row) {
+      if (!this.isCompletedAppointmentDone(row?.done)) {
+        const deposit = Math.max(0, Number(row?.walletBalance || 0));
+        return `نوبت هنوز انجام نشده — مبلغ نوبت ${this.formatDisplayMoney(Math.max(0, this.moneyToNumber(row?.amount)))} تومان`
+          + (this.appointmentPaidAmount(row) > 0 ? ` — پیش‌پرداخت ${this.formatDisplayMoney(this.appointmentPaidAmount(row))} تومان` : '')
+          + (deposit > 0 ? ` — بیعانه بیمار ${this.formatDisplayMoney(deposit)} تومان` : '');
+      }
       const debt = this.appointmentDisplayedDebtAmount(row);
       if (debt <= 0) return `تسویه‌شده — مبلغ پرداختی ${this.formatDisplayMoney(this.appointmentPaidAmount(row))} تومان`;
       const description = this.appointmentDebtDescription(row);
@@ -9134,6 +9215,7 @@ this.calculateFinalAmount(row)
         row.patientOutstandingDebt = Math.max(0, Number(row.patientOutstandingDebt || 0) - amount);
         row.patientOutstandingDebt = Number(data.outstanding_debt || row.patientOutstandingDebt || 0);
         this.financialDebtDraft = remainingDebt ? this.formatDisplayMoney(remainingDebt) : "";
+        this.markRowSyncedWithServer(row, data.appointment?.lock_version);
 
         this.closeFinancialPanel();
         await Swal.fire({
@@ -9189,6 +9271,7 @@ this.calculateFinalAmount(row)
           item.originalDebt = debt;
           item.paymentDetails = this.normalizePaymentDetails(updated.payment_details || item.paymentDetails || {});
           item.patientOutstandingDebt = Number(data.outstanding_debt || 0);
+          this.markRowSyncedWithServer(item, updated.lock_version);
         }));
         row.patientOutstandingDebt = Number(data.outstanding_debt || 0);
         this.financialDebtDraft = this.moneyToNumber(row.debt) ? this.formatDisplayMoney(this.moneyToNumber(row.debt)) : '';
@@ -9236,11 +9319,13 @@ this.calculateFinalAmount(row)
         if (payment) rows.push(`<div><span>روش / حساب</span><b>${this.financialSafeHtml(payment)}</b></div>`);
         return `<article><b>${this.formatDisplayMoney(item.amount)} تومان</b><div class="swal-deposit-audit">${rows.join('')}</div></article>`;
       }).join('');
-      const available = Math.min(Number(this.activeFinancialRow?.walletBalance || 0), Math.max(0, this.moneyToNumber(this.activeFinancialRow?.amount) - this.financialOriginalRecordedPayment - this.financialDebtLinesTotal()));
+      // سقف استفاده = مانده قابل پرداخت این جلسه؛ بدهی پیش‌فرض خودش مانده است و نباید سقف را صفر کند.
+      const available = Math.min(Number(this.activeFinancialRow?.walletBalance || 0), Math.max(0, this.moneyToNumber(this.activeFinancialRow?.amount) - this.financialOriginalRecordedPayment));
       const result = await Swal.fire({ title: 'بیعانه‌های گذشته', html: `<div class="swal-financial-details">${history || '<p>جزئیات بیعانه‌ای ثبت نشده است.</p>'}</div><label style="display:grid;gap:7px;margin-top:12px;text-align:right">مبلغ استفاده در این جلسه<input id="wallet-use-amount" class="swal2-input" style="width:100%;margin:0" value="${available ? this.formatDisplayMoney(available) : ''}"></label>`, showCancelButton: true, showConfirmButton: available > 0, confirmButtonText: 'کسر از پرداخت این جلسه', cancelButtonText: 'بستن', confirmButtonColor: '#16a34a', width: 680, preConfirm: () => { const amount = this.moneyToNumber(document.getElementById('wallet-use-amount')?.value); if (!amount || amount > available) return Swal.showValidationMessage(`حداکثر مبلغ قابل استفاده ${this.formatDisplayMoney(available)} تومان است.`); return amount; } });
       if (result.isConfirmed) {
         this.financialWalletApplied = Number(result.value || 0);
         this.syncFinancialPaymentsWithDebt();
+        if (this.isCompletedAppointmentDone(this.activeFinancialRow?.done)) this.resetFinancialDebtLinesToRemaining();
       }
     },
 
@@ -9278,7 +9363,11 @@ this.calculateFinalAmount(row)
       this.financialCheckDueDateDraft = "";
       this.financialCheckOpen = false;
       this.financialPaymentTypes = { card: true, cash: false, check: false };
-      const initialPaymentAmount = Math.max(0, this.moneyToNumber(row?.amount) - this.financialOriginalRecordedPayment);
+      // پیش از انجام نوبت، پرداخت کامل پیش‌فرض گذاشته نمی‌شود؛ وگرنه با ثبت فقط بیعانه،
+      // مبلغ کل نوبت هم به‌اشتباه به‌عنوان پرداخت ذخیره می‌شد. پیش‌پرداخت دستی همچنان ممکن است.
+      const initialPaymentAmount = this.isCompletedAppointmentDone(row?.done)
+        ? Math.max(0, this.moneyToNumber(row?.amount) - this.financialOriginalRecordedPayment)
+        : 0;
       this.financialCardDraft = "";
       this.financialPaymentLines = this.paymentOptions.methods.length && initialPaymentAmount > 0
         ? [{ method: this.paymentOptions.methods[0], amount: this.formatDisplayMoney(initialPaymentAmount), account: '', reference_number: '', due_date: '' }]
@@ -9286,9 +9375,31 @@ this.calculateFinalAmount(row)
       this.financialPanelOpen = true;
       try {
         await Promise.all([this.loadFinancialContext(), this.loadFinancialDepositHistory()]);
+        if (this.activeFinancialRow === row) this.applyAppointmentDepositsToCheckout(row);
       } finally {
         if (this.activeFinancialRow === row) this.financialContextLoading = false;
       }
+    },
+
+    // بیعانه‌ای که برای همین نوبت گرفته شده، هنگام تسویهٔ نوبت انجام‌شده خودکار از مبلغ کسر می‌شود؛
+    // وگرنه کاربر مبلغ نقدی را کم می‌کرد و همان مقدار بیعانه به‌اشتباه بدهی ثبت می‌شد.
+    appointmentDepositRemaining(row) {
+      if (!row?.appointmentId) return 0;
+      return this.financialDepositHistory
+        .filter(item => Number(item.appointment_id) === Number(row.appointmentId))
+        .reduce((total, item) => total + Math.max(0, Number(item.remaining_amount || 0)), 0);
+    },
+
+    applyAppointmentDepositsToCheckout(row) {
+      if (!this.isCompletedAppointmentDone(row?.done) || this.financialWalletApplied > 0) return;
+      const remainingPayable = Math.max(0, this.moneyToNumber(row?.amount) - this.financialOriginalRecordedPayment);
+      // سرور جمع تخصیص به خدمات را با مبلغ برابر می‌خواهد؛ پس فقط به‌اندازهٔ قابل‌تخصیص کسر می‌شود.
+      const allocatable = this.allocateFinancialAmount(remainingPayable, 0).reduce((total, line) => total + line.amount, 0);
+      const amount = Math.min(this.appointmentDepositRemaining(row), Math.max(0, Number(row?.walletBalance || 0)), remainingPayable, allocatable);
+      if (amount <= 0) return;
+      this.financialWalletApplied = amount;
+      this.syncFinancialPaymentsWithDebt();
+      this.resetFinancialDebtLinesToRemaining();
     },
 
     closeFinancialPanel() {
@@ -9407,7 +9518,9 @@ this.calculateFinalAmount(row)
     financialTotalDebtPreview() {
       const persistedTotal = this.patientDebtAmount(this.activeFinancialRow);
       const persistedSessionDebt = Math.max(0, this.moneyToNumber(this.activeFinancialRow?.debt));
-      return Math.max(0, persistedTotal - persistedSessionDebt + this.financialRemainingDebtPreview());
+      // مانده نوبت انجام‌نشده بدهی نیست و در «بدهی» بیمار جمع نمی‌شود.
+      const sessionDebt = this.isCompletedAppointmentDone(this.activeFinancialRow?.done) ? this.financialRemainingDebtPreview() : 0;
+      return Math.max(0, persistedTotal - persistedSessionDebt + sessionDebt);
     },
 
     debtLinesForInvoice(invoiceLines, totalDebt = 0, defaultReason = '') {
@@ -9584,7 +9697,7 @@ this.calculateFinalAmount(row)
         row.originalDebt = 0;
         row.paymentDetails = this.normalizePaymentDetails(appointment.payment_details || row.paymentDetails || {});
         row.patientOutstandingDebt = Number(outstandingDebt || 0);
-        if (appointment.lock_version) row.lockVersion = Number(appointment.lock_version);
+        this.markRowSyncedWithServer(row, appointment.lock_version);
       }));
     },
 
@@ -13182,7 +13295,7 @@ smsColor(val) {
 
 .amount-finance-cell{display:flex;align-items:center;justify-content:center;gap:6px}.amount-finance-cell .auto-amount-input{min-width:0;flex:1}.finance-chat-trigger{position:relative;width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;padding:0;border:1px solid #bfdbfe;border-radius:50%;background:#eff6ff;color:#2563eb;box-shadow:0 5px 13px rgba(37,99,235,.13);transition:.16s}.finance-chat-trigger:hover{background:#dbeafe;transform:translateY(-1px)}.finance-chat-trigger svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.finance-chat-trigger>span{position:absolute;top:-6px;left:-5px;width:18px;height:18px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dc2626;color:#fff;font-size:11px;font-weight:1000;animation:debtorPulse 1.8s infinite}.finance-chat-trigger.danger{border-color:#fca5a5;background:#fee2e2;color:#dc2626;box-shadow:0 5px 15px rgba(220,38,38,.2)}.finance-chat-trigger.credit,.finance-chat-trigger.paid{border-color:#86efac;background:#dcfce7;color:#15803d;box-shadow:0 5px 15px rgba(22,163,74,.18)}
 .amount-column-display{min-width:0;flex:1;display:grid;gap:3px}.amount-finance-cell .amount-column-display .auto-amount-input{width:100%;min-width:0}.amount-finance-cell.shows-debt{align-items:flex-start}.debt-amount-input{color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important}.paid-amount-input{color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important}.appointment-debt-reason{display:block;overflow:hidden;padding:2px 5px;border-radius:5px;background:#fee2e2;color:#991b1b;font-size:8px;line-height:1.5;text-align:right;text-overflow:ellipsis;white-space:nowrap}.appointment-debt-reason b{margin-left:3px;color:#dc2626}.financial-debt-description textarea{min-height:76px;box-sizing:border-box;padding:10px 12px;border:1px solid #fecaca;border-radius:11px;background:#fffafa;font-family:inherit;line-height:1.8;resize:vertical}
-.financial-panel-overlay{position:fixed;inset:0;z-index:1000003;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.financial-panel{width:min(620px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:20px;border:1px solid rgba(255,255,255,.75);border-radius:23px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34);direction:rtl}.financial-panel>header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px}.financial-panel header small{color:#2563eb;font-size:10px;font-weight:900}.financial-panel h3{margin:4px 0;color:#0f172a}.financial-panel header button{width:36px;height:36px;border:0;border-radius:11px;background:#f1f5f9;color:#64748b;font-size:23px}.financial-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.financial-summary article{display:grid;gap:4px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.financial-summary article.debt,.financial-summary article.session-debt{border-color:#fecaca;background:#fff7f7}.financial-summary article.deposit{border-color:#bbf7d0;background:#f0fdf4}.financial-summary article.paid{border-color:#bfdbfe;background:#eff6ff}.financial-summary article.deposit:last-child{grid-column:1/-1}.financial-summary span{color:#64748b;font-size:10px;font-weight:900}.financial-summary strong{font-size:20px}.financial-summary .debt strong,.financial-summary .session-debt strong{color:#dc2626}.financial-summary .deposit strong{color:#15803d}.financial-summary .paid strong{color:#2563eb}.financial-summary small{color:#94a3b8;font-size:9px}.financial-panel>label,.financial-payment-grid label,.financial-check-grid label{display:grid;gap:7px;margin-top:11px;color:#334155;font-size:12px;font-weight:900}.financial-panel input,.financial-panel select{height:43px;box-sizing:border-box;padding:0 12px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;text-align:right;font-family:inherit}.financial-panel>label small{color:#64748b;font-size:9px;font-weight:600}.financial-payment-grid,.financial-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:6px}.financial-advanced-toggle{width:100%;height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px;padding:0 12px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff;color:#2563eb;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.financial-advanced-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.financial-advanced-toggle span{margin-left:auto}.financial-advanced-toggle b{padding:4px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:9px}.financial-advanced-toggle.active{border-color:#93c5fd;background:#eff6ff}.financial-check-grid{padding:10px;margin-top:8px;border:1px dashed #bfdbfe;border-radius:13px;background:#f8fbff}.financial-patient-warning{margin-top:12px;padding:10px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;color:#92400e;font-size:10px;font-weight:900}.financial-panel>footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.financial-panel>footer button{height:40px;padding:0 16px;border-radius:11px;font-family:inherit;font-size:11px;font-weight:900}.financial-cancel{border:1px solid #e2e8f0;background:#f8fafc;color:#64748b}.financial-save{border:1px solid #2563eb;background:#2563eb;color:#fff;box-shadow:var(--ui-action-shadow)}@media(max-width:520px){.financial-summary,.financial-payment-grid,.financial-check-grid{grid-template-columns:1fr}.financial-summary article.deposit:last-child{grid-column:auto}}
+.financial-panel-overlay{position:fixed;inset:0;z-index:1000003;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.financial-panel{width:min(620px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:20px;border:1px solid rgba(255,255,255,.75);border-radius:23px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34);direction:rtl}.financial-panel>header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px}.financial-panel header small{color:#2563eb;font-size:10px;font-weight:900}.financial-panel h3{margin:4px 0;color:#0f172a}.financial-panel header button{width:36px;height:36px;border:0;border-radius:11px;background:#f1f5f9;color:#64748b;font-size:23px}.financial-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.financial-summary article{display:grid;gap:4px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.financial-summary article.debt,.financial-summary article.session-debt{border-color:#fecaca;background:#fff7f7}.financial-summary article.deposit{border-color:#bbf7d0;background:#f0fdf4}.financial-summary article.paid{border-color:#bfdbfe;background:#eff6ff}.financial-summary article.deposit:last-child{grid-column:1/-1}.financial-summary span{color:#64748b;font-size:10px;font-weight:900}.financial-summary strong{font-size:20px}.financial-summary .debt strong,.financial-summary .session-debt strong{color:#dc2626}.financial-summary article.session-debt.is-pending-visit{border-color:#e2e8f0;background:#f8fafc}.financial-summary .session-debt.is-pending-visit strong{color:#475569}.financial-summary .deposit strong{color:#15803d}.financial-summary .paid strong{color:#2563eb}.financial-summary small{color:#94a3b8;font-size:9px}.financial-panel>label,.financial-payment-grid label,.financial-check-grid label{display:grid;gap:7px;margin-top:11px;color:#334155;font-size:12px;font-weight:900}.financial-panel input,.financial-panel select{height:43px;box-sizing:border-box;padding:0 12px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;text-align:right;font-family:inherit}.financial-panel>label small{color:#64748b;font-size:9px;font-weight:600}.financial-payment-grid,.financial-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:6px}.financial-advanced-toggle{width:100%;height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px;padding:0 12px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff;color:#2563eb;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.financial-advanced-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.financial-advanced-toggle span{margin-left:auto}.financial-advanced-toggle b{padding:4px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:9px}.financial-advanced-toggle.active{border-color:#93c5fd;background:#eff6ff}.financial-check-grid{padding:10px;margin-top:8px;border:1px dashed #bfdbfe;border-radius:13px;background:#f8fbff}.financial-patient-warning{margin-top:12px;padding:10px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;color:#92400e;font-size:10px;font-weight:900}.financial-panel>footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.financial-panel>footer button{height:40px;padding:0 16px;border-radius:11px;font-family:inherit;font-size:11px;font-weight:900}.financial-cancel{border:1px solid #e2e8f0;background:#f8fafc;color:#64748b}.financial-save{border:1px solid #2563eb;background:#2563eb;color:#fff;box-shadow:var(--ui-action-shadow)}@media(max-width:520px){.financial-summary,.financial-payment-grid,.financial-check-grid{grid-template-columns:1fr}.financial-summary article.deposit:last-child{grid-column:auto}}
 .finance-chat-trigger.has-financial-balance{width:auto;min-width:76px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 9px;border-radius:10px}.finance-chat-trigger.has-financial-balance svg{width:15px;height:15px}.finance-chat-trigger>em{font-size:10px;font-style:normal;font-weight:1000;white-space:nowrap}.financial-wallet-settle{width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin:0 0 14px;padding:12px 14px;border:1px solid #86efac;border-radius:14px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);color:#166534;font-family:inherit;text-align:right;cursor:pointer;transition:.18s ease}.financial-wallet-settle:hover{border-color:#22c55e;transform:translateY(-1px);box-shadow:0 8px 20px rgba(34,197,94,.14)}.financial-wallet-settle span{font-size:12px;font-weight:1000}.financial-wallet-settle strong{font-size:14px}.financial-wallet-settle small{grid-column:1/-1;color:#15803d;font-size:9px}.financial-wallet-settle:disabled{opacity:.55;cursor:wait;transform:none}
 
 .appointment-view-switch {

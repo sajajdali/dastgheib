@@ -2572,6 +2572,8 @@ class AppointmentController extends Controller
                     'id' => $appointment->id,
                     'debt' => $debt - $paid,
                     'payment_details' => $details,
+                    // نسخهٔ تازه برای صفحهٔ نوبت‌دهی؛ بدون آن ذخیرهٔ بعدی همین ردیف خطای تعارض می‌گرفت.
+                    'lock_version' => (int) $appointment->fresh()->lock_version,
                 ];
                 $remaining -= $paid;
             }

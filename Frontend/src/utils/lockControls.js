@@ -3,6 +3,10 @@
 // هر قفل جدا ثبت می‌شود تا قفلِ بیرونی (روز گذشته) قفلِ درونی (ثبت نهایی) را باز نکند.
 let controlLockSequence = 0;
 export const applyControlLock = (el, locked) => {
+  // سریع‌ترین مسیر: بخشی که قفل نیست و قبلاً هم قفل نبوده هیچ کنترلی را در اختیار ندارد،
+  // پس جست‌وجوی کنترل‌ها لازم نیست (برای مدیر و نقش‌های با دسترسی کامل در هر رندر جدول).
+  if (!locked && !el.__controlLockActive) return;
+  el.__controlLockActive = Boolean(locked);
   el.__controlLockId ||= String(++controlLockSequence);
   const id = el.__controlLockId;
   el.classList.toggle('readonly-locked', Boolean(locked));
