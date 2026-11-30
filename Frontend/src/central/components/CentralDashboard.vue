@@ -43,8 +43,8 @@
     <section class="central-panel">
       <div class="central-panel-head">
         <div>
-          <div class="central-section-title">سایت‌های رو به اتمام</div>
-          <div class="central-section-subtitle">سایت‌هایی که بسته زمانی‌شان به‌زودی تمام می‌شود</div>
+          <div class="central-section-title">موعد اشتراک سایت‌ها</div>
+          <div class="central-section-subtitle">باقی‌مانده تا پایان بسته زمانی هر سایت — نزدیک‌ترین موعد اول</div>
         </div>
         <div class="central-filters">
           <button
@@ -56,29 +56,33 @@
             @click="activeFilter = filter.key"
           >
             {{ filter.label }}
+            <span class="central-filter-count">{{ filterCounts[filter.key] || 0 }}</span>
           </button>
         </div>
       </div>
 
-      <div v-if="expiringTenants.length" class="central-list">
-        <article v-for="tenant in expiringTenants" :key="tenant.id" class="central-list-row">
+      <div v-if="filteredExpiryTenants.length" class="central-list">
+        <article v-for="tenant in filteredExpiryTenants" :key="tenant.id" class="central-list-row">
           <div class="central-row-main">
-            <div class="central-row-icon">{{ tenant.name.charAt(0) }}</div>
+            <div class="central-row-icon" :style="{ background: tenant.urgency.bg, color: tenant.urgency.color }">
+              {{ tenant.name.charAt(0) }}
+            </div>
             <div>
               <div class="central-row-title">{{ tenant.name }}</div>
               <div class="central-small">
                 <span class="central-ltr">{{ tenant.primaryDomain || tenant.id }}</span>
                 <span> · {{ tenant.planName || "بدون بسته" }}</span>
+                <span v-if="tenant.expiresAtLabel"> · پایان: {{ tenant.expiresAtLabel }}</span>
               </div>
             </div>
           </div>
           <span class="central-badge" :style="{ '--badge-color': tenant.urgency.color, '--badge-bg': tenant.urgency.bg }">
-            {{ daysLabel(tenant.daysLeft) }}
+            {{ tenant.remainingLabel }}
           </span>
         </article>
       </div>
 
-      <div v-else class="central-empty">در این بازه سایتی رو به اتمام نیست.</div>
+      <div v-else class="central-empty">سایتی در این فیلتر نیست.</div>
     </section>
   </div>
 </template>
@@ -95,7 +99,8 @@ const props = defineProps({
 
 defineEmits(["open-service-tickets"]);
 
-const activeFilter = ref("week");
+const SOON_LIMIT = 7;
+const activeFilter = ref("all");
 const expiryFilters = EXPIRY_FILTERS;
 
 const activeTenants = computed(() => props.tenants.filter((tenant) => tenant.status === "active"));
@@ -111,39 +116,86 @@ const stats = computed(() => [
   { label: "بسته‌های زمانی", value: props.billingPlans.length, color: "#7c3aed", accent: "linear-gradient(90deg,#c4b5fd,#7c3aed)", iconBg: "#f5f3ff", icon: "▤" },
 ]);
 
-const expiringTenants = computed(() => {
-  const selected = expiryFilters.find((filter) => filter.key === activeFilter.value);
-  const limit = selected?.limit ?? 7;
+const normalizedTenants = computed(() => props.tenants
+  .map(normalizeTenantExpiry)
+  .sort(compareBySoonestExpiry));
 
-  return props.tenants
-    .map(normalizeTenantExpiry)
-    .filter((tenant) => tenant.daysLeft <= limit)
-    .sort((a, b) => a.daysLeft - b.daysLeft);
+const filterCounts = computed(() => {
+  const counts = { all: 0, expired: 0, soon: 0, active: 0 };
+  for (const tenant of normalizedTenants.value) {
+    counts.all += 1;
+    if (matchesExpiryFilter(tenant, "expired")) counts.expired += 1;
+    if (matchesExpiryFilter(tenant, "soon")) counts.soon += 1;
+    if (matchesExpiryFilter(tenant, "active")) counts.active += 1;
+  }
+  return counts;
 });
 
+const filteredExpiryTenants = computed(() => {
+  const selected = expiryFilters.find((filter) => filter.key === activeFilter.value);
+  const match = selected?.match || "all";
+  return normalizedTenants.value.filter((tenant) => matchesExpiryFilter(tenant, match, selected?.limit ?? SOON_LIMIT));
+});
+
+function matchesExpiryFilter(tenant, match, soonLimit = SOON_LIMIT) {
+  if (match === "all") return true;
+  if (match === "expired") return tenant.isExpired;
+  if (match === "soon") return tenant.managed && !tenant.isExpired && tenant.daysLeft !== null && tenant.daysLeft <= soonLimit;
+  if (match === "active") return tenant.managed && !tenant.isExpired && (tenant.daysLeft === null || tenant.daysLeft > soonLimit);
+  return true;
+}
+
 function normalizeTenantExpiry(tenant) {
-  const daysLeft = Number(tenant.days_left ?? tenant.daysLeft ?? tenant.remaining_days ?? 365);
+  const subscription = tenant.subscription || {};
+  const managed = Boolean(subscription.managed);
+  const isExpired = Boolean(subscription.is_expired);
+  const daysRaw = subscription.days_remaining;
+  const daysLeft = daysRaw === null || daysRaw === undefined || daysRaw === ""
+    ? null
+    : Math.max(0, Number(daysRaw));
+  const expiresAt = subscription.expires_at || null;
+  const expiresMs = expiresAt ? Date.parse(expiresAt) : Number.POSITIVE_INFINITY;
+
   return {
     ...tenant,
     name: tenant.name || tenant.id,
     primaryDomain: tenant.domains?.[0]?.domain,
-    planName: tenant.plan_name || tenant.planName,
+    planName: subscription.plan_name || tenant.plan_name || null,
+    managed,
+    isExpired,
     daysLeft,
-    urgency: urgency(daysLeft),
+    expiresAt,
+    expiresMs: Number.isFinite(expiresMs) ? expiresMs : Number.POSITIVE_INFINITY,
+    expiresAtLabel: formatDate(expiresAt),
+    remainingLabel: remainingLabel({ managed, isExpired, daysLeft }),
+    urgency: urgency({ managed, isExpired, daysLeft }),
   };
 }
 
-function urgency(days) {
-  if (days <= 1) return { color: "#dc2626", bg: "#fef2f2" };
-  if (days <= 3) return { color: "#ea580c", bg: "#fff7ed" };
-  if (days <= 7) return { color: "#d97706", bg: "#fffbeb" };
+function compareBySoonestExpiry(a, b) {
+  // Managed timed subscriptions first (expired / soonest first); unmanaged last.
+  const aRank = a.managed && a.expiresAt ? 0 : 1;
+  const bRank = b.managed && b.expiresAt ? 0 : 1;
+  if (aRank !== bRank) return aRank - bRank;
+  if (a.expiresMs !== b.expiresMs) return a.expiresMs - b.expiresMs;
+  return String(a.name || a.id).localeCompare(String(b.name || b.id), "fa");
+}
+
+function urgency({ managed, isExpired, daysLeft }) {
+  if (!managed) return { color: "#64748b", bg: "#f8fafc" };
+  if (isExpired || daysLeft === 0) return { color: "#dc2626", bg: "#fef2f2" };
+  if (daysLeft !== null && daysLeft <= 3) return { color: "#ea580c", bg: "#fff7ed" };
+  if (daysLeft !== null && daysLeft <= 7) return { color: "#d97706", bg: "#fffbeb" };
   return { color: "#15803d", bg: "#f0fdf4" };
 }
 
-function daysLabel(days) {
-  if (days <= 0) return "امروز";
-  if (days === 1) return "فردا";
-  return `${formatNumber(days)} روز مانده`;
+function remainingLabel({ managed, isExpired, daysLeft }) {
+  if (!managed) return "بدون اشتراک زمان‌دار";
+  if (isExpired) return "منقضی شده";
+  if (daysLeft === null) return "بدون تاریخ پایان";
+  if (daysLeft === 0) return "امروز پایان";
+  if (daysLeft === 1) return "فردا";
+  return `${formatNumber(daysLeft)} روز مانده`;
 }
 
 function formatNumber(value) {
@@ -152,10 +204,14 @@ function formatNumber(value) {
 
 function formatDate(value) {
   if (!value) return "";
-  return new Date(value).toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric", month: "long", day: "numeric" });
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric", month: "long", day: "numeric" });
 }
 </script>
 
 <style scoped>
 .central-open-questions{border-color:#fed7aa;background:linear-gradient(135deg,#fff,#fff7ed)}.central-question-row{border-color:#ffedd5}.central-question-row .central-row-icon{background:#fff7ed;color:#c2410c}
+.central-filter-count{margin-inline-start:6px;opacity:.85;font-weight:800}
+.central-filter.active .central-filter-count{opacity:1}
 </style>

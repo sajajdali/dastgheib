@@ -93,9 +93,23 @@
       <div class="central-panel-head">
         <div>
           <div class="central-section-title">مدیریت سایت‌ها</div>
-          <div class="central-section-subtitle">فهرست سایت‌های فعال و غیرفعال ثبت‌شده</div>
+          <div class="central-section-subtitle">فهرست سایت‌ها به ترتیب نزدیک‌ترین موعد اشتراک</div>
         </div>
-        <input v-model.trim="siteSearch" class="central-input" style="max-width:260px;" placeholder="جستجوی نام یا دامنه..." />
+        <div class="central-tenant-toolbar">
+          <div class="central-filters">
+            <button
+              v-for="filter in expiryFilters"
+              :key="filter.key"
+              class="central-filter"
+              :class="{ active: expiryFilter === filter.key }"
+              type="button"
+              @click="expiryFilter = filter.key"
+            >
+              {{ filter.label }}
+            </button>
+          </div>
+          <input v-model.trim="siteSearch" class="central-input" style="max-width:260px;" placeholder="جستجوی نام یا دامنه..." />
+        </div>
       </div>
 
       <div class="central-card central-table">
@@ -104,6 +118,7 @@
           <span>دامنه</span>
           <span>دیتابیس</span>
           <span>فضای فایل‌ها</span>
+          <span>موعد اشتراک</span>
           <span>وضعیت</span>
           <span>دامنه جدید</span>
           <span>عملیات</span>
@@ -115,9 +130,6 @@
             <div class="central-small">
               {{ tenant.subscription?.plan_name || 'بدون اشتراک زمان‌دار' }} ·
               {{ formatNumber(tenant.subscription?.actual_users || 0) }} از {{ formatNumber(tenant.subscription?.licensed_users || tenant.user_count || 1) }} کاربر
-            </div>
-            <div v-if="tenant.subscription?.managed" class="central-small">
-              {{ tenant.subscription?.is_expired ? 'منقضی شده' : `${formatNumber(tenant.subscription?.days_remaining || 0)} روز مانده` }}
             </div>
             <div class="central-small">دستیار هوش مصنوعی: {{ tenant.ai_assistant_enabled ? 'فعال' : 'غیرفعال' }}</div>
             <div v-if="tenant.subscription?.pending_renewal" class="central-pending-renewal">
@@ -146,6 +158,10 @@
           </div>
           <span class="central-small central-ltr">{{ tenant.database }}</span>
           <div class="central-small"><strong>{{ formatStorage(tenant.storage?.used_bytes) }} / {{ formatStorage(tenant.storage?.quota_bytes) }}</strong><div>{{ tenant.storage?.percentage || 0 }}٪ مصرف</div></div>
+          <div class="central-small">
+            <strong>{{ subscriptionRemainingLabel(tenant) }}</strong>
+            <div v-if="subscriptionExpiresLabel(tenant)">{{ subscriptionExpiresLabel(tenant) }}</div>
+          </div>
           <select class="central-select" :value="tenant.status" @change="$emit('update-tenant', { tenant, payload: { status: $event.target.value } })">
             <option value="active">فعال</option>
             <option value="inactive">غیرفعال</option>
@@ -228,7 +244,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from "vue";
-import { CENTRAL_MODULES } from "../data/modules";
+import { CENTRAL_MODULES, EXPIRY_FILTERS } from "../data/modules";
 
 const props = defineProps({
   mode: { type: String, required: true },
@@ -243,6 +259,7 @@ const props = defineProps({
 
 const emit = defineEmits(["create-tenant", "update-tenant", "add-domain", "remove-domain", "delete-tenant", "seed-demo-data", "reconcile-storage", "approve-subscription", "reject-subscription"]);
 
+const SOON_LIMIT = 7;
 const form = reactive({
   id: "",
   name: "",
@@ -258,6 +275,8 @@ const form = reactive({
 const selectedModules = ref([]);
 const selectedModulesInitialized = ref(false);
 const siteSearch = ref("");
+const expiryFilter = ref("all");
+const expiryFilters = EXPIRY_FILTERS;
 const domainDrafts = reactive({});
 const editingTenant = ref(null);
 const tenantEditor = reactive({
@@ -289,8 +308,71 @@ const allSelectableModulesSelected = computed(() => enabledModules.value.length 
 const allEditedModulesSelected = computed(() => enabledModules.value.length > 0 && enabledModules.value.every((module) => tenantEditor.moduleIds.includes(module.id)));
 const filteredTenants = computed(() => {
   const search = siteSearch.value.toLowerCase();
-  return props.tenants.filter((tenant) => `${tenant.name || ""} ${tenant.id} ${(tenant.domains || []).map((domain) => domain.domain).join(" ")}`.toLowerCase().includes(search));
+  const selected = expiryFilters.find((filter) => filter.key === expiryFilter.value);
+  const match = selected?.match || "all";
+
+  return props.tenants
+    .filter((tenant) => `${tenant.name || ""} ${tenant.id} ${(tenant.domains || []).map((domain) => domain.domain).join(" ")}`.toLowerCase().includes(search))
+    .filter((tenant) => matchesExpiryFilter(tenant, match, selected?.limit ?? SOON_LIMIT))
+    .slice()
+    .sort(compareBySoonestExpiry);
 });
+
+function subscriptionMeta(tenant) {
+  const subscription = tenant?.subscription || {};
+  const managed = Boolean(subscription.managed);
+  const isExpired = Boolean(subscription.is_expired);
+  const daysRaw = subscription.days_remaining;
+  const daysLeft = daysRaw === null || daysRaw === undefined || daysRaw === ""
+    ? null
+    : Math.max(0, Number(daysRaw));
+  const expiresAt = subscription.expires_at || null;
+  const expiresMs = expiresAt ? Date.parse(expiresAt) : Number.POSITIVE_INFINITY;
+  return {
+    managed,
+    isExpired,
+    daysLeft,
+    expiresAt,
+    expiresMs: Number.isFinite(expiresMs) ? expiresMs : Number.POSITIVE_INFINITY,
+  };
+}
+
+function matchesExpiryFilter(tenant, match, soonLimit = SOON_LIMIT) {
+  const meta = subscriptionMeta(tenant);
+  if (match === "all") return true;
+  if (match === "expired") return meta.isExpired;
+  if (match === "soon") return meta.managed && !meta.isExpired && meta.daysLeft !== null && meta.daysLeft <= soonLimit;
+  if (match === "active") return meta.managed && !meta.isExpired && (meta.daysLeft === null || meta.daysLeft > soonLimit);
+  return true;
+}
+
+function compareBySoonestExpiry(a, b) {
+  const left = subscriptionMeta(a);
+  const right = subscriptionMeta(b);
+  const aRank = left.managed && left.expiresAt ? 0 : 1;
+  const bRank = right.managed && right.expiresAt ? 0 : 1;
+  if (aRank !== bRank) return aRank - bRank;
+  if (left.expiresMs !== right.expiresMs) return left.expiresMs - right.expiresMs;
+  return String(a.name || a.id).localeCompare(String(b.name || b.id), "fa");
+}
+
+function subscriptionRemainingLabel(tenant) {
+  const { managed, isExpired, daysLeft } = subscriptionMeta(tenant);
+  if (!managed) return "بدون اشتراک زمان‌دار";
+  if (isExpired) return "منقضی شده";
+  if (daysLeft === null) return "بدون تاریخ پایان";
+  if (daysLeft === 0) return "امروز پایان";
+  if (daysLeft === 1) return "۱ روز مانده";
+  return `${formatNumber(daysLeft)} روز مانده`;
+}
+
+function subscriptionExpiresLabel(tenant) {
+  const { expiresAt } = subscriptionMeta(tenant);
+  if (!expiresAt) return "";
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("fa-IR-u-ca-persian", { year: "numeric", month: "long", day: "numeric" });
+}
 
 watch(
   enabledModules,

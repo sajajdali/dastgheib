@@ -523,6 +523,14 @@
   margin-bottom: 20px;
 }
 
+.central-tenant-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
 .central-section-title {
   font-size: 17px;
   font-weight: 900;
@@ -530,6 +538,7 @@
 
 .central-filters {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   border-radius: 11px;
   background: #f2f6f6;
@@ -815,7 +824,7 @@
 .central-table-head,
 .central-table-row {
   display: grid;
-  grid-template-columns: 1.2fr 1.3fr 1fr 1.1fr 0.8fr 0.9fr 0.8fr;
+  grid-template-columns: 1.2fr 1.2fr 0.9fr 1fr 0.95fr 0.75fr 0.9fr 0.85fr;
   align-items: center;
   gap: 12px;
   padding: 14px 22px;
