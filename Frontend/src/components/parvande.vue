@@ -1614,60 +1614,7 @@
               حذف فولدر
             </button>
           </div>
-
-          <section class="wallet-report">
-            <div class="wallet-report-head">
-              <strong>گزارش تراکنش‌ها</strong>
-              <button type="button" :disabled="walletTransactionsLoading" @click="loadWalletTransactions">
-                {{ walletTransactionsLoading ? 'در حال دریافت...' : 'به‌روزرسانی' }}
-              </button>
-            </div>
-            <div class="wallet-report-list">
-              <p v-if="walletTransactionsLoading">در حال دریافت گزارش کیف پول...</p>
-              <p v-else-if="!walletTransactions.length">هنوز تراکنشی ثبت نشده است.</p>
-              <article v-for="transaction in walletTransactions" :key="transaction.id" :class="transaction.type">
-                <div>
-                  <b>{{ transaction.type === 'deposit' ? 'واریز' : 'برداشت' }}</b>
-                  <strong>{{ formatMoneyValue(transaction.amount) }}</strong>
-                </div>
-                <span>{{ transaction.description || '-' }}</span>
-                <small>
-                  {{ walletSourceLabel(transaction.source_type) }} · {{ formatMediaDate(transaction.created_at) }}
-                  <template v-if="transaction.created_by_name"> · توسط {{ transaction.created_by_name }}</template>
-                </small>
-                <details v-if="transaction.metadata?.services?.length">
-                  <summary>جزئیات خدمات و بیعانه</summary>
-                  <div v-for="(service, index) in transaction.metadata.services" :key="index">
-                    <template v-if="typeof service === 'object'">
-                      <b>{{ service.service || '-' }}</b>
-                      <span v-if="service.section"> · بخش: {{ service.section }}</span>
-                      <span v-if="service.subsection"> · زیر‌بخش: {{ service.subsection }}</span>
-                      <span v-if="service.amount"> · بیعانه: {{ formatMoneyValue(service.amount) }}</span>
-                    </template>
-                    <template v-else>{{ service }}</template>
-                    <template v-if="service.commission_type">
-                      — {{ service.commission_type === 'percent' ? `${service.commission_value}٪` : `${formatMoneyValue(service.commission_value)} ثابت` }}
-                      — پاداش {{ formatMoneyValue(service.reward_amount) }}
-                    </template>
-                  </div>
-                </details>
-              </article>
-            </div>
-          </section>
         </div>
-        <section class="wallet-report wallet-report-in-modal">
-          <div class="wallet-report-head"><strong>ریز گردش کیف پول</strong><button type="button" :disabled="walletTransactionsLoading" @click="loadWalletTransactions">به‌روزرسانی</button></div>
-          <div class="wallet-report-list">
-            <p v-if="walletTransactionsLoading">در حال دریافت...</p><p v-else-if="!walletTransactions.length">هنوز تراکنشی ثبت نشده است.</p>
-            <article v-for="transaction in walletTransactions" :key="transaction.id" :class="transaction.type">
-              <div><b>{{ transaction.type === 'deposit' ? 'واریز' : 'برداشت' }}</b><strong>{{ formatMoneyValue(transaction.amount) }}</strong></div>
-              <span>{{ transaction.description || '-' }}</span>
-              <small>{{ walletSourceLabel(transaction.source_type) }} · {{ formatMediaDate(transaction.created_at) }}</small>
-              <details v-if="transaction.reward_lines?.length"><summary>جزئیات پاداش معرف</summary><div v-for="line in transaction.reward_lines" :key="line.id"><b>{{ line.service_name }}</b> — دریافتی {{ formatMoneyValue(line.received_amount) }} — {{ line.reward_type === 'percent' ? `${line.reward_value}٪` : `${formatMoneyValue(line.reward_value)} ثابت` }} — پاداش {{ formatMoneyValue(line.reward_amount) }}</div></details>
-              <button v-if="canDeleteReferralReward(transaction)" type="button" class="wallet-reward-delete" @click="deleteReferralReward(transaction)">حذف پاداش</button>
-            </article>
-          </div>
-        </section>
       </div>
     </div>
 

@@ -97,7 +97,7 @@
         <button v-if="canUseTimelineView" type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
       </div>
       <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" :title="bookingFiltersOpen ? 'بستن فیلترها' : 'نمایش فیلترها'" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
-        <span>فیلترها</span><i>⌄</i>
+        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg><span>فیلترها</span><i>⌄</i>
       </button>
       <div v-if="bookingFiltersOpen" class="booking-timeline-filters table-booking-filters" aria-label="فیلتر جدولی وقت‌دهی خدمات">
         <label><span>بخش</span><select v-model="draftBookingRootSectionFilter" @change="onDraftBookingRootSectionChanged"><option value="">همه بخش‌ها</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
@@ -158,7 +158,7 @@
             >
               <div class="header-with-filter">
                 <span>نام و نام خانوادگی</span>
-                <button type="button" class="filter-btn" title="فیلتر سطح مشتری" @click.stop="toggleCustomerLevelFilter">⚙</button>
+                <button type="button" class="filter-btn" title="فیلتر سطح مشتری" @click.stop="toggleCustomerLevelFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
               </div>
               <div v-if="showCustomerLevelFilter" class="filter-dropdown" @click.stop>
                 <label v-for="level in customerLevelFilterOptions" :key="level.value">
@@ -177,7 +177,7 @@
               :style="{ width: columnWidths.gender + 'px' }"
               :class="{ 'filtered-header': selectedGenders.length > 0 }"
             >
-              <div class="header-with-filter"><span>جنسیت</span><button class="filter-btn" @click.stop="toggleGenderFilter">⚙</button></div>
+              <div class="header-with-filter"><span>جنسیت</span><button class="filter-btn" @click.stop="toggleGenderFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
               <div v-if="showGenderFilter" class="filter-dropdown" @click.stop><label v-for="gender in ['زن','مرد']" :key="gender"><input v-model="selectedGenders" type="checkbox" :value="gender">{{ gender }}</label></div>
               <div
                 class="resize-handle"
@@ -215,7 +215,7 @@
               :style="{ width: columnWidths.time + 'px' }"
               :class="{ 'filtered-header': emptyTimeFilterActive }"
             >
-              <div class="header-with-filter time-empty-filter-head"><span>ساعت</span><button class="filter-btn" @click.stop="openEmptyTimeFilterModal">⚙</button></div>
+              <div class="header-with-filter time-empty-filter-head"><span>ساعت</span><button class="filter-btn" @click.stop="openEmptyTimeFilterModal"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
               <div
                 class="resize-handle"
                 @mousedown="startResize($event, 'time')"
@@ -235,7 +235,7 @@
                   class="filter-btn"
                   @click.stop="toggleStatusFilter"
                 >
-                  ⚙
+                  <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg>
                 </button>
               </div>
 
@@ -326,7 +326,7 @@
                   class="filter-btn"
                   @click.stop="toggleSourceFilter"
                 >
-                  ⚙
+                  <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg>
                 </button>
               </div>
 
@@ -381,7 +381,7 @@
                   class="filter-btn"
                   @click.stop="toggleDoneFilter"
                 >
-                  ⚙
+                  <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg>
                 </button>
               </div>
 
@@ -451,7 +451,7 @@
               <div class="header-with-filter">
                 <span>خدمات</span>
                 <button type="button" class="filter-btn" :class="{ active: serviceFilterCount > 0 }" title="فیلتر خدمات" @click.stop="openServiceFilterModal">
-                  <b v-if="serviceFilterCount">{{ serviceFilterCount }}</b><span v-else>⚙</span>
+                  <b v-if="serviceFilterCount">{{ serviceFilterCount }}</b><span v-else class="filter-icon-wrap"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></span>
                 </button>
               </div>
 
@@ -483,7 +483,7 @@
               :style="{ width: columnWidths.appointmentSms + 'px' }"
               :class="{ 'filtered-header': selectedAppointmentSms.length > 0 }"
             >
-              <div class="header-with-filter"><span>پیامک وقت دهی</span><button class="filter-btn" @click.stop="toggleAppointmentSmsFilter">⚙</button></div>
+              <div class="header-with-filter"><span>پیامک وقت دهی</span><button class="filter-btn" @click.stop="toggleAppointmentSmsFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
               <div v-if="showAppointmentSmsFilter" class="filter-dropdown" @click.stop><label v-for="item in smsFilterOptions" :key="item.value"><input v-model="selectedAppointmentSms" type="checkbox" :value="item.value">{{ item.label }}</label></div>
 
               <div
@@ -498,7 +498,7 @@
               :style="{ width: columnWidths.infoSms + 'px' }"
               :class="{ 'filtered-header': selectedInfoSms.length > 0 }"
             >
-              <div class="header-with-filter"><span>پیامک اطلاعات</span><button class="filter-btn" @click.stop="toggleInfoSmsFilter">⚙</button></div>
+              <div class="header-with-filter"><span>پیامک اطلاعات</span><button class="filter-btn" @click.stop="toggleInfoSmsFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
               <div v-if="showInfoSmsFilter" class="filter-dropdown" @click.stop><label v-for="item in smsFilterOptions" :key="item.value"><input v-model="selectedInfoSms" type="checkbox" :value="item.value">{{ item.label }}</label></div>
 
               <div
@@ -513,7 +513,7 @@
               :style="{ width: columnWidths.amount + 'px' }"
               :class="{ 'filtered-header': amountFilterActive }"
             >
-              <div class="header-with-filter"><span>مبلغ</span><button type="button" class="filter-btn" :class="{ active: amountFilterActive }" title="فیلتر مبلغ پرداخت‌شده" @click.stop="openAmountFilterModal">{{ amountFilterActive ? '✓' : '⚙' }}</button></div>
+              <div class="header-with-filter"><span>مبلغ</span><button type="button" class="filter-btn" :class="{ active: amountFilterActive }" title="فیلتر مبلغ پرداخت‌شده" @click.stop="openAmountFilterModal"><b v-if="amountFilterActive">✓</b><template v-else><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></template></button></div>
 
               <div
                 class="resize-handle"
@@ -527,7 +527,7 @@
               class="sticky-header photo-status-col"
               :class="{ 'filtered-header': selectedBeforePhotoStates.length > 0 }"
             >
-              <div class="header-with-filter"><span>عکس<br>قبل</span><button type="button" class="filter-btn" title="فیلتر وضعیت عکس قبل" @click.stop="togglePhotoFilter('before')">⚙</button></div>
+              <div class="header-with-filter"><span>عکس<br>قبل</span><button type="button" class="filter-btn" title="فیلتر وضعیت عکس قبل" @click.stop="togglePhotoFilter('before')"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
               <div v-if="showBeforePhotoFilter" class="filter-dropdown photo-filter-dropdown" @click.stop>
                 <label v-for="option in photoStateOptions" :key="option.value"><input v-model="selectedBeforePhotoStates" type="checkbox" :value="option.value"><i :class="`photo-filter-dot ${option.value}`"></i>{{ option.label }}</label>
               </div>
@@ -538,7 +538,7 @@
               class="sticky-header photo-status-col"
               :class="{ 'filtered-header': selectedAfterPhotoStates.length > 0 }"
             >
-              <div class="header-with-filter"><span>عکس<br>بعد</span><button type="button" class="filter-btn" title="فیلتر وضعیت عکس بعد" @click.stop="togglePhotoFilter('after')">⚙</button></div>
+              <div class="header-with-filter"><span>عکس<br>بعد</span><button type="button" class="filter-btn" title="فیلتر وضعیت عکس بعد" @click.stop="togglePhotoFilter('after')"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
               <div v-if="showAfterPhotoFilter" class="filter-dropdown photo-filter-dropdown" @click.stop>
                 <label v-for="option in photoStateOptions" :key="option.value"><input v-model="selectedAfterPhotoStates" type="checkbox" :value="option.value"><i :class="`photo-filter-dot ${option.value}`"></i>{{ option.label }}</label>
               </div>
@@ -614,7 +614,7 @@
                     </span>
 
                     <span v-if="canViewClinicProfit">
-                      سود کلینیک:
+                      سود:
                       {{ formatDisplayMoney(getDayClinicProfit(day)) }}
                     </span>
                   </div>
@@ -755,7 +755,7 @@
                     v-model="row.phone"
                     class="phone-number-input"
                     autocomplete="off"
-                    placeholder="جستجوی شماره..."
+                    placeholder=""
                     @input="onTablePhoneInput(row)"
                     @focus="onTablePhoneInput(row)"
                     @blur="onTablePhoneBlur(row)"
@@ -906,7 +906,7 @@
                     :aria-label="canSeeDoctorNoteAlert && row.doctorNoteUnread ? 'پیام جدید پزشک؛ گفت‌وگو را باز کنید' : 'گفت‌وگوی نوبت'"
                     data-keep-enabled @click.stop="openDoctorNote(row)"
                   >
-                    <span class="doctor-note-icon">💬</span>
+                    <svg class="doctor-note-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5.75h14A1.75 1.75 0 0 1 20.75 7.5v7A1.75 1.75 0 0 1 19 16.25h-6.2L8.2 19.7a.7.7 0 0 1-1.15-.54v-2.91H5A1.75 1.75 0 0 1 3.25 14.5v-7A1.75 1.75 0 0 1 5 5.75z"/><path d="M8.2 10.2h7.6M8.2 13h5"/></svg>
                     <span v-if="canSeeDoctorNoteAlert && row.doctorNoteUnread" class="doctor-note-alert" aria-hidden="true"></span>
                     <span v-else-if="hasDoctorNote(row)" class="doctor-note-check">✓</span>
                   </button>
@@ -1201,7 +1201,7 @@
         <button v-if="canUseTimelineView" type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
       </div>
       <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" :title="bookingFiltersOpen ? 'بستن فیلترها' : 'نمایش فیلترها'" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
-        <span>فیلترها</span><i>⌄</i>
+        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg><span>فیلترها</span><i>⌄</i>
       </button>
       <div v-if="bookingFiltersOpen" class="booking-timeline-filters" aria-label="فیلتر وقت‌دهی خدمات">
         <label><span>بخش</span><select v-model="draftBookingRootSectionFilter" :disabled="timelineScheduleLoading" @change="onDraftBookingRootSectionChanged"><option value="">همه بخش‌ها</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
@@ -2574,9 +2574,14 @@
     <Teleport to="body">
     <div v-if="financialPanelOpen" class="financial-panel-overlay" @click.self="closeFinancialPanel">
       <section class="financial-panel" v-lock-controls="!colEditable('amount', activeFinancialRow)" @click.stop>
-        <header data-keep-enabled>
-          <div>
-            <small>وضعیت مالی بیمار</small>
+        <header data-keep-enabled class="financial-panel-header">
+          <div class="financial-panel-head">
+            <PatientAvatar
+              :src="activeFinancialRow?.profileThumbnailUrl || activeFinancialRow?.profilePhotoUrl"
+              :patient="{ first_name: activeFinancialRow?.lastname || '' }"
+              :level="normalizeCustomerLevel(activeFinancialRow?.customerLevel)"
+              :size="48"
+            />
             <h3>{{ activeFinancialRow?.lastname || 'مراجع' }}</h3>
           </div>
           <button data-keep-enabled type="button" title="بستن" aria-label="بستن" @click="closeFinancialPanel">×</button>
@@ -2650,7 +2655,7 @@
         </section>
         </div></section>
         <section class="financial-accordion-section">
-        <button type="button" class="financial-accordion-head" @click="financialDepositOpen = !financialDepositOpen"><span>بیعانه این جلسه</span><b>{{ financialDepositOpen ? '⌃' : '⌄' }}</b></button>
+        <button type="button" class="financial-accordion-head" @click="financialDepositOpen = !financialDepositOpen"><span>بیعانه</span><b>{{ financialDepositOpen ? '⌃' : '⌄' }}</b></button>
         <div v-if="financialDepositOpen" class="financial-accordion-body financial-deposit-body">
         <section class="financial-deposit-meta">
           <header><div><strong>ثبت بیعانه / اعتبار بیمار</strong><small>بدون خدمت هم قابل ثبت است و تا مصرف در نوبت بعدی فقط اعتبار می‌ماند</small></div><b>{{ formatDisplayMoney(financialDepositTotal()) }} تومان</b></header>
@@ -2780,7 +2785,7 @@
         <div v-if="!activeFinancialRow?.patientId" class="financial-patient-warning">برای ثبت بیعانه، ابتدا بیمار را از پرونده‌های موجود انتخاب کنید.</div>
         <footer>
           <button data-keep-enabled type="button" class="financial-cancel" @click="closeFinancialPanel">انصراف</button>
-          <button type="button" class="financial-save" :disabled="financialSaving || financialContextLoading" @click="saveFinancialPanel">{{ financialContextLoading ? 'در حال دریافت اطلاعات مالی...' : (financialSaving ? 'در حال ثبت...' : 'ثبت وضعیت مالی') }}</button>
+          <button type="button" class="financial-save" :disabled="financialSaving || financialContextLoading" @click="saveFinancialPanel">{{ financialContextLoading ? 'در حال دریافت اطلاعات مالی...' : (financialSaving ? 'در حال ثبت...' : 'ثبت') }}</button>
         </footer>
       </section>
     </div>
@@ -13336,8 +13341,8 @@ smsColor(val) {
 }
 
 .amount-finance-cell{display:flex;align-items:center;justify-content:center;gap:6px}.amount-finance-cell .auto-amount-input{min-width:0;flex:1}.finance-chat-trigger{position:relative;width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;padding:0;border:1px solid #bfdbfe;border-radius:50%;background:#eff6ff;color:#2563eb;box-shadow:0 5px 13px rgba(37,99,235,.13);transition:.16s}.finance-chat-trigger:hover{background:#dbeafe;transform:translateY(-1px)}.finance-chat-trigger svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.finance-chat-trigger>span{position:absolute;top:-6px;left:-5px;width:18px;height:18px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dc2626;color:#fff;font-size:11px;font-weight:1000;animation:debtorPulse 1.8s infinite}.finance-chat-trigger.danger{border-color:#fca5a5;background:#fee2e2;color:#dc2626;box-shadow:0 5px 15px rgba(220,38,38,.2)}.finance-chat-trigger.credit,.finance-chat-trigger.paid{border-color:#86efac;background:#dcfce7;color:#15803d;box-shadow:0 5px 15px rgba(22,163,74,.18)}
-.amount-column-display{min-width:0;flex:1;display:grid;gap:3px}.amount-finance-cell .amount-column-display .auto-amount-input{width:100%;min-width:0}.amount-finance-cell.shows-debt{align-items:flex-start}.debt-amount-input{color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important}.paid-amount-input{color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important}.appointment-debt-reason{display:block;overflow:hidden;padding:2px 5px;border-radius:5px;background:#fee2e2;color:#991b1b;font-size:8px;line-height:1.5;text-align:right;text-overflow:ellipsis;white-space:nowrap}.appointment-debt-reason b{margin-left:3px;color:#dc2626}.financial-debt-description textarea{min-height:76px;box-sizing:border-box;padding:10px 12px;border:1px solid #fecaca;border-radius:11px;background:#fffafa;font-family:inherit;line-height:1.8;resize:vertical}
-.financial-panel-overlay{position:fixed;inset:0;z-index:1000003;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.financial-panel{width:min(620px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:20px;border:1px solid rgba(255,255,255,.75);border-radius:23px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34);direction:rtl}.financial-panel>header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:16px}.financial-panel header small{color:#2563eb;font-size:10px;font-weight:900}.financial-panel h3{margin:4px 0;color:#0f172a}.financial-panel header button{width:36px;height:36px;border:0;border-radius:11px;background:#f1f5f9;color:#64748b;font-size:23px}.financial-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.financial-summary article{display:grid;gap:4px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.financial-summary article.debt,.financial-summary article.session-debt{border-color:#fecaca;background:#fff7f7}.financial-summary article.deposit{border-color:#bbf7d0;background:#f0fdf4}.financial-summary article.paid{border-color:#bfdbfe;background:#eff6ff}.financial-summary article.deposit:last-child{grid-column:1/-1}.financial-summary span{color:#64748b;font-size:10px;font-weight:900}.financial-summary strong{font-size:20px}.financial-summary .debt strong,.financial-summary .session-debt strong{color:#dc2626}.financial-summary article.session-debt.is-pending-visit{border-color:#e2e8f0;background:#f8fafc}.financial-summary .session-debt.is-pending-visit strong{color:#475569}.financial-summary .deposit strong{color:#15803d}.financial-summary .paid strong{color:#2563eb}.financial-summary small{color:#94a3b8;font-size:9px}.financial-panel>label,.financial-payment-grid label,.financial-check-grid label{display:grid;gap:7px;margin-top:11px;color:#334155;font-size:12px;font-weight:900}.financial-panel input,.financial-panel select{height:43px;box-sizing:border-box;padding:0 12px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;text-align:right;font-family:inherit}.financial-panel>label small{color:#64748b;font-size:9px;font-weight:600}.financial-payment-grid,.financial-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:6px}.financial-advanced-toggle{width:100%;height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px;padding:0 12px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff;color:#2563eb;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.financial-advanced-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.financial-advanced-toggle span{margin-left:auto}.financial-advanced-toggle b{padding:4px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:9px}.financial-advanced-toggle.active{border-color:#93c5fd;background:#eff6ff}.financial-check-grid{padding:10px;margin-top:8px;border:1px dashed #bfdbfe;border-radius:13px;background:#f8fbff}.financial-patient-warning{margin-top:12px;padding:10px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;color:#92400e;font-size:10px;font-weight:900}.financial-panel>footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.financial-panel>footer button{height:40px;padding:0 16px;border-radius:11px;font-family:inherit;font-size:11px;font-weight:900}.financial-cancel{border:1px solid #e2e8f0;background:#f8fafc;color:#64748b}.financial-save{border:1px solid #2563eb;background:#2563eb;color:#fff;box-shadow:var(--ui-action-shadow)}@media(max-width:520px){.financial-summary,.financial-payment-grid,.financial-check-grid{grid-template-columns:1fr}.financial-summary article.deposit:last-child{grid-column:auto}}
+.amount-column-display{min-width:0;flex:1;display:grid;gap:3px}.amount-finance-cell .amount-column-display .auto-amount-input{width:100%;min-width:0}.amount-finance-cell.shows-debt{align-items:flex-start}.debt-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.paid-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important;opacity:1!important}.main-schedule-table .auto-amount-input:disabled{opacity:1!important}.amount-finance-cell.is-paid .auto-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important;opacity:1!important}.amount-finance-cell.shows-debt .auto-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.main-schedule-table tr.search-result-row .paid-amount-input,.main-schedule-table tr.search-highlight-row .paid-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important}.main-schedule-table tr.search-result-row .debt-amount-input,.main-schedule-table tr.search-highlight-row .debt-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important}.appointment-debt-reason{display:block;overflow:hidden;padding:2px 5px;border-radius:5px;background:#fee2e2;color:#991b1b;font-size:8px;line-height:1.5;text-align:right;text-overflow:ellipsis;white-space:nowrap}.appointment-debt-reason b{margin-left:3px;color:#dc2626}.financial-debt-description textarea{min-height:76px;box-sizing:border-box;padding:10px 12px;border:1px solid #fecaca;border-radius:11px;background:#fffafa;font-family:inherit;line-height:1.8;resize:vertical}
+.financial-panel-overlay{position:fixed;inset:0;z-index:1000003;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.financial-panel{width:min(620px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:20px;border:1px solid rgba(255,255,255,.75);border-radius:23px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34);direction:rtl}.financial-panel>header,.financial-panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.financial-panel-head{min-width:0;display:flex;align-items:center;gap:12px}.financial-panel-head .patient-avatar{flex:0 0 auto}.financial-panel h3{margin:0;color:#0f172a;font-size:20px;font-weight:1000;line-height:1.35}.financial-panel header button{width:36px;height:36px;border:0;border-radius:11px;background:#f1f5f9;color:#64748b;font-size:23px}.financial-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.financial-summary article{display:grid;gap:4px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.financial-summary article.debt,.financial-summary article.session-debt{border-color:#fecaca;background:#fff7f7}.financial-summary article.deposit{border-color:#bbf7d0;background:#f0fdf4}.financial-summary article.paid{border-color:#bfdbfe;background:#eff6ff}.financial-summary article.deposit:last-child{grid-column:1/-1}.financial-summary span{color:#64748b;font-size:10px;font-weight:900}.financial-summary strong{font-size:20px}.financial-summary .debt strong,.financial-summary .session-debt strong{color:#dc2626}.financial-summary article.session-debt.is-pending-visit{border-color:#e2e8f0;background:#f8fafc}.financial-summary .session-debt.is-pending-visit strong{color:#475569}.financial-summary .deposit strong{color:#15803d}.financial-summary .paid strong{color:#2563eb}.financial-summary small{color:#94a3b8;font-size:9px}.financial-panel>label,.financial-payment-grid label,.financial-check-grid label{display:grid;gap:7px;margin-top:11px;color:#334155;font-size:12px;font-weight:900}.financial-panel input,.financial-panel select{height:43px;box-sizing:border-box;padding:0 12px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;text-align:right;font-family:inherit}.financial-panel>label small{color:#64748b;font-size:9px;font-weight:600}.financial-payment-grid,.financial-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:6px}.financial-advanced-toggle{width:100%;height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px;padding:0 12px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff;color:#2563eb;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.financial-advanced-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.financial-advanced-toggle span{margin-left:auto}.financial-advanced-toggle b{padding:4px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:9px}.financial-advanced-toggle.active{border-color:#93c5fd;background:#eff6ff}.financial-check-grid{padding:10px;margin-top:8px;border:1px dashed #bfdbfe;border-radius:13px;background:#f8fbff}.financial-patient-warning{margin-top:12px;padding:10px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;color:#92400e;font-size:10px;font-weight:900}.financial-panel>footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.financial-panel>footer button{height:40px;padding:0 16px;border-radius:11px;font-family:inherit;font-size:11px;font-weight:900}.financial-cancel{border:1px solid #e2e8f0;background:#f8fafc;color:#64748b}.financial-save{border:1px solid #2563eb;background:#2563eb;color:#fff;box-shadow:var(--ui-action-shadow)}@media(max-width:520px){.financial-summary,.financial-payment-grid,.financial-check-grid{grid-template-columns:1fr}.financial-summary article.deposit:last-child{grid-column:auto}}
 .finance-chat-trigger.has-financial-balance{width:auto;min-width:76px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 9px;border-radius:10px}.finance-chat-trigger.has-financial-balance svg{width:15px;height:15px}.finance-chat-trigger>em{font-size:10px;font-style:normal;font-weight:1000;white-space:nowrap}.financial-wallet-settle{width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin:0 0 14px;padding:12px 14px;border:1px solid #86efac;border-radius:14px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);color:#166534;font-family:inherit;text-align:right;cursor:pointer;transition:.18s ease}.financial-wallet-settle:hover{border-color:#22c55e;transform:translateY(-1px);box-shadow:0 8px 20px rgba(34,197,94,.14)}.financial-wallet-settle span{font-size:12px;font-weight:1000}.financial-wallet-settle strong{font-size:14px}.financial-wallet-settle small{grid-column:1/-1;color:#15803d;font-size:9px}.financial-wallet-settle:disabled{opacity:.55;cursor:wait;transform:none}
 
 .appointment-view-switch {
@@ -14472,6 +14477,13 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   transition: transform .24s cubic-bezier(.2, .8, .2, 1), box-shadow .24s ease, filter .24s ease;
   will-change: transform;
 }
+.time-page .appointment-patient-name .patient-avatar {
+  margin-inline-end: 2px;
+  margin-inline-start: 6px;
+}
+.time-page .main-schedule-table td:has(.appointment-patient-name) {
+  padding-inline-start: 8px !important;
+}
 
 .main-schedule-table td:has(.appointment-patient-name),
 .main-schedule-table .appointment-patient-name {
@@ -15228,12 +15240,34 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
 }
 
 .filter-btn {
-  background: transparent;
-  border: none;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
   cursor: pointer;
   font-size: 12px;
-  padding: 2px 4px;
-  color: #666;
+  padding: 0 !important;
+  min-width: 0 !important;
+  height: auto !important;
+  color: #64748b;
+  display: inline-grid;
+  place-items: center;
+}
+.filter-btn .filter-icon,
+.filter-icon-wrap .filter-icon,
+.booking-filters-toggle .filter-icon {
+  width: 14px;
+  height: 14px;
+  display: block;
+  fill: currentColor;
+}
+.filter-btn.active,
+.filtered-header .filter-btn {
+  color: #16a34a !important;
+}
+.booking-filters-toggle .filter-icon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
 }
 
 .filter-dropdown {
@@ -15317,7 +15351,7 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   cursor: pointer;
   line-height: 1;
 }
-.description-with-doctor-note{display:flex;align-items:center;gap:5px;width:100%}.description-with-doctor-note input{min-width:0;flex:1}.doctor-note-trigger{position:relative;width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#64748b;cursor:pointer;transition:.18s ease}.doctor-note-trigger:hover{transform:translateY(-1px);border-color:#60a5fa;color:#2563eb;background:#eff6ff}.doctor-note-trigger.has-note{border-color:#22c55e;background:#dcfce7;color:#15803d;box-shadow:0 0 0 2px rgba(34,197,94,.12)}.doctor-note-icon{font-size:17px;font-weight:900}.doctor-note-check{position:absolute;left:-4px;top:-5px;width:14px;height:14px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#16a34a;color:#fff;font-size:8px;font-weight:900}
+.description-with-doctor-note{display:flex;align-items:center;gap:5px;width:100%}.description-with-doctor-note input{min-width:0;flex:1}.doctor-note-trigger{position:relative;width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;padding:0;border:0;border-radius:9px;background:transparent;color:#64748b;cursor:pointer;transition:.18s ease}.doctor-note-trigger:hover{transform:translateY(-1px);border-color:#60a5fa;color:#2563eb;background:#eff6ff}.doctor-note-trigger.has-note{border-color:#22c55e;background:#dcfce7;color:#15803d;box-shadow:0 0 0 2px rgba(34,197,94,.12)}.doctor-note-icon{width:16px;height:16px;display:block;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.doctor-note-check{position:absolute;left:-4px;top:-5px;width:14px;height:14px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#16a34a;color:#fff;font-size:8px;font-weight:900}
 .doctor-note-trigger.unread-note{border-color:#dc2626!important;background:#fee2e2!important;color:#b91c1c!important;box-shadow:0 0 0 3px rgba(220,38,38,.18),0 0 18px rgba(220,38,38,.3)!important;animation:doctorNoteUnreadPulse 1s ease-in-out infinite}.doctor-note-trigger.unread-note .doctor-note-check{background:#dc2626}.doctor-note-trigger.seen-note{border-color:#86efac;background:#dcfce7;color:#15803d}@keyframes doctorNoteUnreadPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 2px rgba(220,38,38,.14),0 0 8px rgba(220,38,38,.18)}50%{transform:scale(1.12);box-shadow:0 0 0 6px rgba(220,38,38,.08),0 0 22px rgba(220,38,38,.48)}}
 .doctor-note-alert{position:absolute;top:-6px;left:-6px;width:13px;height:13px;border:2px solid #fff;border-radius:50%;background:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.25);animation:doctorNoteAlertBlink 1s ease-in-out infinite}@keyframes doctorNoteAlertBlink{50%{opacity:.25;transform:scale(.7)}}@media(prefers-reduced-motion:reduce){.doctor-note-trigger.unread-note,.doctor-note-alert,.doctor-note-trigger.unread-note::after{animation:none}}
 .doctor-note-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:24px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.doctor-note-modal{width:min(900px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.7);border-radius:24px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.35);direction:rtl}.doctor-note-modal-header{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px 17px;background:linear-gradient(135deg,#eff6ff,#f0fdf4);border-bottom:1px solid #e2e8f0}.doctor-note-modal-header h3{margin:3px 0 5px;color:#0f172a;font-size:22px}.doctor-note-modal-header p{margin:0;color:#64748b;font-size:13px}.doctor-note-eyebrow{color:#2563eb;font-size:11px;font-weight:900}.doctor-note-close{width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.8);color:#475569;font-size:25px;cursor:pointer}.doctor-note-toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:12px 22px;border-bottom:1px solid #e2e8f0;background:#fff}.doctor-note-toolbar button{padding:7px 11px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;color:#334155;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer}.doctor-note-toolbar button:hover{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.doctor-note-editor{width:auto;min-height:360px;margin:18px 22px;padding:18px;border:1px solid #cbd5e1;border-radius:15px;background:#fbfdff;color:#0f172a;font-family:inherit;font-size:15px;line-height:2.1;resize:vertical;outline:none}.doctor-note-editor:focus{border-color:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,.12);background:#fff}.doctor-note-footer{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:15px 22px;border-top:1px solid #e2e8f0;background:#f8fafc}.doctor-note-meta{display:flex;flex-direction:column;color:#475569;font-size:12px}.doctor-note-meta small{color:#94a3b8}.doctor-note-actions{display:flex;gap:8px}.doctor-note-actions button{padding:10px 15px;border:0;border-radius:9px;font-family:inherit;font-weight:900;cursor:pointer}.doctor-note-save{background:#2563eb;color:#fff}.doctor-note-cancel{background:#e2e8f0;color:#334155}.doctor-note-clear{background:#fee2e2;color:#b91c1c}@media(max-width:700px){.doctor-note-overlay{padding:8px}.doctor-note-modal{max-height:97vh;border-radius:16px}.doctor-note-editor{min-height:280px;margin:12px}.doctor-note-footer{align-items:stretch;flex-direction:column}.doctor-note-actions{justify-content:stretch}.doctor-note-actions button{flex:1}}
@@ -15712,7 +15746,8 @@ td.row-action-col {
 }
 
 .sms-sent {
-  background-color: #c8e6c9 !important;
+  background-color: #bbf7d0 !important;
+  color: #14532d !important;
 }
 /* وضعیت روی TD (خیلی مهم برای درست نمایش دادن) */
 .main-schedule-table td.st-given {
@@ -16587,7 +16622,7 @@ td.st-waiting-slot {
 }
 
 .monthly-financial-summary.is-open .monthly-financial-content{
-  max-width:410px;
+  max-width:480px;
   opacity:1;
   transform:translateX(0);
   pointer-events:auto;
@@ -16597,13 +16632,13 @@ td.st-waiting-slot {
   align-self:stretch;
   display:grid;
   place-items:center;
-  min-width:58px;
+  min-width:66px;
   margin-right:5px;
-  padding:0 8px;
+  padding:0 10px;
   border-radius:8px;
   background:#f8fafc;
   color:#64748b;
-  font-size:9px;
+  font-size:11px;
   font-weight:900;
 }
 
@@ -16612,18 +16647,19 @@ td.st-waiting-slot {
   display:grid;
   grid-template-columns:auto auto;
   align-items:center;
-  column-gap:4px;
-  min-width:126px;
-  padding:3px 14px 3px 10px;
+  column-gap:7px;
+  row-gap:3px;
+  min-width:148px;
+  padding:8px 16px 8px 12px;
   color:#0f172a;
 }
 
 .monthly-financial-item + .monthly-financial-item{border-right:1px solid #eef2f7}
-.monthly-financial-item::before{content:"";position:absolute;right:6px;top:9px;width:4px;height:4px;border-radius:50%;background:#3b82f6}
+.monthly-financial-item::before{content:"";position:absolute;right:6px;top:12px;width:5px;height:5px;border-radius:50%;background:#3b82f6}
 .monthly-financial-item.profit::before{background:#10b981}
-.monthly-financial-item small{grid-column:1/-1;color:#64748b;font-size:8px;font-weight:800;line-height:1.4}
-.monthly-financial-item strong{color:#0f172a;font-size:12px;font-weight:1000;line-height:1.35}
-.monthly-financial-item em{color:#94a3b8;font-size:8px;font-style:normal;font-weight:700}
+.monthly-financial-item small{grid-column:1/-1;color:#64748b;font-size:10px;font-weight:800;line-height:1.45}
+.monthly-financial-item strong{color:#0f172a;font-size:15px;font-weight:1000;line-height:1.35;letter-spacing:.01em}
+.monthly-financial-item em{color:#94a3b8;font-size:10px;font-style:normal;font-weight:700}
 
 /* خلاصهٔ مالی ماه در حالت شب */
 body.dark .monthly-financial-summary{border-color:#2c3038;background:rgba(26,28,34,.94);box-shadow:0 2px 8px rgba(0,0,0,.3)}
@@ -17743,7 +17779,7 @@ td.st-arrived select {
   box-shadow:inset 0 0 0 1px #86efac,0 4px 12px rgba(22,163,74,.16)!important;
 }
 .time-page .main-schedule-table thead th.filtered-header .header-with-filter>span:first-child{color:#166534!important;font-weight:1000!important}
-.time-page .main-schedule-table thead th.filtered-header .filter-btn{min-width:22px!important;height:22px!important;display:grid!important;place-items:center!important;padding:0 5px!important;border-radius:7px!important;background:#16a34a!important;color:#fff!important;box-shadow:0 3px 8px rgba(22,163,74,.25)!important}
+.time-page .main-schedule-table thead th.filtered-header .filter-btn{min-width:0!important;height:auto!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#16a34a!important;box-shadow:none!important}
 .time-page .main-schedule-table thead th.filtered-header .service-section-filter-dot{border-radius:50%!important;background:#16a34a!important}
 .amount-filter-modal{width:min(560px,94vw);overflow:hidden;border-radius:20px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.38);direction:rtl}.amount-filter-modal>header{display:flex;align-items:flex-start;justify-content:space-between;padding:19px 22px;border-bottom:1px solid #e2e8f0;background:linear-gradient(135deg,#ecfdf5,#f8fafc)}.amount-filter-modal header small{color:#15803d;font-size:10px;font-weight:900}.amount-filter-modal h3{margin:4px 0 0;color:#0f172a;font-size:19px}.amount-filter-modal header button{width:35px;height:35px;border:0;border-radius:10px;background:#fff;color:#64748b;font-size:24px;cursor:pointer}.amount-filter-body{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:20px}.amount-filter-body>label:not(.amount-card-only){display:grid;gap:7px;color:#334155;font-size:11px;font-weight:900}.amount-filter-body input[type=text]{height:43px;padding:0 11px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;text-align:right}.amount-card-only{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:11px;border:1px solid #bbf7d0;border-radius:11px;background:#f0fdf4;color:#166534;font-size:11px;font-weight:900}.amount-card-only input{width:17px;height:17px;accent-color:#16a34a}.amount-filter-body p{grid-column:1/-1;margin:0;color:#64748b;font-size:10px}.amount-filter-modal>footer{display:flex;justify-content:flex-end;gap:9px;padding:13px 18px;border-top:1px solid #e2e8f0;background:#f8fafc}.amount-filter-modal footer button{height:39px;padding:0 15px;border:0;border-radius:10px;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}@media(max-width:520px){.amount-filter-body{grid-template-columns:1fr}.amount-card-only,.amount-filter-body p{grid-column:auto}}
 .amount-filter-input{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;overflow:hidden;border:1px solid #cbd5e1;border-radius:10px;background:#fff}.amount-filter-body .amount-filter-input input[type=text]{min-width:0;border:0;border-radius:0;outline:0;direction:ltr;text-align:left}.amount-filter-input b{align-self:stretch;display:grid;place-items:center;padding:0 11px;border-right:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:10px;white-space:nowrap}
@@ -18618,12 +18654,14 @@ html #app.dark .debt-amount-input {
   background: #3a1d1d !important;
   border-color: #7f1d1d !important;
   color: #fecaca !important;
+  -webkit-text-fill-color: #fecaca !important;
 }
 html body.dark .paid-amount-input,
 html #app.dark .paid-amount-input {
   background: #14352a !important;
   border-color: #166534 !important;
   color: #86efac !important;
+  -webkit-text-fill-color: #86efac !important;
 }
 html body.dark .timeline-modal,
 html body.dark .tracking-modal,
@@ -19425,12 +19463,14 @@ html #app.dark .paid-amount-input {
   background: #14352a !important;
   border-color: #3d6b5f !important;
   color: #86efac !important;
+  -webkit-text-fill-color: #86efac !important;
 }
 html body.dark .debt-amount-input,
 html #app.dark .debt-amount-input {
   background: #3a2426 !important;
   border-color: #6b3a3a !important;
   color: #f5a8a0 !important;
+  -webkit-text-fill-color: #f5a8a0 !important;
 }
 html body.dark .service-main-row select:disabled,
 html body.dark .service-multiselect.multiselect--disabled,
