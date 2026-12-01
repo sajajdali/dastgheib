@@ -2557,13 +2557,14 @@ html.dark-boot .auth-boot-spinner {
   display: grid;
   place-items: center;
   padding: 0;
-  border: 1px solid #dbeafe;
+  /* قاب بیرونی حذف شد؛ فقط یک کنترل واحد */
+  border: 0;
   outline: 0;
   border-radius: 14px;
   background: rgba(255, 255, 255, .96);
   color: #334155;
   box-shadow: 0 10px 24px rgba(15, 23, 42, .14);
-  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease, color 160ms ease;
+  transition: transform 160ms ease, box-shadow 160ms ease, color 160ms ease, background-color 160ms ease;
 }
 
 .status-indicators {
@@ -2654,7 +2655,6 @@ html.dark-boot .auth-boot-spinner {
 .utility-menu-toggle:hover,
 .utility-menu-toggle.active {
   outline: 0;
-  border-color: #bfdbfe;
   color: #2563eb;
   background: #fff;
   box-shadow: 0 14px 30px rgba(15, 23, 42, .18);
@@ -3004,11 +3004,13 @@ html.dark-boot .auth-boot-spinner {
 }
 .dark .utility-menu-toggle,
 .dark .utility-menu-panel {
-  border-color: #334155;
   background: rgba(23, 32, 51, .98);
 }
+.dark .utility-menu-panel {
+  border-color: #334155;
+}
 .dark .utility-menu-toggle {
-  border-color: #475569;
+  background: #1a1c22;
 }
 .dark .utility-menu-panel header {
   background: #1a1c22;
@@ -3054,14 +3056,12 @@ html.dark-boot .auth-boot-spinner {
 /* حالت شب: دکمهٔ همبرگری و زنگوله هم‌رنگ منوی اصلی */
 body.dark .utility-menu-toggle {
   background: #1a1c22;
-  border-color: #2c3038;
   color: #e8eaed;
   box-shadow: 0 10px 28px rgba(0, 0, 0, .35);
 }
 body.dark .utility-menu-toggle:hover,
 body.dark .utility-menu-toggle.active {
   background: #22252d;
-  border-color: #3a3f4a;
   color: #7fb0ff;
 }
 body.dark .epn-bell {

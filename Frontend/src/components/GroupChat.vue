@@ -898,13 +898,14 @@ export default {
 .gc { --gc-ink: #17233a; --gc-muted: #6f7f98; --gc-line: #e5eaf3; --gc-bg: #f4f6fb; --gc-mine: #ede7fd; --gc-other: #ffffff; --gc-accent: #6d28d9; position: relative; z-index: 2147483004; font-family: inherit; }
 
 /* لانچر: هم‌اندازه و هم‌سبک با دستیار هوش مصنوعی، در گوشهٔ پایین راست */
-.gc-launcher { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); right: max(22px, env(safe-area-inset-right)); z-index: 2147483004; width: 58px; height: 58px; display: grid; place-items: center; padding: 7px; border: 1px solid rgba(255,255,255,.34); border-radius: 18px; background: linear-gradient(125deg, #4c1d95 0%, #6d28d9 52%, #2563eb 100%); color: #fff; box-shadow: 0 16px 38px rgba(76, 29, 149, .3), inset 0 1px rgba(255,255,255,.18); cursor: pointer; transition: transform .2s ease, box-shadow .2s ease; }
-.gc-launcher:hover { transform: translateY(-3px); box-shadow: 0 20px 42px rgba(76, 29, 149, .36), inset 0 1px rgba(255,255,255,.18); }
+/* یک قاب واحد: قاب بیرونی حذف شد؛ فقط کنترل داخلی مانده */
+.gc-launcher { position: fixed; bottom: max(22px, env(safe-area-inset-bottom)); right: max(22px, env(safe-area-inset-right)); z-index: 2147483004; width: auto; height: auto; display: grid; place-items: center; padding: 0; border: 0; border-radius: 0; background: transparent; color: #fff; box-shadow: none; cursor: pointer; transition: transform .2s ease; }
+.gc-launcher:hover { transform: translateY(-3px); }
 .gc-launcher:focus-visible { outline: 3px solid rgba(109, 40, 217, .35); outline-offset: 3px; }
-.gc-launcher-icon { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 13px; background: rgba(255,255,255,.17); }
+.gc-launcher-icon { width: 48px; height: 48px; display: grid; place-items: center; border: 1px solid rgba(255,255,255,.34); border-radius: 15px; background: linear-gradient(125deg, #4c1d95 0%, #6d28d9 52%, #2563eb 100%); box-shadow: 0 14px 32px rgba(76, 29, 149, .28), inset 0 1px rgba(255,255,255,.18); }
 .gc-launcher-icon svg { width: 23px; height: 23px; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.gc-launcher--open { width: 48px; height: 48px; bottom: max(27px, env(safe-area-inset-bottom)); padding: 6px; border-radius: 15px; background: linear-gradient(135deg, #3b1d7e, #2a4ea8); box-shadow: 0 9px 22px rgba(22, 35, 59, .22); }
-.gc-launcher--open .gc-launcher-icon { width: 34px; height: 34px; border-radius: 10px; }
+.gc-launcher--open { bottom: max(27px, env(safe-area-inset-bottom)); }
+.gc-launcher--open .gc-launcher-icon { width: 42px; height: 42px; border-radius: 13px; background: linear-gradient(135deg, #3b1d7e, #2a4ea8); box-shadow: 0 9px 22px rgba(22, 35, 59, .22); }
 .gc-launcher--open .gc-launcher-icon svg { width: 19px; height: 19px; }
 .gc-badge--bump { animation: gc-bump .55s cubic-bezier(.3, 1.6, .5, 1); }
 @keyframes gc-bump { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
@@ -1045,8 +1046,8 @@ export default {
 .gc--dark .gc-voice audio { color-scheme: dark; }
 
 @media (max-width: 640px) {
-  .gc-launcher { bottom: max(16px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); width: 53px; height: 53px; padding: 5px; border-radius: 16px; }
-  .gc-launcher-icon { width: 40px; height: 40px; }
+  .gc-launcher { bottom: max(16px, env(safe-area-inset-bottom)); right: max(14px, env(safe-area-inset-right)); }
+  .gc-launcher-icon { width: 44px; height: 44px; border-radius: 14px; }
   .gc-launcher--open { display: none; }
   .gc-window { left: 0; right: 0; bottom: 0; width: 100%; height: min(720px, 92dvh); max-height: 100dvh; min-height: 0; border-radius: 22px 22px 0 0; }
   .gc-bubble { max-width: 80%; }

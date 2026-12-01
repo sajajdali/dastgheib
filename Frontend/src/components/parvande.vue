@@ -248,93 +248,48 @@
             {{ searchResults.length }} مورد
           </span>
         </h3>
-
-        <div class="action-buttons-wrap" style="display: flex; gap: 8px;">
-          <button
-            v-if="canUseGallery && canViewProfilePhotos && can('patients.open') && searchResults.length === 1"
-            class="media-btn"
-            @click="openMediaModal(searchResults[0])"
-          >
-            درج عکس
-          </button>
-
-          <button
-            v-if="can('patients.update') && searchResults.length === 1"
-            class="edit-btn"
-            @click="openEditModal(searchResults[0])"
-          >
-            ✏️ ویرایش پرونده
-          </button>
-        </div>
       </div>
 
-      <div class="result-table-wrap">
-        <table class="result-table">
-          <thead>
-            <tr>
-              <th v-for="key in patientResultColumns" :key="key">
-                {{ columnLabels[key] }}
-              </th>
-              <th>نوع مشتری</th>
-              <th>پرونده</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            <tr v-for="row in searchResults" :key="row.id">
-              <td v-for="key in patientResultColumns" :key="key">
-                <div v-if="key === 'first_name' || key === 'last_name'" class="patient-name-cell">
-                  <PatientAvatar
-                    v-if="key === 'first_name'"
-                    :patient="row"
-                    :size="38"
-                    :clickable="canUseGallery && canViewProfilePhotos && can('patients.open')"
-                    @click.stop="canViewProfilePhotos && can('patients.open') && openMediaModal(row)"
-                  />
-                  <button
-                    v-if="can('patients.open')"
-                    type="button"
-                    class="patient-name-link"
-                    title="باز کردن پرونده"
-                    @click.stop="openPatientProfile(row)"
-                  >
-                    {{ formatCellValue(key, row[key]) }}
-                  </button>
-                  <span v-else>{{ formatCellValue(key, row[key]) }}</span>
-                </div>
-                <template v-else>
-                  {{ formatCellValue(key, row[key]) }}
-                </template>
-              </td>
-              <td>
-                <span :class="['customer-level-badge', customerLevelClass(row.customer_level)]">
-                  {{ customerLevelLabel(row.customer_level) }}
-                </span>
-              </td>
-              <td class="patient-result-action-cell">
-                <div class="patient-result-actions">
-                  <button v-if="can('patients.open')" type="button" class="open-profile-btn" @click.stop="openPatientProfile(row)">
-                    باز کردن پرونده
-                  </button>
-                  <button
-                    v-if="permissions.includes('patients.delete')"
-                    type="button"
-                    class="delete-patient-btn"
-                    :disabled="deletingPatientId === row.id"
-                    :aria-label="deletingPatientId === row.id ? 'در حال حذف پرونده' : 'حذف پرونده'"
-                    :title="deletingPatientId === row.id ? 'در حال حذف پرونده' : 'حذف پرونده'"
-                    @click.stop="deletePatient(row)"
-                  >
-                    <span v-if="deletingPatientId === row.id" class="delete-patient-spinner" aria-hidden="true"></span>
-                    <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6" />
-                    </svg>
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="patient-result-cards">
+        <article
+          v-for="row in searchResults"
+          :key="row.id"
+          class="patient-result-card"
+          :class="{
+            'is-openable': can('patients.open'),
+            [customerLevelClass(row.customer_level)]: true
+          }"
+          :role="can('patients.open') ? 'button' : undefined"
+          :tabindex="can('patients.open') ? 0 : undefined"
+          :title="can('patients.open') ? 'باز کردن پرونده' : undefined"
+          @click="can('patients.open') && openPatientProfile(row)"
+          @keydown.enter.prevent="can('patients.open') && openPatientProfile(row)"
+          @keydown.space.prevent="can('patients.open') && openPatientProfile(row)"
+        >
+          <PatientAvatar
+            :patient="row"
+            :size="72"
+            :clickable="can('patients.open')"
+            @click.stop="can('patients.open') && openPatientProfile(row)"
+          />
+          <strong class="patient-result-card-name">{{ patientFullName(row) }}</strong>
+          <span class="patient-result-card-meta">شماره پرونده {{ row.file_number || '-' }}</span>
+          <span class="patient-result-card-meta" dir="ltr">{{ displayPatientPhone(row.phone) || '-' }}</span>
+          <button
+            v-if="permissions.includes('patients.delete')"
+            type="button"
+            class="delete-patient-btn patient-result-card-delete"
+            :disabled="deletingPatientId === row.id"
+            :aria-label="deletingPatientId === row.id ? 'در حال حذف پرونده' : 'حذف پرونده'"
+            :title="deletingPatientId === row.id ? 'در حال حذف پرونده' : 'حذف پرونده'"
+            @click.stop="deletePatient(row)"
+          >
+            <span v-if="deletingPatientId === row.id" class="delete-patient-spinner" aria-hidden="true"></span>
+            <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m5 4v6m4-6v6" />
+            </svg>
+          </button>
+        </article>
       </div>
     </section>
 
@@ -358,7 +313,7 @@
               @click="canViewProfilePhotos && openMediaModal(activePatientProfile)"
             />
             <h1>{{ patientFullName(activePatientProfile) }}</h1>
-            <div class="profile-customer-level">
+            <div v-if="showProfileCustomerLevelBadge" class="profile-customer-level">
               <span :class="['customer-level-badge', customerLevelClass(activePatientProfile.customer_level)]">
                 {{ customerLevelLabel(activePatientProfile.customer_level) }}
               </span>
@@ -424,66 +379,35 @@
                 </svg>
               </button>
             </div>
-            <button
+            <label
               v-if="can('patients.update')"
-              type="button"
               class="problematic-profile-toggle"
               :class="{ active: activePatientProfile.customer_level === 'problematic' }"
-              :disabled="customerLevelSaving"
-              @click="toggleProblematicCustomer"
             >
-              <span aria-hidden="true">{{ activePatientProfile.customer_level === 'problematic' ? '✓' : '!' }}</span>
-              {{
-                customerLevelSaving
-                  ? 'در حال ذخیره...'
-                  : activePatientProfile.customer_level === 'problematic'
-                    ? 'مشتری دردسر ساز'
-                    : 'مشتری دردسر ساز'
-              }}
-            </button>
+              <input
+                type="checkbox"
+                :checked="activePatientProfile.customer_level === 'problematic'"
+                :disabled="customerLevelSaving"
+                @click.prevent="toggleProblematicCustomer"
+              />
+              <span>{{ customerLevelSaving ? 'در حال ذخیره...' : 'مشتری دردسرساز' }}</span>
+            </label>
             <p>شماره پرونده {{ activePatientProfile.file_number || '-' }}</p>
           </div>
 
-          <div class="profile-info-grid">
-            <div class="profile-info-row">
-              <span class="profile-info-icon">☎</span>
-              <b>شماره تماس</b>
-              <strong>{{ displayPatientPhone(activePatientProfile.phone) || '-' }}</strong>
-            </div>
-            <div class="profile-info-row">
-              <span class="profile-info-icon">📅</span>
-              <b>سن</b>
-              <strong>{{ patientAge(activePatientProfile.birth_date) }}</strong>
-            </div>
-            <div class="profile-info-row">
-              <span class="profile-info-icon">📍</span>
-              <b>شهر / محدوده</b>
-              <strong>{{ activePatientProfile.city || activePatientProfile.area || '-' }}</strong>
-            </div>
-            <div class="profile-info-row">
-              <span class="profile-info-icon">📣</span>
-              <b>نحوه آشنایی</b>
-              <strong>{{ activePatientProfile.source || '-' }}</strong>
-            </div>
-            <div v-if="can('patients.profile.summary')" class="profile-info-row">
-              <span class="profile-info-icon">👥</span>
-              <b>تعداد مراجعه</b>
-              <strong>{{ appointmentResults.length }} مرتبه</strong>
-            </div>
-            <div v-if="can('patients.profile.summary')" class="profile-info-row">
-              <span class="profile-info-icon">💳</span>
-              <b>جمع مبلغ خدمات</b>
-              <strong class="green-value">{{ formatMoneyValue(profileTotalAmount) }}</strong>
-            </div>
-            <div v-if="can('patients.wallet.view')" class="profile-info-row">
-              <span class="profile-info-icon">💼</span>
-              <b>موجودی کیف پول</b>
-              <strong>{{ formatMoneyValue(activePatientProfile.wallet_balance) }}</strong>
-            </div>
-            <div v-if="can('patients.profile.summary')" class="profile-info-row" :class="{ 'profile-debt-warning': Number(activePatientProfile.outstanding_debt || 0) > 0 }">
-              <span class="profile-info-icon">⚠</span>
-              <b>بدهکاری کل</b>
-              <strong>{{ formatMoneyValue(activePatientProfile.outstanding_debt) }}</strong>
+          <div v-if="profileUnifiedFields.length" class="profile-info-grid profile-unified-grid">
+            <div
+              v-for="field in profileUnifiedFields"
+              :key="field.key"
+              class="profile-info-row"
+              :class="{
+                wide: field.wide,
+                'profile-debt-warning': field.warning
+              }"
+            >
+              <span class="profile-info-icon" aria-hidden="true">{{ field.icon }}</span>
+              <b>{{ field.label }}</b>
+              <strong :class="{ empty: !field.hasValue, 'green-value': field.tone === 'green' }">{{ field.displayValue }}</strong>
             </div>
           </div>
           </div>
@@ -503,22 +427,6 @@
           <div class="profile-referral-total">
             <span>جمع درآمد از معرفی</span>
             <strong>{{ formatMoneyValue(profileReferralTotal) }}</strong>
-          </div>
-        </section>
-
-        <section v-if="profileEnabledDetails.length" class="profile-extra-card">
-          <div class="profile-card-title">
-            <h3>اطلاعات تکمیلی پرونده</h3>
-            <span>فیلدهای فعال‌شده از تنظیمات پرونده</span>
-          </div>
-          <div class="profile-extra-grid">
-            <article v-for="field in profileEnabledDetails" :key="field.key" :class="{ wide: field.wide }">
-              <span class="profile-extra-icon" aria-hidden="true">{{ field.icon }}</span>
-              <div>
-                <small>{{ field.label }}</small>
-                <strong :class="{ empty: !field.hasValue }">{{ field.displayValue }}</strong>
-              </div>
-            </article>
           </div>
         </section>
 
@@ -553,7 +461,7 @@
         <section v-if="can('patients.profile.auto_reports')" ref="profileAutomaticSmsCard" class="profile-automatic-sms-card" :class="{ 'is-collapsed': !profileAutomaticSmsExpanded }" @click="profileAutomaticSmsExpanded || (profileAutomaticSmsExpanded = true)">
           <div class="profile-auto-sms-head" :class="{ expanded: profileAutomaticSmsExpanded }">
             <div class="profile-auto-sms-heading">
-              <h3>پیامک اتوماتیک این مراجعه‌کننده</h3>
+              <h3>پیامک اتوماتیک</h3>
               <p>{{ profileAutomaticSmsItems.length.toLocaleString('fa-IR') }} پیامک در {{ profileAutomaticSmsGroups.length.toLocaleString('fa-IR') }} سناریو · {{ profileAutomaticSmsStats.active.toLocaleString('fa-IR') }} پیامک فعال</p>
             </div>
             <button type="button" class="profile-auto-sms-toggle" :aria-expanded="profileAutomaticSmsExpanded" :aria-label="profileAutomaticSmsExpanded ? 'بستن پیامک‌های اتوماتیک' : 'نمایش پیامک‌های اتوماتیک'" @click.stop="profileAutomaticSmsExpanded = !profileAutomaticSmsExpanded">
@@ -750,7 +658,6 @@
               <h3>میزان رضایت‌مندی</h3>
               <strong>{{ satisfactionAverage() }}</strong>
               <div class="rating-stars">★ ★ ★ ★ ★</div>
-              <p>بر اساس {{ toPersianDigits(satisfactionResponses.length) }} فرم تکمیل‌شده</p>
               <span class="profile-satisfaction-toggle">
                 {{ satisfactionExpanded ? 'بستن جزئیات' : 'مشاهده جزئیات' }}
                 <i>⌄</i>
@@ -2225,12 +2132,20 @@ export default {
       return this.featureEnabled('beauty')
     },
 
+    showProfileCustomerLevelBadge() {
+      const level = this.activePatientProfile?.customer_level
+      if (!level) return false
+      // برچسب «دردسرساز» فقط وقتی کنترل چک‌باکس در دسترس نیست (بدون مجوز ویرایش)
+      if (level === 'problematic') return !this.can('patients.update')
+      return ['blue', 'silver', 'gold'].includes(level)
+    },
+
     profileEnabledDetails() {
       const patient = this.activePatientProfile || {}
       const definitions = [
         { key: 'gender', label: 'جنسیت', icon: '◉' },
         { key: 'birth_date', label: 'تاریخ تولد', icon: '◷', format: value => this.patientDateForPicker(value).replace(/-/g, '/') },
-        { key: 'area', label: 'محدوده', icon: '⌖' },
+        { key: 'area', label: 'محدوده سکونت', icon: '⌖' },
         { key: 'financial_status', label: 'وضعیت مالی', icon: '◈' },
         { key: 'national_id', label: 'کد ملی', icon: '⌁' },
         { key: 'foreign_national_code', label: 'کد اتباع', icon: '◇' },
@@ -2240,7 +2155,7 @@ export default {
         { key: 'education', label: 'تحصیلات', icon: '▣' },
         { key: 'weight', label: 'وزن', icon: '⚖', format: value => `${value} کیلوگرم` },
         { key: 'second_phone', label: 'شماره تماس دوم', icon: '☎', phone: true },
-        { key: 'address', label: 'آدرس محل سکونت', icon: '⌖', wide: true },
+        { key: 'address', label: 'آدرس محل سکونت', icon: '⌂', wide: true },
         { key: 'patient_history', label: 'تیپ شخصیتی', icon: '◎', wide: true },
         { key: 'medical_history', label: 'سوابق پزشکی', icon: '+', wide: true }
       ]
@@ -2258,6 +2173,91 @@ export default {
             displayValue: value || 'ثبت نشده'
           }
         })
+    },
+
+    profileUnifiedFields() {
+      const patient = this.activePatientProfile || {}
+      const shown = new Set()
+      const fields = []
+
+      const add = (field) => {
+        if (!field?.key || shown.has(field.key)) return
+        shown.add(field.key)
+        fields.push(field)
+      }
+
+      const phone = this.displayPatientPhone(patient.phone)
+      add({
+        key: 'phone',
+        label: 'شماره تماس',
+        icon: '☎',
+        hasValue: Boolean(phone),
+        displayValue: phone || '-'
+      })
+
+      const age = this.patientAge(patient.birth_date)
+      add({
+        key: 'age',
+        label: 'سن',
+        icon: '📅',
+        hasValue: Boolean(age) && age !== '-',
+        displayValue: age || '-'
+      })
+
+      const city = this.optionalPatientValue(patient.city)
+      add({
+        key: 'city',
+        label: 'شهر',
+        icon: '🏙',
+        hasValue: Boolean(city),
+        displayValue: city || '-'
+      })
+
+      const area = this.optionalPatientValue(patient.area)
+      add({
+        key: 'area',
+        label: 'محدوده سکونت',
+        icon: '⌖',
+        hasValue: Boolean(area),
+        displayValue: area || '-'
+      })
+
+      const source = this.optionalPatientValue(patient.source)
+      add({
+        key: 'source',
+        label: 'نحوه آشنایی',
+        icon: '📣',
+        hasValue: Boolean(source),
+        displayValue: source || '-'
+      })
+
+      if (this.can('patients.wallet.view')) {
+        add({
+          key: 'wallet_balance',
+          label: 'موجودی کیف پول',
+          icon: '💼',
+          hasValue: true,
+          displayValue: this.formatMoneyValue(patient.wallet_balance),
+          tone: 'green'
+        })
+      }
+
+      if (this.can('patients.profile.summary')) {
+        add({
+          key: 'outstanding_debt',
+          label: 'بدهکاری کل',
+          icon: '⚠',
+          hasValue: true,
+          displayValue: this.formatMoneyValue(patient.outstanding_debt),
+          warning: Number(patient.outstanding_debt || 0) > 0
+        })
+      }
+
+      for (const field of this.profileEnabledDetails) {
+        add(field)
+      }
+
+      return fields
     },
 
     patientResultColumns() {
@@ -5819,6 +5819,78 @@ select:focus {
   border: 1px solid #e5e7eb;
 }
 
+.patient-result-cards {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.patient-result-card {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px 14px 16px;
+  border: 1px solid #d7e0ec;
+  border-radius: 16px;
+  background: #fff;
+  color: #0f172a;
+  text-align: center;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, .04);
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.patient-result-card.is-openable {
+  cursor: pointer;
+}
+
+.patient-result-card.is-openable:hover,
+.patient-result-card.is-openable:focus-visible {
+  border-color: #93c5fd;
+  box-shadow: 0 14px 28px rgba(37, 99, 235, .12);
+  transform: translateY(-2px);
+  outline: none;
+}
+
+.patient-result-card-name {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.45;
+}
+
+.patient-result-card-meta {
+  max-width: 100%;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.patient-result-card-delete {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+}
+
+@media (max-width: 1100px) {
+  .patient-result-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 820px) {
+  .patient-result-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 520px) {
+  .patient-result-cards { grid-template-columns: 1fr; }
+}
+
 .result-table-wrap {
   width: 100%;
   overflow-x: auto;
@@ -6099,30 +6171,31 @@ select:focus {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
   margin: 8px auto 4px;
-  padding: 6px 10px;
+  padding: 7px 12px;
   border: 1px solid #fecaca;
-  border-radius: 999px;
+  border-radius: 12px;
   background: #fff7f7;
   color: #b91c1c;
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 850;
   cursor: pointer;
   transition: .18s ease;
+  user-select: none;
+}
+
+.problematic-profile-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #dc2626;
+  cursor: pointer;
 }
 
 .problematic-profile-toggle > span {
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  flex: 0 0 16px;
-  border-radius: 50%;
-  background: #dc2626;
-  color: #fff;
-  font-size: 10px;
+  line-height: 1.2;
 }
 
 .problematic-profile-toggle:hover {
@@ -6135,9 +6208,10 @@ select:focus {
   border-color: #fca5a5;
   background: #fee2e2;
   color: #991b1b;
+  box-shadow: inset 0 0 0 1px rgba(220, 38, 38, .12);
 }
 
-.problematic-profile-toggle:disabled {
+.problematic-profile-toggle:has(input:disabled) {
   opacity: .6;
   cursor: wait;
   transform: none;
@@ -6366,6 +6440,15 @@ select:focus {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
   margin: 0;
+}
+
+.profile-unified-grid .profile-info-row.wide {
+  grid-column: 1 / -1;
+}
+
+.profile-info-row strong.empty {
+  color: #94a3b8;
+  font-weight: 700;
 }
 
 .profile-info-row {
@@ -10765,6 +10848,24 @@ html body.dark .patient-page .problematic-profile-toggle.active,
 html #app.dark .patient-page .problematic-profile-toggle.active {
   background: #3a1f24 !important; border-color: #ef4444 !important; color: #fca5a5 !important;
 }
+html body.dark .patient-page .patient-result-card,
+html #app.dark .patient-page .patient-result-card {
+  background: #1a1c22 !important;
+  border-color: #2c3038 !important;
+  color: #f1f3f4 !important;
+  box-shadow: none !important;
+}
+html body.dark .patient-page .patient-result-card-meta,
+html #app.dark .patient-page .patient-result-card-meta { color: #9aa0a6 !important; }
+html body.dark .patient-page .patient-result-card.is-openable:hover,
+html body.dark .patient-page .patient-result-card.is-openable:focus-visible,
+html #app.dark .patient-page .patient-result-card.is-openable:hover,
+html #app.dark .patient-page .patient-result-card.is-openable:focus-visible {
+  border-color: #3b82f6 !important;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .35) !important;
+}
+html body.dark .patient-page .profile-info-row strong.empty,
+html #app.dark .patient-page .profile-info-row strong.empty { color: #9aa0a6 !important; }
 
 html body.dark .patient-page .profile-extra-grid article,
 html #app.dark .patient-page .profile-extra-grid article {
