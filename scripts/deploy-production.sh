@@ -141,6 +141,12 @@ git_pull() {
   require_cmd git
   log "git pull origin main in ${APP_ROOT}"
   cd "${APP_ROOT}"
+  # frontend_build_and_publish overwrites these tracked build outputs in backend/public on
+  # every deploy; restore them first so git pull never stops on "local changes would be
+  # overwritten". They are republished from the fresh build right after.
+  git restore --source=HEAD --worktree -- \
+    backend/public/app.html backend/public/index.html backend/public/assets \
+    backend/public/reports backend/public/store backend/public/beauty-templates 2>/dev/null || true
   git pull origin main
   log "HEAD: $(git rev-parse HEAD)"
 }
@@ -219,6 +225,21 @@ verify_assets() {
   fi
   log "Live asset hashes:"
   printf '%s\n' "${matches}"
+
+  # The app page must never be cached, or browsers keep loading old builds and the
+  # "new version" prompt cannot bring them up to date.
+  local cache_header
+  cache_header="$(curl -sSI --max-time 30 "${VERIFY_URL}" | grep -i '^cache-control:' || true)"
+  if printf '%s' "${cache_header}" | grep -qi 'no-cache\|no-store'; then
+    log "App page cache header OK: ${cache_header%$'\r'}"
+  else
+    log "WARNING: ${VERIFY_URL} is served without no-cache (${cache_header:-no Cache-Control header})."
+    log "WARNING: make nginx send / and /index.html through Laravel (index index.php first) or add no-cache for *.html."
+  fi
+
+  local live_version
+  live_version="$(curl -sS --max-time 30 "${VERIFY_URL%/}/version.json?_=$(date +%s)" || true)"
+  log "Live version.json: $(printf '%s' "${live_version}" | tr -d '\n ')"
 }
 
 main() {

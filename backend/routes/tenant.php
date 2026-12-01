@@ -66,7 +66,8 @@ Route::middleware([
     // فقط گروه api: statefulApi() برای Origin فرانت‌اند نشست را می‌سازد.
     // اگر web هم اضافه شود StartSession دوبار اجرا می‌شود و بعد از اولین
     // درخواست API کوکی نشست خالی جایگزین می‌شود و کاربر را بیرون می‌اندازد.
-    Route::middleware(['api'])
+    // EnsureClientAppVersion: با «به‌روزرسانی اجباری» پنل مرکزی، برنامهٔ قدیمی مرورگر نمی‌تواند ذخیره کند.
+    Route::middleware(['api', \App\Http\Middleware\EnsureClientAppVersion::class])
         ->prefix('api')
         ->group(base_path('routes/api.php'));
 

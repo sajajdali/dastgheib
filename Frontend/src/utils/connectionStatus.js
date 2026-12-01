@@ -39,7 +39,7 @@ if (typeof window !== 'undefined') {
   const mark = () => { lastInteractionAt = Date.now() }
   ;['pointerdown', 'keydown', 'change', 'input'].forEach((type) => window.addEventListener(type, mark, true))
 }
-const fromUserAction = () => Date.now() - lastInteractionAt < USER_ACTION_WINDOW
+export const fromUserAction = () => Date.now() - lastInteractionAt < USER_ACTION_WINDOW
 
 let lastWarningAt = 0
 export function warnConnectionLost(kind = 'offline') {

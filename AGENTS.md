@@ -62,3 +62,5 @@ Every commit bumps the patch version automatically through the tracked `.githook
 - Bigger release: run `npm run release:minor` (or `release:major`) in `Frontend` and stage it; the hook then does not bump again.
 
 The build writes `version.json`, adds `?v=<version>` to local js/css in static `public` HTML pages, and open browsers check `/version.json` hourly and offer a reload when a newer build is deployed.
+
+Forced updates: central admin → «نسخهٔ نرم‌افزار» sets a minimum version. When enforced, browsers below it get a non-dismissable update prompt and `EnsureClientAppVersion` rejects their writes with HTTP 426 (reads stay allowed; webhooks without `X-XSRF-TOKEN`/`X-App-Version` are not affected). The minimum is never applied above the deployed `public/version.json`, and nothing is enforced while that file is missing. The same page lists each clinic user's last seen version and failed reloads.

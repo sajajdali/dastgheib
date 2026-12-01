@@ -104,6 +104,12 @@ const navItems = [
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 1.6 5.4L19 10l-5.4 1.6L12 17l-1.6-5.4L5 10l5.4-1.6L12 3Z"/><path d="M5 20h14"/></svg>',
   },
   {
+    key: "appVersion",
+    label: "نسخهٔ نرم‌افزار",
+    title: "نسخهٔ نرم‌افزار و به‌روزرسانی اجباری",
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/><path d="M12 8v4l3 2"/></svg>',
+  },
+  {
     key: "serviceTickets",
     label: "پشتیبانی‌های سرویس",
     title: "سوالات و پشتیبانی‌های سرویس",

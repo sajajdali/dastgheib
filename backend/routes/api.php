@@ -73,7 +73,9 @@ Route::post('/public/satisfaction/{token}', [SatisfactionController::class, 'sub
 Route::get('/public/satisfaction/integration/swagger', [SatisfactionDocumentationController::class, 'index'])->middleware('throttle:60,1');
 Route::get('/public/satisfaction/integration/openapi.json', [SatisfactionDocumentationController::class, 'spec'])->middleware('throttle:60,1');
 Route::get('/connectivity', fn () => response()->json(['online' => true]))->middleware('throttle:120,1,connectivity');
+Route::get('/app-version', [\App\Http\Controllers\Api\AppVersionController::class, 'show'])->middleware('throttle:120,1,app-version');
 Route::middleware(['auth', 'tenant.subscription', \App\Http\Middleware\EnforceTenantStorageQuota::class])->group(function () {
+Route::post('/app-version/report', [\App\Http\Controllers\Api\AppVersionController::class, 'report'])->middleware('throttle:30,1,app-version-report');
 Route::middleware(['permission:assistant.use', \App\Http\Middleware\EnsureTenantAssistantEnabled::class])->prefix('assistant')->group(function () {
     Route::get('/settings', [AiAssistantController::class, 'settings']);
     Route::put('/settings', [AiAssistantController::class, 'updateSettings'])->middleware('permission:assistant.manage');

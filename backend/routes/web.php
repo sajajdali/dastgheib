@@ -49,6 +49,9 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
                 Route::post('/storage/orders/{order}/renew', [CentralStorageController::class, 'renewOrder']);
                 Route::post('/storage/tenants/{tenant}/reconcile', [CentralStorageController::class, 'reconcile']);
 
+                Route::get('/app-version', [\App\Http\Controllers\CentralAppVersionController::class, 'index']);
+                Route::put('/app-version', [\App\Http\Controllers\CentralAppVersionController::class, 'update']);
+
                 Route::get('/calendar/events', [CentralCalendarController::class, 'index']);
                 Route::put('/calendar/events/{date}', [CentralCalendarController::class, 'update']);
 

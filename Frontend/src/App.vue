@@ -72,6 +72,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M4 7h16M4 12h16M4 17h16"/>
       </svg>
+      <i v-if="appVersion.outdated" class="utility-update-dot" title="نسخهٔ جدید آماده است"></i>
     </button>
 
     <button v-if="uiMenuOpen" class="utility-menu-backdrop" type="button" aria-label="بستن منوی کاربری" @click="uiMenuOpen = false"></button>
@@ -145,10 +146,12 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6.8A1.8 1.8 0 0 0 5 6.8v10.4A1.8 1.8 0 0 0 6.8 19H10"/><path d="M14 8l4 4-4 4M9 12h9"/></svg>
         <span>خروج از حساب</span>
       </button>
-      <div class="utility-version" :title="appBuildDate ? `زمان انتشار: ${appBuildDate}` : ''">
+      <div class="utility-version" :class="{ 'is-outdated': appVersion.outdated }">
         <span>نسخهٔ نرم‌افزار</span>
         <b dir="ltr">{{ appVersionText }}</b>
-        <small v-if="appBuildDate">{{ appBuildDate }}</small>
+        <button v-if="appVersion.outdated" type="button" class="utility-version-update" @click="uiMenuOpen = false; updateAppNow()">
+          نسخهٔ قدیمی — به‌روزرسانی به {{ appVersionLabel(appVersion.latest || appVersion.minVersion || '') }}
+        </button>
       </div>
     </aside>
 
@@ -466,7 +469,7 @@ import CentralAdmin from "./components/CentralAdmin.vue";
 
 import Menu from "./components/menu.vue";
 import { connectionState } from "./utils/connectionStatus";
-import { appVersionLabel, appBuildDateLabel, startVersionWatcher, stopVersionWatcher } from "./utils/appVersion";
+import { appVersionLabel, startVersionWatcher, stopVersionWatcher, setVersionUser, versionState, reloadToLatest } from "./utils/appVersion";
 
 import Notif from "./components/Notif.vue";
 
@@ -657,7 +660,8 @@ export default {
       ,connectionStatus: navigator.onLine ? "checking" : "offline"
       ,connectionTimer: null
       ,appVersionText: appVersionLabel()
-      ,appBuildDate: appBuildDateLabel()
+      ,appVersion: versionState
+
       ,connectionAbortController: null
       ,surveyToken: window.location.pathname.match(/^\/r\/([A-Za-z0-9]+)\/?$/)?.[1] || ""
 
@@ -721,6 +725,11 @@ export default {
   },
 
   watch: {
+    // نسخهٔ برنامهٔ هر کاربر (بعد از ورود) برای پنل مرکزی ثبت می‌شود.
+    'user.id': {
+      immediate: true,
+      handler(id) { setVersionUser(Boolean(id)); }
+    },
     // وضعیت اتصال برای منو (چراغ) و نگهبان ذخیرهٔ main.js مشترک است.
     connectionStatus: {
       immediate: true,
@@ -965,6 +974,11 @@ export default {
   },
 
   methods: {
+    appVersionLabel,
+    updateAppNow() {
+      reloadToLatest();
+    },
+
     startConnectionMonitor() {
       window.addEventListener("online", this.handleBrowserOnline);
       window.addEventListener("offline", this.handleBrowserOffline);
@@ -2710,8 +2724,36 @@ html.dark-boot .auth-boot-spinner {
 }
 .utility-version span { font-size: 10px; font-weight: 800; }
 .utility-version b { color: #1d4ed8; font-size: 15px; font-weight: 900; letter-spacing: .5px; }
-.utility-version small { color: #94a3b8; font-size: 9px; font-weight: 700; }
+.utility-update-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #dc2626;
+  box-shadow: 0 0 8px rgba(220, 38, 38, .6);
+}
+.utility-version-update {
+  margin-top: 6px;
+  padding: 6px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #dc2626;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+  animation: utilityVersionPulse 1.6s ease-in-out infinite;
+}
+.utility-version-update:hover { background: #fee2e2; }
+.utility-version.is-outdated b { color: #dc2626; }
+@keyframes utilityVersionPulse { 50% { box-shadow: 0 0 0 4px rgba(220, 38, 38, .14); } }
+@media (prefers-reduced-motion: reduce) { .utility-version-update { animation: none; } }
 .dark .utility-version { border-top-color: #2c3038; color: #9aa0a6; }
+.dark .utility-version-update { border-color: #7f1d1d; background: #2a1414; color: #fca5a5; }
 .dark .utility-version b { color: #8ab4f8; }
 .utility-menu-panel > .utility-logout:hover {
   border-color: #fecaca;

@@ -114,3 +114,5 @@ select {
 .swal2-popup.app-update-popup { direction: rtl; border-radius: 22px; border-top: 5px solid #2563eb; }
 .swal2-popup.app-update-popup .app-update-text { line-height: 2; font-size: 14px; color: #475569; }
 .swal2-popup.app-update-popup .app-update-text b { color: #1d4ed8; }
+.swal2-popup.app-update-popup.is-forced { border-top-color: #dc2626; }
+.swal2-popup.app-update-popup .app-update-note { margin: 10px 0; padding: 8px 12px; border-radius: 12px; background: #fef3c7; color: #92400e; font-size: 13px; }

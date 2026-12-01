@@ -82,6 +82,7 @@
 
     <CentralCalendar v-else-if="activeTab === 'calendar'" />
     <CentralAi v-else-if="activeTab === 'ai'" />
+    <CentralAppVersion v-else-if="activeTab === 'appVersion'" />
 
     <CentralTenantManager
       v-else
@@ -118,6 +119,7 @@ import CentralPackages from "../central/components/CentralPackages.vue";
 import CentralServiceTickets from "../central/components/CentralServiceTickets.vue";
 import CentralCalendar from "../central/components/CentralCalendar.vue";
 import CentralAi from "../central/components/CentralAi.vue";
+import CentralAppVersion from "../central/components/CentralAppVersion.vue";
 import CentralStorage from "../central/components/CentralStorage.vue";
 import CentralStoreTerms from "../central/components/CentralStoreTerms.vue";
 import CentralTenantManager from "../central/components/CentralTenantManager.vue";
