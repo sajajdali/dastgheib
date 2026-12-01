@@ -3032,6 +3032,8 @@ export default {
       assistantTyping: false,
       // مقدار اعمال‌شدهٔ جستجو؛ با تأخیر کوتاه به‌روز می‌شود تا هر حرف کل ماه را دوباره رندر نکند.
       appliedSearchQuery: "",
+      // وضعیت باز/بستهٔ روزها پیش از شروع جستجو؛ با بستن جستجو همان برمی‌گردد (نه بازشدن همهٔ روزها).
+      searchCollapseSnapshot: null,
       // وقتی نوبت از صفحهٔ دیگری (مثل پیگیری خدمات) باز می‌شود، جستجو فقط همان نوبت را نشان می‌دهد.
       searchAppointmentId: null,
       searchDebounceTimer: null,
@@ -11047,6 +11049,63 @@ this.calculateFinalAmount(row)
       this.highlightedRowId = null;
       this.yearSearchLoading = false;
       this.yearSearchRequestId += 1;
+      this.restoreSearchCollapseSnapshot();
+    },
+
+    // روزی که کاربر پیش از جستجو در آن بود: روز بازی که در صفحه دیده می‌شود (یا اولین روز باز).
+    visibleOpenScheduleDayNum() {
+      const open = (this.days || []).filter(day => !day.collapsed);
+      if (!open.length) return null;
+      if (open.length === 1) return Number(open[0].dayNum);
+      let best = null;
+      let bestDistance = Infinity;
+      open.forEach(day => {
+        const element = this.$el?.querySelector?.(`[data-day-number="${Number(day.dayNum)}"]`);
+        if (!element) return;
+        const rect = element.getBoundingClientRect();
+        // روزی که بالای آن نزدیک‌ترین به بالای صفحه است و هنوز دیده می‌شود.
+        const distance = rect.bottom < 0 ? Infinity : Math.abs(rect.top);
+        if (distance < bestDistance) { bestDistance = distance; best = Number(day.dayNum); }
+      });
+      return best ?? Number(open[0].dayNum);
+    },
+
+    captureSearchCollapseSnapshot() {
+      if (this.searchCollapseSnapshot || this.appointmentView !== 'table') return;
+      this.searchCollapseSnapshot = {
+        month: this.months[this.currentMonth] || null,
+        collapsed: Object.fromEntries((this.days || []).map(day => [Number(day.dayNum), Boolean(day.collapsed)])),
+        focusDayNum: this.visibleOpenScheduleDayNum(),
+      };
+    },
+
+    restoreSearchCollapseSnapshot() {
+      const snapshot = this.searchCollapseSnapshot;
+      this.searchCollapseSnapshot = null;
+      if (!snapshot || this.appointmentView !== 'table') return;
+      const sameMonth = snapshot.month === (this.months[this.currentMonth] || null);
+      if (sameMonth) {
+        this.days.forEach(day => {
+          const saved = snapshot.collapsed[Number(day.dayNum)];
+          day.collapsed = saved === undefined ? true : saved;
+        });
+      }
+      const focusDay = sameMonth && snapshot.focusDayNum != null
+        ? this.days.find(day => Number(day.dayNum) === Number(snapshot.focusDayNum))
+        : null;
+      if (focusDay) {
+        focusDay.collapsed = false;
+        this.syncAllDaysCollapsedState();
+        this.$nextTick(() => window.requestAnimationFrame(() => {
+          this.$el?.querySelector?.(`[data-day-number="${Number(focusDay.dayNum)}"]`)
+            ?.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }));
+        return;
+      }
+      // جستجوی سالانه ماه را عوض کرده بود: فقط روزی که الان رویش هستیم باز بماند.
+      const current = this.days.find(day => Number(day.dayNum) === Number(this.visibleOpenScheduleDayNum()));
+      if (current) this.activateScheduleDay(current, false, true);
+      else this.syncAllDaysCollapsedState();
     },
 
     onSearchEntireYearChanged() {
@@ -11235,8 +11294,11 @@ this.calculateFinalAmount(row)
       this.searchResultIndex = -1;
       if (!search) {
         this.yearSearchLoading = false;
+        // متن جستجو پاک شد (با Backspace): روزها مثل پیش از جستجو.
+        this.restoreSearchCollapseSnapshot();
         return;
       }
+      this.captureSearchCollapseSnapshot();
 
       const requestId = ++this.yearSearchRequestId;
 
