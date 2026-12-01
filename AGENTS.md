@@ -50,3 +50,15 @@ lsof -nP -iTCP:8001 -iTCP:5175 -iTCP:8081 -sTCP:LISTEN
 ```
 
 The frontend Vite proxy supports `VITE_API_TARGET`; use it so `/api`, `/sanctum`, `/login`, `/logout`, and `/broadcasting/auth` point to this project's backend on port `8001` instead of the other Laravel project on port `8000`.
+
+# Versioning
+
+The app version lives in `Frontend/package.json` and is shown in the user menu (نسخهٔ نرم‌افزار).
+Before pushing a release to `main`, bump it from `Frontend`:
+
+```sh
+npm run release          # patch: 1.0.0 → 1.0.1 (same as npm version patch --no-git-tag-version)
+npm run release:minor    # 1.0.1 → 1.1.0
+```
+
+The build writes `version.json`, adds `?v=<version>` to local js/css in static `public` HTML pages, and open browsers check `/version.json` hourly and offer a reload when a newer build is deployed.

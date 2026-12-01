@@ -109,3 +109,8 @@ select {
   color: #475569;
 }
 .swal2-popup.connection-lost-popup .connection-lost-text b { color: #dc2626; }
+
+/* پیام انتشار نسخهٔ جدید */
+.swal2-popup.app-update-popup { direction: rtl; border-radius: 22px; border-top: 5px solid #2563eb; }
+.swal2-popup.app-update-popup .app-update-text { line-height: 2; font-size: 14px; color: #475569; }
+.swal2-popup.app-update-popup .app-update-text b { color: #1d4ed8; }

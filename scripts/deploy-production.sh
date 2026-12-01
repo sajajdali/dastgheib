@@ -174,12 +174,17 @@ frontend_build_and_publish() {
   local public_dir="${APP_ROOT}/backend/public"
   [[ -d "${public_dir}" ]] || die "missing ${public_dir}"
 
-  log "Publishing dist → backend/public (index.html, app.html, assets/)"
+  log "Publishing dist → backend/public (index.html, app.html, assets/, reports/, store/, version.json, ...)"
   mkdir -p "${public_dir}/assets"
-  cp "${dist_dir}/index.html" "${public_dir}/index.html"
+  # Merge/overwrite everything Vite built — including public/ copies such as
+  # reports/leads.html (iframe pages) and version.json. Before this only
+  # index.html + assets/ were copied, so static pages stayed on old versions.
+  # Never wipes other public files or storage.
+  cp -a "${dist_dir}/." "${public_dir}/"
   cp "${dist_dir}/index.html" "${public_dir}/app.html"
-  # Merge/overwrite built assets; do not wipe other public files or storage.
-  cp -a "${dist_dir}/assets/." "${public_dir}/assets/"
+  if [[ -f "${dist_dir}/version.json" ]]; then
+    log "Frontend version: $(tr -d '\n ' < "${dist_dir}/version.json")"
+  fi
   log "Frontend publish OK"
 }
 

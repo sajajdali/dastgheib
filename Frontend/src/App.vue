@@ -145,6 +145,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6.8A1.8 1.8 0 0 0 5 6.8v10.4A1.8 1.8 0 0 0 6.8 19H10"/><path d="M14 8l4 4-4 4M9 12h9"/></svg>
         <span>خروج از حساب</span>
       </button>
+      <div class="utility-version" :title="appBuildDate ? `زمان انتشار: ${appBuildDate}` : ''">
+        <span>نسخهٔ نرم‌افزار</span>
+        <b dir="ltr">{{ appVersionText }}</b>
+        <small v-if="appBuildDate">{{ appBuildDate }}</small>
+      </div>
     </aside>
 
     <PersonalReport
@@ -461,6 +466,7 @@ import CentralAdmin from "./components/CentralAdmin.vue";
 
 import Menu from "./components/menu.vue";
 import { connectionState } from "./utils/connectionStatus";
+import { appVersionLabel, appBuildDateLabel, startVersionWatcher, stopVersionWatcher } from "./utils/appVersion";
 
 import Notif from "./components/Notif.vue";
 
@@ -650,6 +656,8 @@ export default {
       ,allowBrowserBack: false
       ,connectionStatus: navigator.onLine ? "checking" : "offline"
       ,connectionTimer: null
+      ,appVersionText: appVersionLabel()
+      ,appBuildDate: appBuildDateLabel()
       ,connectionAbortController: null
       ,surveyToken: window.location.pathname.match(/^\/r\/([A-Za-z0-9]+)\/?$/)?.[1] || ""
 
@@ -676,6 +684,7 @@ export default {
     }
     this.installBrowserBackGuard();
     this.startConnectionMonitor();
+    startVersionWatcher();
     this.checkAuth();
     this.storageStatusTimer = window.setInterval(() => {
       if (this.user && !this.storageFull && !this.subscriptionExpired) this.refreshStorageStatus();
@@ -706,6 +715,7 @@ export default {
     window.removeEventListener("online", this.handleBrowserOnline);
     window.removeEventListener("offline", this.handleBrowserOffline);
     clearInterval(this.connectionTimer);
+    stopVersionWatcher();
     clearInterval(this.storageStatusTimer);
     this.connectionAbortController?.abort();
   },
@@ -2688,6 +2698,21 @@ html.dark-boot .auth-boot-spinner {
   background: #fff7f7;
   color: #dc2626;
 }
+.utility-version {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  margin-top: 4px;
+  padding: 10px 8px 2px;
+  border-top: 1px dashed #e2e8f0;
+  color: #64748b;
+  text-align: center;
+}
+.utility-version span { font-size: 10px; font-weight: 800; }
+.utility-version b { color: #1d4ed8; font-size: 15px; font-weight: 900; letter-spacing: .5px; }
+.utility-version small { color: #94a3b8; font-size: 9px; font-weight: 700; }
+.dark .utility-version { border-top-color: #2c3038; color: #9aa0a6; }
+.dark .utility-version b { color: #8ab4f8; }
 .utility-menu-panel > .utility-logout:hover {
   border-color: #fecaca;
   background: #fff1f2;

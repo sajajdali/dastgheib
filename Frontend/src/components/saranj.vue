@@ -64,6 +64,7 @@
 </template>
 
 <script>
+import { APP_VERSION } from "../utils/appVersion";
 import { presenceState, startPresence } from "../services/presence";
 
 const SHOW_LEGACY_REPORT = false;
@@ -120,7 +121,7 @@ export default {
     activeReportSrc() {
       const src = this.reports.find((report) => report.key === this.activeReport)?.src || "/reports/leads.html";
       const separator = src.includes("?") ? "&" : "?";
-      return `${src}${separator}v=20261116-dark-leads`;
+      return `${src}${separator}v=${encodeURIComponent(APP_VERSION)}`;
     },
     visibleUsers() {
       return this.presence.users.slice(0, 10);
