@@ -54,11 +54,11 @@ The frontend Vite proxy supports `VITE_API_TARGET`; use it so `/api`, `/sanctum`
 # Versioning
 
 The app version lives in `Frontend/package.json` and is shown in the user menu (نسخهٔ نرم‌افزار).
-Before pushing a release to `main`, bump it from `Frontend`:
+Every commit bumps the patch version automatically through the tracked `.githooks/pre-commit` hook
+(same as `npm run release` in `Frontend`), and the bumped `package.json` / `package-lock.json` go into that commit.
 
-```sh
-npm run release          # patch: 1.0.0 → 1.0.1 (same as npm version patch --no-git-tag-version)
-npm run release:minor    # 1.0.1 → 1.1.0
-```
+- Install the hook once per clone: `bash scripts/install-git-hooks.sh` (works with Cursor's `core.hooksPath` dispatcher too).
+- Skip a bump: `SKIP_VERSION_BUMP=1 git commit ...`. Merges, rebases, cherry-picks and empty commits are skipped automatically.
+- Bigger release: run `npm run release:minor` (or `release:major`) in `Frontend` and stage it; the hook then does not bump again.
 
 The build writes `version.json`, adds `?v=<version>` to local js/css in static `public` HTML pages, and open browsers check `/version.json` hourly and offer a reload when a newer build is deployed.

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# هر commit نسخهٔ برنامه را یکی بالا می‌برد (همان npm run release در Frontend)
+# و package.json / package-lock.json را داخل همان commit می‌گذارد.
+#
+# رد شدن:   SKIP_VERSION_BUMP=1 git commit ...
+# نصب:      bash scripts/install-git-hooks.sh
+set -euo pipefail
+
+[ "${SKIP_VERSION_BUMP:-0}" = "1" ] && exit 0
+
+ROOT="$(git rev-parse --show-toplevel)"
+GIT_DIR_PATH="$(git rev-parse --git-dir)"
+FRONTEND="$ROOT/Frontend"
+[ -f "$FRONTEND/package.json" ] || exit 0
+
+# merge / rebase / cherry-pick کامیت‌های قبلی را دوباره می‌سازند؛ نسخه را دست نزن.
+if [ -e "$GIT_DIR_PATH/MERGE_HEAD" ] || [ -e "$GIT_DIR_PATH/CHERRY_PICK_HEAD" ] \
+  || [ -e "$GIT_DIR_PATH/REVERT_HEAD" ] || [ -d "$GIT_DIR_PATH/rebase-merge" ] || [ -d "$GIT_DIR_PATH/rebase-apply" ]; then
+  exit 0
+fi
+
+# commit خالی (مثلاً --allow-empty) یا commitی که خودش نسخه را عوض کرده (release:minor دستی).
+if git diff --cached --quiet; then exit 0; fi
+if git diff --cached -U0 -- Frontend/package.json | grep -qE '^\+\s*"version"'; then exit 0; fi
+
+# اگر package.json تغییر stage‌نشده دارد، آن را ناخواسته وارد commit نکن.
+if ! git diff --quiet -- Frontend/package.json Frontend/package-lock.json; then
+  echo "[version] Frontend/package.json تغییر ذخیره‌نشده دارد؛ نسخه بالا نرفت (اول آن را stage یا stash کنید)." >&2
+  exit 0
+fi
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+if ! command -v npm >/dev/null 2>&1; then
+  echo "[version] npm پیدا نشد؛ نسخه بالا نرفت." >&2
+  exit 0
+fi
+
+NEW_VERSION="$(cd "$FRONTEND" && npm version patch --no-git-tag-version --silent 2>/dev/null | tail -1)"
+git add -- Frontend/package.json Frontend/package-lock.json
+echo "[version] نسخهٔ برنامه: ${NEW_VERSION#v}"
