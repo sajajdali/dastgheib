@@ -263,20 +263,6 @@
         @uploaded="onProfilePhotoUploaded"
         @error="message => searchError = message"
       />
-      <header class="beauty-flow-record-header">
-        <div class="beauty-flow-record-title">
-          <span class="beauty-flow-record-badge" aria-hidden="true">✦</span>
-          <div>
-            <h2>زیبایار پرونده</h2>
-            <p>{{ patientName(activePatient) }} · پرونده {{ activePatient.file_number || '-' }}</p>
-          </div>
-        </div>
-        <div class="beauty-flow-record-actions">
-          <button type="button" class="beauty-flow-back" @click="$emit('back-to-patient-profile', activePatient)">بازگشت به پرونده</button>
-          <button data-keep-enabled type="button" class="beauty-flow-back" @click="closeRecord">بازگشت</button>
-        </div>
-      </header>
-
       <div
         v-if="draftPoint || selectedAnnotation"
         class="beauty-flow-sheet-backdrop"
@@ -286,22 +272,57 @@
       <div class="beauty-flow-workspace">
         <aside class="beauty-flow-sidebar">
           <section class="beauty-flow-patient-box">
-            <span :class="['beauty-flow-avatar beauty-flow-avatar-large', `beauty-flow-avatar-${activePatient.customer_level || 'silver'}`]">
+            <button
+              type="button"
+              :class="[
+                'beauty-flow-avatar',
+                'beauty-flow-avatar-large',
+                `beauty-flow-avatar-${activePatient.customer_level || 'silver'}`,
+                { 'beauty-flow-avatar-openable': canOpenPatientProfile }
+              ]"
+              :title="canOpenPatientProfile ? 'باز کردن پرونده در صفحه جدید' : undefined"
+              :disabled="!canOpenPatientProfile"
+              @click="openMainPatientFile"
+            >
               <img v-if="activePatient.avatar_url" :src="activePatient.avatar_url" alt="">
               <b v-else>{{ patientInitial(activePatient) }}</b>
-            </span>
-            <strong>{{ patientName(activePatient) }}</strong>
-            <span>{{ displayPatientPhone(activePatient.phone) || '-' }}</span>
-            <span :class="['beauty-flow-level', `beauty-flow-level-${activePatient.customer_level || 'normal'}`]">
-              {{ customerLevelLabel(activePatient.customer_level) }}
-            </span>
+            </button>
+            <div class="beauty-flow-patient-meta">
+              <strong>{{ patientName(activePatient) }}</strong>
+              <span>{{ displayPatientPhone(activePatient.phone) || '-' }}</span>
+              <small>پرونده {{ activePatient.file_number || '-' }}</small>
+              <span :class="['beauty-flow-level', `beauty-flow-level-${activePatient.customer_level || 'normal'}`]">
+                {{ customerLevelLabel(activePatient.customer_level) }}
+              </span>
+            </div>
+            <button data-keep-enabled type="button" class="beauty-flow-back beauty-flow-patient-close" @click="closeRecord">بازگشت</button>
           </section>
 
           <section class="beauty-flow-side-block">
             <label>نمای بدن</label>
             <div class="beauty-flow-region-tabs" role="tablist" aria-label="نمای بدن">
               <button
-                v-for="region in regionTabs"
+                v-for="region in primaryRegionTabs"
+                :key="region.key"
+                type="button"
+                role="tab"
+                :aria-selected="primaryRegionKey === region.key"
+                :class="{ on: primaryRegionKey === region.key }"
+                :disabled="recordLoading"
+                @click="selectPrimaryRegion(region.key)"
+              >
+                {{ region.label }}
+                <small v-if="region.point_count">{{ region.point_count.toLocaleString('fa-IR') }}</small>
+              </button>
+            </div>
+            <div
+              v-if="isBodyFamily"
+              class="beauty-flow-canvas-tabs beauty-flow-body-subtabs"
+              role="tablist"
+              aria-label="زیربخش بدن"
+            >
+              <button
+                v-for="region in bodySubTabs"
                 :key="region.key"
                 type="button"
                 role="tab"
@@ -795,6 +816,10 @@ export default {
     canViewPatientPhone() {
       return this.permissions.includes('patients.view_phone') && this.permissions.includes('beauty.phone')
     },
+    canOpenPatientProfile() {
+      return this.permissions.includes('patients.open')
+        && !!(String(this.activePatient?.file_number || '').trim() || String(this.activePatient?.phone || '').trim())
+    },
 
     doneCount() {
       return this.annotations.filter(item => item.status === 'done').length
@@ -816,6 +841,31 @@ export default {
         { key: 'body', label: 'بدن', point_count: 0 },
         { key: 'bikini', label: 'بیکینی', point_count: 0 }
       ]
+    },
+    // تب مستقل بیکینی حذف شده؛ بیکینی فقط زیر «بدن» در دسترس است.
+    primaryRegionTabs() {
+      const face = this.regionTabs.find(item => item.key === 'face') || { key: 'face', label: 'صورت', point_count: 0 }
+      const body = this.regionTabs.find(item => item.key === 'body') || { key: 'body', label: 'بدن', point_count: 0 }
+      const bikini = this.regionTabs.find(item => item.key === 'bikini') || { key: 'bikini', label: 'بیکینی', point_count: 0 }
+      return [
+        face,
+        {
+          ...body,
+          point_count: Number(body.point_count || 0) + Number(bikini.point_count || 0)
+        }
+      ]
+    },
+    bodySubTabs() {
+      return [
+        this.regionTabs.find(item => item.key === 'body') || { key: 'body', label: 'بدن', point_count: 0 },
+        this.regionTabs.find(item => item.key === 'bikini') || { key: 'bikini', label: 'بیکینی', point_count: 0 }
+      ]
+    },
+    isBodyFamily() {
+      return this.selectedRegion === 'body' || this.selectedRegion === 'bikini'
+    },
+    primaryRegionKey() {
+      return this.isBodyFamily ? 'body' : 'face'
     },
     activeRegionMeta() {
       return this.regionTabs.find(item => item.key === this.selectedRegion) || null
@@ -1059,6 +1109,14 @@ export default {
     async selectProfilePhoto() {
       await this.selectCanvas('photo')
     },
+    async selectPrimaryRegion(regionKey) {
+      if (regionKey === 'body') {
+        if (this.isBodyFamily) return
+        await this.selectRegion('body')
+        return
+      }
+      await this.selectRegion(regionKey)
+    },
     async selectRegion(regionKey) {
       if (!regionKey || regionKey === this.selectedRegion) return
       this.selectedRegion = regionKey
@@ -1067,6 +1125,19 @@ export default {
       this.draftPoint = null
       this.selectedAnnotation = null
       await this.loadRecord()
+    },
+    openMainPatientFile() {
+      if (!this.canOpenPatientProfile || !this.activePatient) return
+      const fileNumber = String(this.activePatient.file_number || '').trim()
+      const phone = this.canViewPatientPhone ? String(this.activePatient.phone || '').trim() : ''
+      if (!fileNumber && !phone) return
+      const url = new URL(window.location.href)
+      url.search = ''
+      url.hash = ''
+      url.searchParams.set('openPatientProfile', '1')
+      if (fileNumber) url.searchParams.set('file_number', fileNumber)
+      if (phone) url.searchParams.set('phone', phone)
+      window.open(url.toString(), '_blank', 'noopener,noreferrer')
     },
     async selectCanvas(canvas) {
       if (!canvas || canvas === this.selectedCanvas) return
@@ -1995,11 +2066,26 @@ export default {
   box-shadow: 0 0 0 3px rgba(148, 163, 184, .12);
 }
 .beauty-flow-avatar-large {
-  width: 86px;
-  height: 86px;
-  justify-self: center;
-  margin-bottom: 4px;
-  font-size: 28px;
+  width: 72px;
+  height: 72px;
+  margin: 0;
+  font-size: 26px;
+}
+button.beauty-flow-avatar {
+  padding: 0;
+  font: inherit;
+  appearance: none;
+  -webkit-appearance: none;
+}
+.beauty-flow-avatar-openable {
+  cursor: pointer;
+}
+.beauty-flow-avatar-openable:hover {
+  transform: translateY(-1px);
+}
+.beauty-flow-avatar:disabled {
+  cursor: default;
+  opacity: 1;
 }
 .beauty-flow-avatar img {
   display: block;
@@ -2112,20 +2198,39 @@ export default {
 }
 .beauty-flow-patient-box {
   display: grid;
-  justify-items: center;
-  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
   padding-bottom: 14px;
   border-bottom: 1px solid #edf2f7;
-  text-align: center;
+  text-align: right;
 }
-.beauty-flow-patient-box strong {
+.beauty-flow-patient-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  justify-items: start;
+}
+.beauty-flow-patient-box strong,
+.beauty-flow-patient-meta strong {
   color: #0f172a;
-  font-size: 16px;
+  font-size: 15px;
+  line-height: 1.35;
 }
-.beauty-flow-patient-box span:not(.beauty-flow-level),
+.beauty-flow-patient-meta span:not(.beauty-flow-level),
+.beauty-flow-patient-meta small,
 .beauty-flow-side-block small {
   color: #64748b;
   font-size: 12px;
+}
+.beauty-flow-patient-meta small {
+  font-weight: 800;
+}
+.beauty-flow-patient-close {
+  align-self: start;
+  min-width: 0;
+  padding: 0 10px;
 }
 .beauty-flow-side-block,
 .beauty-flow-editor {
@@ -2187,6 +2292,9 @@ export default {
 .beauty-flow-canvas-tabs button:disabled {
   opacity: .6;
   cursor: default;
+}
+.beauty-flow-body-subtabs {
+  margin-top: 2px;
 }
 /* انتخاب عکس پروفایل / قالب پیش‌فرض برای نقطه‌گذاری */
 .beauty-flow .beauty-flow-profile-pick {
@@ -2741,6 +2849,7 @@ export default {
 .beauty-flow-workspace { grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
 .beauty-flow-sidebar { position: sticky; top: 84px; max-height: calc(100vh - 100px); overflow: auto; scrollbar-width: thin; }
 .beauty-flow-patient-box { padding: 4px 0 16px; }
+.beauty-flow-patient-meta .beauty-flow-level { margin-top: 4px; }
 .beauty-flow-photo-panel { min-height: 0; padding: 16px; }
 .beauty-flow-photo-header { margin-bottom: 12px; }
 .beauty-flow-photo-stage {
@@ -2763,19 +2872,14 @@ export default {
   .beauty-flow-sidebar { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
   .beauty-flow-patient-box {
     grid-template-columns: auto minmax(0, 1fr);
-    grid-template-areas: "avatar name" "avatar phone" "avatar level";
-    justify-items: start;
-    align-items: center;
     column-gap: 12px;
-    row-gap: 2px;
+    row-gap: 8px;
     padding: 0;
     border-bottom: 0;
     text-align: right;
   }
-  .beauty-flow-patient-box > .beauty-flow-avatar { grid-area: avatar; width: 64px; height: 64px; }
-  .beauty-flow-patient-box > strong { grid-area: name; }
-  .beauty-flow-patient-box > span:not(.beauty-flow-avatar):not(.beauty-flow-level) { grid-area: phone; }
-  .beauty-flow-patient-box > .beauty-flow-level { grid-area: level; }
+  .beauty-flow-patient-box > .beauty-flow-avatar { width: 64px; height: 64px; }
+  .beauty-flow-patient-close { grid-column: 1 / -1; justify-self: start; }
   .beauty-flow-side-block { margin-top: 0 !important; }
   .beauty-flow-legacy-block { grid-column: 1 / -1; }
 
