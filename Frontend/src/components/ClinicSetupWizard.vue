@@ -9,31 +9,35 @@
       class="clinic-setup__welcome-gate"
       aria-live="polite"
     >
-      <img
-        class="welcome-gate__logo"
-        src="/assets/salak-teb-emblem.png"
-        alt="سلاک طب پیشرو"
-        width="1038"
-        height="1035"
-        draggable="false"
-      >
-      <p class="welcome-gate__message">به سامانهٔ اتاق فرمان کلینیک‌های پوست و زیبایی خوش آمدید</p>
-      <button
-        type="button"
-        class="btn-primary welcome-gate__start"
-        :disabled="loading"
-        @click="startSetup"
-      >
-        شروع راه‌اندازی
-      </button>
-      <button
-        type="button"
-        class="wizard-skip-link"
-        :disabled="saving || loading"
-        @click="declineWizard"
-      >
-        نیازی به نصب اولیه ندارم
-      </button>
+      <div class="welcome-gate__hero">
+        <img
+          class="welcome-gate__logo"
+          src="/assets/salak-teb-emblem.png"
+          alt="سلاک طب پیشرو"
+          width="1038"
+          height="1035"
+          draggable="false"
+        >
+        <p class="welcome-gate__message">به سامانهٔ اتاق فرمان کلینیک‌های پوست و زیبایی خوش آمدید</p>
+      </div>
+      <div class="welcome-gate__actions">
+        <button
+          type="button"
+          class="welcome-gate__start"
+          :disabled="loading"
+          @click="startSetup"
+        >
+          شروع راه‌اندازی
+        </button>
+        <button
+          type="button"
+          class="wizard-skip-link welcome-gate__skip"
+          :disabled="saving || loading"
+          @click="declineWizard"
+        >
+          نیازی به نصب اولیه ندارم
+        </button>
+      </div>
     </div>
 
     <div v-else class="clinic-setup__stage">
@@ -1099,36 +1103,104 @@ export default {
     linear-gradient(160deg, #070b14 0%, #0b1220 48%, #111827 100%);
 }
 .clinic-setup__welcome-gate {
-  width: min(520px, 100%);
+  width: min(560px, 100%);
   display: grid;
   justify-items: center;
-  gap: 18px;
+  align-content: center;
+  gap: 36px;
   text-align: center;
-  padding: 12px 8px 4px;
+  padding: 28px 20px 18px;
+  margin-inline: auto;
+}
+.welcome-gate__hero {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  width: 100%;
+  text-align: center;
 }
 .welcome-gate__logo {
   display: block;
-  width: min(168px, 42vw);
+  width: min(148px, 38vw);
   height: auto;
+  margin-inline: auto;
   background: transparent;
-  filter: drop-shadow(0 16px 34px rgba(15, 23, 42, 0.18));
+  filter: drop-shadow(0 18px 36px rgba(15, 23, 42, 0.16));
 }
 .clinic-setup.dark .welcome-gate__logo {
-  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.45));
+  filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.42));
 }
 .welcome-gate__message {
-  margin: 0;
-  max-width: 26em;
+  margin: 0 auto;
+  max-width: 22em;
   color: var(--cs-ink);
-  font-size: clamp(1.15rem, 2.6vw, 1.45rem);
+  font-size: clamp(1.2rem, 2.8vw, 1.55rem);
   font-weight: 700;
-  line-height: 1.85;
+  letter-spacing: -0.01em;
+  line-height: 2;
+  text-align: center;
+  text-wrap: balance;
+}
+.welcome-gate__actions {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: center;
 }
 .welcome-gate__start {
-  min-width: 220px;
-  padding: 12px 22px;
-  font-size: 1rem;
-  font-weight: 700;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  min-width: min(280px, 100%);
+  padding: 14px 28px;
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.4;
+  text-align: center;
+  color: #f8fffc;
+  cursor: pointer;
+  background:
+    linear-gradient(145deg, #0d9488 0%, #0f766e 46%, #0e7490 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.22) inset,
+    0 14px 28px rgba(15, 118, 110, 0.28),
+    0 4px 10px rgba(14, 116, 144, 0.18);
+  transition: transform 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease;
+}
+.welcome-gate__start:hover:not(:disabled) {
+  filter: brightness(1.04);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.26) inset,
+    0 18px 34px rgba(15, 118, 110, 0.34),
+    0 6px 14px rgba(14, 116, 144, 0.2);
+  transform: translateY(-1px);
+}
+.welcome-gate__start:active:not(:disabled) {
+  transform: translateY(0);
+  filter: brightness(0.98);
+}
+.welcome-gate__start:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+.clinic-setup.dark .welcome-gate__start {
+  color: #042f2e;
+  background:
+    linear-gradient(145deg, #5eead4 0%, #2dd4bf 48%, #22d3ee 100%);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.28) inset,
+    0 16px 32px rgba(45, 212, 191, 0.22),
+    0 4px 12px rgba(34, 211, 238, 0.16);
+}
+.welcome-gate__skip {
+  justify-self: center;
+  text-align: center;
+  width: auto;
 }
 .clinic-setup__stage {
   width: min(820px, 100%);
