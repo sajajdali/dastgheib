@@ -1280,9 +1280,10 @@ export default {
 
 /* چراغ اتصال: بزرگ، کنار «پرونده»، سبز = وصل، قرمز چشمک‌زن = قطع، نارنجی = سرور/در حال بررسی */
 .connection-lamp {
-  --lamp: #16a34a;
-  --lamp-soft: rgba(22, 163, 74, .14);
-  --lamp-glow: rgba(22, 163, 74, .55);
+  /* شبیه چراغ LED: دایرهٔ ساده با رینگ تیره‌تر و حلقهٔ کم‌رنگ، بدون گرادینت */
+  --lamp: #4ade80;
+  --lamp-ring: #22c55e;
+  --lamp-halo: rgba(74, 222, 128, .28);
   flex: 0 0 auto;
   min-height: 42px;
   display: flex;
@@ -1292,7 +1293,7 @@ export default {
   margin-left: 4px;
   border: 0;
   background: transparent;
-  color: var(--lamp);
+  color: var(--lamp-ring);
   cursor: pointer;
   user-select: none;
   white-space: nowrap;
@@ -1307,23 +1308,15 @@ export default {
   display: grid;
   place-items: center;
 }
-.connection-lamp-bulb::before {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  background: var(--lamp-glow);
-  filter: blur(6px);
-  opacity: .75;
-}
 .connection-lamp-bulb i {
   position: relative;
-  width: 20px;
-  height: 20px;
-  border: 3px solid #fff;
+  width: 18px;
+  height: 18px;
+  box-sizing: border-box;
+  border: 2px solid var(--lamp-ring);
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--lamp) 45%);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--lamp) 45%, transparent), 0 0 14px var(--lamp-glow);
+  background: var(--lamp);
+  box-shadow: 0 0 0 4px var(--lamp-halo);
 }
 .connection-lamp-copy {
   display: grid;
@@ -1334,16 +1327,16 @@ export default {
 .connection-lamp-copy b { font-size: 12px; font-weight: 900; }
 .connection-lamp-copy small { font-size: 9px; font-weight: 700; opacity: .8; }
 .connection-lamp.is-offline {
-  --lamp: #dc2626;
-  --lamp-soft: rgba(220, 38, 38, .12);
-  --lamp-glow: rgba(220, 38, 38, .7);
+  --lamp: #f87171;
+  --lamp-ring: #dc2626;
+  --lamp-halo: rgba(248, 113, 113, .32);
 }
 .connection-lamp.is-offline .connection-lamp-bulb { animation: connectionLampPulse 1.2s ease-in-out infinite; }
 .connection-lamp.is-server,
 .connection-lamp.is-checking {
-  --lamp: #d97706;
-  --lamp-soft: rgba(245, 158, 11, .13);
-  --lamp-glow: rgba(245, 158, 11, .6);
+  --lamp: #fbbf24;
+  --lamp-ring: #f59e0b;
+  --lamp-halo: rgba(251, 191, 36, .3);
 }
 .connection-lamp.is-checking .connection-lamp-bulb { animation: connectionLampPulse 1.8s ease-in-out infinite; }
 /* وقتی وصل است فقط خود چراغ دیده می‌شود. */
@@ -1351,12 +1344,18 @@ export default {
 .connection-lamp.is-checking { padding: 0 6px; gap: 0; }
 /* قطع: چراغ و متن چشمک می‌زنند تا حتماً دیده شود. */
 .connection-lamp.is-offline .connection-lamp-copy { animation: connectionLampBlink 1.2s steps(1, end) infinite; }
+/* وصل: چشمک ریز و آرام مثل چراغ دستگاه (هر چند ثانیه یک چشمک کوتاه). */
+.connection-lamp.is-online .connection-lamp-bulb i { animation: connectionLampTwinkle 2.6s ease-in-out infinite; }
+@keyframes connectionLampTwinkle {
+  0%, 70%, 100% { opacity: 1; box-shadow: 0 0 0 4px var(--lamp-halo); }
+  82% { opacity: .55; box-shadow: 0 0 0 2px var(--lamp-halo); }
+}
 @keyframes connectionLampBlink { 50% { opacity: .25; } }
 @keyframes connectionLampPulse { 50% { opacity: .5; transform: scale(.86); } }
 @media (prefers-reduced-motion: reduce) {
-  .connection-lamp, .connection-lamp .connection-lamp-bulb, .connection-lamp .connection-lamp-copy { animation: none !important; }
+  .connection-lamp, .connection-lamp .connection-lamp-bulb, .connection-lamp .connection-lamp-bulb i, .connection-lamp .connection-lamp-copy { animation: none !important; }
 }
-:global(.dark) .connection-lamp-bulb i { border-color: #1a1c22; }
+
 
 /* موبایل */
 @media (max-width: 768px) {
