@@ -1,86 +1,58 @@
 <template>
   <section
     class="clinic-setup"
-    :class="{ dark: isDark, 'is-splashing': splashActive }"
+    :class="{ dark: isDark }"
     dir="rtl"
   >
     <div
-      v-if="splashActive"
-      class="clinic-setup__splash"
-      :class="`phase-${splashPhase}`"
+      v-if="!setupStarted"
+      class="clinic-setup__welcome-gate"
       aria-live="polite"
-      aria-busy="true"
     >
-      <div class="splash-atmosphere" aria-hidden="true"></div>
-      <div class="splash-atmosphere__veil" aria-hidden="true"></div>
-      <div
-        ref="splashLogo"
-        class="splash-logo"
-        :style="splashLogoStyle"
+      <img
+        class="welcome-gate__logo"
+        src="/assets/salak-teb-emblem.png"
+        alt="سلاک طب پیشرو"
+        width="1038"
+        height="1035"
+        draggable="false"
       >
-        <img
-          src="/assets/salak-teb-emblem.png"
-          alt="سلاک طب پیشرو"
-          width="1038"
-          height="1035"
-          draggable="false"
-        >
-      </div>
-      <div class="splash-welcome" :class="splashWelcomeClass" dir="rtl">
-        <p class="splash-welcome__line splash-welcome__line--title">خوش آمدید</p>
-        <p class="splash-welcome__line splash-welcome__line--sub">سامانه مرکز خود را راه اندازی کنید</p>
-      </div>
+      <p class="welcome-gate__message">به سامانهٔ اتاق فرمان کلینیک‌های پوست و زیبایی خوش آمدید</p>
+      <button
+        type="button"
+        class="btn-primary welcome-gate__start"
+        :disabled="loading"
+        @click="startSetup"
+      >
+        شروع راه‌اندازی
+      </button>
+      <button
+        type="button"
+        class="wizard-skip-link"
+        :disabled="saving || loading"
+        @click="declineWizard"
+      >
+        نیازی به نصب اولیه ندارم
+      </button>
     </div>
 
-    <div class="clinic-setup__stage">
-      <!-- Parked emblem sits directly above the white wizard card (not viewport-top). -->
-      <div
-        ref="parkEmblem"
-        class="clinic-setup__park-emblem"
-        :class="{ visible: parkEmblemVisible }"
-        aria-hidden="true"
-      >
-        <img
-          src="/assets/salak-teb-emblem.png"
-          alt=""
-          width="1038"
-          height="1035"
-          draggable="false"
-        >
-      </div>
-
-      <div
-        class="clinic-setup__shell"
-        :class="{ 'shell-entering': splashPhase === 'settle', 'shell-ready': splashPhase === 'done' }"
-        :aria-hidden="splashActive ? 'true' : undefined"
-      >
+    <div v-else class="clinic-setup__stage">
+      <div class="clinic-setup__shell">
       <header class="clinic-setup__header">
         <div class="clinic-setup__intro">
-          <p class="clinic-setup__eyebrow">راه‌اندازی اولیه مجموعه</p>
           <h1>{{ currentStepMeta.title }}</h1>
           <p>{{ currentStepMeta.subtitle }}</p>
         </div>
-        <div class="clinic-setup__progress" aria-label="پیشرفت راه‌اندازی">
-          <span>{{ stepLabel }}</span>
-          <div class="clinic-setup__bar"><i :style="{ width: progressPercent + '%' }"></i></div>
+        <div class="clinic-setup__brand" aria-hidden="true">
+          <img
+            src="/assets/salak-teb-emblem.png"
+            alt=""
+            width="1038"
+            height="1035"
+            draggable="false"
+          >
         </div>
       </header>
-
-      <nav class="clinic-setup__steps" aria-label="مراحل">
-        <button
-          v-for="(step, index) in visibleSteps"
-          :key="step.id"
-          type="button"
-          class="clinic-setup__step-dot"
-          :class="{ active: index === stepIndex, done: index < stepIndex }"
-          :title="step.title"
-          :aria-current="index === stepIndex ? 'step' : undefined"
-          @click="goToStep(index)"
-        >
-          <span v-if="index < stepIndex" aria-hidden="true">✓</span>
-          <span v-else>{{ (index + 1).toLocaleString('fa-IR') }}</span>
-        </button>
-      </nav>
 
       <div v-if="loading" class="clinic-setup__state" role="status">
         <span class="clinic-setup__spinner" aria-hidden="true"></span>
@@ -89,14 +61,8 @@
       </div>
 
       <div v-else class="clinic-setup__body">
-        <!-- 1. Welcome + theme -->
+        <!-- 1. Theme -->
         <section v-if="currentStepId === 'welcome'" class="clinic-setup__panel">
-          <div class="welcome-hero">
-            <div class="welcome-hero__mark" aria-hidden="true">✦</div>
-            <p class="clinic-setup__lead">
-              چند دقیقه کافی است تا اطلاعات پایه مجموعه را بگذارید. همهٔ این موارد بعداً از همان صفحات تنظیمات قابل ویرایش هستند.
-            </p>
-          </div>
           <div class="theme-picker">
             <button type="button" :class="{ active: !isDark }" @click="setTheme(false)">
               <span class="theme-picker__swatch light" aria-hidden="true"></span>
@@ -113,7 +79,6 @@
 
         <!-- 2. Clinic info -->
         <section v-else-if="currentStepId === 'company'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → اطلاعات مجموعه</p>
           <div class="form-stack">
             <label class="field">
               <span class="field__title">نام مجموعه</span>
@@ -152,7 +117,6 @@
 
         <!-- 3. Schedule -->
         <section v-else-if="currentStepId === 'schedule'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → برنامه نوبت‌دهی</p>
           <label class="field field--narrow">
             <span class="field__title">فاصله هر نوبت (دقیقه)</span>
             <input
@@ -176,7 +140,6 @@
 
         <!-- 4. Doctors -->
         <section v-else-if="currentStepId === 'doctors'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → منابع → پزشک — این مرحله اختیاری است.</p>
           <div v-if="!doctors.length" class="empty-hint">هنوز پزشکی اضافه نشده؛ می‌توانید رد کنید یا یکی اضافه کنید.</div>
           <div v-for="(doc, index) in doctors" :key="'d'+index" class="entity-card">
             <div class="entity-card__head">
@@ -216,9 +179,6 @@
 
         <!-- 5. Staff -->
         <section v-else-if="currentStepId === 'staff'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">
-            ویرایش بعدی: تنظیمات → منابع → پرسنل؛ حساب کاربری و نقش‌ها از «تعریف کاربر» و تب «نقش‌ها».
-          </p>
           <div v-if="!staff.length" class="empty-hint">هنوز پرسنلی اضافه نشده؛ می‌توانید رد کنید یا یکی اضافه کنید.</div>
           <div v-for="(row, index) in staff" :key="'s'+index" class="entity-card">
             <div class="entity-card__head">
@@ -261,10 +221,10 @@
 
         <!-- 6. Channels -->
         <section v-else-if="currentStepId === 'channels'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → منابع → کانال‌ها (نحوه آشنایی)</p>
           <div class="suggest-grid">
             <label v-for="ch in suggestedChannels" :key="ch.name" class="suggest-item" :class="{ on: selectedChannelNames.includes(ch.name) }">
               <input v-model="selectedChannelNames" type="checkbox" :value="ch.name">
+              <span class="suggest-item__icon" aria-hidden="true">{{ channelIconGlyph(ch) }}</span>
               <span>{{ ch.name }}</span>
             </label>
           </div>
@@ -277,15 +237,27 @@
           </div>
         </section>
 
-        <!-- 7. Services -->
+        <!-- 7. Sections intro -->
         <section v-else-if="currentStepId === 'services'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: منوی خدمات (انبار)</p>
-          <div v-for="section in suggestedServices" :key="section.name" class="service-tree">
-            <label class="suggest-item" :class="{ on: selectedServiceRoots.includes(section.name) }">
+          <p class="clinic-setup__note">بخش‌های فعالیت کلینیک را انتخاب کنید؛ زیربخش‌ها و خدمات را بعداً می‌توانید تکمیل کنید.</p>
+          <div class="suggest-grid">
+            <label
+              v-for="section in suggestedServices"
+              :key="section.name"
+              class="suggest-item"
+              :class="{ on: selectedServiceRoots.includes(section.name) }"
+            >
               <input v-model="selectedServiceRoots" type="checkbox" :value="section.name">
               <strong>{{ section.name }}</strong>
             </label>
-            <ul v-if="selectedServiceRoots.includes(section.name)">
+          </div>
+          <div
+            v-for="section in suggestedServices.filter(s => selectedServiceRoots.includes(s.name) && (s.children || []).length)"
+            :key="`tree-${section.name}`"
+            class="service-tree"
+          >
+            <strong>{{ section.name }}</strong>
+            <ul>
               <li v-for="child in section.children" :key="child.name">
                 {{ child.name }}
                 <small>{{ (child.services || []).join('، ') }}</small>
@@ -300,8 +272,6 @@
 
         <!-- 8. Patient fields -->
         <section v-else-if="currentStepId === 'profile'" class="clinic-setup__panel profile-step">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → پرونده</p>
-
           <article class="profile-block">
             <header class="profile-block__head">
               <strong>فیلدهای قابل نمایش</strong>
@@ -347,7 +317,6 @@
 
         <!-- 9. Customer levels -->
         <section v-else-if="currentStepId === 'levels'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → دسته‌بندی خودکار مشتری‌ها</p>
           <p class="clinic-setup__note">نقره‌ای سطح پیش‌فرض است. برای آبی و طلایی حداقل پرداخت یا مراجعه را تنظیم کنید.</p>
           <div class="level-cards">
             <article v-for="level in levelColumns" :key="level.key" :class="['level-card', level.key]">
@@ -396,7 +365,6 @@
 
         <!-- 10. Wallet -->
         <section v-else-if="currentStepId === 'wallet'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → تنظیمات داخلی → کیف پول مشتری و پاداش معرف</p>
           <label class="switch-row">
             <input v-model="walletSettings.enabled" type="checkbox">
             <span>فعال‌سازی پاداش معرفی</span>
@@ -434,7 +402,6 @@
 
         <!-- 11. Payments -->
         <section v-else-if="currentStepId === 'payments'" class="clinic-setup__panel">
-          <p class="clinic-setup__hint">ویرایش بعدی: تنظیمات → پرداخت</p>
           <div class="payment-grid">
             <article class="payment-card">
               <header class="payment-card__head">
@@ -483,16 +450,6 @@
       </footer>
       </div>
     </div>
-
-    <button
-      v-if="!splashActive && !loading && currentStepId === 'welcome'"
-      type="button"
-      class="wizard-skip-link"
-      :disabled="saving"
-      @click="declineWizard"
-    >
-      نیازی به نصب اولیه ندارم
-    </button>
   </section>
 </template>
 
@@ -500,15 +457,16 @@
 import axios from 'axios'
 import Swal from 'sweetalert2'
 
-const SPLASH_REDUCED_MOTION_MS = 120
-const SPLASH_REVEAL_MS = 1180
-const SPLASH_HOLD_MS = 320
-const SPLASH_LINE1_IN_MS = 520
-const SPLASH_LINE2_IN_MS = 560
-const SPLASH_WELCOME_HOLD_MS = 900
-const SPLASH_WELCOME_OUT_MS = 520
-const SPLASH_FLY_MS = 1150
-const SPLASH_SETTLE_MS = 520
+const CHANNEL_ICON_GLYPHS = {
+  instagram: '📷',
+  users: '👥',
+  globe: '🌐',
+  phone: '☎️',
+  sms: '💬',
+  google: '🔍',
+  store: '📍',
+  other: '📣',
+}
 
 const WEEK_DAYS = [
   { key: 'saturday', label: 'شنبه' },
@@ -578,13 +536,7 @@ export default {
       error: '',
       message: '',
       stepIndex: 0,
-      // Splash plays once per wizard mount (first-run open). Step navigation does not remount, so it never replays mid-wizard.
-      // welcome (line1→line2→out) → reveal emblem → hold → fly (park above card) → settle → done
-      splashPhase: 'welcome',
-      splashLogoStyle: {},
-      splashWelcomeStage: 'idle', // idle | line1 | both | out
-      parkHandoff: false, // true in the same frame splash overlay is removed
-      splashTimers: [],
+      setupStarted: false,
       weekDays: WEEK_DAYS,
       profileToggleFields: PROFILE_TOGGLE_FIELDS,
       company: { name: '', about: '', logo: '', address: '', phone: '', instagram_url: '', location_url: '', latitude: null, longitude: null },
@@ -630,32 +582,18 @@ export default {
     }
   },
   computed: {
-    splashActive() {
-      return this.splashPhase !== 'done'
-    },
-    parkEmblemVisible() {
-      // Show only when the flying splash logo is gone — same Vue tick as overlay removal.
-      return this.parkHandoff || this.splashPhase === 'done'
-    },
-    splashWelcomeClass() {
-      return {
-        'is-line1': this.splashWelcomeStage === 'line1',
-        'is-both': this.splashWelcomeStage === 'both',
-        'is-out': this.splashWelcomeStage === 'out',
-      }
-    },
     walletEnabled() {
       return (this.enabledFeatures || []).includes('wallet')
     },
     allSteps() {
       return [
-        { id: 'welcome', title: 'خوش آمدید', subtitle: 'تم ظاهر سامانه را انتخاب کنید', skippable: true },
+        { id: 'welcome', title: 'ظاهر سامانه', subtitle: 'تم روشن یا شب را انتخاب کنید', skippable: true },
         { id: 'company', title: 'اطلاعات مجموعه', subtitle: 'نام، لوگو و معرفی مرکز', skippable: true },
-        { id: 'schedule', title: 'برنامه کاری', subtitle: 'روزهای حضور و فاصله نوبت', skippable: true },
+        { id: 'schedule', title: 'برنامهٔ نوبت‌دهی', subtitle: 'روزهای حضور و فاصله نوبت', skippable: true },
         { id: 'doctors', title: 'پزشکان', subtitle: 'حضور و پورسانت پزشکان', skippable: true },
         { id: 'staff', title: 'پرسنل و نقش‌ها', subtitle: 'پرسنل، حقوق و لینک به حساب کاربری', skippable: true },
         { id: 'channels', title: 'کانال‌های جذب', subtitle: 'گزینه‌های نحوه آشنایی', skippable: true },
-        { id: 'services', title: 'خدمات', subtitle: 'بخش‌ها، زیربخش‌ها و خدمات پیشنهادی', skippable: true },
+        { id: 'services', title: 'معرفی بخش‌ها', subtitle: 'بخش‌های فعالیت کلینیک را مشخص کنید', skippable: true },
         { id: 'profile', title: 'فیلدهای پرونده', subtitle: 'نمایش و اجباری بودن فیلدها', skippable: true },
         { id: 'levels', title: 'سطوح مشتری', subtitle: 'معیار نقره‌ای، آبی و طلایی', skippable: true },
         { id: 'wallet', title: 'کیف پول و معرف', subtitle: 'درصد پاداش معرفی', skippable: true, requiresWallet: true },
@@ -674,210 +612,27 @@ export default {
     isLastStep() {
       return this.stepIndex >= this.visibleSteps.length - 1
     },
-    progressPercent() {
-      if (!this.visibleSteps.length) return 0
-      return Math.round(((this.stepIndex + 1) / this.visibleSteps.length) * 100)
-    },
-    stepLabel() {
-      return `گام ${(this.stepIndex + 1).toLocaleString('fa-IR')} از ${this.visibleSteps.length.toLocaleString('fa-IR')}`
-    },
     visibleRequiredFields() {
       return PATIENT_FIELD_OPTIONS.filter(field => !PROFILE_TOGGLE_KEYS.has(field.key) || this.profileFields[field.key])
     },
   },
   async mounted() {
-    this.startSplashSequence()
     await this.bootstrap()
-  },
-  beforeUnmount() {
-    this.clearSplashTimers()
   },
   methods: {
     normalizeDigits,
-    prefersReducedMotion() {
-      return typeof window !== 'undefined'
-        && window.matchMedia
-        && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    startSetup() {
+      this.setupStarted = true
+      this.error = ''
+      this.message = ''
     },
-    clearSplashTimers() {
-      this.splashTimers.forEach(id => clearTimeout(id))
-      this.splashTimers = []
-    },
-    scheduleSplash(fn, ms) {
-      const id = setTimeout(fn, ms)
-      this.splashTimers.push(id)
-      return id
-    },
-    finishSplash() {
-      this.clearSplashTimers()
-      this.splashWelcomeStage = 'idle'
-      // Instant handoff: park becomes visible in the same render that removes the flying logo.
-      this.parkHandoff = true
-      this.splashLogoStyle = {}
-      this.splashPhase = 'done'
-    },
-    canPlaySplashSound() {
-      if (this.prefersReducedMotion()) return false
-      try {
-        if (typeof document !== 'undefined' && document.hidden) return false
-      } catch (_) { /* ignore */ }
-      return true
-    },
-    playSplashChime() {
-      if (!this.canPlaySplashSound()) return
-      try {
-        const Ctx = window.AudioContext || window.webkitAudioContext
-        if (!Ctx) return
-        const ctx = new Ctx()
-        const resume = ctx.state === 'suspended' ? ctx.resume() : Promise.resolve()
-        resume.then(() => {
-          const now = ctx.currentTime
-          const master = ctx.createGain()
-          // Soft first-boot welcome: quiet, airy, no alarm bed.
-          master.gain.setValueAtTime(0.0001, now)
-          master.gain.exponentialRampToValueAtTime(0.042, now + 0.05)
-          master.gain.exponentialRampToValueAtTime(0.0001, now + 1.15)
-          master.connect(ctx.destination)
-
-          // Gentle low-pass keeps the chime warm instead of piercing.
-          const tone = ctx.createBiquadFilter()
-          tone.type = 'lowpass'
-          tone.frequency.setValueAtTime(2400, now)
-          tone.Q.setValueAtTime(0.7, now)
-          tone.connect(master)
-
-          // Major arpeggio (C5–E5–G5) + a faint high sparkle — phone setup vibe.
-          ;[
-            { f: 523.25, t: 0.00, peak: 0.16, d: 0.72 },
-            { f: 659.25, t: 0.16, peak: 0.14, d: 0.78 },
-            { f: 783.99, t: 0.32, peak: 0.12, d: 0.86 },
-            { f: 1046.5, t: 0.48, peak: 0.045, d: 0.7 },
-          ].forEach(({ f, t, peak, d }) => {
-            const osc = ctx.createOscillator()
-            const gain = ctx.createGain()
-            osc.type = 'sine'
-            osc.frequency.setValueAtTime(f, now + t)
-            gain.gain.setValueAtTime(0.0001, now + t)
-            gain.gain.exponentialRampToValueAtTime(peak, now + t + 0.08)
-            gain.gain.exponentialRampToValueAtTime(0.0001, now + t + d)
-            osc.connect(gain)
-            gain.connect(tone)
-            osc.start(now + t)
-            osc.stop(now + t + d + 0.04)
-          })
-
-          this.scheduleSplash(() => {
-            ctx.close().catch(() => {})
-          }, 1300)
-        }).catch(() => {
-          ctx.close().catch(() => {})
-        })
-      } catch (_) {
-        // Autoplay / AudioContext failures are fine — silent splash.
-      }
-    },
-    measureSplashFlyMetrics() {
-      const fromEl = this.$refs.splashLogo
-      const toEl = this.$refs.parkEmblem
-      if (!fromEl || !toEl) return null
-      const from = fromEl.getBoundingClientRect()
-      const to = toEl.getBoundingClientRect()
-      if (!from.width || !to.width) return null
-      const scale = Math.min(to.width / from.width, to.height / from.height)
-      const dx = (to.left + to.width / 2) - (from.left + from.width / 2)
-      const dy = (to.top + to.height / 2) - (from.top + from.height / 2)
-      return { dx, dy, scale }
-    },
-    runSplashFlyThenSettle() {
-      this.splashPhase = 'fly'
-      this.$nextTick(() => {
-        requestAnimationFrame(() => {
-          requestAnimationFrame(() => {
-            const metrics = this.measureSplashFlyMetrics()
-            const logo = this.$refs.splashLogo
-            const finishFly = () => {
-              this.splashPhase = 'settle'
-              this.scheduleSplash(() => this.finishSplash(), SPLASH_SETTLE_MS)
-            }
-
-            if (metrics && logo && typeof logo.animate === 'function') {
-              const { dx, dy, scale } = metrics
-              // Smooth ease-out arc into the park slot (logo stays visible through card reveal).
-              const anim = logo.animate(
-                [
-                  { transform: 'translate3d(0, 0, 0) scale(1)', offset: 0 },
-                  {
-                    transform: `translate3d(${dx * 0.38}px, ${dy * 0.58 - 12}px, 0) scale(${1 - (1 - scale) * 0.48})`,
-                    offset: 0.58,
-                  },
-                  {
-                    transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`,
-                    offset: 1,
-                  },
-                ],
-                {
-                  duration: SPLASH_FLY_MS,
-                  easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
-                  fill: 'forwards',
-                },
-              )
-              anim.onfinish = () => {
-                this.splashLogoStyle = {
-                  transform: `translate3d(${dx}px, ${dy}px, 0) scale(${scale})`,
-                  transition: 'none',
-                }
-                finishFly()
-              }
-              anim.oncancel = finishFly
-            } else if (metrics) {
-              this.splashLogoStyle = {
-                transform: `translate3d(${metrics.dx}px, ${metrics.dy}px, 0) scale(${metrics.scale})`,
-                transition: 'none',
-              }
-              this.scheduleSplash(finishFly, SPLASH_FLY_MS)
-            } else {
-              finishFly()
-            }
-          })
-        })
-      })
-    },
-    startSplashSequence() {
-      this.clearSplashTimers()
-      this.splashWelcomeStage = 'idle'
-      this.splashLogoStyle = {}
-      this.parkHandoff = false
-
-      if (this.prefersReducedMotion()) {
-        this.splashPhase = 'welcome'
-        this.splashWelcomeStage = 'both'
-        this.scheduleSplash(() => {
-          this.splashPhase = 'settle'
-          this.scheduleSplash(() => this.finishSplash(), SPLASH_REDUCED_MOTION_MS)
-        }, SPLASH_REDUCED_MOTION_MS)
-        return
-      }
-
-      // 1) Centered welcome lines first, then emblem/sound/fly.
-      this.splashPhase = 'welcome'
-      this.splashWelcomeStage = 'line1'
-      this.scheduleSplash(() => {
-        this.splashWelcomeStage = 'both'
-        this.scheduleSplash(() => {
-          this.splashWelcomeStage = 'out'
-          this.scheduleSplash(() => {
-            this.splashWelcomeStage = 'idle'
-            this.splashPhase = 'reveal'
-            this.playSplashChime()
-            this.scheduleSplash(() => {
-              this.splashPhase = 'hold'
-              this.scheduleSplash(() => {
-                this.runSplashFlyThenSettle()
-              }, SPLASH_HOLD_MS)
-            }, SPLASH_REVEAL_MS)
-          }, SPLASH_WELCOME_OUT_MS)
-        }, SPLASH_WELCOME_HOLD_MS)
-      }, SPLASH_LINE1_IN_MS)
+    channelIconGlyph(channel) {
+      const raw = String(channel?.icon || '').trim()
+      if (!raw) return '📣'
+      if (CHANNEL_ICON_GLYPHS[raw]) return CHANNEL_ICON_GLYPHS[raw]
+      // Already an emoji / display glyph from settings.
+      if ([...raw].length <= 3) return raw
+      return CHANNEL_ICON_GLYPHS[raw.toLowerCase()] || '📣'
     },
     emptyDoctor() {
       return { name: '', bonus: null, available_days: ['saturday', 'monday', 'wednesday'], salary: null }
@@ -1012,12 +767,6 @@ export default {
       } finally {
         this.loading = false
       }
-    },
-    goToStep(index) {
-      if (index < 0 || index >= this.visibleSteps.length || index > this.stepIndex) return
-      this.stepIndex = index
-      this.error = ''
-      this.message = ''
     },
     prev() {
       if (this.stepIndex > 0) this.stepIndex -= 1
@@ -1318,8 +1067,8 @@ export default {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  padding: 24px;
+  gap: 10px;
+  padding: 16px;
   background:
     radial-gradient(1100px 480px at 100% -8%, rgba(14, 116, 144, 0.16), transparent 55%),
     radial-gradient(900px 420px at 0% 110%, rgba(15, 118, 110, 0.12), transparent 50%),
@@ -1349,319 +1098,105 @@ export default {
     radial-gradient(800px 420px at 0% 100%, rgba(45, 212, 191, 0.08), transparent 50%),
     linear-gradient(160deg, #070b14 0%, #0b1220 48%, #111827 100%);
 }
+.clinic-setup__welcome-gate {
+  width: min(520px, 100%);
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  text-align: center;
+  padding: 12px 8px 4px;
+}
+.welcome-gate__logo {
+  display: block;
+  width: min(168px, 42vw);
+  height: auto;
+  background: transparent;
+  filter: drop-shadow(0 16px 34px rgba(15, 23, 42, 0.18));
+}
+.clinic-setup.dark .welcome-gate__logo {
+  filter: drop-shadow(0 16px 34px rgba(0, 0, 0, 0.45));
+}
+.welcome-gate__message {
+  margin: 0;
+  max-width: 26em;
+  color: var(--cs-ink);
+  font-size: clamp(1.15rem, 2.6vw, 1.45rem);
+  font-weight: 700;
+  line-height: 1.85;
+}
+.welcome-gate__start {
+  min-width: 220px;
+  padding: 12px 22px;
+  font-size: 1rem;
+  font-weight: 700;
+}
 .clinic-setup__stage {
-  width: min(960px, 100%);
+  width: min(820px, 100%);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   position: relative;
 }
 .clinic-setup__shell {
   width: 100%;
   background: var(--cs-shell);
   border: 1px solid var(--cs-line);
-  border-radius: 24px;
+  border-radius: 20px;
   box-shadow: var(--cs-shadow);
-  padding: 22px 22px 16px;
+  padding: 16px 18px 12px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   backdrop-filter: blur(10px);
   position: relative;
   z-index: 1;
-  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.clinic-setup.is-splashing .clinic-setup__shell {
-  opacity: 0;
-  pointer-events: none;
-  /* opacity-only reveal — no translate/scale so park slot stays put */
-  transition: opacity 0.55s ease;
-}
-.clinic-setup.is-splashing .clinic-setup__shell.shell-entering {
-  opacity: 1;
-}
-.clinic-setup__park-emblem {
-  position: relative;
-  z-index: 2;
-  width: min(76px, 16vw);
-  margin: 0;
-  opacity: 0;
-  pointer-events: none;
-  /* Instant swap with flying logo — no fade/scale entrance */
-  transition: none;
-}
-.clinic-setup__park-emblem.visible {
-  opacity: 1;
-}
-.clinic-setup__park-emblem img {
-  display: block;
-  width: 100%;
-  height: auto;
-  background: transparent;
-  filter: drop-shadow(0 10px 22px rgba(15, 23, 42, 0.2));
-}
-.clinic-setup.dark .clinic-setup__park-emblem img {
-  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.48));
 }
 .clinic-setup__header {
   display: flex;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   align-items: flex-start;
 }
-.clinic-setup__eyebrow {
-  margin: 0 0 4px;
-  color: var(--cs-accent);
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+.clinic-setup__brand {
+  flex: 0 0 auto;
+  width: 44px;
+  margin-top: 2px;
 }
-
-/* —— First-run brand splash (once per wizard mount) —— */
-.clinic-setup__splash {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
-  overflow: hidden;
-}
-.splash-atmosphere,
-.splash-atmosphere__veil {
-  position: absolute;
-  inset: 0;
-}
-.splash-atmosphere {
-  background:
-    radial-gradient(900px 520px at 72% 28%, rgba(180, 40, 45, 0.18), transparent 58%),
-    radial-gradient(760px 480px at 18% 78%, rgba(15, 118, 110, 0.14), transparent 55%),
-    radial-gradient(1200px 700px at 50% 110%, rgba(15, 23, 42, 0.08), transparent 60%),
-    linear-gradient(165deg, #0b1220 0%, #121a28 42%, #1a2333 100%);
-  opacity: 1;
-  transition: opacity 0.45s ease;
-}
-.clinic-setup:not(.dark) .splash-atmosphere {
-  background:
-    radial-gradient(900px 520px at 78% 22%, rgba(180, 40, 45, 0.1), transparent 58%),
-    radial-gradient(760px 480px at 12% 82%, rgba(15, 118, 110, 0.12), transparent 55%),
-    linear-gradient(165deg, #eef2f7 0%, #e7edf4 45%, #dde6ef 100%);
-}
-.splash-atmosphere__veil {
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse at center, #000 18%, transparent 72%);
-  opacity: 0.45;
-}
-.clinic-setup:not(.dark) .splash-atmosphere__veil {
-  background-image:
-    linear-gradient(rgba(15, 23, 42, 0.035) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
-}
-.splash-logo {
-  position: relative;
-  z-index: 2;
-  width: min(280px, 58vw);
-  transform: translate3d(0, 28px, 0) scale(0.82);
-  opacity: 0;
-  filter: blur(10px);
-  will-change: transform, opacity, filter;
-  transition:
-    transform 1.15s cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 1.05s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 1.05s ease;
-}
-.clinic-setup__splash.phase-welcome .splash-logo {
-  opacity: 0;
-  pointer-events: none;
-}
-.clinic-setup__splash.phase-reveal .splash-logo,
-.clinic-setup__splash.phase-hold .splash-logo {
-  opacity: 1;
-  transform: translate3d(0, 0, 0) scale(1);
-  filter: blur(0);
-}
-.clinic-setup__splash.phase-fly .splash-logo,
-.clinic-setup__splash.phase-settle .splash-logo {
-  /* Keep flying logo solid through card reveal; hand off instantly when overlay unmounts */
-  opacity: 1;
-  filter: blur(0);
-  transition: none;
-}
-.splash-logo img {
+.clinic-setup__brand img {
   display: block;
   width: 100%;
   height: auto;
   background: transparent;
-  border-radius: 0;
-  filter: drop-shadow(0 28px 60px rgba(15, 23, 42, 0.28));
+  filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.16));
 }
-.clinic-setup.dark .splash-logo img {
-  filter: drop-shadow(0 28px 70px rgba(0, 0, 0, 0.55));
-}
-.splash-welcome {
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  width: 100%;
-  margin: 0;
-  padding: 0 24px;
-  text-align: center;
-  pointer-events: none;
-}
-.splash-welcome__line {
-  margin: 0;
-  width: min(760px, 92vw);
-  text-align: center;
-  opacity: 0;
-  transform: translate3d(0, 22px, 0);
-  filter: blur(5px);
-  transition:
-    opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
-    filter 0.6s ease;
-}
-.splash-welcome__line--title {
-  color: rgba(248, 250, 252, 0.96);
-  font-size: clamp(2.35rem, 6.2vw, 3.55rem);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.3;
-}
-.splash-welcome__line--sub {
-  margin-top: 14px;
-  color: rgba(226, 232, 240, 0.84);
-  font-size: clamp(1.08rem, 2.7vw, 1.5rem);
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  line-height: 1.8;
-  transition-delay: 0.08s;
-}
-.clinic-setup:not(.dark) .splash-welcome__line--title {
-  color: rgba(15, 23, 42, 0.92);
-}
-.clinic-setup:not(.dark) .splash-welcome__line--sub {
-  color: rgba(51, 65, 85, 0.8);
-}
-.splash-welcome.is-line1 .splash-welcome__line--title,
-.splash-welcome.is-both .splash-welcome__line--title,
-.splash-welcome.is-both .splash-welcome__line--sub {
-  opacity: 1;
-  transform: translate3d(0, 0, 0);
-  filter: blur(0);
-}
-.splash-welcome.is-out .splash-welcome__line {
-  opacity: 0;
-  transform: translate3d(0, -16px, 0);
-  filter: blur(4px);
-  transition-duration: 0.48s;
-}
-.splash-welcome.is-out .splash-welcome__line--sub {
-  transition-delay: 0.05s;
-}
-.clinic-setup__splash.phase-settle .splash-atmosphere,
-.clinic-setup__splash.phase-settle .splash-atmosphere__veil,
-.clinic-setup__splash.phase-settle .splash-welcome {
-  opacity: 0;
-  transition: opacity 0.45s ease;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .splash-logo,
-  .splash-welcome__line,
-  .clinic-setup__shell,
-  .clinic-setup__park-emblem,
-  .clinic-setup__splash.phase-settle .splash-atmosphere {
-    transition: opacity 0.12s ease !important;
-    transform: none !important;
-    filter: none !important;
-  }
+.clinic-setup.dark .clinic-setup__brand img {
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.4));
 }
 .clinic-setup__header h1 {
   margin: 0;
-  font-size: clamp(1.35rem, 2vw, 1.7rem);
+  font-size: clamp(1.2rem, 2vw, 1.5rem);
   letter-spacing: -0.02em;
 }
 .clinic-setup__header p,
-.clinic-setup__lead,
-.clinic-setup__hint,
 .clinic-setup__note {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
   color: var(--cs-muted);
-  font-size: 0.92rem;
-  line-height: 1.7;
+  font-size: 0.9rem;
+  line-height: 1.65;
 }
-.clinic-setup__hint { color: var(--cs-accent); }
-.clinic-setup__progress { min-width: 168px; text-align: left; }
-.clinic-setup__progress span { font-size: 12px; color: var(--cs-muted); }
-.clinic-setup__bar {
-  margin-top: 7px;
-  height: 8px;
-  border-radius: 999px;
-  background: var(--cs-bar-track);
-  overflow: hidden;
-}
-.clinic-setup__bar i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--cs-accent), var(--cs-accent-2));
-  transition: width 0.25s ease;
-}
-.clinic-setup.dark .clinic-setup__step-dot.active,
 .clinic-setup.dark .btn-primary {
   color: #042f2e;
 }
-.clinic-setup.dark .clinic-setup__step-dot.done {
-  color: var(--cs-accent);
-  border-color: rgba(45, 212, 191, 0.35);
-}
-.clinic-setup__steps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 2px 0 4px;
-}
-.clinic-setup__step-dot {
-  width: 30px;
-  height: 30px;
-  border-radius: 999px;
-  border: 1px solid var(--cs-line);
-  background: transparent;
-  color: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  display: inline-grid;
-  place-items: center;
-  transition: 0.15s ease;
-}
-.clinic-setup__step-dot.active {
-  background: linear-gradient(135deg, var(--cs-accent), var(--cs-accent-2));
-  border-color: transparent;
-  color: #fff;
-  box-shadow: 0 8px 18px rgba(15, 118, 110, 0.28);
-  transform: translateY(-1px);
-}
-.clinic-setup__step-dot.done {
-  background: var(--cs-soft);
-  border-color: rgba(15, 118, 110, 0.28);
-  color: var(--cs-accent);
-}
 .clinic-setup__body {
-  min-height: 340px;
-  max-height: min(60vh, 600px);
+  min-height: 280px;
+  max-height: min(58vh, 520px);
   overflow: auto;
-  padding: 2px 4px 8px;
+  padding: 2px 2px 6px;
 }
 .clinic-setup__panel { display: grid; gap: 14px; }
 .clinic-setup__state {
-  min-height: 280px;
+  min-height: 220px;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -1681,17 +1216,6 @@ export default {
 }
 @keyframes cs-spin { to { transform: rotate(360deg); } }
 
-.welcome-hero {
-  display: grid;
-  gap: 10px;
-  padding: 16px;
-  border-radius: 18px;
-  background: var(--cs-surface);
-  border: 1px solid var(--cs-line);
-}
-.clinic-setup:not(.dark) .welcome-hero {
-  background: linear-gradient(135deg, rgba(15, 118, 110, 0.08), rgba(14, 116, 144, 0.05));
-}
 .wizard-skip-link {
   border: 0;
   background: transparent;
@@ -1715,16 +1239,6 @@ export default {
 .wizard-skip-link:disabled {
   opacity: 0.22;
   cursor: not-allowed;
-}
-.welcome-hero__mark {
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-  background: linear-gradient(135deg, var(--cs-accent), var(--cs-accent-2));
-  color: #fff;
-  font-size: 18px;
 }
 .theme-picker {
   display: grid;
@@ -1914,6 +1428,13 @@ export default {
 .suggest-item.on {
   border-color: var(--cs-accent);
   background: var(--cs-soft);
+}
+.suggest-item__icon {
+  flex: 0 0 auto;
+  width: 1.4em;
+  text-align: center;
+  font-size: 1.05rem;
+  line-height: 1;
 }
 .custom-row, .payment-row {
   display: flex;

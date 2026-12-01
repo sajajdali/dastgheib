@@ -1273,36 +1273,23 @@ class SettingController extends Controller
     {
         return [
             ['name' => 'اینستاگرام', 'icon' => 'instagram'],
-            ['name' => 'گوگل', 'icon' => 'google'],
-            ['name' => 'معرفی دوستان', 'icon' => 'users'],
-            ['name' => 'تابلو / ویترین', 'icon' => 'store'],
+            ['name' => 'معرف', 'icon' => 'users'],
             ['name' => 'وب‌سایت', 'icon' => 'globe'],
-            ['name' => 'سایر', 'icon' => 'other'],
+            ['name' => 'تماس مستقیم', 'icon' => 'phone'],
+            ['name' => 'پیامک', 'icon' => 'sms'],
         ];
     }
 
     private function clinicSetupSuggestedServices(): array
     {
         return [
-            [
-                'name' => 'پوست',
-                'children' => [
-                    ['name' => 'تزریقات', 'services' => ['بوتاکس', 'فیلر لب', 'ژل گونه']],
-                    ['name' => 'مراقبت پوست', 'services' => ['پاکسازی صورت', 'میکرونیدلینگ']],
-                ],
-            ],
-            [
-                'name' => 'مو',
-                'children' => [
-                    ['name' => 'کاشت و تقویت', 'services' => ['مشاوره مو', 'مزوتراپی مو']],
-                ],
-            ],
-            [
-                'name' => 'لیزر',
-                'children' => [
-                    ['name' => 'لیزر بدن', 'services' => ['لیزر فول‌بادی', 'لیزر صورت']],
-                ],
-            ],
+            ['name' => 'پوست و زیبایی', 'children' => []],
+            ['name' => 'لاغری', 'children' => []],
+            ['name' => 'لیزر مو', 'children' => []],
+            ['name' => 'جراحی', 'children' => []],
+            ['name' => 'اسپا', 'children' => []],
+            ['name' => 'دستگاه', 'children' => []],
+            ['name' => 'مو', 'children' => []],
         ];
     }
 }
