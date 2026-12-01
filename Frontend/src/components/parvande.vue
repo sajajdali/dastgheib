@@ -298,7 +298,6 @@
         <button type="button" class="profile-back-btn" @click="closePatientProfile">
           ‹ بازگشت
         </button>
-        <h2>پروفایل مراجعه کننده</h2>
       </div>
 
       <div class="profile-shell">
@@ -431,11 +430,6 @@
         </section>
 
         <section v-if="can('patients.profile.summary')" class="profile-report-card">
-          <div class="profile-card-title">
-            <h3>گزارش کلی مراجعه‌کننده</h3>
-            <span>خلاصه عملکرد مالی و رفتاری پرونده</span>
-          </div>
-
           <div class="profile-stats-grid">
             <article
               v-for="card in profileStatCards"
@@ -449,7 +443,6 @@
               <div class="stat-body">
                 <small>{{ card.title }}</small>
                 <strong>{{ card.value }}</strong>
-                <em>{{ card.hint }}</em>
                 <div class="stat-line">
                   <i></i>
                 </div>
@@ -1114,7 +1107,13 @@
         </div>
 
         <div class="media-toolbar">
-          <button class="secondary-btn media-back" :disabled="!mediaBreadcrumbs.length" @click="goMediaBack">بازگشت</button>
+          <button
+            type="button"
+            class="secondary-btn media-back"
+            data-keep-enabled
+            :disabled="!canMediaGoBack"
+            @click="goMediaBack"
+          >بازگشت</button>
           <div class="media-path">
             <button type="button" @click="openMediaFolder(null)">ریشه</button>
             <span v-for="crumb in mediaBreadcrumbs" :key="crumb.id">
@@ -1144,7 +1143,6 @@
         <div class="media-layout" :class="{ 'comparison-layout': isComparisonPhotoFolder && !mediaShowAll }">
           <aside v-if="canEditProfilePhotos && (!isComparisonPhotoFolder || mediaShowAll)" class="media-side">
             <div v-if="mediaFolderLevel === 'root'" class="folder-create guided-folder-create">
-              <strong>ساخت فولدر تاریخ</strong>
               <button class="primary-btn" :disabled="mediaLoading" @click="createMediaDateFolder(mediaTodayJalaliDate())">
                 ساخت فولدر به تاریخ امروز
               </button>
@@ -1168,11 +1166,9 @@
             </div>
 
             <div v-else-if="mediaFolderLevel === 'date'" class="folder-create service-folder-create">
-              <strong>انتخاب خدمات و نواحی</strong>
-              <p>یک یا چند خدمت را انتخاب کنید (مثلاً ژل و بوتاکس)؛ اگر یک بخش زیرمجموعه نداشته باشد، خود همان بخش قابل انتخاب است.</p>
                 <div class="shared-upload-setup">
                   <div class="media-inventory-head">
-                    <strong>۱. انتخاب خدمات <b>*</b></strong>
+                    <strong>خدمات <b>*</b></strong>
                     <span v-if="selectedMediaFolderServices.length">{{ selectedMediaFolderServices.length.toLocaleString('fa-IR') }} خدمت</span>
                     <span v-else>انتخاب نشده</span>
                   </div>
@@ -1208,20 +1204,11 @@
                   </div>
                   <div v-if="!selectedMediaFolderService" class="media-section-required">
                     <strong>یک یا چند خدمت انتخاب کنید</strong>
-                    <span>شاخه‌های دارای زیرمجموعه باز می‌شوند؛ می‌توانید چند خدمت (مثلاً ژل و بوتاکس) را با هم انتخاب کنید و نام فولدر از همهٔ آن‌ها ساخته می‌شود.</span>
-                  </div>
-
-                  <div class="shared-upload-head">
-                    <div>
-                      <strong>۲. تنظیمات مشترک فایل‌ها</strong>
-                      <small>این اطلاعات و نواحی روی همه عکس‌ها و ویدئوهایی که در ادامه آپلود می‌کنید اعمال می‌شود.</small>
-                    </div>
                   </div>
 
                   <div v-if="selectedMediaFolderService" class="angle-tags-head shared-tags-head">
                     <div>
-                      <strong>نواحی را انتخاب کنید <b>*</b></strong>
-                      <small>می‌توانید چند ناحیه را هم‌زمان انتخاب کنید.</small>
+                      <strong>نواحی <b>*</b></strong>
                     </div>
                     <input v-model.trim="serviceTagSearch" type="search" placeholder="جست‌وجوی ناحیه...">
                   </div>
@@ -1255,7 +1242,7 @@
                   </div>
 
                   <div v-if="selectedMediaFolderService" class="shared-meta-grid">
-                    <textarea v-model="mediaUpload.description" placeholder="توضیحات مشترک همه عکس‌ها"></textarea>
+                    <textarea v-model="mediaUpload.description" placeholder="توضیحات"></textarea>
                   </div>
                   <label v-if="selectedMediaFolderService" class="feature-check no-consent-check">
                     <input v-model="mediaUpload.no_usage_consent" type="checkbox">
@@ -1272,7 +1259,7 @@
                     :disabled="mediaLoading || !selectedMediaFolderService || !mediaUpload.services.length"
                     @click="createMediaServiceFolder()"
                   >
-                    ساخت فولدر و ادامه آپلود
+                    ساخت فولدر
                   </button>
                   <small v-if="selectedMediaFolderService && !mediaUpload.services.length" class="shared-tags-required">حداقل یک ناحیه انتخاب کنید.</small>
                 </div>
@@ -1284,9 +1271,9 @@
             </div>
 
             <div v-if="canUploadInCurrentFolder && !isComparisonPhotoFolder" class="upload-card">
-              <label>آپلود عکس یا ویدیو</label>
+              <label>آپلود</label>
               <input type="file" multiple accept="image/*,video/*" @change="handleMediaFiles">
-              <textarea v-model="mediaUpload.description" placeholder="توضیحات مشترک همه فایل‌ها"></textarea>
+              <textarea v-model="mediaUpload.description" placeholder="توضیحات"></textarea>
               <label class="feature-check no-consent-check">
                 <input type="checkbox" v-model="mediaUpload.no_usage_consent">
                 <span>عدم رضایت استفاده از تصاویر</span>
@@ -1297,8 +1284,7 @@
               </label>
 
               <div class="service-picker">
-                <strong>نواحی مشترک عکس‌ها و ویدئوها</strong>
-                <small>نواحی انتخابی روی همه فایل‌های این آپلود اعمال می‌شوند.</small>
+                <strong>نواحی</strong>
                 <div v-for="group in mediaServiceGroups" :key="group.section" class="service-group">
                   <span>{{ group.section }}</span>
                   <label v-for="service in group.items" :key="service.id">
@@ -1331,7 +1317,6 @@
               <div class="angle-panel-head">
                 <div>
                   <h4>{{ currentComparisonStageLabel }}</h4>
-                  <p>{{ completedAngleCount }} زاویه ثبت شده است؛ تکمیل همه زاویه‌ها الزامی نیست.</p>
                 </div>
                 <div class="angle-progress">
                   <span>{{ angleCompletionPercent }}%</span>
@@ -1350,15 +1335,15 @@
                 <button type="button" class="angle-settings-summary" @click="showAngleCommonSettings = !showAngleCommonSettings">
                   <span class="angle-settings-icon">⚙</span>
                   <span class="angle-settings-summary-text">
-                    <strong>تنظیمات مشترک عکس‌ها و ویدئوها</strong>
+                    <strong>تنظیمات</strong>
                     <small v-if="mediaUpload.services.length">
-                      {{ mediaUpload.services.length }} ناحیه انتخاب شده
-                      <template v-if="mediaUpload.no_usage_consent"> · عدم رضایت استفاده از تصاویر</template>
+                      {{ mediaUpload.services.length }} ناحیه
+                      <template v-if="mediaUpload.no_usage_consent"> · عدم رضایت</template>
                       <template v-if="mediaUpload.is_featured"> · برترین‌ها</template>
                     </small>
-                    <small v-else class="settings-needed">برای آپلود، تنظیمات را تکمیل کنید</small>
+                    <small v-else class="settings-needed">ناحیه انتخاب نشده</small>
                   </span>
-                  <span class="angle-settings-action">{{ showAngleCommonSettings ? 'بستن' : 'ویرایش تنظیمات' }}</span>
+                  <span class="angle-settings-action">{{ showAngleCommonSettings ? 'بستن' : 'ویرایش' }}</span>
                   <b :class="{ open: showAngleCommonSettings }">⌄</b>
                 </button>
 
@@ -1367,7 +1352,6 @@
                 <div class="angle-tags-head">
                   <div>
                     <strong>نواحی <b>*</b></strong>
-                    <small>برای جست‌وجو و مقایسه دقیق، حداقل یک خدمت را انتخاب کنید.</small>
                   </div>
                   <input v-model.trim="serviceTagSearch" type="search" placeholder="جست‌وجوی ناحیه...">
                 </div>
@@ -1384,10 +1368,8 @@
                 </section>
 
                 <section class="angle-common-meta angle-settings-block">
-                  <strong>اطلاعات مشترک همه فایل‌ها</strong>
-                  <small>این موارد را یک‌بار تنظیم کنید؛ برای تمام فایل‌های قبل، بعد و ویدئو ثبت می‌شوند.</small>
                   <div class="shared-meta-grid">
-                    <textarea v-model="mediaUpload.description" placeholder="توضیحات مشترک همه عکس‌ها"></textarea>
+                    <textarea v-model="mediaUpload.description" placeholder="توضیحات"></textarea>
                   </div>
                   <div class="angle-common-checks">
                     <label class="feature-check no-consent-check">
@@ -1401,7 +1383,7 @@
                   </div>
                 </section>
                 <button type="button" class="angle-settings-done" :disabled="!mediaUpload.services.length" @click="showAngleCommonSettings = false">
-                  اعمال و بستن تنظیمات
+                  اعمال
                 </button>
                 </div>
               </div>
@@ -1418,7 +1400,6 @@
                   >
                     <span class="angle-mini" :style="{ transform: `rotate(${angle.rotate}deg)` }"></span>
                     <strong>{{ angle.label }}</strong>
-                    <small>{{ angleHint(angle) }}</small>
                     <em>{{ mediaForAngle(angle.key) ? 'ثبت شده' : (currentComparisonStage === 'after' && angle.key === 'front' ? '! ضروری' : 'خالی') }}</em>
                   </button>
                 </div>
@@ -1426,21 +1407,10 @@
                 <div class="angle-stage-card">
                   <div class="angle-guide">
                     <div class="angle-guide-tabs">
-                      <button type="button" :class="{ active: angleGuideMode === 'person' }" @click="angleGuideMode = 'person'">نمای شخص</button>
-                      <button type="button" :class="{ active: angleGuideMode === 'top' }" @click="angleGuideMode = 'top'">نمای از بالا</button>
+                      <span class="angle-guide-tab-static">نمای از بالا</span>
                     </div>
                     <div class="face-orbit">
-                      <div v-if="angleGuideMode === 'person'" class="face-model" :style="{ transform: `rotateY(${activePhotoAngle.face}deg)` }">
-                        <span class="hair"></span>
-                        <span class="head"></span>
-                        <span class="ear left"></span>
-                        <span class="ear right"></span>
-                        <span class="eye left"></span>
-                        <span class="eye right"></span>
-                        <span class="nose"></span>
-                        <span class="mouth"></span>
-                      </div>
-                      <div v-else class="top-angle-guide">
+                      <div class="top-angle-guide">
                         <span class="camera-icon">▣</span>
                         <span class="camera-beam"></span>
                         <span class="head-top" :style="{ transform: `translate(-50%, -50%) rotate(${activePhotoAngle.rotate}deg)` }"></span>
@@ -1448,7 +1418,6 @@
                     </div>
                     <div class="angle-current">
                       <strong>{{ activePhotoAngle.label }}</strong>
-                      <span>{{ angleInstruction(activePhotoAngle) }}</span>
                     </div>
                   </div>
 
@@ -1469,9 +1438,7 @@
                     </template>
                     <template v-else>
                       <b>↑</b>
-                      <strong>آپلود عکس این زاویه</strong>
-                      <small>عکس «{{ activePhotoAngle.label }}» را رها کنید یا برای انتخاب فایل کلیک کنید</small>
-                      <small>JPG · PNG · WEBP · حداکثر ۵۰ مگابایت</small>
+                      <strong>آپلود</strong>
                     </template>
                   </label>
 
@@ -2024,7 +1991,6 @@ export default {
       selectedMediaFiles: [],
       selectedMediaFolderServices: [],
       activePhotoAngleKey: 'right_profile',
-      angleGuideMode: 'top',
       angleDragging: false,
       angleUploadLoading: false,
       anglePhotoAdjust: {
@@ -2230,6 +2196,10 @@ export default {
       if (current.folder_type === 'date' || this.mediaBreadcrumbs.length === 1) return 'date'
       if (current.folder_type === 'service' || this.mediaBreadcrumbs.length === 2) return 'service'
       return 'final'
+    },
+
+    canMediaGoBack() {
+      return this.mediaShowAll || this.mediaBreadcrumbs.length > 0 || !!this.currentMediaFolderId
     },
 
     canUploadInCurrentFolder() {
@@ -2584,7 +2554,6 @@ export default {
           key: 'visits',
           title: 'تعداد دفعات مراجعه',
           value: `${stats.totalVisits} مرتبه`,
-          hint: 'کل نوبت‌های ثبت‌شده',
           accent: '#2563eb',
           percent: this.statPercent(stats.totalVisits, Math.max(stats.totalVisits, 1))
         },
@@ -2592,7 +2561,6 @@ export default {
           key: 'paid',
           title: 'مبلغ پرداختی تا امروز',
           value: this.formatMoneyValue(stats.paidAmount),
-          hint: 'جمع مبلغ خدمات',
           accent: '#10b981',
           percent: this.statPercent(stats.paidAmount, Math.max(stats.paidAmount + this.totalDebtAmount(), 1))
         },
@@ -2600,7 +2568,6 @@ export default {
           key: 'referrals',
           title: 'تعداد معرفی‌ها',
           value: `${stats.referrals} نفر`,
-          hint: 'براساس ردیف‌های دارای معرف/پورسانت',
           accent: '#8b5cf6',
           percent: this.statPercent(stats.referrals, Math.max(stats.totalVisits, 1))
         },
@@ -2608,7 +2575,6 @@ export default {
           key: 'commission',
           title: 'پورسانت گرفته',
           value: this.formatMoneyValue(stats.commission),
-          hint: 'جمع امتیاز/پورسانت معرفی',
           accent: '#f59e0b',
           percent: this.statPercent(stats.commission, Math.max(stats.paidAmount, 1))
         },
@@ -2616,7 +2582,6 @@ export default {
           key: 'canceled',
           title: 'دفعات کنسلی',
           value: `${stats.canceled} بار`,
-          hint: `${this.formatPercent(stats.cancelRate)} از کل نوبت‌ها`,
           accent: '#ef4444',
           percent: this.statPercent(stats.canceled, Math.max(stats.totalVisits, 1))
         },
@@ -2624,7 +2589,6 @@ export default {
           key: 'lead',
           title: 'نرخ دیرکرد / فاصله نوبت',
           value: this.formatLeadTime(stats.avgLeadHours),
-          hint: 'میانگین فاصله ثبت تا زمان نوبت',
           accent: '#06b6d4',
           percent: this.statPercent(stats.avgLeadHours || 0, 72)
         },
@@ -2632,7 +2596,6 @@ export default {
           key: 'discount',
           title: 'میانگین تخفیف',
           value: this.formatPercent(stats.avgDiscount),
-          hint: 'درصد تخفیف نسبت به مبلغ اولیه',
           accent: '#ec4899',
           percent: this.statPercent(stats.avgDiscount, 100)
         }
@@ -3644,18 +3607,6 @@ export default {
         .sort((a, b) => new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0))[0] || null
     },
 
-    angleHint(angle = {}) {
-      if (!angle.degrees) return 'روبه‌روی دوربین'
-      return `${angle.degrees} درجه به ${angle.side}`
-    },
-
-    angleInstruction(angle = {}) {
-      if (!angle.degrees) return 'صورت کاملاً روبه‌روی دوربین و در مرکز کادر قرار بگیرد.'
-      const amount = angle.degrees === 90 ? 'کامل' : angle.degrees === 60 ? 'حدود دو‌سوم' : 'کمی'
-      const kind = angle.degrees === 90 ? 'نیم‌رخ' : 'سه‌رخ'
-      return `سر بیمار را ${amount} به سمت ${angle.side} بچرخانید تا ${kind} در کادر دیده شود.`
-    },
-
     selectAdjacentPhotoAngle(step) {
       const index = this.facePhotoAngles.findIndex(angle => angle.key === this.activePhotoAngleKey)
       const next = this.facePhotoAngles[index + step]
@@ -3980,10 +3931,15 @@ export default {
     },
 
     goMediaBack() {
+      if (!this.canMediaGoBack) return
+      // «مشاهده همه» یک صفحه جداست؛ اول از آن خارج شو، بعد به فولدر قبلی برو.
+      if (this.mediaShowAll) {
+        this.loadPatientMedia(this.currentMediaFolderId, false)
+        return
+      }
       const previous = this.mediaBreadcrumbs.length > 1
         ? this.mediaBreadcrumbs[this.mediaBreadcrumbs.length - 2].id
         : null
-      this.mediaShowAll = false
       this.loadPatientMedia(previous, false)
     },
 
@@ -8950,6 +8906,19 @@ input::-webkit-input-placeholder { color: currentColor; opacity: 0.6; }
   justify-content: center;
   gap: 16px;
   padding: 16px;
+}
+
+.angle-guide-tab-static {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #0f766e;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
 }
 
 .angle-guide-tabs {
