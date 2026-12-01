@@ -186,22 +186,6 @@
         </div>
       </div>
 
-      <div v-if="(featureEnabled('booking')) && canViewInternal('appointment_columns')" class="accordion">
-        <div class="accordion-header" @click="toggleAccordion('appointmentColumns')">
-          ستون‌های نوبت‌دهی
-        </div>
-
-        <div v-if="openAccordion === 'appointmentColumns'" class="accordion-body" v-lock-controls="!canEditInternal('appointment_columns')">
-          <div class="compact-checks">
-            <label><input type="checkbox" v-model="appointmentColumns.payment_method" /> <span>روش پرداخت</span></label>
-            <label><input type="checkbox" v-model="appointmentColumns.payment_account" /> <span>حساب واریز</span></label>
-            <label><input type="checkbox" v-model="appointmentColumns.payment_link" /> <span>لینک پرداخت</span></label>
-            <label><input type="checkbox" v-model="appointmentColumns.best_staff" /> <span>نمایش بهترین پرسنل ماه</span></label>
-            <label><input type="checkbox" v-model="appointmentColumns.photo_status" /> <span>نمایش وضعیت عکس قبل و عکس بعد</span></label>
-          </div>
-        </div>
-      </div>
-
       <div v-if="canViewInternal('birthday_sms')" class="accordion birthday-automation-accordion">
         <div class="accordion-header" @click="toggleAccordion('birthdaySmsAutomation')">
           پیامک تبریک تولد
@@ -255,7 +239,7 @@
       </div>
 
       <div v-if="(featureEnabled('patients')) && canViewInternal('wallet')" class="accordion wallet-settings-card">
-        <div class="accordion-header" @click="toggleAccordion('customerWallet')">کیف پول مشتری و پاداش معرف</div>
+        <div class="accordion-header" @click="toggleAccordion('customerWallet')">کیف پول مشتری</div>
         <div v-if="openAccordion === 'customerWallet'" class="accordion-body wallet-settings-body" v-lock-controls="!canEditInternal('wallet')">
           <header class="wallet-head">
             <div class="wallet-head-copy">
@@ -322,6 +306,10 @@
             فاصله هر نوبت
             <input v-model.number="clinicSchedule.interval_minutes" class="green-input" type="number" min="1" step="1" />
           </label>
+
+          <div class="compact-checks" style="margin-bottom:12px;">
+            <label><input type="checkbox" v-model="appointmentColumns.best_staff" /> <span>نمایش بهترین پرسنل ماه</span></label>
+          </div>
 
           <p class="schedule-days-hint">فعال یا غیرفعال کردن روز فقط از همین‌جا روی نوبت‌دهی آینده اثر می‌گذارد. نوبت‌های ثبت‌شده (گذشته و آینده) حذف نمی‌شوند؛ برای روز غیرفعال فقط نوبت جدید بسته می‌شود.</p>
           <div class="schedule-days-grid">
@@ -592,36 +580,6 @@
           </button>
         </section>
 
-        <section
-          v-for="group in serviceFinderPaymentGroups"
-          :key="group.key"
-          class="payment-option-card"
-        >
-          <header>
-            <span class="payment-option-icon service">{{ group.icon }}</span>
-            <div>
-              <h3>{{ group.title }}</h3>
-              <p>{{ group.description }}</p>
-            </div>
-          </header>
-
-          <div class="payment-option-list">
-            <div v-for="(row, index) in group.rows.value" :key="`${group.key}-${index}`" class="payment-option-row">
-              <span>{{ (index + 1).toLocaleString('fa-IR') }}</span>
-              <input v-model.trim="row.name" type="text" :placeholder="group.placeholder">
-              <button
-                type="button"
-                title="حذف"
-                :disabled="group.rows.value.length === 1"
-                @click="removePaymentOptionRow(group.rows.value, index)"
-              >×</button>
-            </div>
-          </div>
-
-          <button type="button" class="add-payment-option" @click="addPaymentOptionRow(group.rows.value)">
-            + افزودن {{ group.shortTitle }}
-          </button>
-        </section>
       </div>
 
       <div class="payment-settings-actions">

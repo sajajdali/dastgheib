@@ -1,15 +1,10 @@
 <template>
   <div class="rb" dir="rtl">
-    <!-- فیلتر گزارشات -->
+    <!-- انتخاب فیلدها -->
     <div class="rb-card rb-mb">
       <div class="rb-head" @click="filtersOpen = !filtersOpen">
-        <div class="rb-icon">⛃</div>
-        <div class="rb-title">فیلتر گزارشات</div>
-        <div class="rb-sub">انتخاب فیلدها و شرط‌های گزارش</div>
-        <div class="rb-headright">
-          <div class="rb-badge">{{ pd(cols.length) }} فیلد در نمایش</div>
-          <div class="rb-collapse">{{ filtersOpen ? 'بستن ⌃' : 'باز کردن ⌄' }}</div>
-        </div>
+        <div class="rb-collapse-arrow" aria-hidden="true">{{ filtersOpen ? '▼' : '◀' }}</div>
+        <div class="rb-title">انتخاب فیلدها</div>
       </div>
 
       <div v-if="filtersOpen && canCreateReports" class="rb-body">
@@ -80,13 +75,6 @@
     <!-- قالب‌های مستقل گزارش‌ساز -->
     <div class="rb-card rb-builder-card rb-mb">
       <div class="rb-builder-head">
-        <div class="rb-report-range-copy">
-          <div class="rb-icon">▤</div>
-          <div>
-            <div class="rb-title">گزارش‌ساز</div>
-            <div class="rb-sub">کلیک روی قالب فقط فیلترها را اعمال می‌کند؛ برای ویرایش و ذخیره، آیکون ویرایش را بزنید.</div>
-          </div>
-        </div>
         <div class="rb-builder-actions">
           <div
             v-if="editingDisplayLabel"
@@ -104,7 +92,7 @@
           </div>
           <div
             v-else-if="canCreateReports"
-            class="rb-btn rb-btn--dashed rb-push"
+            class="rb-btn rb-btn--dashed"
             role="button"
             tabindex="0"
             @click.stop="openSaveModal()"
@@ -127,7 +115,6 @@
              :class="{ 'rb-preset--on': isPresetChipActive(p), 'rb-preset--dirty': samePresetId(boundCustomPresetId, p.id) && isBoundCustomDirty }"
              @click="selectPreset(p)">
           <span>{{ p.label }}</span>
-          <span class="rb-presetcount">{{ pd(p.fields.length) }} فیلد</span>
           <button
             v-if="canCreateReports"
             type="button"
@@ -145,25 +132,7 @@
       </div>
     </div>
 
-    <!-- بازه زمانی اجباری گزارش -->
-    <div class="rb-card rb-report-range-card rb-mb">
-      <div class="rb-report-range-copy">
-        <div class="rb-icon">▦</div>
-        <div>
-          <div class="rb-title">بازه گزارش <span class="rb-required">اجباری</span></div>
-          <div class="rb-sub">{{ isPatientFileReport ? 'همهٔ پرونده‌ها نمایش داده می‌شوند؛ اطلاعات وابسته به نوبت فقط از این بازه محاسبه می‌شود.' : 'هر نوبت داخل این بازه یک ردیف جداگانه دارد.' }}</div>
-        </div>
-      </div>
-      <div class="rb-picker rb-report-range-picker" role="button" tabindex="0" @click="openReportDate" @keydown.enter.prevent="openReportDate">
-        <div class="rb-date-summary">
-          <span><small>از تاریخ</small>{{ fmt(reportDate.from) }}</span><i></i>
-          <span><small>تا تاریخ</small>{{ fmt(reportDate.to) }}</span>
-        </div>
-        <span class="rb-pickericon">▦</span>
-      </div>
-    </div>
-
-    <!-- نمونه گزارش -->
+    <!-- نتیجه گزارش -->
     <div ref="resultCard" class="rb-card rb-card--rel">
       <div v-if="assistantTitle" class="rb-assistant-banner">
         <span aria-hidden="true">✦</span>
@@ -171,19 +140,23 @@
         <button type="button" @click="editAssistantFilters">ویرایش فیلترها</button>
       </div>
       <div class="rb-reporthead">
-        <div class="rb-title">نمونه گزارش</div>
-        <div class="rb-sub">
-          {{ cols.length ? pd(totalRows) + ' رکورد · ' + pd(cols.length) + ' ستون' : 'بدون ستون' }}
-          · برای نهایی شدن و مشاهدهٔ گزارش، روی «ایجاد گزارش» بزنید
-        </div>
-        <div v-if="canExportReports" class="rb-btn rb-btn--teal rb-push" :style="{ opacity: busy || !reportId || !totalRows ? .6 : 1 }" @click="exportExcel">
-          <span v-if="busy === 'export'" class="rb-spin rb-spin--sm"></span>
-          <span v-else class="rb-dl">⤓</span>
-          <span>{{ busy === 'export' ? 'در حال آماده‌سازی…' : 'خروجی اکسل' }}</span>
-        </div>
-        <div class="rb-btn rb-btn--dark" :style="{ opacity: busy ? .6 : 1 }" @click="buildReport">
-          <span v-if="busy === 'build'" class="rb-spin rb-spin--sm"></span>
-          <span>{{ busy === 'build' ? 'در حال ساخت…' : 'ایجاد گزارش' }}</span>
+        <div class="rb-reporthead-tools">
+          <div class="rb-picker rb-report-range-picker" role="button" tabindex="0" @click="openReportDate" @keydown.enter.prevent="openReportDate">
+            <div class="rb-date-summary">
+              <span><small>از</small>{{ fmt(reportDate.from) }}</span><i></i>
+              <span><small>تا</small>{{ fmt(reportDate.to) }}</span>
+            </div>
+            <span class="rb-pickericon">▦</span>
+          </div>
+          <div v-if="canExportReports" class="rb-btn rb-btn--teal" :style="{ opacity: busy || !reportId || !totalRows ? .6 : 1 }" @click="exportExcel">
+            <span v-if="busy === 'export'" class="rb-spin rb-spin--sm"></span>
+            <span v-else class="rb-dl">⤓</span>
+            <span>{{ busy === 'export' ? 'در حال آماده‌سازی…' : 'خروجی اکسل' }}</span>
+          </div>
+          <div class="rb-btn rb-btn--dark" :style="{ opacity: busy ? .6 : 1 }" @click="buildReport">
+            <span v-if="busy === 'build'" class="rb-spin rb-spin--sm"></span>
+            <span>{{ busy === 'build' ? 'در حال ساخت…' : 'ایجاد گزارش' }}</span>
+          </div>
         </div>
       </div>
 
@@ -1761,9 +1734,9 @@ export default {
 .rb-nowrap { white-space: nowrap; }
 .rb-builder-card { padding: 20px 26px 22px; }
 .rb-builder-head { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; }
-.rb-report-range-card { padding: 18px 26px; display: flex; align-items: center; gap: 22px; }
-.rb-report-range-copy { display: flex; align-items: center; gap: 12px; min-width: 280px; }
-.rb-report-range-picker { max-width: 430px; margin-inline-start: auto; background: #F9FCFB; border-color: #CFE3DD; }
+.rb-report-range-picker { max-width: 430px; background: #F9FCFB; border-color: #CFE3DD; }
+.rb-reporthead-tools { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rb-reporthead-tools .rb-report-range-picker { min-width: min(100%, 280px); width: auto; }
 .rb-scope-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0 12px; border-bottom: 1px solid #EDF1F4; }
 .rb-card--rel { scroll-margin-top: 96px; }
 .rb-assistant-banner { display: flex; align-items: center; gap: 12px; margin: -4px 0 16px; padding: 12px 14px; border: 1px solid #CFE3DD; border-radius: 14px; background: linear-gradient(120deg, #EEF7F4, #F2F7FF); }
@@ -1789,6 +1762,7 @@ export default {
 .rb-badge { font-size: 12.5px; color: #0E6B5E; background: #E8F3F0; border-radius: 999px;
   padding: 5px 12px; font-weight: 600; white-space: nowrap; }
 .rb-collapse { font-size: 13px; color: #6B7784; white-space: nowrap; }
+.rb-collapse-arrow { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; background: #F3F6F8; color: #5A6675; font-size: 12px; font-weight: 900; line-height: 1; }
 .rb-body { border-top: 1px solid #EDF1F4; padding: 6px 26px 26px; }
 
 .rb-secrow { display: flex; align-items: center; gap: 10px; padding: 18px 0 4px; flex-wrap: wrap; }
@@ -1860,7 +1834,7 @@ export default {
   font-size: 12px; color: #5A6675; }
 .rb-dim { margin-inline-start: auto; color: #B6C0C9; font-size: 11px; }
 
-.rb-builder-actions { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.rb-builder-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .rb-builder-actions .rb-push { margin-inline-start: 0; }
 .rb-editing-chip { display: flex; align-items: center; gap: 8px; max-width: min(100%, 280px);
   padding: 7px 10px; border: 1px solid #CFE3DD; border-radius: 11px; background: #EAF6F3;

@@ -4,10 +4,9 @@
 <!-- Header -->
       <header class="header">
         <div class="title-wrap">
-          <div class="title">تماس‌ها و تبلیغات</div>
           <div class="top-actions" role="toolbar" aria-label="عملیات پیگیری">
-            <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
             <button v-if="can('followups.campaigns')" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
+            <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
             <button v-if="can('followups.archive.view')" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
             <button type="button" class="followup-action missed-action" :class="{ active: showMissedFollowups }" title="نمایش عدم پیگیری‌ها" aria-label="نمایش عدم پیگیری‌ها" @click.stop="showMissedFollowups = !showMissedFollowups; if (showMissedFollowups) showWaitingSlotList = false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><span>عدم پیگیری</span><b v-if="missedFollowups.length">{{ missedFollowups.length }}</b></button>
             <button type="button" class="followup-action waiting-slot-action" :class="{ active: showWaitingSlotList }" title="افراد در انتظار وقت" aria-label="در انتظار وقت" @click.stop="toggleWaitingSlotList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>در انتظار وقت</span><b v-if="waitingSlotItems.length">{{ waitingSlotItems.length }}</b></button>
@@ -7037,9 +7036,14 @@ export default {
 }
 
 .modal-content-grid {
-
+  display: grid;
   grid-template-columns: minmax(0, 1.8fr) minmax(320px, 0.9fr);
   gap: 18px;
+  min-width: 0;
+}
+
+.modal-content-grid:has(> .table-panel:only-child) {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .table-panel,
@@ -7878,9 +7882,9 @@ export default {
 .flwup-root{width:100%;max-width:100%;min-width:0;padding:clamp(12px,1.5vw,24px);overflow-x:hidden}
 .page-shell{width:100%;max-width:1600px;min-width:0}
 .header{margin-bottom:16px;padding:12px 14px;border:1px solid #e5eaf2;border-radius:16px;background:rgba(255,255,255,.82);box-shadow:0 7px 22px rgba(15,23,42,.05);backdrop-filter:blur(8px)}
-.title-wrap{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.title-wrap{min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:12px;flex-wrap:wrap}
 .title{flex:0 0 auto;font-size:20px;line-height:1.5;font-weight:1000;color:#172033;white-space:nowrap}
-.header .top-actions{min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:0}
+.header .top-actions{min-width:0;display:flex;align-items:center;justify-content:flex-start;gap:6px;flex-wrap:wrap;margin:0;width:100%}
 .followup-action{position:relative;height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid #dbe3ed;border-radius:10px;background:#fff;color:#475569;font-family:inherit;font-size:10px;font-weight:900;line-height:1;white-space:nowrap;cursor:pointer;box-shadow:none;transition:.16s ease}
 .followup-action:hover{border-color:#93c5fd;background:#f8fbff;color:#1d4ed8;transform:translateY(-1px)}
 .followup-action svg{width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -8021,6 +8025,31 @@ export default {
 }
 .campaign-table-modal .contacts-table{width:max-content!important;min-width:1660px!important}
 .campaign-table-modal .contacts-table{width:100%;min-width:1018px;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10px}
+.campaign-table-modal .report-customers-table{
+  width:max-content!important;
+  min-width:1382px!important;
+  table-layout:fixed!important;
+}
+.campaign-table-modal .report-customers-table th,
+.campaign-table-modal .report-customers-table td{
+  min-width:0;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  vertical-align:middle;
+}
+.campaign-table-modal .report-customers-table .th-content{
+  max-width:100%;
+}
+.campaign-table-modal .report-customers-table .report-readonly-cell{
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.campaign-table-modal .table-panel{
+  min-width:0;
+  overflow:hidden;
+}
 .campaign-table-modal .contacts-table thead th{height:42px;padding:0 4px;border-left:1px solid #edf1f5;border-bottom:1px solid #dbe3ed;background:#f8fafc;color:#475569;font-size:10px;font-weight:1000;line-height:1.35}
 .campaign-table-modal .contacts-table tbody tr{height:40px}
 .campaign-table-modal .contacts-table tbody tr.followup-highlight-row td{background:#fef08a!important;color:#713f12;box-shadow:inset 0 2px 0 #eab308,inset 0 -2px 0 #eab308}

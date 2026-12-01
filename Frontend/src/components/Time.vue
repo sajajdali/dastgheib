@@ -36,7 +36,7 @@
         :aria-label="allCollapsed ? 'باز کردن همه روزها' : 'بستن همه روزها'"
         @click.stop="toggleAllDays"
       >
-        <span :class="['arrow-all', { collapsed: allCollapsed }]">▼</span>
+        <span :class="['arrow-all', { collapsed: allCollapsed }]">{{ allCollapsed ? '◀' : '▼' }}</span>
       </button>
       <div class="appointment-search-wrap">
         <div class="appointment-search-cluster">
@@ -100,12 +100,12 @@
         <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg><span>فیلترها</span><i>⌄</i>
       </button>
       <div v-if="bookingFiltersOpen" class="booking-timeline-filters table-booking-filters" aria-label="فیلتر جدولی وقت‌دهی خدمات">
-        <label><span>بخش</span><select v-model="draftBookingRootSectionFilter" @change="onDraftBookingRootSectionChanged"><option value="">همه بخش‌ها</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label v-if="bookingSubsectionFilterOptions.length"><span>زیر‌بخش</span><select v-model="draftBookingServiceFilter" @change="onDraftBookingServiceFilterChanged"><option value="">همه زیر‌بخش‌ها</option><option v-for="section in bookingSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label v-if="bookingSecondSubsectionFilterOptions.length"><span>زیر‌بخش دوم</span><select v-model="draftBookingSecondSubsectionFilter" @change="onDraftBookingSecondSubsectionFilterChanged"><option value="">همه زیر‌بخش‌های دوم</option><option v-for="section in bookingSecondSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label v-if="bookingThirdSubsectionFilterOptions.length"><span>زیر‌بخش سوم</span><select v-model="draftBookingThirdSubsectionFilter" @change="onDraftBookingThirdSubsectionFilterChanged"><option value="">همه زیر‌بخش‌های سوم</option><option v-for="section in bookingThirdSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label><span>پزشک / اپراتور</span><select v-model="draftBookingResourceFilter"><option value="">همه منابع</option><option v-for="resource in bookingResourceFilterOptions" :key="resource.value" :value="resource.value">{{ resource.label }}</option></select></label>
-        <button type="button" class="booking-filter-apply" @click="applyBookingTimelineFilters">اعمال فیلتر</button>
+        <label><select v-model="draftBookingRootSectionFilter" aria-label="بخش" @change="onDraftBookingRootSectionChanged"><option value="">بخش</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label v-if="bookingSubsectionFilterOptions.length"><select v-model="draftBookingServiceFilter" aria-label="زیربخش" @change="onDraftBookingServiceFilterChanged"><option value="">زیربخش</option><option v-for="section in bookingSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label v-if="bookingSecondSubsectionFilterOptions.length"><select v-model="draftBookingSecondSubsectionFilter" aria-label="زیربخش دوم" @change="onDraftBookingSecondSubsectionFilterChanged"><option value="">زیربخش دوم</option><option v-for="section in bookingSecondSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label v-if="bookingThirdSubsectionFilterOptions.length"><select v-model="draftBookingThirdSubsectionFilter" aria-label="زیربخش سوم" @change="onDraftBookingThirdSubsectionFilterChanged"><option value="">زیربخش سوم</option><option v-for="section in bookingThirdSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label><select v-model="draftBookingResourceFilter" aria-label="پزشک / اپراتور"><option value="">پزشک / اپراتور</option><option v-for="resource in bookingResourceFilterOptions" :key="resource.value" :value="resource.value">{{ resource.label }}</option></select></label>
+        <button type="button" class="booking-filter-apply" title="اعمال فیلتر" aria-label="اعمال فیلتر" @click="applyBookingTimelineFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
         <button v-if="bookingTimelineFilterActive" type="button" class="booking-filter-clear" @click="clearBookingTimelineFilters">پاک کردن</button>
         <div class="booking-slot-filter">
           <button type="button" :class="{active: timelineSlotFilter === 'all'}" @click="timelineSlotFilter = 'all'">همه ساعت‌ها</button>
@@ -1204,12 +1204,12 @@
         <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg><span>فیلترها</span><i>⌄</i>
       </button>
       <div v-if="bookingFiltersOpen" class="booking-timeline-filters" aria-label="فیلتر وقت‌دهی خدمات">
-        <label><span>بخش</span><select v-model="draftBookingRootSectionFilter" :disabled="timelineScheduleLoading" @change="onDraftBookingRootSectionChanged"><option value="">همه بخش‌ها</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label v-if="bookingSubsectionFilterOptions.length"><span>زیر‌بخش</span><select v-model="draftBookingServiceFilter" :disabled="timelineScheduleLoading" @change="onDraftBookingServiceFilterChanged"><option value="">همه زیر‌بخش‌ها</option><option v-for="section in bookingSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label v-if="bookingSecondSubsectionFilterOptions.length"><span>زیر‌بخش دوم</span><select v-model="draftBookingSecondSubsectionFilter" :disabled="timelineScheduleLoading" @change="onDraftBookingSecondSubsectionFilterChanged"><option value="">همه زیر‌بخش‌های دوم</option><option v-for="section in bookingSecondSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label v-if="bookingThirdSubsectionFilterOptions.length"><span>زیر‌بخش سوم</span><select v-model="draftBookingThirdSubsectionFilter" :disabled="timelineScheduleLoading" @change="onDraftBookingThirdSubsectionFilterChanged"><option value="">همه زیر‌بخش‌های سوم</option><option v-for="section in bookingThirdSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
-        <label><span>پزشک / اپراتور</span><select v-model="draftBookingResourceFilter" :disabled="timelineScheduleLoading"><option value="">همه منابع</option><option v-for="resource in bookingResourceFilterOptions" :key="resource.value" :value="resource.value">{{ resource.label }}</option></select></label>
-        <button type="button" class="booking-filter-apply" :disabled="timelineScheduleLoading" @click="applyBookingTimelineFilters">{{ timelineScheduleLoading ? 'در حال اعمال…' : 'اعمال فیلتر' }}</button>
+        <label><select v-model="draftBookingRootSectionFilter" aria-label="بخش" :disabled="timelineScheduleLoading" @change="onDraftBookingRootSectionChanged"><option value="">بخش</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label v-if="bookingSubsectionFilterOptions.length"><select v-model="draftBookingServiceFilter" aria-label="زیربخش" :disabled="timelineScheduleLoading" @change="onDraftBookingServiceFilterChanged"><option value="">زیربخش</option><option v-for="section in bookingSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label v-if="bookingSecondSubsectionFilterOptions.length"><select v-model="draftBookingSecondSubsectionFilter" aria-label="زیربخش دوم" :disabled="timelineScheduleLoading" @change="onDraftBookingSecondSubsectionFilterChanged"><option value="">زیربخش دوم</option><option v-for="section in bookingSecondSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label v-if="bookingThirdSubsectionFilterOptions.length"><select v-model="draftBookingThirdSubsectionFilter" aria-label="زیربخش سوم" :disabled="timelineScheduleLoading" @change="onDraftBookingThirdSubsectionFilterChanged"><option value="">زیربخش سوم</option><option v-for="section in bookingThirdSubsectionFilterOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
+        <label><select v-model="draftBookingResourceFilter" aria-label="پزشک / اپراتور" :disabled="timelineScheduleLoading"><option value="">پزشک / اپراتور</option><option v-for="resource in bookingResourceFilterOptions" :key="resource.value" :value="resource.value">{{ resource.label }}</option></select></label>
+        <button type="button" class="booking-filter-apply" title="اعمال فیلتر" aria-label="اعمال فیلتر" :disabled="timelineScheduleLoading" @click="applyBookingTimelineFilters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
         <button v-if="bookingTimelineFilterActive" type="button" class="booking-filter-clear" :disabled="timelineScheduleLoading" @click="clearBookingTimelineFilters">پاک کردن</button>
         <div class="booking-slot-filter"><button type="button" :class="{active: timelineSlotFilter === 'all'}" @click="timelineSlotFilter = 'all'">همه ساعت‌ها</button><button type="button" :class="{active: timelineSlotFilter === 'empty'}" @click="timelineSlotFilter = 'empty'">خالی</button><button type="button" :class="{active: timelineSlotFilter === 'filled'}" @click="timelineSlotFilter = 'filled'">پر</button></div>
       </div>
@@ -1280,16 +1280,14 @@
           <span>{{ timelineDayDate(day) }}</span>
           <small v-if="isToday(day)">امروز</small>
           <small v-if="isBookingDayCapacityFull(day)" class="day-capacity-full">تکمیل ظرفیت</small>
-          <div class="timeline-day-actions">
-            <button
-              v-if="canCreateBookingOnDay(day) && can.has('appointments.timeline.create')"
-              type="button"
-              class="timeline-add-next-day-btn"
-              title="افزودن نوبت"
-              aria-label="افزودن نوبت"
-              @click.stop="openNewTimelineAppointment(day)"
-            >+</button>
-          </div>
+          <button
+            v-if="canCreateBookingOnDay(day) && can.has('appointments.timeline.create')"
+            type="button"
+            class="timeline-add-next-day-btn timeline-add-outside"
+            title="افزودن نوبت"
+            aria-label="افزودن نوبت"
+            @click.stop="openNewTimelineAppointment(day)"
+          >+</button>
         </aside>
 
         <div class="timeline-slots" :aria-label="`نوبت‌های ${day.dateLabel}`">
@@ -1338,7 +1336,6 @@
                   />
                 </div>
                 <strong title="باز کردن پرونده در صفحه جدید" data-keep-enabled @click.stop="openPatientProfileFromRow(row)">{{ timelinePatientName(row) }}</strong>
-                <em class="timeline-status-label">{{ row.status || 'نوبت ثبت‌شده' }}</em>
                 <span>{{ timelineServiceText(row) }}</span>
                 <small>{{ timelineCareTeam(row) }}</small>
               </div>
@@ -2020,9 +2017,16 @@
                 >
 
                   <div class="service-popup-header">
-
-                    <div class="service-popup-title">
-                      خدمات {{ activeServicePopupRow.lastname || 'بیمار' }}
+                    <div class="service-popup-patient-head">
+                      <PatientAvatar
+                        :src="activeServicePopupRow.profilePhotoUrl || activeServicePopupRow.profileThumbnailUrl"
+                        :patient="{ first_name: activeServicePopupRow.lastname || '' }"
+                        :level="activeServicePopupRow.customerLevel"
+                        :size="42"
+                      />
+                      <div class="service-popup-title">
+                        {{ activeServicePopupRow.lastname || 'بیمار' }}
+                      </div>
                     </div>
 
                     <div class="service-popup-primary-actions">
@@ -2034,7 +2038,6 @@
                         data-keep-enabled @click.stop="closeServicePopup"
                       >×</button>
                     </div>
-
                   </div>
 
                   <div class="referral-section patient-services-referral-actions">
@@ -2124,23 +2127,18 @@
                       v-for="(service, sIndex) in activeServicePopupRow.services"
                       :key="sIndex"
                     >
-                    <div class="service-item-toolbar">
-                      <strong>خدمت {{ (sIndex + 1).toLocaleString('fa-IR') }}</strong>
-                      <button
-                        v-if="activeServicePopupRow.services.length > 1 && !service.finalized"
-                        type="button"
-                        class="remove-service-btn"
-                        title="حذف خدمت"
-                        aria-label="حذف خدمت"
-                        @click.stop="removeService(activeServicePopupRow, sIndex)"
-                      >×</button>
-                    </div>
+                    <button
+                      v-if="activeServicePopupRow.services.length > 1 && !service.finalized"
+                      type="button"
+                      class="remove-service-btn service-card-remove"
+                      title="حذف خدمت"
+                      aria-label="حذف خدمت"
+                      @click.stop="removeService(activeServicePopupRow, sIndex)"
+                    >×</button>
                     <div class="service-lock-scope" v-lock-controls="Boolean(service.finalized)">
 
                       <div class="service-main-row">
                         <div class="service-choice-row">
-                          <span class="service-row-caption">مسیر خدمت</span>
-
                           <div class="service-path-selectors">
                             <Multiselect
                               :model-value="service.rootSectionId"
@@ -2153,7 +2151,7 @@
                               :allow-empty="true"
                               open-direction="below"
                               :max-height="180"
-                              placeholder="انتخاب بخش"
+                              placeholder="بخش"
                               select-label=""
                               selected-label=""
                               deselect-label=""
@@ -2209,8 +2207,8 @@
                                   v-if="level.value && !service.finalized"
                                   type="button"
                                   class="service-path-clear"
-                                  title="پاک کردن زیر‌بخش"
-                                  aria-label="پاک کردن زیر‌بخش"
+                                  title="پاک کردن زیربخش"
+                                  aria-label="پاک کردن زیربخش"
                                   @mousedown.prevent.stop="setServiceSectionLevel(service, activeServicePopupRow, level, null)"
                                 >×</button>
                               </template>
@@ -2234,7 +2232,7 @@
                               open-direction="below"
                               :max-height="180"
                               :disabled="!serviceCanChooseItem(service)"
-                              :placeholder="serviceCanChooseItem(service) ? 'جستجو و انتخاب خدمت' : 'مسیر زیر‌بخش را کامل کنید'"
+                              :placeholder="serviceCanChooseItem(service) ? 'خدمت' : 'زیربخش را کامل کنید'"
                               select-label=""
                               selected-label=""
                               deselect-label=""
@@ -2286,8 +2284,6 @@
                           </div>
                         </div>
                         <div class="service-details-row">
-                          <span class="service-row-caption">جزئیات همین خدمت</span>
-
                       <select
                         v-model="service.doctor"
                         class="service-select"
@@ -2296,7 +2292,7 @@
                       >
 
                         <option value="">
-                          انتخاب پزشک
+                          پزشک
                         </option>
 
                         <option
@@ -2316,7 +2312,7 @@
                       >
 
                         <option value="">
-                          انتخاب مشاور
+                          مشاور
                         </option>
 
                         <option
@@ -11864,8 +11860,8 @@ this.calculateFinalAmount(row)
     },
 
     serviceSectionLevelPlaceholder(level) {
-      if (Number(level?.depth || 0) === 0) return 'انتخاب زیر‌بخش';
-      return `انتخاب زیر‌بخش سطح ${(Number(level.depth) + 2).toLocaleString('fa-IR')}`;
+      if (Number(level?.depth || 0) === 0) return 'زیربخش';
+      return `زیربخش سطح ${(Number(level.depth) + 2).toLocaleString('fa-IR')}`;
     },
 
     serviceCanChooseItem(service) {
@@ -13408,9 +13404,11 @@ smsColor(val) {
 .booking-timeline-filters label { display:grid; gap:3px; color:#64748b; font-size:9px; font-weight:800; }
 .booking-timeline-filters select { width:155px; min-height:31px; padding:4px 8px; border:1px solid #dbe5f1; border-radius:8px; background:#f8fafc; color:#334155; font-family:inherit; font-size:10px; }
 .booking-filter-apply,.booking-filter-clear { min-height:31px; padding:0 11px; border-radius:8px; font-family:inherit; font-size:9px; font-weight:900; cursor:pointer; white-space:nowrap; }
-.booking-filter-apply { border:1px solid #2563eb; background:#2563eb; color:#fff; box-shadow:0 3px 8px rgba(37,99,235,.2); }
+.booking-filter-apply { width:31px; min-width:31px; padding:0; display:inline-grid; place-items:center; border:1px solid #2563eb; background:#2563eb; color:#fff; box-shadow:0 3px 8px rgba(37,99,235,.2); }
+.booking-filter-apply svg { width:14px; height:14px; display:block; fill:currentColor; }
 .booking-filter-clear { border:1px solid #cbd5e1; background:#fff; color:#64748b; }
 .booking-filter-apply:disabled,.booking-filter-clear:disabled { opacity:.58; cursor:wait; }
+.booking-timeline-filters > label > span { display:none; }
 .booking-slot-filter { display:flex; gap:2px; padding:2px; border-radius:8px; background:#eef2f7; }
 .booking-slot-filter button { min-height:27px; padding:0 8px; border:0; border-radius:6px; background:transparent; color:#64748b; font-family:inherit; font-size:9px; font-weight:900; cursor:pointer; }
 .booking-slot-filter button.active { background:#2563eb; color:#fff; box-shadow:0 3px 8px rgba(37,99,235,.22); }
@@ -13492,6 +13490,7 @@ smsColor(val) {
   border-left: 1px solid #e5e7eb;
   background: #fff;
   color: #111827;
+  overflow: visible;
 }
 
 .timeline-day-label strong {
@@ -13541,21 +13540,33 @@ smsColor(val) {
   color: #fff;
 }
 
-.timeline-day-actions .timeline-add-next-day-btn {
-  width: 31px;
-  min-width: 31px;
+.timeline-day-actions .timeline-add-next-day-btn,
+.timeline-add-outside {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
   padding: 0;
-  border-color: #86efac;
-  border-radius: 999px;
-  background: #dcfce7;
-  color: #15803d;
+  border: 0;
+  border-radius: 8px;
+  background: #e5e7eb;
+  color: #64748b;
   font-size: 18px;
   font-weight: 1000;
+  cursor: pointer;
 }
 
-.timeline-day-actions .timeline-add-next-day-btn:hover {
-  background: #22c55e;
-  color: #fff;
+.timeline-day-actions .timeline-add-next-day-btn:hover,
+.timeline-add-outside:hover {
+  background: #d1d5db;
+  color: #475569;
+}
+
+.timeline-add-outside {
+  position: absolute;
+  left: -14px;
+  bottom: 12px;
+  z-index: 6;
+  box-shadow: none;
 }
 
 .timeline-day-actions button svg,
@@ -13712,23 +13723,26 @@ smsColor(val) {
   top: -13px;
   right: 50%;
   transform: translateX(50%);
-  min-width: 58px;
-  height: 26px;
+  min-width: 64px;
+  height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 10px;
+  padding: 0 11px;
   border-radius: 6px 6px 3px 3px;
   background: #93c5fd;
   color: #1e3a8a;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 1000;
   box-shadow: none;
 }
 
 .timeline-card.is-empty .timeline-time-chip {
+  min-width: 70px;
+  height: 30px;
   background: #e2e8f0;
-  color: #94a3b8;
+  color: #64748b;
+  font-size: 13px;
   box-shadow: none;
 }
 
@@ -13853,16 +13867,17 @@ smsColor(val) {
 }
 
 .timeline-card-empty span {
-  width: 28px;
-  height: 28px;
+  width: auto;
+  height: auto;
   display: grid;
   place-items: center;
-  border: 1px solid #dbe3ed;
-  border-radius: 50%;
-  background: #f8fafc;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
   color: #94a3b8;
-  font-size: 19px;
+  font-size: 22px;
   font-weight: 900;
+  line-height: 1;
 }
 
 .timeline-card-empty strong {
@@ -15012,7 +15027,7 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
 }
 
 .arrow-all.collapsed {
-  transform: rotate(-90deg);
+  transform: none;
 }
 
 .table-container {
@@ -16042,6 +16057,13 @@ td.row-action-col {
   font-size:14px;
 }
 
+.service-popup-patient-head{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+}
+
 .service-popup-primary-actions{
   display:flex;
   align-items:center;
@@ -16110,7 +16132,29 @@ td.row-action-col {
   position: relative;
   z-index: 1;
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: 10px;
+  padding: 10px 10px 8px;
+  border: 1.5px solid #93c5fd;
+  border-radius: 12px;
+  background: #eff6ff;
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.08);
+}
+
+.service-item .service-card-remove {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 6;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: rgba(254, 226, 226, 0.95);
+  color: #dc2626;
+  font: 700 18px/1 inherit;
+  cursor: pointer;
 }
 
 .service-item-toolbar{
@@ -16124,20 +16168,10 @@ td.row-action-col {
   padding: 0 2px;
 }
 
-/* عنوان «خدمت N» sticky بماند، ولی زیر لیست مسیر (که به overlay منتقل می‌شود). */
-.service-popup-meta .service-item-toolbar{
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  margin: 0 0 6px;
-  padding: 4px 2px;
-  background: #fff;
-}
-.service-popup.is-path-dropdown-open .service-popup-meta .service-item-toolbar{
-  z-index: 1;
-}
-.service-popup-meta .service-item.service-item-finalized .service-item-toolbar{
-  background: #f0fdf4;
+.service-popup-meta .service-item .service-card-remove{
+  position: absolute;
+  top: 8px;
+  left: 8px;
 }
 
 .service-item-toolbar strong{
@@ -17651,14 +17685,14 @@ td.st-arrived select {
 .top-actions .collapse-all-btn:active,.top-actions .icon-sms-btn:active,.top-actions .icon-add-day-btn:active,.timeline-actions .icon-sms-btn:active,.timeline-actions .icon-add-day-btn:active{transform:translateY(0)!important;box-shadow:none!important}
 .top-actions .icon-add-day-btn::before,.timeline-actions .icon-add-day-btn::before{content:none!important}
 .appointment-timeline .timeline-card.is-empty,.appointment-timeline .timeline-add-card.is-empty{border-color:#cbd5e1!important;background:#e5e7eb!important;color:#64748b!important;box-shadow:none!important}
-.appointment-timeline .timeline-card.is-empty .timeline-card-empty span,.appointment-timeline .timeline-add-card.is-empty .timeline-card-empty span{background:#cbd5e1!important;color:#475569!important}
+.appointment-timeline .timeline-card.is-empty .timeline-card-empty span,.appointment-timeline .timeline-add-card.is-empty .timeline-card-empty span,.appointment-timeline .timeline-card-empty span{border:0!important;border-radius:0!important;background:transparent!important;color:#64748b!important;width:auto!important;height:auto!important;box-shadow:none!important}
 .filter-btn{color:#111827!important}
 .time-profile-overlay{position:fixed;inset:0;z-index:1000004;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);direction:rtl}.time-profile-modal{width:min(860px,96vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.72);border-radius:22px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34)}.time-profile-modal>header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border-bottom:1px solid #e2e8f0;background:#f8fafc}.time-profile-head{min-width:0;display:flex;align-items:center;gap:12px}.time-profile-head div{min-width:0}.time-profile-head small{color:#2563eb;font-size:10px;font-weight:1000}.time-profile-head h3{margin:3px 0;color:#0f172a;font-size:20px}.time-profile-head p{margin:0;color:#64748b;font-size:11px;font-weight:800}.time-profile-modal>header>button{width:36px;height:36px;border:0;border-radius:11px;background:#e2e8f0;color:#475569;font-size:22px;cursor:pointer}.time-profile-loading,.time-profile-error,.time-profile-empty{min-height:170px;display:grid;place-items:center;gap:8px;color:#64748b;font-size:13px;font-weight:900}.time-profile-error{color:#b91c1c}.time-profile-body{display:grid;gap:14px;padding:16px 18px;overflow:auto}.time-profile-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.time-profile-stats article{padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.time-profile-stats article.danger{border-color:#fecaca;background:#fff7f7}.time-profile-stats span,.time-profile-notes span{display:block;margin-bottom:5px;color:#64748b;font-size:10px;font-weight:1000}.time-profile-stats strong{color:#0f172a;font-size:16px}.time-profile-stats .danger strong{color:#dc2626}.time-profile-notes{display:grid;grid-template-columns:1fr 1fr;gap:10px}.time-profile-notes article{padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#fff}.time-profile-notes p{margin:0;color:#334155;font-size:12px;line-height:1.9;white-space:pre-wrap}.time-profile-history{display:grid;gap:10px}.time-profile-history>div:first-child{display:flex;align-items:center;justify-content:space-between}.time-profile-history h4{margin:0;color:#0f172a;font-size:15px}.time-profile-history>div:first-child span{color:#64748b;font-size:11px;font-weight:900}.time-profile-history table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;border:1px solid #e2e8f0;border-radius:14px;font-size:11px}.time-profile-history th,.time-profile-history td{padding:9px 10px;border-bottom:1px solid #e2e8f0;text-align:center}.time-profile-history th{background:#f8fafc;color:#475569;font-weight:1000}.time-profile-history td{color:#334155}.time-profile-history tr:last-child td{border-bottom:0}.time-profile-more{height:38px;justify-self:center;padding:0 18px;border:1px solid #bfdbfe;border-radius:11px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:11px;font-weight:1000;cursor:pointer}.time-profile-more:disabled{opacity:.6;cursor:wait}@media(max-width:700px){.time-profile-stats,.time-profile-notes{grid-template-columns:1fr}.time-profile-history{overflow:auto}.time-profile-history table{min-width:640px}}
 .time-profile-modal{width:min(1040px,96vw)}
 .time-profile-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}.time-profile-section-head h4{margin:0;color:#0f172a;font-size:15px}.time-profile-section-head span{color:#64748b;font-size:10px;font-weight:800}.time-profile-details{padding:14px;border:1px solid #e2e8f0;border-radius:15px;background:#fff}.time-profile-details-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.time-profile-details-grid article{min-width:0;padding:9px 10px;border:1px solid #edf2f7;border-radius:10px;background:#f8fafc}.time-profile-details-grid span{display:block;margin-bottom:4px;color:#64748b;font-size:9px;font-weight:900}.time-profile-details-grid strong{display:block;overflow:hidden;color:#334155;font-size:11px;font-weight:900;line-height:1.7;text-overflow:ellipsis;white-space:nowrap}.time-profile-details-grid article:has(span:first-child:last-child){display:none}.time-profile-media{padding:14px;border:1px solid #e2e8f0;border-radius:15px;background:#fff}.time-profile-photo-list{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.time-profile-photo-list a{display:block;aspect-ratio:1;overflow:hidden;border:1px solid #e2e8f0;border-radius:10px;background:#f1f5f9}.time-profile-photo-list img,.time-profile-photo-list .loading-image{width:100%;height:100%;object-fit:cover;transition:transform .18s ease}.time-profile-photo-list .loading-image{object-fit:unset;display:grid}.time-profile-photo-list a:hover img,.time-profile-photo-list a:hover .loading-image img{transform:scale(1.06)}@media(max-width:700px){.time-profile-details-grid{grid-template-columns:1fr 1fr}.time-profile-photo-list{grid-template-columns:repeat(3,minmax(0,1fr))}.time-profile-details-grid strong{white-space:normal}.time-profile-modal{width:min(100%,96vw)}}
 .time-profile-history{overflow:auto}.time-profile-history table{min-width:960px}
 .financial-debt-payment{width:100%;display:grid;gap:3px;margin:0 0 13px;padding:12px 14px;border:1px solid #86efac;border-radius:14px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);color:#166534;font-family:inherit;text-align:right;font-size:13px;font-weight:1000;cursor:pointer}.financial-debt-payment small{color:#15803d;font-size:10px;font-weight:800}.financial-debt-payment:disabled{opacity:.55;cursor:wait}
-.service-main-row{display:grid!important;gap:0!important;overflow:visible;padding:10px;border:1px solid #bfdbfe;border-radius:12px;background:#f8fbff}.service-choice-row{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);align-items:center;gap:10px;width:100%;min-width:0;padding:24px 0 10px;border:0;border-radius:0;background:transparent}.service-choice-row:has(.multiselect--active){z-index:30}.service-details-row{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:24px 0 10px;border:0;border-top:1px dashed #cbd5e1;border-radius:0;background:transparent}.service-row-caption{position:absolute;top:6px;right:1px;color:#2563eb;font-size:10px;font-weight:1000}.service-details-row .service-row-caption{color:#64748b}.service-choice-row .service-multiselect{min-width:0!important;width:100%!important;max-width:100%!important}.service-choice-row .service-root-multiselect{grid-column:1;grid-row:1}.service-choice-row .service-subsection-multiselect{grid-column:1;grid-row:1}.service-choice-row .service-name-multiselect{grid-column:2;grid-row:1}.service-choice-row .service-tags-multiselect{grid-column:1/-1;grid-row:2;width:min(520px,100%)!important;justify-self:start}.service-choice-row .multiselect__content-wrapper{z-index:40}.service-tags-multiselect .multiselect__tags{min-height:40px!important;padding:5px 34px 5px 8px!important;overflow:hidden!important}.service-tags-multiselect .multiselect__tag{max-width:190px!important;margin:2px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}.service-tags-multiselect .multiselect__tag-icon{cursor:pointer!important}.service-tags-multiselect .multiselect__option--selected{display:none!important}.service-tags-multiselect .multiselect__content-wrapper{width:100%!important;max-height:210px!important;overflow:auto!important;border:1px solid #cbd5e1!important;border-radius:9px!important;background:#fff!important;box-shadow:0 12px 28px rgba(15,23,42,.16)!important}.service-tags-multiselect .multiselect__option{min-height:36px!important;padding:8px 11px!important;color:#334155!important;font-size:11px!important;font-weight:800!important}.service-tags-multiselect .multiselect__option--highlight{background:#eff6ff!important;color:#1d4ed8!important}.service-details-row .service-select{flex:0 1 135px;min-width:112px}.service-price-chip{flex-basis:126px;min-width:126px;max-width:126px}@media(max-width:900px){.service-choice-row{grid-template-columns:1fr 1fr}.service-choice-row .service-root-multiselect,.service-choice-row .service-subsection-multiselect,.service-choice-row .service-name-multiselect{grid-row:auto;grid-column:auto}.service-choice-row .service-name-multiselect,.service-choice-row .service-tags-multiselect{grid-column:1/-1}.service-choice-row .service-tags-multiselect{grid-row:auto;width:100%!important}}
+.service-main-row{display:grid!important;gap:0!important;overflow:visible;padding:8px;border:1px solid #93c5fd;border-radius:10px;background:#f8fbff}.service-choice-row{position:relative;z-index:1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);align-items:center;gap:10px;width:100%;min-width:0;padding:10px 0;border:0;border-radius:0;background:transparent}.service-choice-row:has(.multiselect--active){z-index:30}.service-details-row{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 0;border:0;border-top:1px dashed #cbd5e1;border-radius:0;background:transparent}.service-row-caption{display:none}.service-details-row .service-row-caption{display:none}.service-choice-row .service-multiselect{min-width:0!important;width:100%!important;max-width:100%!important}.service-choice-row .service-root-multiselect{grid-column:1;grid-row:1}.service-choice-row .service-subsection-multiselect{grid-column:1;grid-row:1}.service-choice-row .service-name-multiselect{grid-column:2;grid-row:1}.service-choice-row .service-tags-multiselect{grid-column:1/-1;grid-row:2;width:min(520px,100%)!important;justify-self:start}.service-choice-row .multiselect__content-wrapper{z-index:40}.service-tags-multiselect .multiselect__tags{min-height:40px!important;padding:5px 34px 5px 8px!important;overflow:hidden!important}.service-tags-multiselect .multiselect__tag{max-width:190px!important;margin:2px!important;overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important}.service-tags-multiselect .multiselect__tag-icon{cursor:pointer!important}.service-tags-multiselect .multiselect__option--selected{display:none!important}.service-tags-multiselect .multiselect__content-wrapper{width:100%!important;max-height:210px!important;overflow:auto!important;border:1px solid #cbd5e1!important;border-radius:9px!important;background:#fff!important;box-shadow:0 12px 28px rgba(15,23,42,.16)!important}.service-tags-multiselect .multiselect__option{min-height:36px!important;padding:8px 11px!important;color:#334155!important;font-size:11px!important;font-weight:800!important}.service-tags-multiselect .multiselect__option--highlight{background:#eff6ff!important;color:#1d4ed8!important}.service-details-row .service-select{flex:0 1 135px;min-width:112px}.service-price-chip{flex-basis:126px;min-width:126px;max-width:126px}@media(max-width:900px){.service-choice-row{grid-template-columns:1fr 1fr}.service-choice-row .service-root-multiselect,.service-choice-row .service-subsection-multiselect,.service-choice-row .service-name-multiselect{grid-row:auto;grid-column:auto}.service-choice-row .service-name-multiselect,.service-choice-row .service-tags-multiselect{grid-column:1/-1}.service-choice-row .service-tags-multiselect{grid-row:auto;width:100%!important}}
 
 .amount-card-only.amount-debtors-only{border-color:#fecaca;background:#fff7f7;color:#b91c1c}.amount-card-only.amount-debtors-only input{accent-color:#dc2626}
 

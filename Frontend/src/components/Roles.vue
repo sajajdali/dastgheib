@@ -2,10 +2,6 @@
   <section class="roles-page" :class="{ embedded }" dir="rtl">
     <header class="roles-header">
       <button v-if="canEdit" class="primary-btn" type="button" @click="startCreateRole">+ نقش جدید</button>
-      <div>
-        <h1>مدیریت نقش‌ها</h1>
-        <p>نقش‌ها، سطح دسترسی هر نقش و کاربران متصل را مدیریت کنید.</p>
-      </div>
     </header>
 
     <div v-if="loading" class="roles-loading">
@@ -17,17 +13,26 @@
       <div class="roles-layout">
         <aside class="role-list panel">
           <div class="panel-title">نقش‌های سیستم</div>
-          <button
+          <div
             v-for="role in roles"
             :key="role.id"
-            type="button"
             class="role-list-item"
             :class="{ active: draft.id === role.id }"
-            @click="selectRole(role)"
           >
-            <span>{{ role.name }}</span>
-            <small>{{ role.users_count }} کاربر</small>
-          </button>
+            <button type="button" class="role-list-select" @click="selectRole(role)">
+              <span>{{ role.name }}</span>
+              <small>{{ role.users_count }} کاربر</small>
+            </button>
+            <button
+              v-if="canEdit"
+              type="button"
+              class="role-list-delete"
+              title="حذف نقش"
+              aria-label="حذف نقش"
+              :disabled="role.protected || role.users_count > 0"
+              @click.stop="removeListedRole(role)"
+            >🗑</button>
+          </div>
           <div v-if="!roles.length" class="empty-state">هنوز نقشی تعریف نشده است.</div>
         </aside>
 
@@ -280,10 +285,11 @@ async function saveRole() {
   }
 }
 
-async function removeRole() {
+async function deleteRoleById(role) {
+  if (!role?.id || role.protected || role.users_count > 0) return;
   const result = await Swal.fire({
     icon: "warning",
-    title: `حذف نقش «${draft.value.name}»؟`,
+    title: `حذف نقش «${role.name}»؟`,
     text: "این عملیات قابل بازگشت نیست.",
     showCancelButton: true,
     confirmButtonText: "حذف",
@@ -291,12 +297,26 @@ async function removeRole() {
   });
   if (!result.isConfirmed) return;
   try {
-    await axios.delete(`${API_URL}/roles/${draft.value.id}`);
-    await loadData();
+    await axios.delete(`${API_URL}/roles/${role.id}`);
+    await loadData(draft.value.id === role.id ? null : draft.value.id);
     Swal.fire({ icon: "success", title: "نقش حذف شد", timer: 1200, showConfirmButton: false });
   } catch (error) {
     Swal.fire({ icon: "error", title: "خطا", text: errorMessage(error, "حذف نقش انجام نشد.") });
   }
+}
+
+async function removeRole() {
+  if (!draft.value.id) return;
+  await deleteRoleById({
+    id: draft.value.id,
+    name: draft.value.name,
+    protected: draft.value.protected,
+    users_count: draft.value.users_count,
+  });
+}
+
+async function removeListedRole(role) {
+  await deleteRoleById(role);
 }
 
 onMounted(() => loadData());
@@ -307,15 +327,18 @@ onMounted(() => loadData());
 .roles-page.embedded { min-height:auto; padding:0; background:transparent; }
 .roles-header,.editor-head,.permissions-title { display:flex; align-items:center; justify-content:space-between; gap:16px; }
 .roles-header { margin-bottom:22px; }
-.roles-header h1 { margin:0 0 5px; font-size:24px; }
-.roles-header p,.section-help { margin:0; color:#6b7280; }
+.section-help { margin:0; color:#6b7280; }
 .roles-layout { display:grid; grid-template-columns:minmax(210px,260px) minmax(0,1fr); gap:18px; align-items:start; }
 .panel { border:1px solid #e5e7eb; border-radius:18px; background:#fff; box-shadow:0 10px 30px rgba(31,41,55,.06); }
 .role-list,.role-editor { padding:18px; }
 .panel-title { font-size:17px; font-weight:800; margin-bottom:14px; }
-.role-list-item { width:100%; display:flex; justify-content:space-between; align-items:center; border:0; border-radius:12px; padding:11px 12px; margin-bottom:7px; background:#f8fafc; color:#374151; font-family:inherit; cursor:pointer; }
-.role-list-item small { color:#94a3b8; }
+.role-list-item { width:100%; display:flex; align-items:center; gap:6px; margin-bottom:7px; border-radius:12px; background:#f8fafc; color:#374151; }
 .role-list-item.active { background:#eaf2ff; color:#1769d2; }
+.role-list-select { flex:1; min-width:0; display:flex; justify-content:space-between; align-items:center; border:0; border-radius:12px; padding:11px 12px; background:transparent; color:inherit; font-family:inherit; cursor:pointer; }
+.role-list-select small { color:#94a3b8; }
+.role-list-delete { width:30px; height:30px; flex:0 0 30px; display:grid; place-items:center; margin-left:6px; border:0; border-radius:8px; background:transparent; color:#94a3b8; font-size:13px; cursor:pointer; }
+.role-list-delete:hover:not(:disabled) { background:#fee2e2; color:#dc2626; }
+.role-list-delete:disabled { opacity:.35; cursor:not-allowed; }
 .field-label { display:block; margin:18px 0 7px; font-weight:700; }
 .text-input { width:100%; border:1px solid #d7dee8; border-radius:11px; padding:11px 13px; font-family:inherit; outline:none; }
 .text-input:focus { border-color:#3b82f6; box-shadow:0 0 0 3px rgba(59,130,246,.12); }
@@ -412,6 +435,10 @@ html #app.dark .roles-page .role-list-item {
   background: #22252d !important;
   color: #e8eaed !important;
 }
+html body.dark .roles-page .role-list-select,
+html #app.dark .roles-page .role-list-select {
+  color: inherit !important;
+}
 html body.dark .roles-page .role-list-item:hover,
 html #app.dark .roles-page .role-list-item:hover {
   background: #2a2f3a !important;
@@ -420,6 +447,10 @@ html body.dark .roles-page .role-list-item.active,
 html #app.dark .roles-page .role-list-item.active {
   background: #2a3a52 !important;
   color: #93c5fd !important;
+}
+html body.dark .roles-page .role-list-delete,
+html #app.dark .roles-page .role-list-delete {
+  color: #9aa0a6 !important;
 }
 html body.dark .roles-page .text-input,
 html #app.dark .roles-page .text-input {
