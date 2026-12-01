@@ -3071,6 +3071,9 @@ export default {
 
       allCollapsed: false,
       activeServicePopup: null,
+      // شناسهٔ نوبتِ پنجرهٔ خدمات؛ وقتی جدول دوباره ساخته می‌شود (رفرش، رویداد همزمان، تعارض نسخه)
+      // ردیف‌ها شناسهٔ داخلی تازه می‌گیرند و پنجره باید با همین شناسه دوباره ردیف را پیدا کند.
+      activeServicePopupAppointmentId: null,
       activeRowActionMenu: null,
       automaticSmsModalRow: null,
       automaticSmsSavingIds: [],
@@ -3416,6 +3419,12 @@ export default {
       if (id == null) return null;
       for (const day of this.days || []) {
         const row = (day.rows || []).find(item => item?._rowId === id);
+        if (row) return row;
+      }
+      const appointmentId = Number(this.activeServicePopupAppointmentId || 0);
+      if (!appointmentId) return null;
+      for (const day of this.days || []) {
+        const row = (day.rows || []).find(item => Number(item?.appointmentId) === appointmentId);
         if (row) return row;
       }
       return null;
@@ -4299,6 +4308,8 @@ export default {
         // The same appointment already has local edits. A realtime update
         // must not add another card with its ID beside that draft.
       } else if (target && !targetHasDraft) {
+        // همان شناسهٔ ردیف حفظ می‌شود تا پنجرهٔ باز (خدمات، منوی ردیف، هایلایت) بسته نشود.
+        serverRow._rowId = target._rowId;
         day.rows.splice(targetIndex, 1, serverRow);
         appliedServerRow = true;
       } else if (target && this.saveInProgress && !target.appointmentId) {
@@ -10794,6 +10805,7 @@ this.calculateFinalAmount(row)
     closeAllPopupsAndFilters() {
       this.clearServicePathDropdownPin();
       this.activeServicePopup = null;
+      this.activeServicePopupAppointmentId = null;
       this.activeServiceTagPicker = null;
       this.activeRowActionMenu = null;
       this.monthlyFinancialSummaryOpen = false;
@@ -12271,6 +12283,7 @@ this.calculateFinalAmount(row)
       }
       if (this.activeServicePopup === row._rowId) {
         this.activeServicePopup = null;
+        this.activeServicePopupAppointmentId = null;
       }
       this.saveData();
     },
@@ -12804,6 +12817,7 @@ smsColor(val) {
       this.activeServicePopup = shouldOpen ? id : null;
       if (shouldOpen) {
         const row = this.days.flatMap(day => day.rows || []).find(item => item._rowId === id);
+        this.activeServicePopupAppointmentId = row?.appointmentId || null;
         // موجودی معرف ممکن است از آخرین باز شدن پنل تغییر کرده باشد.
         if (row?.referrerPhone) this.lookupReferrer(this.canonicalReferrerPhone(row.referrerPhone), true);
       }
@@ -12899,6 +12913,7 @@ smsColor(val) {
     closeServicePopup() {
       this.clearServicePathDropdownPin();
       this.activeServicePopup = null;
+      this.activeServicePopupAppointmentId = null;
       this.activeServiceTagPicker = null;
       this.unlockServicePopupScroll();
     },
@@ -13167,6 +13182,19 @@ smsColor(val) {
   },
 
   watch: {
+    // پنجرهٔ خدمات همراه ردیفش می‌ماند: شناسهٔ نوبت (بعد از اولین ذخیره) و شناسهٔ ردیفِ تازه را نگه می‌دارد.
+    activeServicePopupRow(row) {
+      if (!row) {
+        if (this.activeServicePopup == null) this.activeServicePopupAppointmentId = null;
+        return;
+      }
+      if (row.appointmentId) this.activeServicePopupAppointmentId = row.appointmentId;
+      if (row._rowId !== this.activeServicePopup) this.activeServicePopup = row._rowId;
+    },
+    // نوبت تازه: پنجره قبل از اولین ذخیره باز شده و شناسهٔ نوبت بعد از ذخیره روی همان ردیف می‌نشیند.
+    'activeServicePopupRow.appointmentId'(appointmentId) {
+      if (appointmentId && this.activeServicePopup != null) this.activeServicePopupAppointmentId = appointmentId;
+    },
     // هر مسیری (درخواست باز کردن نما، جست‌وجو و...) که به نمای غیرمجاز برسد به نمای مجاز برمی‌گردد.
     appointmentView(view) {
       if (view === 'table' && !this.canUseTableView && this.canUseTimelineView) this.$nextTick(() => this.switchAppointmentView('timeline'));

@@ -1,6 +1,22 @@
 <template>
   <div class="menu" :class="{ 'menu-unpinned': currentPage === 'Vaghtdahi' }">
     <ul class="menu-items">
+      <!-- چراغ اتصال اینترنت؛ پیش از «پرونده» -->
+      <li
+        class="connection-lamp"
+        :class="`is-${connectionStatus}`"
+        role="status"
+        aria-live="polite"
+        :title="`${connectionLabelText} — برای بررسی دوباره کلیک کنید`"
+        @click="$emit('check-connection')"
+      >
+        <span class="connection-lamp-bulb" aria-hidden="true"><i></i></span>
+        <span v-if="connectionStatus === 'offline' || connectionStatus === 'server'" class="connection-lamp-copy">
+          <b>{{ connectionShortLabel }}</b>
+          <small>{{ connectionHint }}</small>
+        </span>
+      </li>
+
       <!-- آیتم‌ها -->
       <li
         v-for="item in primaryItems"
@@ -82,6 +98,7 @@
 <script>
 import { canOpenPage } from '../utils/access'
 import { subscribeAppointmentNoteChanges } from '../services/presence'
+import { connectionText } from '../utils/connectionStatus'
 
 const API = '/api'
 const INVENTORY_ZERO_NOTIFICATIONS_KEY = 'inventory_zero_stock_notifs_v1'
@@ -107,8 +124,14 @@ export default {
     enabledFeatures: {
       type: Array,
       default: null
+    },
+    connectionStatus: {
+      type: String,
+      default: 'checking'
     }
   },
+
+  emits: ['select', 'close-all', 'check-connection'],
 
   data() {
     return {
@@ -144,7 +167,22 @@ export default {
     }
   },
 
+  watch: {
+    connectionStatus() {
+      this.measurePrimaryCapacity()
+    }
+  },
+
   computed: {
+    connectionLabelText() {
+      return connectionText(this.connectionStatus)
+    },
+    connectionShortLabel() {
+      return { online: 'آنلاین', offline: 'اینترنت قطع', server: 'سرور قطع', checking: 'بررسی…' }[this.connectionStatus] || 'نامشخص'
+    },
+    connectionHint() {
+      return { online: 'ذخیره فعال است', offline: 'چیزی ذخیره نمی‌شود', server: 'ذخیره ممکن نیست', checking: 'لحظه‌ای صبر کنید' }[this.connectionStatus] || ''
+    },
     isClinicManager() {
       const allowed = ['مدیر کل', 'مدیر سیستم', 'super admin', 'super-admin']
       return this.roles.some(role => allowed.includes(String(role).trim().toLowerCase()))
@@ -301,7 +339,10 @@ export default {
     measurePrimaryCapacity() {
       const width = this.$el?.clientWidth || window.innerWidth
       const itemWidth = width < 520 ? 74 : 86
-      const capacity = Math.floor((width - 60) / itemWidth)
+      // چراغ اتصال در حالت وصل فقط ~۵۰px جا می‌گیرد؛ متن قطعی فقط موقع قطع اضافه می‌شود.
+      const lampHasText = ['offline', 'server'].includes(this.connectionStatus)
+      const lampWidth = lampHasText ? (width < 768 ? 120 : 160) : 50
+      const capacity = Math.floor((width - 60 - lampWidth) / itemWidth)
       this.primaryCapacity = Math.max(2, Math.min(8, capacity))
     },
     closeOverflowOnOutsidePointer(event) {
@@ -1236,8 +1277,91 @@ export default {
   stroke-linejoin: round;
 }
 
+
+/* چراغ اتصال: بزرگ، کنار «پرونده»، سبز = وصل، قرمز چشمک‌زن = قطع، نارنجی = سرور/در حال بررسی */
+.connection-lamp {
+  --lamp: #16a34a;
+  --lamp-soft: rgba(22, 163, 74, .14);
+  --lamp-glow: rgba(22, 163, 74, .55);
+  flex: 0 0 auto;
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 8px;
+  margin-left: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--lamp);
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: background-color 220ms ease, border-color 220ms ease, transform 180ms ease;
+}
+.connection-lamp:hover .connection-lamp-bulb { transform: scale(1.08); }
+.connection-lamp-bulb {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  display: grid;
+  place-items: center;
+}
+.connection-lamp-bulb::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  background: var(--lamp-glow);
+  filter: blur(6px);
+  opacity: .75;
+}
+.connection-lamp-bulb i {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff 0 12%, var(--lamp) 45%);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--lamp) 45%, transparent), 0 0 14px var(--lamp-glow);
+}
+.connection-lamp-copy {
+  display: grid;
+  gap: 1px;
+  line-height: 1.25;
+  text-align: right;
+}
+.connection-lamp-copy b { font-size: 12px; font-weight: 900; }
+.connection-lamp-copy small { font-size: 9px; font-weight: 700; opacity: .8; }
+.connection-lamp.is-offline {
+  --lamp: #dc2626;
+  --lamp-soft: rgba(220, 38, 38, .12);
+  --lamp-glow: rgba(220, 38, 38, .7);
+}
+.connection-lamp.is-offline .connection-lamp-bulb { animation: connectionLampPulse 1.2s ease-in-out infinite; }
+.connection-lamp.is-server,
+.connection-lamp.is-checking {
+  --lamp: #d97706;
+  --lamp-soft: rgba(245, 158, 11, .13);
+  --lamp-glow: rgba(245, 158, 11, .6);
+}
+.connection-lamp.is-checking .connection-lamp-bulb { animation: connectionLampPulse 1.8s ease-in-out infinite; }
+/* وقتی وصل است فقط خود چراغ دیده می‌شود. */
+.connection-lamp.is-online,
+.connection-lamp.is-checking { padding: 0 6px; gap: 0; }
+/* قطع: چراغ و متن چشمک می‌زنند تا حتماً دیده شود. */
+.connection-lamp.is-offline .connection-lamp-copy { animation: connectionLampBlink 1.2s steps(1, end) infinite; }
+@keyframes connectionLampBlink { 50% { opacity: .25; } }
+@keyframes connectionLampPulse { 50% { opacity: .5; transform: scale(.86); } }
+@media (prefers-reduced-motion: reduce) {
+  .connection-lamp, .connection-lamp .connection-lamp-bulb, .connection-lamp .connection-lamp-copy { animation: none !important; }
+}
+:global(.dark) .connection-lamp-bulb i { border-color: #1a1c22; }
+
 /* موبایل */
 @media (max-width: 768px) {
+  .connection-lamp { min-height: 38px; padding: 0 6px; }
+  .connection-lamp-copy small { display: none; }
   .menu {
     width: calc(100% - 72px);
     margin-left: 72px;

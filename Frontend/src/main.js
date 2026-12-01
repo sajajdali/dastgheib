@@ -3,6 +3,7 @@ import './utils/datePickerCleanup'
 import App from './App.vue'
 import axios from 'axios'
 import './scss/main.scss'
+import { isWriteMethod, isSilentRequest, isOffline, warnConnectionLost, offlineError } from './utils/connectionStatus'
 
 const backendPaths = ['/api', '/central-api', '/csrf-cookie', '/login', '/logout', '/broadcasting/auth']
 
@@ -30,8 +31,15 @@ const getCookie = (name) => {
     .join('=')
 }
 
+// درخواستِ ثبت/ویرایش/حذف وقتی اینترنت قطع است اصلاً فرستاده نمی‌شود و کاربر فوراً هشدار می‌گیرد.
+const shouldGuardWrite = (url, method) => isBackendUrl(url) && isWriteMethod(method) && !isSilentRequest(url)
+
 axios.interceptors.request.use((config) => {
   const url = String(config.url || '')
+  if (shouldGuardWrite(url, config.method) && isOffline()) {
+    warnConnectionLost('offline')
+    return Promise.reject(offlineError(config))
+  }
   if (isBackendUrl(url)) {
     config.withCredentials = true
     config.withXSRFToken = true
@@ -53,6 +61,11 @@ axios.interceptors.response.use(
   (error) => {
     const status = error.response?.status
     const url = String(error.config?.url || '')
+    // درخواست ثبت که به سرور نرسید (قطعی وسط ارسال یا سرور در دسترس نیست).
+    if (!error.response && !error.isOffline && error.code !== 'ERR_CANCELED' && error.config
+      && shouldGuardWrite(url, error.config.method)) {
+      warnConnectionLost(isOffline() ? 'offline' : 'server')
+    }
     const isAuthCheck = url.includes('/api/auth/user') || url.endsWith('/login') || url.endsWith('/logout')
     if ([401, 419].includes(status) && !isAuthCheck) {
       error.isAuthExpired = true
@@ -73,7 +86,12 @@ window.fetch = async (input, init = {}) => {
   const url = typeof input === 'string' ? input : input.url
   if (!isBackendUrl(url)) return nativeFetch(input, init)
 
-  const method = String(init.method || 'GET').toUpperCase()
+  const method = String(init.method || (typeof input === 'string' ? 'GET' : input.method) || 'GET').toUpperCase()
+  const guarded = shouldGuardWrite(url, method)
+  if (guarded && isOffline()) {
+    warnConnectionLost('offline')
+    throw new TypeError('اینترنت شما قطع می‌باشد و اطلاعات ذخیره نمی‌شود.')
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !getCookie('XSRF-TOKEN')) {
     await nativeFetch('/csrf-cookie', {
       credentials: 'include',
@@ -91,11 +109,17 @@ window.fetch = async (input, init = {}) => {
     headers['X-XSRF-TOKEN'] = decodeURIComponent(xsrfToken)
   }
 
-  const response = await nativeFetch(input, {
-    ...init,
-    credentials: init.credentials || 'include',
-    headers,
-  })
+  let response
+  try {
+    response = await nativeFetch(input, {
+      ...init,
+      credentials: init.credentials || 'include',
+      headers,
+    })
+  } catch (error) {
+    if (guarded && error?.name !== 'AbortError') warnConnectionLost(isOffline() ? 'offline' : 'server')
+    throw error
+  }
   if ([401, 419].includes(response.status) && !String(url).includes('/api/auth/user')) notifyAuthExpired()
   if (response.status === 423) {
     const payload = await response.clone().json().catch(() => null)

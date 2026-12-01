@@ -96,3 +96,16 @@ select {
 .swal2-container {
   z-index: 2147483647 !important;
 }
+
+/* هشدار قطعی اینترنت هنگام ثبت اطلاعات */
+.swal2-popup.connection-lost-popup {
+  direction: rtl;
+  border-radius: 22px;
+  border-top: 5px solid #dc2626;
+}
+.swal2-popup.connection-lost-popup .connection-lost-text {
+  line-height: 2;
+  font-size: 14px;
+  color: #475569;
+}
+.swal2-popup.connection-lost-popup .connection-lost-text b { color: #dc2626; }

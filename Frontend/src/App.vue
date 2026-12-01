@@ -45,16 +45,6 @@
   >
 
     <div class="status-indicators">
-      <div
-        class="connection-indicator"
-        :class="`is-${connectionStatus}`"
-        role="status"
-        aria-live="polite"
-        :title="connectionStatusText"
-      >
-        <i aria-hidden="true"></i>
-        <span v-if="connectionStatus !== 'online'">{{ connectionStatusText }}</span>
-      </div>
       <button
         v-if="can('settings.storage.view') && storageWarningLevel"
         type="button"
@@ -172,6 +162,8 @@
       :roles="user.roles || []"
       :attendance-enabled="attendanceEnabled"
       :enabled-features="tenantEnabledFeatures"
+      :connection-status="connectionStatus"
+      @check-connection="checkConnection"
       @select="changePage"
       @close-all="closeAllPages"
     />
@@ -468,6 +460,7 @@ import Login from "./components/Login.vue";
 import CentralAdmin from "./components/CentralAdmin.vue";
 
 import Menu from "./components/menu.vue";
+import { connectionState } from "./utils/connectionStatus";
 
 import Notif from "./components/Notif.vue";
 
@@ -718,6 +711,11 @@ export default {
   },
 
   watch: {
+    // وضعیت اتصال برای منو (چراغ) و نگهبان ذخیرهٔ main.js مشترک است.
+    connectionStatus: {
+      immediate: true,
+      handler(status) { connectionState.status = status; }
+    },
 
     isDark(newVal) {
 
@@ -785,14 +783,6 @@ export default {
       return this.canViewPersonalReport || this.canManageEmployeePortal;
     },
 
-    connectionStatusText() {
-      return {
-        online: "اتصال برقرار است",
-        offline: "اینترنت قطع است؛ اطلاعات ثبت نمی‌شود",
-        server: "ارتباط با سرور برقرار نیست",
-        checking: "در حال بررسی اتصال"
-      }[this.connectionStatus] || "وضعیت اتصال نامشخص است";
-    },
 
     storageWarningPercent() {
       return Number(this.storageFullData?.percentage || 0);
@@ -2577,43 +2567,6 @@ html.dark-boot .auth-boot-spinner {
   gap: 9px;
   direction: rtl;
 }
-.connection-indicator {
-  min-width: 12px;
-  min-height: 30px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0;
-  border-radius: 999px;
-  direction: rtl;
-  color: #475569;
-  font-size: 11px;
-  font-weight: 900;
-  pointer-events: none;
-}
-.connection-indicator i {
-  width: 11px;
-  height: 11px;
-  flex: 0 0 11px;
-  border: 2px solid #fff;
-  border-radius: 50%;
-  background: #16a34a;
-  box-shadow: 0 0 0 1px rgba(15, 23, 42, .12), 0 0 10px rgba(22, 163, 74, .55);
-}
-.connection-indicator span {
-  padding: 5px 9px;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .96);
-  box-shadow: 0 7px 20px rgba(15, 23, 42, .12);
-}
-.connection-indicator.is-offline { color: #dc2626; }
-.connection-indicator.is-offline i { background: #dc2626; box-shadow: 0 0 0 1px rgba(15, 23, 42, .12), 0 0 11px rgba(220, 38, 38, .65); animation: connectionPulse 1.35s ease-in-out infinite; }
-.connection-indicator.is-server { color: #d97706; }
-.connection-indicator.is-server i,
-.connection-indicator.is-checking i { background: #f59e0b; box-shadow: 0 0 0 1px rgba(15, 23, 42, .12), 0 0 10px rgba(245, 158, 11, .55); }
-.dark .connection-indicator span { background: rgba(30, 41, 59, .97); }
-@keyframes connectionPulse { 50% { opacity: .45; transform: scale(.82); } }
 .storage-status-alert {
   position: fixed;
   right: 20px;
