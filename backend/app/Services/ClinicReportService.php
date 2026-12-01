@@ -42,8 +42,10 @@ class ClinicReportService
         // و «دریافتی» فقط پولی است که واقعاً ثبت شده (نقد، کارت، چک، کیف پول).
         $paidCompleted = $completed->filter(fn ($row) => $this->isRevenueRecognized($row));
         $statuses = $this->statusCounts($appointments);
-        $revenue = $paidCompleted->sum(fn ($row) => $this->appointmentValue($row));
         $ledgerReceipts = $this->ledgerReceipts($paidCompleted->pluck('id'));
+        foreach ($paidCompleted as $row) $this->receiptCache[$this->receiptKey($row->id)] = $ledgerReceipts->has($row->id) ? (float) $ledgerReceipts->get($row->id) : null;
+        // درآمد فقط پولِ دریافت‌شده برای نوبت‌های «انجام شد» است؛ ماندهٔ پرداخت‌نشده در «بدهی بیماران» می‌آید.
+        $revenue = $paidCompleted->sum(fn ($row) => $this->incomeValue($row));
         $cash = $paidCompleted->sum(fn ($row) => $this->receivedAmount($row, $ledgerReceipts));
         // بدهی ذخیره‌شده یا ماندهٔ محاسبه‌شده وقتی فیلد debt خالی مانده باشد.
         $receivables = $paidCompleted->sum(fn ($row) => $this->outstandingReceivable($row, $ledgerReceipts));
@@ -185,13 +187,14 @@ class ClinicReportService
     public function advertisingChannelsReport(array $filters): array
     {
         $rows = [];
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         $this->appointments($filters)->lazyById(500)->each(function ($appointment) use (&$rows): void {
             if (! $this->isCompleted($appointment)) return;
             $name = trim((string) $appointment->source) ?: 'بدون کانال';
             $key = mb_strtolower($name);
             $rows[$key] ??= ['name'=>$name,'completed'=>0,'revenue'=>0.0,'cost'=>0.0];
             $rows[$key]['completed']++;
-            $rows[$key]['revenue'] += $this->appointmentValue($appointment);
+            $rows[$key]['revenue'] += $this->incomeValue($appointment);
         });
 
         // هزینهٔ تبلیغات هر کمپین (موقع ساخت کمپین) به کانال همان کمپین می‌رسد.
@@ -224,6 +227,7 @@ class ClinicReportService
 
     public function doctorPerformanceReport(array $filters): array
     {
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         $doctors = Doctor::query()->orderBy('name')->get();
         $doctorByName = $doctors->keyBy(fn (Doctor $doctor) => $this->reportNameKey($doctor->name));
         $stats = $doctors->mapWithKeys(fn (Doctor $doctor) => [(string) $doctor->id => [
@@ -248,7 +252,7 @@ class ClinicReportService
             }
 
             if ($this->isRevenueRecognized($appointment)) {
-                $shares = $this->appointmentDoctorRevenueShares($appointment, $inventoryPrices);
+                $shares = $this->appointmentDoctorRevenueShares($appointment, $inventoryPrices, $this->incomeValue($appointment));
                 foreach ($shares as $doctorName => $amount) {
                     $doctor = $doctorByName->get($this->reportNameKey($doctorName));
                     if ($doctor) $stats[(string) $doctor->id]['revenue'] += $amount;
@@ -297,6 +301,7 @@ class ClinicReportService
 
     public function ageStatisticsReport(array $filters): array
     {
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         $groups = [
             'زیر ۳۰' => ['count' => 0, 'payment' => 0, 'services' => []],
             '۳۰ تا ۴۰' => ['count' => 0, 'payment' => 0, 'services' => []],
@@ -323,7 +328,7 @@ class ClinicReportService
             if ($age === null || $age < 0) continue;
             $range = $age < 30 ? 'زیر ۳۰' : ($age < 40 ? '۳۰ تا ۴۰' : ($age < 50 ? '۴۰ تا ۵۰' : 'بالای ۵۰'));
             $groups[$range]['count']++;
-            $groups[$range]['payment'] += $this->appointmentValue($appointment);
+            $groups[$range]['payment'] += $this->incomeValue($appointment);
             foreach (collect($appointment->services ?: []) as $service) {
                 $name = trim((string)($service['name'] ?? $service['title'] ?? ''));
                 if ($name !== '') $groups[$range]['services'][$name] = ($groups[$range]['services'][$name] ?? 0) + 1;
@@ -342,6 +347,7 @@ class ClinicReportService
 
     public function cityStatisticsReport(array $filters): array
     {
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         $rows = [];
         $patients = Patient::query()->whereNotNull('city')->get(['file_number','phone','city']);
         $byFile = $patients->filter(fn($p)=>trim((string)$p->file_number)!=='')->keyBy(fn($p)=>trim((string)$p->file_number));
@@ -353,7 +359,7 @@ class ClinicReportService
             if ($city === '') continue;
             $rows[$city] ??= ['city'=>$city,'count'=>0,'payment'=>0];
             $rows[$city]['count']++;
-            $rows[$city]['payment'] += $this->appointmentValue($appointment);
+            $rows[$city]['payment'] += $this->incomeValue($appointment);
         }
         $rows = collect($rows)->sortByDesc('count')->values();
         $max = max(1, (int)$rows->max('count'));
@@ -409,7 +415,7 @@ class ClinicReportService
             || collect($appointment->services ?: [])->contains(fn ($service) => is_array($service) && trim((string) ($service['name'] ?? '')) !== '');
     }
 
-    private function appointmentDoctorRevenueShares($appointment, array $inventoryPrices): array
+    private function appointmentDoctorRevenueShares($appointment, array $inventoryPrices, ?float $total = null): array
     {
         $fallbackDoctors = collect(preg_split('/[،,]+/u', (string) $appointment->doctor))->map(fn ($name) => trim($name))->filter()->unique()->values();
         $weights = [];
@@ -427,12 +433,13 @@ class ClinicReportService
             foreach ($fallbackDoctors as $doctor) $weights[$doctor] = 1;
         }
         $weightTotal = array_sum($weights);
-        $appointmentTotal = $this->appointmentValue($appointment);
+        // مبلغی که بین پزشکان تقسیم می‌شود؛ گزارش‌ها درآمد دریافت‌شده را می‌دهند.
+        $appointmentTotal = $total ?? $this->appointmentValue($appointment);
         if ($weightTotal <= 0 || $appointmentTotal <= 0) return array_fill_keys(array_keys($weights), 0.0);
         return collect($weights)->map(fn ($weight) => $appointmentTotal * $weight / $weightTotal)->all();
     }
 
-    private function appointmentConsultantRevenueShares($appointment, array $inventoryPrices): array
+    private function appointmentConsultantRevenueShares($appointment, array $inventoryPrices, ?float $total = null): array
     {
         $fallbackConsultants = collect(preg_split('/[،,]+/u', (string) $appointment->consultant))
             ->map(fn ($name) => trim($name))
@@ -459,7 +466,7 @@ class ClinicReportService
             }
         }
         $weightTotal = array_sum($weights);
-        $appointmentTotal = $this->appointmentValue($appointment);
+        $appointmentTotal = $total ?? $this->appointmentValue($appointment);
         if ($weightTotal <= 0 || $appointmentTotal <= 0) {
             return array_fill_keys(array_keys($weights), 0.0);
         }
@@ -478,13 +485,14 @@ class ClinicReportService
         }
 
         $revenues = array_fill_keys($months, 0.0);
+        $this->primeReceiptsFor(Appointment::query()->whereIn('month', $months)->where('done', 'انجام شد'));
         Appointment::query()
             ->select(['id','month','done','amount','wallet_applied','debt','services','payment_details'])
             ->whereIn('month', $months)
             ->lazyById(500)
             ->each(function ($appointment) use (&$revenues): void {
                 if (! $this->isRevenueRecognized($appointment)) return;
-                $revenues[$appointment->month] += $this->appointmentValue($appointment);
+                $revenues[$appointment->month] += $this->incomeValue($appointment);
             });
 
         return collect(array_slice($months, 1))->map(function (string $reportMonth, int $index) use ($months, $revenues): array {
@@ -512,6 +520,7 @@ class ClinicReportService
         $total = (clone $query)->count();
         if ($progress) $progress(2, $total ? "آماده‌سازی {$total} نوبت" : 'بازه انتخابی نوبتی ندارد');
 
+        $this->primeReceiptsFor((clone $query)->where('done', 'انجام شد'));
         return $this->customerSegments($query->lazyById(500), $progress, $total)->all();
     }
 
@@ -609,6 +618,7 @@ class ClinicReportService
 
     public function staffAppointmentReport(array $filters): array
     {
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         // نسبت نوبت به مشاور/پرسنل روی خود نوبت (مثل گزارش پزشکان)، نه کاربر لاگ «ایجاد»
         // که معمولاً سازندهٔ ردیف خالی جدول است و آمار را اشتباه به مدیر نسبت می‌دهد.
         $staff = Staff::query()->orderBy('name')->get();
@@ -654,7 +664,7 @@ class ClinicReportService
                 continue;
             }
 
-            foreach ($this->appointmentConsultantRevenueShares($appointment, $inventoryPrices) as $consultantName => $amount) {
+            foreach ($this->appointmentConsultantRevenueShares($appointment, $inventoryPrices, $this->incomeValue($appointment)) as $consultantName => $amount) {
                 $member = $staffByName->get($this->reportNameKey($consultantName));
                 if (! $member) {
                     continue;
@@ -799,9 +809,13 @@ class ClinicReportService
         if (in_array($metric, ['recognized_revenue', 'cash_collected'], true)) {
             $rows = $this->appointments($filters)->get()->filter(fn ($row) => $this->isRevenueRecognized($row));
             $ledgerReceipts = $metric === 'cash_collected' ? $this->ledgerReceipts($rows->pluck('id')) : collect();
+            if ($metric === 'recognized_revenue') {
+                $this->primeReceipts($rows->pluck('id'));
+                $rows = $rows->filter(fn ($row) => $this->incomeValue($row) > 0);
+            }
             $amount = fn ($row) => $metric === 'cash_collected'
                 ? $this->receivedAmount($row, $ledgerReceipts)
-                : $this->appointmentValue($row);
+                : $this->incomeValue($row);
             return ['metric'=>$metric, 'rows'=>$rows->map(fn ($row) => ['id'=>$row->id,'date'=>$this->dateOf($row),'patient'=>$this->patientName($row),'status'=>$row->status,'done'=>$row->done,'amount'=>round($amount($row))])->values(), 'total'=>round($rows->sum($amount))];
         }
         if ($metric === 'receivables') {
@@ -918,6 +932,7 @@ class ClinicReportService
         }
 
         $appointmentIds = $appointments->pluck('id');
+        $this->primeReceipts($appointmentIds);
         $earningLines = ResourceEarningLine::query()
             ->whereIn('appointment_id', $appointmentIds)
             ->where('status', 'active')
@@ -994,7 +1009,8 @@ class ClinicReportService
             // a payment method, so add it back; debt never changes recognized revenue.
             $rawRevenue = collect($calculatedLines)->sum('revenue');
             // همان درآمد نوبت در خلاصهٔ گزارش، تا جمع خدمات با درآمد کل یکی باشد.
-            $targetRevenue = $this->appointmentValue($appointment);
+            // فقط پولِ دریافت‌شدهٔ نوبت بین خدماتش تقسیم می‌شود.
+            $targetRevenue = $this->incomeValue($appointment);
             $weightTotal = collect($calculatedLines)->sum(fn (array $line) => max(1, $line['quantity']));
 
             foreach ($calculatedLines as $calculated) {
@@ -1197,7 +1213,7 @@ class ClinicReportService
             $name = trim((string) $appointment->source) ?: 'بدون کانال';
             $rows[$name] ??= ['name'=>$name,'completed'=>0,'revenue'=>0,'cost'=>0,'cost_per_completed'=>null,'ratio'=>null];
             $rows[$name]['completed']++;
-            $rows[$name]['revenue'] += $this->appointmentValue($appointment);
+            $rows[$name]['revenue'] += $this->incomeValue($appointment);
         }
         foreach ($expenses as $expense) {
             $payload = is_array($expense->campaign?->ui_payload) ? $expense->campaign->ui_payload : [];
@@ -1222,6 +1238,7 @@ class ClinicReportService
     }
     private function advertisingRoi(array $filters): array
     {
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         $costs = $this->campaignAdvertisingCosts($filters)
             ->groupBy(fn ($row) => substr((string) $row->occurred_on, 0, 7))
             ->map(fn ($rows) => (float) $rows->sum('amount'));
@@ -1232,7 +1249,7 @@ class ClinicReportService
             if (! $this->isCompleted($appointment)) return;
             if (! $advertisingChannels->contains(mb_strtolower(trim((string) $appointment->source)))) return;
             $month = (string) $appointment->month;
-            $revenues[$month] = ($revenues[$month] ?? 0) + $this->appointmentValue($appointment);
+            $revenues[$month] = ($revenues[$month] ?? 0) + $this->incomeValue($appointment);
         });
         $timeline = collect($this->monthsBetween($filters['from'], $filters['to']))->map(fn ($month) => [
             'month' => $month,
@@ -1358,7 +1375,7 @@ class ClinicReportService
                 : ($appointment->phone ? 'p:'.(string) $appointment->phone : null);
             if (! $key) continue;
             $customers[$key] ??= 0;
-            if ($this->isRevenueRecognized($appointment)) $customers[$key] += $this->appointmentValue($appointment);
+            if ($this->isRevenueRecognized($appointment)) $customers[$key] += $this->incomeValue($appointment);
             if ($progress && $processedAppointments % 500 === 0) {
                 $percent = $appointmentTotal ? 5 + (int) floor(($processedAppointments / $appointmentTotal) * 30) : 35;
                 $progress(min(35, $percent), "بررسی {$processedAppointments} از {$appointmentTotal} نوبت");
@@ -1591,7 +1608,7 @@ class ClinicReportService
         foreach ($completed as $row) {
             $lines = collect($row->services ?: [])->filter(fn ($service) => is_array($service))->values();
             $grossTotal = $lines->sum(fn ($service) => $this->serviceGross($service, $materialPrices));
-            $value = $this->appointmentValue($row);
+            $value = $this->incomeValue($row);
             foreach ($lines as $service) {
                 $name = $service['name'] ?? $service['service'] ?? 'خدمت';
                 $out[$name] ??= ['name' => $name, 'revenue' => 0, 'profit' => 0];
@@ -1762,7 +1779,7 @@ class ClinicReportService
             ->sum(fn ($service) => $this->serviceMaterialCost($service, $materialPrices));
     }
 
-    private function salesTimeline($completed): Collection { $out=[]; foreach($completed as $row){$date=$this->dateOf($row);$out[$date]??=['date'=>$date,'revenue'=>0,'count'=>0];$out[$date]['revenue']+=$this->appointmentValue($row);$out[$date]['count']++;} ksort($out); return collect(array_values($out))->map(fn($row)=>[...$row,'revenue'=>round($row['revenue'])]); }
+    private function salesTimeline($completed): Collection { $out=[]; foreach($completed as $row){$date=$this->dateOf($row);$out[$date]??=['date'=>$date,'revenue'=>0,'count'=>0];$out[$date]['revenue']+=$this->incomeValue($row);$out[$date]['count']++;} ksort($out); return collect(array_values($out))->map(fn($row)=>[...$row,'revenue'=>round($row['revenue'])]); }
     private function birthdays(array $filters): Collection { $month=(int)substr($filters['to'],5,2); return Patient::query()->whereNotNull('birth_date')->get()->filter(fn($p)=>preg_match('/(?:-|\/)(\d{1,2})(?:-|\/|$)/',(string)$p->birth_date,$m)&&(int)$m[1]===$month)->map(fn($p)=>['id'=>$p->id,'name'=>trim($p->first_name.' '.$p->last_name),'birth_date'=>$p->birth_date])->values(); }
     private function capacity(float $revenue): array { $limit=max(0,(float)AppSetting::getByKey('report_monthly_capacity',0)); return ['limit'=>round($limit),'revenue'=>round($revenue),'percent'=>$limit?round(min(100,$revenue/$limit*100),1):0]; }
     private function isCompleted($row):bool{return trim((string)$row->done)==='انجام شد';}
@@ -1800,10 +1817,70 @@ class ClinicReportService
         return $this->recordedPaymentAmount($row) + $debtPayments + $wallet;
     }
 
-    /** درآمد با انجام خدمت شناسایی می‌شود، حتی اگر بیمار هنوز بدهکار باشد. */
+    /** نوبتی که «انجام شد» خورده (برای شمارش مراجعه‌ها و بدهی)؛ درآمد جدا با incomeValue حساب می‌شود. */
     private function isRevenueRecognized($row): bool
     {
         return $this->isCompleted($row);
+    }
+
+    /** @var array<string, float|null> جمع پرداخت‌های دفتر مالی هر نوبت (null یعنی تراکنشی ندارد)؛ کلید با شناسهٔ کلینیک. */
+    private array $receiptCache = [];
+
+    private function receiptKey(int|string $id): string
+    {
+        return (string) (tenant('id') ?? '').':'.(int) $id;
+    }
+
+    /**
+     * درآمد یک نوبت: فقط پولی که واقعاً برای نوبتِ «انجام شد» دریافت شده (نقد، کارت، چک، کیف پول و
+     * تسویهٔ بعدی بدهی)، حداکثر تا مبلغ نوبت. نوبت انجام‌شدهٔ پرداخت‌نشده درآمد ندارد و در «بدهی بیماران»
+     * می‌آید؛ وقتی بدهی پرداخت شود، به درآمد همان نوبت اضافه می‌شود.
+     */
+    private function incomeValue($row): float
+    {
+        if (! $this->isCompleted($row)) return 0.0;
+        $value = $this->appointmentValue($row);
+        if ($value <= 0) return 0.0;
+
+        return min($value, max(0.0, $this->receivedFor($row)));
+    }
+
+    /** همان قاعدهٔ درآمد برای جاهای دیگر (گزارش‌ساز، دستیار). */
+    public function incomeForAppointment($row): float
+    {
+        return $this->incomeValue($row);
+    }
+
+    /** سهم درآمدِ دریافت‌شده از مبلغ نوبت (برای تقسیم درآمد بین خدمات، پزشکان و مشاوران). */
+    private function incomeRatio($row): float
+    {
+        $value = $this->appointmentValue($row);
+
+        return $value > 0 ? $this->incomeValue($row) / $value : 0.0;
+    }
+
+    private function receivedFor($row): float
+    {
+        $id = (int) ($row->id ?? 0);
+        if ($id > 0 && ! array_key_exists($this->receiptKey($id), $this->receiptCache)) $this->primeReceipts([$id]);
+        $total = $id > 0 ? $this->receiptCache[$this->receiptKey($id)] : null;
+
+        return $this->receivedAmount($row, $total === null ? collect() : collect([$id => $total]));
+    }
+
+    /** جمع پرداخت‌های دفتر مالی نوبت‌ها را یک‌جا می‌خواند تا برای هر نوبت جدا کوئری نزند. */
+    private function primeReceipts(iterable $appointmentIds): void
+    {
+        $ids = collect($appointmentIds)->map(fn ($id) => (int) $id)->filter()->unique()
+            ->reject(fn (int $id) => array_key_exists($this->receiptKey($id), $this->receiptCache))->values();
+        if ($ids->isEmpty()) return;
+        $totals = $this->ledgerReceipts($ids);
+        foreach ($ids as $id) $this->receiptCache[$this->receiptKey($id)] = $totals->has($id) ? (float) $totals->get($id) : null;
+    }
+
+    private function primeReceiptsFor(Builder $query): void
+    {
+        $this->primeReceipts((clone $query)->reorder()->pluck('id'));
     }
 
     private function patientName($row): string

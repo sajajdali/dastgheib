@@ -11,6 +11,10 @@ class FinancialFieldResolver implements ReportFieldResolver
 {
     private const FIELDS = ['amount', 'income', 'expense', 'discount', 'debt', 'deposit', 'payment', 'account'];
 
+    private ?\App\Services\ClinicReportService $reports = null;
+
+    private ?string $reportsTenant = null;
+
     public function supports(string $field): bool { return in_array($field, self::FIELDS, true); }
 
     public function resolve(string $field, ReportPatientContext $context): mixed
@@ -29,10 +33,20 @@ class FinancialFieldResolver implements ReportFieldResolver
         };
     }
 
-    /** مبلغ نوبت بعد از تخفیف + کیف پول (همان تعریف درآمد گزارش کلینیک). بیعانه درآمد خدمت نیست. */
+    /**
+     * همان تعریف درآمد گزارش کلینیک: فقط پولِ دریافت‌شده برای نوبتِ «انجام شد» (حداکثر تا مبلغ نوبت).
+     * نوبت انجام‌شدهٔ پرداخت‌نشده درآمد ندارد. بیعانه درآمد خدمت نیست.
+     */
     private function incomeAmount(mixed $appointment): float
     {
-        return $this->number($appointment->amount ?? 0) + max(0, $this->number($appointment->wallet_applied ?? 0));
+        // سرویس گزارش جمع پرداخت‌ها را کش می‌کند؛ برای هر کلینیک نمونهٔ جدا تا کش بین کلینیک‌ها قاطی نشود.
+        $tenant = (string) (tenant('id') ?? '');
+        if ($this->reports === null || $this->reportsTenant !== $tenant) {
+            $this->reports = app(\App\Services\ClinicReportService::class);
+            $this->reportsTenant = $tenant;
+        }
+
+        return $this->reports->incomeForAppointment($appointment);
     }
 
     /** حساب/روش آخرین بیعانهٔ دفتر مالی، وقتی پرداخت خدمت روی نوبت ثبت نشده باشد. */

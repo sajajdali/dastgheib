@@ -32,6 +32,28 @@ class ClinicReportPaidAppointmentTest extends TestCase
         $this->assertFalse($this->invokeReport('isRevenueRecognized', $appointment('', 100, 0, ['ledger_total'=>100])));
     }
 
+    public function test_income_is_only_money_received_for_done_visits(): void
+    {
+        $appointment = fn (string $done, int $amount, array $details, int $wallet = 0) => (object) [
+            'id' => 0, 'done' => $done, 'amount' => $amount, 'debt' => 0, 'discount' => 0,
+            'services' => [], 'payment_details' => $details, 'wallet_applied' => $wallet,
+        ];
+
+        // انجام شد ولی پرداختی ثبت نشده: درآمد نیست (در بدهی بیماران می‌آید).
+        $this->assertSame(0.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 100, [])));
+        // پرداخت کامل و پرداخت بخشی.
+        $this->assertSame(100.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 100, ['ledger_total'=>100])));
+        $this->assertSame(60.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 100, ['ledger_total'=>60])));
+        // کیف پول پرداخت است؛ تسویهٔ بعدی بدهی هم به درآمد اضافه می‌شود.
+        $this->assertSame(30.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 70, [], 30)));
+        $this->assertSame(100.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 70, ['ledger_total'=>70], 30)));
+        $this->assertSame(100.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 100, ['ledger_total'=>40, 'debt_payments'=>[['amount'=>60]]])));
+        // اضافه‌پرداخت درآمد نوبت را بیشتر از مبلغش نمی‌کند.
+        $this->assertSame(100.0, $this->invokeReport('incomeValue', $appointment('انجام شد', 100, ['ledger_total'=>150])));
+        // پرداخت شده ولی هنوز انجام نشده: هنوز درآمد نیست.
+        $this->assertSame(0.0, $this->invokeReport('incomeValue', $appointment('', 100, ['ledger_total'=>100])));
+    }
+
     public function test_legacy_payment_breakdown_is_counted_as_received_money(): void
     {
         $appointment = (object) [

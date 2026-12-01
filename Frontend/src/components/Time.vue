@@ -2988,6 +2988,7 @@ import {
 import { lockControls } from '../utils/lockControls';
 import { mergeConflictedRow } from '../utils/appointmentConflictMerge';
 import { access, columnAccess, APPOINTMENT_COLUMNS } from '../utils/access';
+import { appointmentIncome } from '../utils/appointmentIncome';
 
 const directAppointmentSaves = new WeakMap();
 
@@ -5200,18 +5201,22 @@ export default {
 
         if (!this.isCompletedRow(row)) return;
 
+        // درآمد فقط سهم پرداخت‌شده است؛ سود کلینیک هم مثل سود روز فقط با پرداخت ثبت‌شده.
+        const incomeRatio = this.appointmentIncomeRatio(row);
+        const profitReady = this.appointmentCommissionsReady(row);
         this.expandedServices(row)
           .filter(service => service.name)
           .forEach(service => {
             const item = this.getServiceData(service);
             const cc = Number(service.cc || 0);
-            const amount = this.serviceNetAmount(service, this.serviceLinePrice(service));
+            const saleAmount = this.serviceNetAmount(service, this.serviceLinePrice(service));
+            const amount = saleAmount * incomeRatio;
             const materialCost = item ? Number(item.price || 0) * Math.max(cc, 0) : 0;
             const doctor = this.serviceDoctor(service, row);
             const consultant = this.serviceConsultant(service, row);
             const doctorCommission = this.serviceCommission(doctor, "doctor", row, service, item, cc);
             const staffCommission = this.serviceCommission(consultant, "staff", row, service, item, cc);
-            const clinicProfit = amount - materialCost - doctorCommission - staffCommission;
+            const clinicProfit = profitReady ? saleAmount - materialCost - doctorCommission - staffCommission : 0;
 
             if (service.doctor) {
               this.accumulateDailyReportCommission(
@@ -12345,12 +12350,24 @@ this.calculateFinalAmount(row)
       await this.deleteAppointmentRow(day, day.rows[day.rows.length - 1]);
     },
 
-    // هم‌تراز با «درآمد کل» گزارش: نوبت‌های «انجام شد»، مبلغ پس از تخفیف + کیف پول.
+    // هم‌تراز با «درآمد کل» گزارش: فقط پولِ دریافت‌شده برای نوبت‌های «انجام شد» (حداکثر تا مبلغ نوبت).
+    // نوبت انجام‌شدهٔ پرداخت‌نشده درآمد ندارد و به‌صورت بدهی (قرمز) در ستون مبلغ دیده می‌شود.
     getDayTotalAmount(day) {
-      return day.rows.reduce((sum, row) => {
-        if (!this.isCompletedAppointmentDone(row?.done)) return sum;
-        return sum + this.moneyToNumber(row.amount) + this.moneyToNumber(row.walletApplied);
-      }, 0);
+      return day.rows.reduce((sum, row) => sum + this.appointmentIncomeAmount(row), 0);
+    },
+
+    appointmentIncomeAmount(row) {
+      return appointmentIncome({
+        done: this.isCompletedAppointmentDone(row?.done),
+        value: this.moneyToNumber(row?.amount) + this.moneyToNumber(row?.walletApplied),
+        paid: this.appointmentPaidAmount(row),
+      });
+    },
+
+    // سهم دریافت‌شده از مبلغ نوبت؛ برای تقسیم درآمد بین بخش‌ها و پزشکان در گزارش روزانه.
+    appointmentIncomeRatio(row) {
+      const value = this.moneyToNumber(row?.amount) + this.moneyToNumber(row?.walletApplied);
+      return value > 0 ? this.appointmentIncomeAmount(row) / value : 0;
     },
 
     getDayClinicProfit(day) {

@@ -78,11 +78,14 @@ class SendLeadAlertSms
     {
         if (! ($settings['daily_financial'] ?? false)) return [];
         [$year, $month, $day] = $this->jalaliToday();
+        // فقط نوبت‌های «انجام شد»؛ درآمد = پولِ دریافت‌شده برای آن‌ها (همان قاعدهٔ نوبت‌دهی و گزارش).
         $appointments = Appointment::query()
             ->where('month', sprintf('%04d-%02d', $year, $month))
-            ->where('day_num', $day)->get();
+            ->where('day_num', $day)
+            ->where('done', 'انجام شد')->get();
 
-        $revenue = $appointments->sum(fn ($item) => $this->number($item->amount));
+        $reports = app(\App\Services\ClinicReportService::class);
+        $revenue = $appointments->sum(fn ($item) => $reports->incomeForAppointment($item));
         if ($revenue <= 0) return [];
 
         $inventory = Inventory::query()->get()->keyBy('name');
