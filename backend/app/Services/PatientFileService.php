@@ -1,0 +1,298 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AppSetting;
+use App\Models\Patient;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class PatientFileService
+{
+    public const TOGGLEABLE_PROFILE_FIELDS = [
+        'national_id' => false,
+        'foreign_national_code' => false,
+        'marriage_date' => false,
+        'marital_status' => false,
+        'education' => false,
+        'father_name' => false,
+        'second_phone' => false,
+        'address' => false,
+        'city' => false,
+        'weight' => false,
+    ];
+
+    public const DEFAULT_EDUCATION_OPTIONS = [
+        'سیکل',
+        'دیپلم',
+        'کاردانی',
+        'لیسانس',
+        'فوق لیسانس',
+        'دکتری',
+        'تحصیلات تکمیلی',
+    ];
+
+    public function profileFields(): array
+    {
+        $raw = AppSetting::getByKey('profile_fields');
+        $decoded = $raw;
+
+        if (is_string($decoded)) {
+            $decoded = json_decode($decoded, true);
+            if (is_string($decoded)) {
+                $decoded = json_decode($decoded, true);
+            }
+        }
+
+        return array_merge(
+            self::TOGGLEABLE_PROFILE_FIELDS,
+            is_array($decoded) ? array_map(fn ($value) => (bool) $value, $decoded) : [],
+        );
+    }
+
+    public function requiredFields(): array
+    {
+        $raw = AppSetting::getByKey('patient_required_fields', '{}');
+        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+
+        return is_array($decoded)
+            ? array_map(fn ($value) => (bool) $value, $decoded)
+            : [];
+    }
+
+    public function educationOptions(): array
+    {
+        $raw = AppSetting::getByKey('education_options');
+        $stored = is_string($raw) ? json_decode($raw, true) : $raw;
+
+        if (! is_array($stored) || $stored === []) {
+            return self::DEFAULT_EDUCATION_OPTIONS;
+        }
+
+        $options = collect($stored)
+            ->filter(fn ($option) => is_string($option))
+            ->map(fn (string $option) => trim($option))
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        return $options ?: self::DEFAULT_EDUCATION_OPTIONS;
+    }
+
+    /**
+     * Live patient-file field definitions derived from «تنظیمات داخلی ← پرونده».
+     * `file_number` is excluded because the backend allocates it automatically.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function landingFields(): array
+    {
+        $profileFields = $this->profileFields();
+        $requiredFields = $this->requiredFields();
+        $educationOptions = $this->educationOptions();
+
+        $catalog = [
+            ['key' => 'first_name', 'label' => 'نام', 'type' => 'text', 'max_length' => 255, 'placeholder' => 'نام خود را وارد کنید'],
+            ['key' => 'last_name', 'label' => 'نام خانوادگی', 'type' => 'text', 'max_length' => 255, 'placeholder' => 'نام خانوادگی خود را وارد کنید'],
+            ['key' => 'phone', 'label' => 'شماره تماس', 'type' => 'tel', 'max_length' => 11, 'inputmode' => 'tel', 'placeholder' => 'مثلاً 09123456789'],
+            ['key' => 'gender', 'label' => 'جنسیت', 'type' => 'select', 'options' => ['زن', 'مرد']],
+            ['key' => 'birth_date', 'label' => 'تاریخ تولد', 'type' => 'jalali_date', 'placeholder' => 'مثلاً ۱۳۷۰/۰۵/۱۲'],
+            ['key' => 'area', 'label' => 'محدوده سکونت', 'type' => 'text', 'max_length' => 255, 'placeholder' => 'محله یا محدوده سکونت'],
+            ['key' => 'city', 'label' => 'شهر', 'type' => 'city', 'toggleable' => true, 'placeholder' => 'انتخاب شهر'],
+            ['key' => 'financial_status', 'label' => 'وضعیت مالی', 'type' => 'select', 'options' => ['ضعیف', 'متوسط', 'خوب', 'عالی']],
+            ['key' => 'national_id', 'label' => 'کد ملی', 'type' => 'text', 'toggleable' => true, 'max_length' => 20, 'inputmode' => 'numeric', 'placeholder' => 'کد ملی ۱۰ رقمی'],
+            ['key' => 'foreign_national_code', 'label' => 'کد اتباع', 'type' => 'text', 'toggleable' => true, 'max_length' => 30, 'inputmode' => 'numeric', 'placeholder' => 'کد اتباع خارجی'],
+            ['key' => 'father_name', 'label' => 'نام پدر', 'type' => 'text', 'toggleable' => true, 'max_length' => 255, 'placeholder' => 'نام پدر'],
+            ['key' => 'marital_status', 'label' => 'وضعیت تأهل', 'type' => 'select', 'toggleable' => true, 'options' => ['مجرد', 'متاهل']],
+            ['key' => 'marriage_date', 'label' => 'تاریخ ازدواج', 'type' => 'jalali_date', 'toggleable' => true, 'placeholder' => 'مثلاً ۱۳۹۸/۰۴/۱۰'],
+            ['key' => 'education', 'label' => 'تحصیلات', 'type' => 'select', 'toggleable' => true, 'options' => $educationOptions],
+            ['key' => 'weight', 'label' => 'وزن (کیلوگرم)', 'type' => 'decimal', 'toggleable' => true, 'max_length' => 6, 'inputmode' => 'decimal', 'placeholder' => 'مثلاً ۶۵'],
+            ['key' => 'second_phone', 'label' => 'شماره تماس دوم', 'type' => 'tel', 'toggleable' => true, 'max_length' => 11, 'inputmode' => 'tel', 'placeholder' => 'شماره تماس دوم (۱۱ رقم)'],
+            ['key' => 'patient_history', 'label' => 'تیپ شخصیتی', 'type' => 'textarea', 'placeholder' => 'توضیحات تیپ شخصیتی'],
+            ['key' => 'medical_history', 'label' => 'سوابق پزشکی', 'type' => 'textarea', 'placeholder' => 'بیماری‌ها، حساسیت‌ها یا داروهای مصرفی'],
+            ['key' => 'address', 'label' => 'آدرس محل سکونت', 'type' => 'textarea', 'toggleable' => true, 'placeholder' => 'آدرس کامل محل سکونت'],
+        ];
+
+        $enabled = [];
+        foreach ($catalog as $field) {
+            $isToggleable = (bool) ($field['toggleable'] ?? false);
+            if ($isToggleable && empty($profileFields[$field['key']])) {
+                continue;
+            }
+
+            $enabled[] = [
+                'key' => $field['key'],
+                'label' => $field['label'],
+                'type' => $field['type'],
+                'required' => ! empty($requiredFields[$field['key']]),
+                'options' => $field['options'] ?? [],
+                'max_length' => $field['max_length'] ?? null,
+                'inputmode' => $field['inputmode'] ?? null,
+                'placeholder' => $field['placeholder'] ?? '',
+            ];
+        }
+
+        return $enabled;
+    }
+
+    public function normalizeRequestDigits(Request $request): void
+    {
+        $fields = ['file_number', 'phone', 'second_phone', 'national_id', 'foreign_national_code', 'birth_date', 'marriage_date', 'weight'];
+        $normalized = [];
+        foreach ($fields as $field) {
+            if ($request->has($field)) {
+                $value = $this->normalizeDigits($request->input($field));
+                if ($field === 'weight') {
+                    $value = str_replace(['٫', '/', ','], '.', $value);
+                }
+                $normalized[$field] = $value === '' ? null : $value;
+            }
+        }
+        $request->merge($normalized);
+        if ($request->filled('birth_date')) {
+            $request->merge(['birth_date' => $this->normalizeBirthDateForStorage((string) $request->input('birth_date'))]);
+        }
+    }
+
+    /** Convert the Persian date-picker value to the Gregorian DATE stored by MySQL. */
+    public function normalizeBirthDateForStorage(string $value): string
+    {
+        $normalized = str_replace('/', '-', $this->normalizeDigits($value));
+        if (! preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $normalized, $parts)) {
+            throw ValidationException::withMessages(['birth_date' => 'تاریخ تولد معتبر نیست.']);
+        }
+
+        [$year, $month, $day] = [(int) $parts[1], (int) $parts[2], (int) $parts[3]];
+        if ($year >= 1700) {
+            if (! checkdate($month, $day, $year)) {
+                throw ValidationException::withMessages(['birth_date' => 'تاریخ تولد معتبر نیست.']);
+            }
+            return sprintf('%04d-%02d-%02d', $year, $month, $day);
+        }
+
+        $maxDay = $month <= 6 ? 31 : 30;
+        if ($year < 1200 || $year > 1600 || $month < 1 || $month > 12 || $day < 1 || $day > $maxDay) {
+            throw ValidationException::withMessages(['birth_date' => 'تاریخ تولد شمسی معتبر نیست.']);
+        }
+
+        $jy = $year + 1595;
+        $days = -355668 + (365 * $jy) + (intdiv($jy, 33) * 8)
+            + intdiv(($jy % 33) + 3, 4) + $day
+            + ($month < 7 ? ($month - 1) * 31 : (($month - 7) * 30) + 186);
+        $gy = 400 * intdiv($days, 146097);
+        $days %= 146097;
+        if ($days > 36524) {
+            $gy += 100 * intdiv(--$days, 36524);
+            $days %= 36524;
+            if ($days >= 365) {
+                $days++;
+            }
+        }
+        $gy += 4 * intdiv($days, 1461);
+        $days %= 1461;
+        if ($days > 365) {
+            $gy += intdiv($days - 1, 365);
+            $days = ($days - 1) % 365;
+        }
+        $gd = $days + 1;
+        $monthDays = [0, 31, (($gy % 4 === 0 && $gy % 100 !== 0) || $gy % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        for ($gm = 1; $gm <= 12 && $gd > $monthDays[$gm]; $gm++) {
+            $gd -= $monthDays[$gm];
+        }
+
+        return sprintf('%04d-%02d-%02d', $gy, $gm, $gd);
+    }
+
+    public function normalizeDigits(mixed $value): string
+    {
+        return strtr(trim((string) $value), [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ]);
+    }
+
+    public function normalizedDigitColumn(string $column): string
+    {
+        $expression = $column;
+        foreach ([
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+        ] as $from => $to) {
+            $expression = "REPLACE({$expression}, '{$from}', '{$to}')";
+        }
+
+        return $expression;
+    }
+
+    public function nextFileNumberValue(): string
+    {
+        $lastFileNumber = Patient::withTrashed()
+            ->whereNotNull('file_number')
+            ->where('file_number', '!=', '')
+            ->selectRaw('MAX(CAST(file_number AS UNSIGNED)) AS last_number')
+            ->value('last_number');
+
+        $candidate = max(1, ((int) $lastFileNumber) + 1);
+
+        while (Patient::withTrashed()->where('file_number', (string) $candidate)->exists()) {
+            $candidate++;
+        }
+
+        return (string) $candidate;
+    }
+
+    public function isFileNumberUniqueCollision(QueryException $exception): bool
+    {
+        if (! in_array((string) $exception->getCode(), ['23000', '23505', '19'], true)) {
+            return false;
+        }
+
+        $message = strtolower($exception->getMessage());
+
+        return str_contains($message, 'patients_file_number_unique')
+            || str_contains($message, 'patients.file_number')
+            || (
+                str_contains($message, 'file_number')
+                && (str_contains($message, 'unique') || str_contains($message, 'duplicate'))
+            );
+    }
+
+    /**
+     * Create a patient file using the canonical file_number allocator with
+     * concurrency collision retries (identical to manual پرونده creation).
+     */
+    public function createPatientWithFileNumber(array $data, string $requestedFileNumber = ''): Patient
+    {
+        $requestedFileNumber = trim($requestedFileNumber);
+        $data['customer_level'] = $data['customer_level'] ?? 'silver';
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $data['file_number'] = $requestedFileNumber !== ''
+                ? $requestedFileNumber
+                : $this->nextFileNumberValue();
+
+            try {
+                return DB::transaction(fn () => Patient::create($data));
+            } catch (QueryException $exception) {
+                $fileNumberCollision = $this->isFileNumberUniqueCollision($exception);
+                if ($fileNumberCollision && $requestedFileNumber !== '') {
+                    throw ValidationException::withMessages([
+                        'file_number' => 'این شماره پرونده قبلاً ثبت شده است.',
+                    ]);
+                }
+                if (! $fileNumberCollision || $attempt === 4) {
+                    throw $exception;
+                }
+            }
+        }
+
+        throw new \RuntimeException('تخصیص شماره پرونده انجام نشد.');
+    }
+}

@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Api\PatientController;
+use App\Http\Controllers\Api\PatientFileLandingController;
 use App\Http\Controllers\Api\PatientMediaController;
 use App\Http\Controllers\Api\PatientPhotoSettingsController;
 use App\Http\Controllers\StorageQuotaController;
@@ -70,6 +71,8 @@ use App\Http\Controllers\Api\GroupChatController;
 //تنظیمات
 Route::get('/public/satisfaction/{token}', [SatisfactionController::class, 'show'])->middleware('throttle:60,1');
 Route::post('/public/satisfaction/{token}', [SatisfactionController::class, 'submit'])->middleware('throttle:10,1');
+Route::get('/public/patient-file/{token}', [PatientFileLandingController::class, 'show'])->middleware('throttle:60,1');
+Route::post('/public/patient-file/{token}', [PatientFileLandingController::class, 'submit'])->middleware('throttle:10,1');
 Route::get('/public/satisfaction/integration/swagger', [SatisfactionDocumentationController::class, 'index'])->middleware('throttle:60,1');
 Route::get('/public/satisfaction/integration/openapi.json', [SatisfactionDocumentationController::class, 'spec'])->middleware('throttle:60,1');
 Route::get('/connectivity', fn () => response()->json(['online' => true]))->middleware('throttle:120,1,connectivity');
@@ -167,6 +170,7 @@ Route::post('/followups/appointment-statuses', [FollowupAppointmentStatusControl
 Route::post('/sms/completion', [CompletionSmsController::class, 'send'])->middleware('permission:appointments.sms');
 Route::post('/sms/payment-link', [CompletionSmsController::class, 'sendPaymentLink'])->middleware('permission:appointments.columns.payment_link.edit|appointments.sms');
 Route::post('/sms/appointment', [CompletionSmsController::class, 'sendAppointment'])->middleware('permission:appointments.sms|followups.sms');
+Route::post('/sms/patient-file-landing', [CompletionSmsController::class, 'sendPatientFileLanding'])->middleware('permission:appointments.sms');
 Route::post('/sms/landing', [CompletionSmsController::class, 'sendLanding'])->middleware('permission:followups.sms|followups.columns.landing_sms.edit');
 Route::post('/settings/access', [SettingController::class, 'saveAccessSettings'])->middleware('permission:settings.internal.edit');
 Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:activity_logs.view');

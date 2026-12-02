@@ -14,6 +14,7 @@ use Illuminate\Validation\Rule;
 use Illuminate\Database\QueryException;
 use App\Services\CustomerLevelService;
 use App\Services\CustomerTypeResolver;
+use App\Services\PatientFileService;
 use App\Models\AppSetting;
 use App\Models\BeautyAnnotation;
 use App\Services\WalletAllocationService;
@@ -22,25 +23,14 @@ use Carbon\Carbon;
 
 class PatientController extends Controller
 {
+    private function patientFiles(): PatientFileService
+    {
+        return app(PatientFileService::class);
+    }
+
     private function educationOptions(): array
     {
-        $defaults = ['سیکل', 'دیپلم', 'کاردانی', 'لیسانس', 'فوق لیسانس', 'دکتری', 'تحصیلات تکمیلی'];
-        $raw = AppSetting::getByKey('education_options');
-        $stored = is_string($raw) ? json_decode($raw, true) : $raw;
-
-        if (! is_array($stored) || $stored === []) {
-            return $defaults;
-        }
-
-        $options = collect($stored)
-            ->filter(fn ($option) => is_string($option))
-            ->map(fn (string $option) => trim($option))
-            ->filter()
-            ->unique()
-            ->values()
-            ->all();
-
-        return $options ?: $defaults;
+        return $this->patientFiles()->educationOptions();
     }
 
     public function nextFileNumber()
@@ -112,28 +102,7 @@ class PatientController extends Controller
         // انتخاب کند. قید unique دیتابیس نیز جلوی تداخل درخواست‌های هم‌زمان را می‌گیرد.
         $requestedFileNumber = trim((string) ($data['file_number'] ?? ''));
         $data['customer_level'] = 'silver';
-        $patient = null;
-        for ($attempt = 0; $attempt < 5; $attempt++) {
-            $data['file_number'] = $requestedFileNumber !== ''
-                ? $requestedFileNumber
-                : $this->nextFileNumberValue();
-
-            try {
-                $patient = Patient::create($data);
-                break;
-            } catch (QueryException $exception) {
-                // در ثبت هم‌زمان، شمارهٔ تازه محاسبه و دوباره امتحان می‌شود.
-                $fileNumberCollision = $this->isFileNumberUniqueCollision($exception);
-                if ($fileNumberCollision && $requestedFileNumber !== '') {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'file_number' => 'این شماره پرونده قبلاً ثبت شده است.',
-                    ]);
-                }
-                if (! $fileNumberCollision || $attempt === 4) {
-                    throw $exception;
-                }
-            }
-        }
+        $patient = $this->patientFiles()->createPatientWithFileNumber($data, $requestedFileNumber);
 
         return response()->json([
             'message' => 'پرونده با موفقیت ثبت شد',
@@ -421,125 +390,32 @@ class PatientController extends Controller
 
     private function normalizePatientRequestDigits(Request $request): void
     {
-        $fields = ['file_number', 'phone', 'second_phone', 'national_id', 'foreign_national_code', 'birth_date', 'marriage_date', 'weight'];
-        $normalized = [];
-        foreach ($fields as $field) {
-            if ($request->has($field)) {
-                $value = $this->normalizeDigits($request->input($field));
-                // ConvertEmptyStringsToNull runs before this controller. Do
-                // not turn those nullable values back into an empty string,
-                // because MySQL DATE columns reject ''.
-                if ($field === 'weight') $value = str_replace(['٫', '/', ','], '.', $value);
-                $normalized[$field] = $value === '' ? null : $value;
-            }
-        }
-        $request->merge($normalized);
-        if ($request->filled('birth_date')) {
-            $request->merge(['birth_date' => $this->normalizeBirthDateForStorage((string) $request->input('birth_date'))]);
-        }
+        $this->patientFiles()->normalizeRequestDigits($request);
     }
 
-    /** Convert the Persian date-picker value to the Gregorian DATE stored by MySQL. */
     private function normalizeBirthDateForStorage(string $value): string
     {
-        $normalized = str_replace('/', '-', $this->normalizeDigits($value));
-        if (! preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $normalized, $parts)) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['birth_date' => 'تاریخ تولد معتبر نیست.']);
-        }
-
-        [$year, $month, $day] = [(int) $parts[1], (int) $parts[2], (int) $parts[3]];
-        if ($year >= 1700) {
-            if (! checkdate($month, $day, $year)) {
-                throw \Illuminate\Validation\ValidationException::withMessages(['birth_date' => 'تاریخ تولد معتبر نیست.']);
-            }
-            return sprintf('%04d-%02d-%02d', $year, $month, $day);
-        }
-
-        $maxDay = $month <= 6 ? 31 : 30;
-        if ($year < 1200 || $year > 1600 || $month < 1 || $month > 12 || $day < 1 || $day > $maxDay) {
-            throw \Illuminate\Validation\ValidationException::withMessages(['birth_date' => 'تاریخ تولد شمسی معتبر نیست.']);
-        }
-
-        $jy = $year + 1595;
-        $days = -355668 + (365 * $jy) + (intdiv($jy, 33) * 8)
-            + intdiv(($jy % 33) + 3, 4) + $day
-            + ($month < 7 ? ($month - 1) * 31 : (($month - 7) * 30) + 186);
-        $gy = 400 * intdiv($days, 146097);
-        $days %= 146097;
-        if ($days > 36524) {
-            $gy += 100 * intdiv(--$days, 36524);
-            $days %= 36524;
-            if ($days >= 365) $days++;
-        }
-        $gy += 4 * intdiv($days, 1461);
-        $days %= 1461;
-        if ($days > 365) {
-            $gy += intdiv($days - 1, 365);
-            $days = ($days - 1) % 365;
-        }
-        $gd = $days + 1;
-        $monthDays = [0, 31, (($gy % 4 === 0 && $gy % 100 !== 0) || $gy % 400 === 0) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-        for ($gm = 1; $gm <= 12 && $gd > $monthDays[$gm]; $gm++) $gd -= $monthDays[$gm];
-
-        return sprintf('%04d-%02d-%02d', $gy, $gm, $gd);
+        return $this->patientFiles()->normalizeBirthDateForStorage($value);
     }
 
     private function normalizeDigits(mixed $value): string
     {
-        return strtr(trim((string) $value), [
-            '۰'=>'0', '۱'=>'1', '۲'=>'2', '۳'=>'3', '۴'=>'4',
-            '۵'=>'5', '۶'=>'6', '۷'=>'7', '۸'=>'8', '۹'=>'9',
-            '٠'=>'0', '١'=>'1', '٢'=>'2', '٣'=>'3', '٤'=>'4',
-            '٥'=>'5', '٦'=>'6', '٧'=>'7', '٨'=>'8', '٩'=>'9',
-        ]);
+        return $this->patientFiles()->normalizeDigits($value);
     }
 
     private function normalizedDigitColumn(string $column): string
     {
-        $expression = $column;
-        foreach (['۰'=>'0', '۱'=>'1', '۲'=>'2', '۳'=>'3', '۴'=>'4', '۵'=>'5', '۶'=>'6', '۷'=>'7', '۸'=>'8', '۹'=>'9', '٠'=>'0', '١'=>'1', '٢'=>'2', '٣'=>'3', '٤'=>'4', '٥'=>'5', '٦'=>'6', '٧'=>'7', '٨'=>'8', '٩'=>'9'] as $from => $to) {
-            $expression = "REPLACE({$expression}, '{$from}', '{$to}')";
-        }
-        return $expression;
+        return $this->patientFiles()->normalizedDigitColumn($column);
     }
 
     private function nextFileNumberValue(): string
     {
-        $lastFileNumber = Patient::withTrashed()
-            ->whereNotNull('file_number')
-            ->where('file_number', '!=', '')
-            ->selectRaw('MAX(CAST(file_number AS UNSIGNED)) AS last_number')
-            ->value('last_number');
-
-        $candidate = max(1, ((int) $lastFileNumber) + 1);
-
-        // بعضی داده‌های قدیمی ممکن است شماره‌های نامنظم داشته باشند؛
-        // تا اولین شمارهٔ آزاد جلو می‌رویم تا خطای unique رخ ندهد.
-        while (Patient::withTrashed()->where('file_number', (string) $candidate)->exists()) {
-            $candidate++;
-        }
-
-        return (string) $candidate;
+        return $this->patientFiles()->nextFileNumberValue();
     }
 
-    /**
-     * تشخیص برخورد یکتایی شماره پرونده از روی SQLSTATE/کد درایور و نام قید،
-     * نه فقط وجود رشتهٔ file_number در متن خطا (که می‌تواند مثبت کاذب بدهد).
-     */
     private function isFileNumberUniqueCollision(QueryException $exception): bool
     {
-        if (! in_array((string) $exception->getCode(), ['23000', '23505', '19'], true)) {
-            return false;
-        }
-
-        $message = strtolower($exception->getMessage());
-
-        return str_contains($message, 'patients_file_number_unique')
-            || str_contains($message, 'patients.file_number')
-            || (
-                str_contains($message, 'file_number')
-                && (str_contains($message, 'unique') || str_contains($message, 'duplicate'))
-            );
+        return $this->patientFiles()->isFileNumberUniqueCollision($exception);
     }
 
     private function hidePatientPhones($patients, Request $request)

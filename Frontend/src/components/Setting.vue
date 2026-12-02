@@ -1198,6 +1198,7 @@ const smsTemplateTextSamples = {
   info: "سلام %param1%\nآدرس مرکز: %param2%\nلینک اینستاگرام: %param3%\nشماره تماس: %param4%\nلوکیشن: %param5%\nبا تشکر",
   appointment_reminder: "خانم/آقای %param1%، جهت یادآوری، فردا در تاریخ %param2% ساعت %param3% در خدمت شما هستیم.",
   cancel: "خانم/آقای %param1%، نوبت شما در تاریخ %param2% ساعت %param3% لغو شده است.",
+  patient_file_landing: "%param1% عزیز،\nجهت تکمیل پرونده در %param2% از لینک زیر استفاده کنید:\n%param3%",
   welcome: "%param1% عزیز،\nنظر شما برای %param2% ارزشمند است:\n%param3%",
   referral_credit: "%param1% عزیز\nمبلغ %param2% تومان به اعتبار شما واریز شد.\nمانده اعتبار: %param3% تومان",
   treatment_care: "%param1% عزیز\nراهنمای مراقبت پس از درمان:\n%param2%",

@@ -83,7 +83,7 @@ class ShsmsService
         return null;
     }
 
-    private function isSandbox(): bool
+    public function isSandbox(): bool
     {
         return (bool) config('services.shsms.sandbox') || (bool) config('shsms.sandbox');
     }

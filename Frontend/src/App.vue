@@ -1,5 +1,6 @@
 <template>
   <SatisfactionPublicPage v-if="surveyToken" :token="surveyToken" />
+  <PatientFilePublicPage v-else-if="patientFileToken" :token="patientFileToken" />
   <template v-else-if="isCentralApp">
     <CentralAdmin />
     <a v-if="showLocalClinicShortcut" class="central-clinic-shortcut" :href="localClinicUrl">
@@ -503,6 +504,7 @@ import StorageWidget from "./components/StorageWidget.vue";
 import StorageFullScreen from "./components/StorageFullScreen.vue";
 import ServiceTickets from "./components/ServiceTickets.vue";
 import SatisfactionPublicPage from "./components/SatisfactionPublicPage.vue";
+import PatientFilePublicPage from "./components/PatientFilePublicPage.vue";
 import SubscriptionRenewal from "./components/SubscriptionRenewal.vue";
 import ClinicSetupWizard from "./components/ClinicSetupWizard.vue";
 
@@ -590,6 +592,7 @@ export default {
     StorageFullScreen,
     ServiceTickets,
     SatisfactionPublicPage,
+    PatientFilePublicPage,
     SubscriptionRenewal,
     ClinicSetupWizard,
 
@@ -664,6 +667,7 @@ export default {
 
       ,connectionAbortController: null
       ,surveyToken: window.location.pathname.match(/^\/r\/([A-Za-z0-9]+)\/?$/)?.[1] || ""
+      ,patientFileToken: window.location.pathname.match(/^\/p\/([A-Za-z0-9]+)\/?$/)?.[1] || ""
 
     };
 
@@ -677,7 +681,7 @@ export default {
     window.addEventListener("app:open-appointments-timeline", this.handleOpenAppointmentsTimelineEvent);
     window.addEventListener("app:clinic-branding", this.handleClinicBranding);
     this.syncDocumentBranding();
-    if (this.surveyToken) {
+    if (this.surveyToken || this.patientFileToken) {
       this.authLoading = false;
       return;
     }
@@ -1150,7 +1154,7 @@ export default {
     },
 
     syncDocumentBranding(override = null) {
-      if (this.surveyToken) return;
+      if (this.surveyToken || this.patientFileToken) return;
 
       if (this.isCentralApp) {
         document.title = DEFAULT_DOCUMENT_TITLE;

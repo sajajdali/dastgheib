@@ -4,7 +4,9 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\Patient;
 use App\Models\Appointment;
+use App\Models\PatientFileInvitation;
 use App\Models\SatisfactionInvitation;
+use App\Services\PatientFileService;
 use App\Services\ShsmsService;
 use Illuminate\Support\Str;
 use App\Support\ActivityLogger;
@@ -255,6 +257,79 @@ class CompletionSmsController extends Controller
         return response()->json(['results' => $results]);
     }
 
+    public function sendPatientFileLanding(Request $request)
+    {
+        $data = $request->validate([
+            'appointment_id' => ['required', 'integer', 'exists:appointments,id'],
+            'patient_phone' => ['nullable', 'string', 'max:30'],
+            'patient_name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if (\App\Support\PatientPhoneVisibility::looksMasked($data['patient_phone'] ?? '')) {
+            return response()->json(['message' => 'ارسال پیامک برای این نقش غیرفعال است.'], 422);
+        }
+
+        $appointment = Appointment::findOrFail((int) $data['appointment_id']);
+        $patientFiles = app(PatientFileService::class);
+        $recipient = $patientFiles->normalizeDigits($data['patient_phone'] ?? '')
+            ?: $patientFiles->normalizeDigits($appointment->phone ?? '');
+
+        if (! preg_match('/^09\d{9}$/', $recipient)) {
+            return response()->json([
+                'message' => 'شماره موبایل مراجعه‌کننده وارد نشده یا معتبر نیست (باید ۱۱ رقم و با ۰۹ شروع شود).',
+            ], 422);
+        }
+
+        if (! $this->sms->hasCredentials() && ! $this->sms->isSandbox()) {
+            return response()->json([
+                'message' => 'اتصال SHSMS برای این کلینیک تنظیم نشده است. توکن API را از تنظیمات پیامک وارد کنید.',
+            ], 422);
+        }
+
+        $patient = $this->resolveAppointmentPatient($appointment, $recipient, $patientFiles);
+        $patientName = trim((string) ($data['patient_name'] ?? ''))
+            ?: trim((string) ($appointment->lastname ?? ''))
+            ?: trim((string) ($patient ? $patient->first_name.' '.$patient->last_name : ''));
+
+        try {
+            $template = $this->activeTemplate('patient_file_landing');
+            [$invite, $link] = $this->patientFileLink($request, $appointment, $patient);
+
+            $this->sendTemplateSms($recipient, $template, $this->paramsFor('patient_file_landing', [
+                'name' => $patientName,
+                'link' => $link,
+            ]));
+
+            $invite->sent_at = now();
+            $invite->save();
+
+            ActivityLogger::manual('sms_sent', 'پیامک', null, [], [
+                'type' => 'patient_file_landing',
+                'recipient' => $recipient,
+                'patient_name' => $patientName,
+                'appointment_id' => $appointment->id,
+                'token' => $invite->token,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'sent_at' => $invite->sent_at->format('Y-m-d H:i:s'),
+                'token' => $invite->token,
+                'link' => $link,
+            ]);
+        } catch (\Throwable $e) {
+            ActivityLogger::manual('sms_failed', 'پیامک', null, [], [
+                'type' => 'patient_file_landing',
+                'recipient' => $recipient,
+                'patient_name' => $patientName,
+                'appointment_id' => $appointment->id,
+                'message' => $e->getMessage(),
+            ]);
+
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
+    }
+
     /**
      * نام مراجع و پزشک اگر از ردیف صفحه خالی رسیده باشد، از خود نوبت ذخیره‌شده (پزشک خدمات) و
      * پروندهٔ بیمار خوانده می‌شود؛ پیامک فقط وقتی متوقف می‌شود که واقعاً جایی ثبت نشده باشد.
@@ -287,6 +362,7 @@ class CompletionSmsController extends Controller
             'appointment' => [$values['name'] ?? '', $values['date'] ?? '', $values['time'] ?? '', $values['doctor'] ?? '', $values['clinic'] ?? ''],
             'info' => [$values['name'] ?? '', $values['clinic_address'] ?? '', $values['clinic_instagram_url'] ?? '', $values['clinic_phone'] ?? '', $values['clinic_location_url'] ?? ''],
             'cancel', 'appointment_reminder' => [$values['name'] ?? '', $values['date'] ?? '', $values['time'] ?? ''],
+            'patient_file_landing' => [$values['name'] ?? '', AppSetting::clinicName(), $values['link'] ?? ''],
             'welcome' => [$values['name'] ?? '', AppSetting::clinicName(), $values['link'] ?? ''],
             'referral_credit' => [$values['name'] ?? '', $values['amount'] ?? '', $values['balance'] ?? ''],
             'treatment_care' => [$values['name'] ?? '', $values['link'] ?? ''],
@@ -323,6 +399,54 @@ class CompletionSmsController extends Controller
         }
 
         return $this->tenantFrontendUrl($request).'/r/'.$invite->token;
+    }
+
+    /** @return array{0: PatientFileInvitation, 1: string} */
+    private function patientFileLink(Request $request, Appointment $appointment, ?Patient $patient): array
+    {
+        $invite = PatientFileInvitation::firstOrNew(['appointment_id' => $appointment->id]);
+        if (! $invite->exists) {
+            do {
+                $token = Str::upper(Str::random(12));
+            } while (PatientFileInvitation::where('token', $token)->exists());
+
+            $invite->fill([
+                'token' => $token,
+                'patient_id' => $patient?->id,
+                'expires_at' => now()->addDays(30),
+            ]);
+        } else {
+            if (! $invite->patient_id && $patient) {
+                $invite->patient_id = $patient->id;
+            }
+            if ($invite->expires_at?->isPast() && ! $invite->submitted_at) {
+                $invite->expires_at = now()->addDays(30);
+            }
+        }
+        $invite->save();
+
+        return [$invite, $this->tenantFrontendUrl($request).'/p/'.$invite->token];
+    }
+
+    private function resolveAppointmentPatient(Appointment $appointment, string $normalizedPhone, PatientFileService $patientFiles): ?Patient
+    {
+        $fileNumber = $patientFiles->normalizeDigits($appointment->file_number ?? '');
+        if ($fileNumber !== '') {
+            $patient = Patient::query()
+                ->whereRaw($patientFiles->normalizedDigitColumn('file_number').' = ?', [$fileNumber])
+                ->first();
+            if ($patient) {
+                return $patient;
+            }
+        }
+
+        if ($normalizedPhone !== '') {
+            return Patient::query()
+                ->whereRaw($patientFiles->normalizedDigitColumn('phone').' = ?', [$normalizedPhone])
+                ->first();
+        }
+
+        return null;
     }
 
     private function tenantFrontendUrl(Request $request): string

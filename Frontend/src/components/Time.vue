@@ -6396,8 +6396,12 @@ export default {
         const followupChoice = await this.promptAppointmentFollowup(row, status);
         if (followupChoice === 'cancelled') { event.target.value = row.status || ''; return; }
       }
+      const wasArrived = this.isArrivedAppointmentStatus(row.status);
       row.status = status;
-      await this.onStatusChanged(row);
+      const saved = await this.onStatusChanged(row);
+      if (saved && !wasArrived && this.isArrivedAppointmentStatus(status)) {
+        await this.promptPatientFileLandingSms(row);
+      }
     },
 
     activeFollowupDateOptions() {
@@ -6645,10 +6649,10 @@ export default {
       if (!this.isArrivedAppointmentStatus(status)) {
         row.arrivedAt = "";
       }
-      await this.persistDirectAppointment(row);
+      return await this.persistDirectAppointment(row);
     },
 
-    clockAppointmentArrival(day, row) {
+    async clockAppointmentArrival(day, row) {
       if (!this.rowShouldPersist(row)) return;
 
       // The clock is an arrival action. Once the patient has arrived it keeps
@@ -6656,11 +6660,69 @@ export default {
       if (!this.isArrivedAppointmentStatus(row.status)) {
         row.status = "آمد";
         row.arrivedAt = row.arrivedAt || this.currentDatabaseDateTime();
-        this.persistDirectAppointment(row);
+        const saved = await this.persistDirectAppointment(row);
+        if (saved) {
+          await this.promptPatientFileLandingSms(row);
+        }
         return;
       }
 
       this.openTrackingModal(day, row);
+    },
+
+    async promptPatientFileLandingSms(row) {
+      if (!row?.appointmentId) return;
+      if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
+
+      const patientName = String(row.lastname || "").trim();
+      const phone = this.normalizePhoneDigits(row.phone);
+      const description = phone
+        ? `آیا مایلید لینک تکمیل پرونده برای ${patientName || "مراجعه‌کننده"} به شماره ${phone} پیامک شود؟`
+        : `شماره موبایل برای ${patientName || "این مراجعه‌کننده"} ثبت نشده است. آیا می‌خواهید ارسال لینک تکمیل پرونده را بررسی کنید؟`;
+
+      const choice = await Swal.fire({
+        icon: "question",
+        title: "ارسال لینک تکمیل پرونده",
+        text: description,
+        showCancelButton: true,
+        confirmButtonText: "ارسال لینک",
+        cancelButtonText: "فعلاً نه",
+        reverseButtons: true
+      });
+
+      if (!choice.isConfirmed) return;
+
+      if (!/^09\d{9}$/.test(phone)) {
+        await Swal.fire({
+          icon: "warning",
+          title: "شماره موبایل معتبر نیست",
+          text: "برای ارسال پیامک لینک تکمیل پرونده، ابتدا شماره موبایل ۱۱ رقمی (با ۰۹) را در ردیف نوبت وارد کنید."
+        });
+        return;
+      }
+
+      try {
+        await axios.post("/api/sms/patient-file-landing", {
+          appointment_id: row.appointmentId,
+          patient_phone: phone,
+          patient_name: patientName
+        });
+        Swal.fire({
+          toast: true,
+          position: "top-end",
+          icon: "success",
+          title: "لینک تکمیل پرونده با موفقیت پیامک شد",
+          timer: 2600,
+          showConfirmButton: false
+        });
+      } catch (err) {
+        const message = err?.response?.data?.message || "ارسال پیامک لینک تکمیل پرونده با خطا مواجه شد.";
+        await Swal.fire({
+          icon: "error",
+          title: "خطا در ارسال پیامک",
+          text: message
+        });
+      }
     },
 
     async onDoneChanged(row) {
