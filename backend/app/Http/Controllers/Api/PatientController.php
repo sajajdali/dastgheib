@@ -557,7 +557,7 @@ class PatientController extends Controller
         $patient = Patient::findOrFail($id);
         $occurredAt = $this->resolveWalletDepositOccurredAt($data['occurred_at'] ?? null);
         $paymentMethod = trim((string) ($data['payment_method'] ?? '')) ?: null;
-        $paymentAccount = trim((string) ($data['payment_account'] ?? '')) ?: null;
+        $paymentAccount = \App\Support\CashPaymentPolicy::resolveAccount($paymentMethod, $data['payment_account'] ?? null);
 
         DB::transaction(function () use ($patient, $data, $request, $occurredAt, $paymentMethod, $paymentAccount) {
             $allocations = collect($data['allocations'] ?? []);

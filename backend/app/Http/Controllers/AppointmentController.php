@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Events\AppointmentChanged;
 use App\Support\AppointmentColumnAccess;
+use App\Support\CashPaymentPolicy;
 use Illuminate\Http\Request;
 use App\Models\Appointment;
 use App\Models\AppointmentBalanceAudit;
@@ -1787,7 +1788,8 @@ class AppointmentController extends Controller
     private function paymentMethodTotals($paymentLedger): array
     {
         $isWallet = fn ($payment) => in_array($payment->payment_method, ['بیعانه / کیف پول', 'کیف پول'], true);
-        $isCash = fn ($payment) => str_contains((string) $payment->payment_method, 'نقد');
+        $cashMethods = CashPaymentPolicy::configuredMethods();
+        $isCash = fn ($payment) => CashPaymentPolicy::isCash($payment->payment_method, $cashMethods, false);
         $isCheck = fn ($payment) => str_contains((string) $payment->payment_method, 'چک');
         $checks = $paymentLedger->filter($isCheck);
         $check = $checks->first();
@@ -2194,7 +2196,8 @@ class AppointmentController extends Controller
             $appointment = Appointment::query()->lockForUpdate()->findOrFail($appointment->id);
             $patient = $this->appointmentPatient($appointment);
             $lines = collect($data['service_lines'] ?? [])->keyBy('key');
-            $payments = collect($data['payments'] ?? []);
+            $payments = collect($data['payments'] ?? [])
+                ->map(fn ($payment) => [...$payment, 'account' => CashPaymentPolicy::resolveAccount($payment['method'] ?? null, $payment['account'] ?? null)]);
             $walletPayment = collect($data['wallet_payment'] ?? []);
             $debtRows = collect($data['debt_allocations'] ?? []);
             $depositMeta = collect($data['deposit'] ?? []);
@@ -2234,7 +2237,7 @@ class AppointmentController extends Controller
             $debtReason = (string) ($debtRows->pluck('reason')->filter()->first() ?: 'مانده پرداخت این نوبت');
             if ($totalDeposit > 0 && ! $patient) abort(422, 'برای ثبت بیعانه، پرونده بیمار باید مشخص باشد.');
             $depositMethod = trim((string) ($depositMeta->get('method') ?? ''));
-            $depositAccount = trim((string) ($depositMeta->get('account') ?? ''));
+            $depositAccount = (string) CashPaymentPolicy::resolveAccount($depositMethod, $depositMeta->get('account'));
             $depositOccurredAt = $this->resolveDepositOccurredAt($depositMeta->get('occurred_at'));
             if ($totalDeposit > 0 && ($depositMethod === '' || $depositAccount === '')) {
                 abort(422, 'برای ثبت بیعانه، روش پرداخت و حساب مقصد را مشخص کنید.');
@@ -2505,6 +2508,7 @@ class AppointmentController extends Controller
     public function settlePreviousDebt(Request $request, Appointment $appointment)
     {
         $data = $request->validate(['debt_appointment_id' => ['required', 'integer'], 'payment_method' => ['required', 'string', 'max:100'], 'payment_account' => ['nullable', 'string', 'max:100']]);
+        $data['payment_account'] = CashPaymentPolicy::resolveAccount($data['payment_method'], $data['payment_account'] ?? null);
         $patient = $this->appointmentPatient($appointment);
         abort_unless($patient, 422, 'پرونده بیمار مشخص نیست.');
         $debtAppointment = Appointment::query()->findOrFail($data['debt_appointment_id']);
@@ -2609,8 +2613,13 @@ class AppointmentController extends Controller
         $data = $request->validate([
             'amount' => ['required', 'integer', 'min:1'],
             'payment_method' => ['required', 'string', 'max:100'],
-            'payment_account' => ['required', 'string', 'max:100'],
+            'payment_account' => ['nullable', 'string', 'max:100'],
         ]);
+        // پرداخت نقدی حساب نمی‌خواهد و به صندوق مرکز ثبت می‌شود؛ بقیهٔ روش‌ها مثل قبل حساب لازم دارند.
+        $data['payment_account'] = CashPaymentPolicy::resolveAccount($data['payment_method'], $data['payment_account'] ?? null);
+        if ($data['payment_account'] === null) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['payment_account' => ['حساب واریز را انتخاب کنید.']]);
+        }
 
         $result = DB::transaction(function () use ($request, $patient, $data) {
             $remaining = (int) $data['amount'];

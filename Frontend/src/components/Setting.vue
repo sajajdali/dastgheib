@@ -550,9 +550,13 @@
           </header>
 
           <div class="payment-option-list">
-            <div v-for="(row, index) in paymentMethodRows" :key="`method-${index}`" class="payment-option-row">
+            <div v-for="(row, index) in paymentMethodRows" :key="`method-${index}`" class="payment-option-row has-cash">
               <span>{{ (index + 1).toLocaleString('fa-IR') }}</span>
               <input v-model.trim="row.name" type="text" placeholder="نام روش پرداخت">
+              <label class="payment-cash-toggle" :class="{ active: row.cash }" title="روش نقدی حساب واریز نمی‌خواهد و به حساب صندوق ثبت می‌شود">
+                <input v-model="row.cash" type="checkbox">
+                <span>نقدی</span>
+              </label>
               <button
                 type="button"
                 title="حذف"
@@ -592,6 +596,14 @@
           <button type="button" class="add-payment-option" @click="addPaymentAccountRow">
             + افزودن حساب واریز
           </button>
+
+          <label class="payment-cash-account">
+            <b>حساب صندوق (پرداخت‌های نقدی)</b>
+            <small>روش‌هایی که «نقدی» علامت خورده‌اند هنگام ثبت پرداخت، حساب نمی‌خواهند و مبلغشان در این حساب ثبت می‌شود.</small>
+            <select v-model="paymentCashAccount">
+              <option v-for="name in paymentCashAccountChoices" :key="`cash-account-${name}`" :value="name">{{ name }}</option>
+            </select>
+          </label>
         </section>
 
       </div>
@@ -1168,6 +1180,15 @@ function revealOpenAccordion() {
 }
 const paymentMethodRows = ref([{ name: "کارتخوان" }, { name: "کارت به کارت" }, { name: "شبا" }]);
 const paymentAccountRows = ref([{ name: "حساب اصلی" }]);
+const DEFAULT_CASH_ACCOUNT = "صندوق نقدی";
+const paymentCashAccount = ref(DEFAULT_CASH_ACCOUNT);
+const paymentCashAccountChoices = computed(() => [...new Set([
+  ...paymentAccountRows.value.map(row => String(row.name || "").trim()).filter(Boolean),
+  DEFAULT_CASH_ACCOUNT,
+  paymentCashAccount.value,
+].filter(Boolean))]);
+// تا وقتی مرکز روش‌های نقدی را ذخیره نکرده، روشی که «نقد» در نامش دارد نقدی است (همان قاعدهٔ گزارش‌ها).
+const isAutoCashMethod = (name) => String(name || "").includes("نقد");
 const serviceCategoryRows = ref([{ name: "زیبایی" }, { name: "درمانی" }, { name: "لیزر" }, { name: "پوست و مو" }]);
 const serviceTypeRows = ref([{ name: "خدمت اصلی" }, { name: "خدمت جانبی" }, { name: "مشاوره" }]);
 const serviceStatusRows = ref([{ name: "فعال" }, { name: "غیرفعال" }, { name: "نیازمند بررسی" }]);
@@ -1821,7 +1842,7 @@ watch(
   { deep: true },
 );
 
-const addPaymentMethodRow = () => paymentMethodRows.value.push({ name: "" });
+const addPaymentMethodRow = () => paymentMethodRows.value.push({ name: "", cash: false });
 const removePaymentMethodRow = (index) => {
   if (paymentMethodRows.value.length > 1) paymentMethodRows.value.splice(index, 1);
 };
@@ -1841,8 +1862,10 @@ const fetchPaymentOptions = async () => {
     if (!response.ok) throw new Error();
     const data = await response.json();
     if (Array.isArray(data.methods) && data.methods.length) {
-      paymentMethodRows.value = data.methods.map(name => ({ name }));
+      const cashMethods = Array.isArray(data.cash_methods) ? data.cash_methods : null;
+      paymentMethodRows.value = data.methods.map(name => ({ name, cash: cashMethods ? cashMethods.includes(name) : isAutoCashMethod(name) }));
     }
+    if (data.cash_account) paymentCashAccount.value = data.cash_account;
     if (Array.isArray(data.accounts) && data.accounts.length) {
       paymentAccountRows.value = data.accounts.map(name => ({ name }));
     }
@@ -1880,7 +1903,11 @@ const savePaymentOptions = async () => {
     const response = await fetch("/api/payment-options", {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({ methods, accounts, service_categories, service_types, service_statuses })
+      body: JSON.stringify({
+        methods, accounts, service_categories, service_types, service_statuses,
+        cash_methods: paymentMethodRows.value.filter(row => row.cash && row.name.trim()).map(row => row.name.trim()),
+        cash_account: String(paymentCashAccount.value || "").trim() || DEFAULT_CASH_ACCOUNT,
+      })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.message || "ذخیره انجام نشد.");
@@ -2488,7 +2515,7 @@ onMounted(() => {
 .payment-settings-wrapper{width:100%;box-sizing:border-box;padding:24px;border:1px solid #dbeafe;border-radius:26px;background:linear-gradient(145deg,#f8fbff,#eef5ff);box-shadow:0 14px 38px rgba(37,99,235,.08)}
 .payment-settings-head{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:20px;padding:0 3px}.payment-settings-head h2{margin:5px 0;color:#172033;font-size:21px}.payment-settings-head p{margin:0;color:#64748b;font-size:12px}.payment-settings-status{padding:8px 12px;border:1px solid #bbf7d0;border-radius:999px;background:#f0fdf4;color:#15803d;font-size:10px;font-weight:900;white-space:nowrap}
 .payment-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.payment-option-card{padding:18px;border:1px solid #e2e8f0;border-radius:20px;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,.05)}.payment-option-card>header{display:flex;align-items:center;gap:11px;padding-bottom:14px;border-bottom:1px solid #edf2f7}.payment-option-card h3{margin:0 0 4px;color:#1e293b;font-size:15px}.payment-option-card p{margin:0;color:#94a3b8;font-size:10px}.payment-option-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;color:#fff;font-size:22px;font-weight:900}.payment-option-icon.method{background:linear-gradient(135deg,#2563eb,#60a5fa)}.payment-option-icon.account{background:linear-gradient(135deg,#059669,#34d399)}.payment-option-icon.service{background:linear-gradient(135deg,#7c3aed,#06b6d4)}
-.payment-option-list{display:grid;gap:9px;margin:15px 0}.payment-option-row{display:grid;grid-template-columns:28px 1fr 34px;align-items:center;gap:8px}.payment-option-row>span{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:#f1f5f9;color:#64748b;font-size:10px;font-weight:900}.payment-option-row input{box-sizing:border-box;height:42px;padding:0 12px;border:1px solid #dbe3ed;border-radius:11px;background:#f8fafc}.payment-option-row input:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13)}.payment-option-row button{width:34px;height:34px;border:0;border-radius:9px;background:#fee2e2;color:#dc2626;font-size:20px;cursor:pointer}.payment-option-row button:disabled{cursor:not-allowed;opacity:.35}
+.payment-option-list{display:grid;gap:9px;margin:15px 0}.payment-option-row{display:grid;grid-template-columns:28px 1fr 34px;align-items:center;gap:8px}.payment-option-row>span{width:26px;height:26px;display:grid;place-items:center;border-radius:8px;background:#f1f5f9;color:#64748b;font-size:10px;font-weight:900}.payment-option-row input{box-sizing:border-box;height:42px;padding:0 12px;border:1px solid #dbe3ed;border-radius:11px;background:#f8fafc}.payment-option-row input:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13)}.payment-option-row button{width:34px;height:34px;border:0;border-radius:9px;background:#fee2e2;color:#dc2626;font-size:20px;cursor:pointer}.payment-option-row button:disabled{cursor:not-allowed;opacity:.35}.payment-option-row.has-cash{grid-template-columns:28px 1fr auto 34px}.payment-cash-toggle{height:34px;display:flex;align-items:center;gap:5px;padding:0 10px;border:1px solid #dbe3ed;border-radius:9px;background:#f8fafc;color:#64748b;font-size:11px;font-weight:900;cursor:pointer;white-space:nowrap}.payment-option-row .payment-cash-toggle input{width:15px;height:15px;margin:0;padding:0;border:0;box-shadow:none;accent-color:#16a34a}.payment-cash-toggle.active{border-color:#86efac;background:#f0fdf4;color:#15803d}.payment-cash-account{display:grid;gap:6px;margin-top:14px;padding:12px;border:1px dashed #86efac;border-radius:12px;background:#f0fdf4}.payment-cash-account b{color:#15803d;font-size:12px}.payment-cash-account small{color:#64748b;font-size:10px;line-height:1.8}.payment-cash-account select{height:40px;padding:0 10px;border:1px solid #bbf7d0;border-radius:10px;background:#fff;font-family:inherit}
 .add-payment-option{width:100%;height:40px;border:1px dashed #93c5fd;border-radius:11px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.add-payment-option:hover{border-style:solid;background:#dbeafe}
 .payment-settings-actions{display:flex;align-items:center;justify-content:flex-end;gap:14px;margin-top:18px}.payment-settings-actions span{margin-left:auto;color:#15803d;font-size:11px;font-weight:800}.payment-settings-actions span.error{color:#dc2626}.payment-settings-actions button{min-width:190px;height:44px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-family:inherit;font-weight:900;cursor:pointer;box-shadow:0 8px 18px rgba(37,99,235,.2)}.payment-settings-actions button:disabled{cursor:wait;opacity:.65}
 .accordion{ background:white; border-radius:22px; overflow:hidden; border:1px solid #e8eefc; box-shadow: 0 4px 18px rgba(0,0,0,0.03); width:50%; margin-right:0; margin-left:auto; }

@@ -900,6 +900,9 @@ export default {
         const payment = await axios.get('/api/payment-options');
         if (Array.isArray(payment.data?.methods) && payment.data.methods.length) this.reportPaymentMethods = payment.data.methods;
         if (Array.isArray(payment.data?.accounts) && payment.data.accounts.length) this.reportPaymentAccounts = payment.data.accounts;
+        // پرداخت‌های نقدی به حساب صندوق ثبت می‌شوند؛ اگر در فهرست حساب‌ها نیست، برای فیلتر اضافه شود.
+        const cashAccount = String(payment.data?.cash_account || '').trim();
+        if (cashAccount && !this.reportPaymentAccounts.includes(cashAccount)) this.reportPaymentAccounts = [...this.reportPaymentAccounts, cashAccount];
         if (Array.isArray(data.doctors) && data.doctors.length) this.reportDoctors = data.doctors;
         if (Array.isArray(data.consultants) && data.consultants.length) this.reportConsultants = data.consultants;
         if (Array.isArray(data.source_options)) this.reportSourceOptions = data.source_options;

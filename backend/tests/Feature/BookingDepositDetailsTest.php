@@ -311,6 +311,29 @@ class BookingDepositDetailsTest extends TestCase
         $this->assertTrue($wallet->created_at->greaterThan($wallet->occurred_at) || $wallet->created_at->isSameDay(now()));
     }
 
+    public function test_cash_deposit_without_account_goes_to_the_cash_box(): void
+    {
+        $user = User::query()->create(['name' => 'کاربر نوبت', 'email' => 'cash-box@example.com']);
+        $patient = Patient::query()->create([
+            'first_name' => 'بیمار', 'last_name' => 'نقدی', 'phone' => '09123334466',
+            'file_number' => 'DEP-CASH-1', 'gender' => 'مرد',
+        ]);
+        $appointment = Appointment::query()->create([
+            'month' => '1405-10', 'day_num' => 13, 'sort_order' => 1, 'time' => '11:00',
+            'lastname' => 'نقدی', 'phone' => $patient->phone, 'file_number' => $patient->file_number,
+            'services' => [], 'amount' => 0, 'original_amount' => 0,
+        ]);
+
+        $request = Request::create("/api/appointments/{$appointment->id}/financial-checkout", 'POST', [
+            'deposit' => ['credit_amount' => 100000, 'method' => 'نقد', 'account' => ''],
+        ]);
+        $request->setUserResolver(fn () => $user);
+        app(AppointmentController::class)->financialCheckout($request, $appointment, app(FinancialCheckoutBalanceService::class));
+
+        $this->assertSame('صندوق نقدی', WalletTransaction::query()->value('payment_account'));
+        $this->assertSame('صندوق نقدی', AppointmentFinancialTransaction::query()->where('type', 'deposit')->value('payment_account'));
+    }
+
     public function test_deposit_requires_method_and_account(): void
     {
         $user = User::query()->create(['name' => 'کاربر نوبت', 'email' => 'missing@example.com']);
@@ -325,7 +348,7 @@ class BookingDepositDetailsTest extends TestCase
         ]);
 
         $request = Request::create("/api/appointments/{$appointment->id}/financial-checkout", 'POST', [
-            'deposit' => ['credit_amount' => 100000, 'method' => 'نقد', 'account' => ''],
+            'deposit' => ['credit_amount' => 100000, 'method' => 'کارتخوان', 'account' => ''],
         ]);
         $request->setUserResolver(fn () => $user);
 

@@ -2007,7 +2007,7 @@
       >
                 <div
                   ref="servicePopupPanel"
-                  v-lock-controls="!colEditable('services', activeServicePopupRow)"
+                  v-lock-controls="!colEditable('services', activeServicePopupRow, activeServicePopupDay)"
                   class="service-popup"
                   role="dialog"
                   aria-modal="true"
@@ -2676,7 +2676,8 @@
                 <option v-for="method in paymentOptions.methods" :key="`deposit-method-${method}`" :value="method">{{ method }}</option>
               </select>
             </label>
-            <label>حساب مقصد
+            <label v-if="isCashPaymentMethod(financialDepositMethod)">حساب مقصد<span class="financial-cash-account">{{ paymentOptions.cashAccount }}</span></label>
+            <label v-else>حساب مقصد
               <select v-model="financialDepositAccount">
                 <option value="">انتخاب حساب مقصد</option>
                 <option v-for="account in paymentOptions.accounts" :key="`deposit-account-${account}`" :value="account">{{ account }}</option>
@@ -2756,7 +2757,8 @@
         <div class="financial-payment-grid">
           <div v-for="line in financialPaymentLines" :key="line.method" class="financial-configured-payment">
             <label>مبلغ {{ line.method }}<BufferedInput v-model="line.amount" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatConfiguredPaymentLine(line)" /></label>
-            <label>حساب واریز<select v-model="line.account">
+            <label v-if="isCashPaymentMethod(line.method)">حساب واریز<span class="financial-cash-account" :title="'پرداخت نقدی حساب نمی‌خواهد'">{{ paymentOptions.cashAccount }}</span></label>
+            <label v-else>حساب واریز<select v-model="line.account">
               <option value="">انتخاب حساب واریز</option>
               <option v-for="account in paymentOptions.accounts" :key="`${line.method}-${account}`" :value="account">{{ account }}</option>
             </select></label>
@@ -3140,7 +3142,9 @@ export default {
       serviceSections: [],
       paymentOptions: {
         methods: [],
-        accounts: []
+        accounts: [],
+        cashMethods: null,
+        cashAccount: ''
       },
       appointmentColumns: {
         payment_method: false,
@@ -3421,6 +3425,13 @@ export default {
 
     canSeeDoctorNoteAlert() {
       return !this.roles.some(role => /پزشک|doctor/i.test(String(role)));
+    },
+
+    // روزِ ردیفِ پنجرهٔ خدمات؛ تا قفل روزهای گذشته (بدون مجوز ویرایش گذشته) در پنجره هم اعمال شود.
+    activeServicePopupDay() {
+      const row = this.activeServicePopupRow;
+      if (!row) return null;
+      return (this.days || []).find(day => (day.rows || []).includes(row)) || null;
     },
 
     activeServicePopupRow() {
@@ -7968,10 +7979,7 @@ export default {
         axios.get("/api/settings")
       ]);
 
-      this.paymentOptions = {
-        methods: Array.isArray(optionsRes.data.methods) ? optionsRes.data.methods.filter(Boolean) : [],
-        accounts: Array.isArray(optionsRes.data.accounts) ? optionsRes.data.accounts.filter(Boolean) : []
-      };
+      this.paymentOptions = this.normalizePaymentOptions(optionsRes.data);
 
       if (settingsRes.data.appointment_columns) {
         this.appointmentColumns = {
@@ -8003,10 +8011,7 @@ export default {
     async fetchPaymentOptions() {
       try {
         const { data } = await axios.get('/api/payment-options');
-        this.paymentOptions = {
-          methods: Array.isArray(data.methods) ? data.methods.filter(Boolean) : [],
-          accounts: Array.isArray(data.accounts) ? data.accounts.filter(Boolean) : []
-        };
+        this.paymentOptions = this.normalizePaymentOptions(data);
       } catch (error) {
         console.error('دریافت تنظیمات پرداخت انجام نشد', error);
       }
@@ -9339,6 +9344,8 @@ this.calculateFinalAmount(row)
 
     async unlockService(row, service, save = true) {
       if (!this.canEditFinalizedServices) return;
+      const day = (this.days || []).find(item => (item.rows || []).includes(row));
+      if (day && this.isDayReadonly(day)) return;
       const confirmation = await Swal.fire({
         icon: 'warning',
         title: `ویرایش «${service.name}»؟`,
@@ -9790,11 +9797,12 @@ this.calculateFinalAmount(row)
         confirmButtonText: 'ثبت پرداخت',
         cancelButtonText: 'انصراف',
         confirmButtonColor: '#16a34a',
+        didOpen: () => this.bindSwalCashAccountToggle('debt-payment-method', 'debt-payment-account'),
         preConfirm: () => {
           const amount = this.moneyToNumber(document.getElementById('debt-payment-amount')?.value);
           if (!amount || amount > outstanding) return Swal.showValidationMessage('مبلغی بین ۱ تا مانده بدهی وارد کنید.');
           const payment_method = document.getElementById('debt-payment-method')?.value || '';
-          const payment_account = document.getElementById('debt-payment-account')?.value || '';
+          const payment_account = this.paymentAccountFor(payment_method, document.getElementById('debt-payment-account')?.value);
           if (!payment_method || !payment_account) return Swal.showValidationMessage('روش پرداخت و حساب واریز را انتخاب کنید.');
           return { amount, payment_method, payment_account };
         }
@@ -10052,6 +10060,50 @@ this.calculateFinalAmount(row)
       return String(method || '').includes('چک');
     },
 
+    normalizePaymentOptions(data = {}) {
+      const list = (value) => (Array.isArray(value) ? value.map(item => String(item || '').trim()).filter(Boolean) : []);
+      return {
+        methods: list(data.methods),
+        accounts: list(data.accounts),
+        // null یعنی سرور قدیمی است یا چیزی نفرستاده؛ آن وقت قاعدهٔ «نقد در نام روش» اعمال می‌شود.
+        cashMethods: Array.isArray(data.cash_methods) ? list(data.cash_methods) : null,
+        cashAccount: String(data.cash_account || '').trim() || 'صندوق نقدی',
+      };
+    },
+
+    // پرداخت نقدی حساب نمی‌خواهد؛ سرور آن را به حساب صندوق مرکز ثبت می‌کند.
+    isCashPaymentMethod(method) {
+      const name = String(method || '').trim();
+      if (!name || ['بیعانه / کیف پول', 'کیف پول'].includes(name)) return false;
+      const configured = this.paymentOptions?.cashMethods;
+      return Array.isArray(configured) ? configured.includes(name) : name.includes('نقد');
+    },
+
+    paymentAccountFor(method, account) {
+      const selected = String(account || '').trim();
+      if (selected) return selected;
+      return this.isCashPaymentMethod(method) ? (this.paymentOptions?.cashAccount || 'صندوق نقدی') : '';
+    },
+
+    // در پنجره‌های sweetalert با عوض شدن روش پرداخت، منوی حساب برای نقدی پنهان می‌شود.
+    bindSwalCashAccountToggle(methodId, accountId) {
+      const method = document.getElementById(methodId);
+      const account = document.getElementById(accountId);
+      if (!method || !account) return;
+      const note = document.createElement('div');
+      note.className = 'swal-cash-account-note';
+      note.textContent = `پرداخت نقدی به «${this.paymentOptions?.cashAccount || 'صندوق نقدی'}» ثبت می‌شود.`;
+      account.insertAdjacentElement('afterend', note);
+      const sync = () => {
+        const cash = this.isCashPaymentMethod(method.value);
+        account.style.display = cash ? 'none' : '';
+        note.style.display = cash ? '' : 'none';
+        if (cash) account.value = '';
+      };
+      method.addEventListener('change', sync);
+      sync();
+    },
+
     financialRemainingDebtPreview() {
       const payable = Math.max(0, this.moneyToNumber(this.activeFinancialRow?.amount));
       return Math.max(0, payable - this.financialDraftPaymentTotal());
@@ -10218,7 +10270,7 @@ this.calculateFinalAmount(row)
     async confirmPreviousDebtSettlement(item) {
       const result = await Swal.fire({ icon: 'warning', title: 'تسویه بدهی قبلی؟', text: `آیا می‌خواهید بدهی قبلی خود که برای ${item.services.join('، ') || 'این نوبت'} هست به مبلغ ${this.formatDisplayMoney(item.amount)} تومان تسویه شود؟`, showCancelButton: true, confirmButtonText: 'بله، تسویه شود', cancelButtonText: 'انصراف', confirmButtonColor: '#16a34a' });
       if (!result.isConfirmed || !this.activeFinancialRow?.appointmentId) return;
-      const { value: form } = await Swal.fire({ title: 'روش تسویه', html: `<select id="settle-method" class="swal2-select"><option value="">روش پرداخت</option>${this.paymentOptions.methods.map(method => `<option>${method}</option>`).join('')}</select><select id="settle-account" class="swal2-select"><option value="">حساب واریز</option>${this.paymentOptions.accounts.map(account => `<option>${account}</option>`).join('')}</select>`, showCancelButton: true, confirmButtonText: 'ثبت تسویه', cancelButtonText: 'انصراف', preConfirm: () => { const payment_method = document.getElementById('settle-method')?.value || ''; const payment_account = document.getElementById('settle-account')?.value || ''; if (!payment_method || !payment_account) return Swal.showValidationMessage('روش پرداخت و حساب واریز را از گزینه‌های تنظیمات انتخاب کنید.'); return { payment_method, payment_account }; } });
+      const { value: form } = await Swal.fire({ title: 'روش تسویه', html: `<select id="settle-method" class="swal2-select"><option value="">روش پرداخت</option>${this.paymentOptions.methods.map(method => `<option>${method}</option>`).join('')}</select><select id="settle-account" class="swal2-select"><option value="">حساب واریز</option>${this.paymentOptions.accounts.map(account => `<option>${account}</option>`).join('')}</select>`, showCancelButton: true, confirmButtonText: 'ثبت تسویه', cancelButtonText: 'انصراف', didOpen: () => this.bindSwalCashAccountToggle('settle-method', 'settle-account'), preConfirm: () => { const payment_method = document.getElementById('settle-method')?.value || ''; const payment_account = this.paymentAccountFor(payment_method, document.getElementById('settle-account')?.value); if (!payment_method || !payment_account) return Swal.showValidationMessage('روش پرداخت و حساب واریز را از گزینه‌های تنظیمات انتخاب کنید.'); return { payment_method, payment_account }; } });
       if (!form) return;
       try {
         const { data } = await axios.post(`/api/appointments/${this.activeFinancialRow.appointmentId}/settle-previous-debt`, { debt_appointment_id: item.appointment_id, ...form });
@@ -10411,6 +10463,7 @@ this.calculateFinalAmount(row)
       const depositCredit = Math.max(0, this.moneyToNumber(this.financialDepositCredit));
       const deposit = depositLines.reduce((total, line) => total + line.amount, 0) + depositCredit;
       const paymentLines = this.financialPaymentLines.map(line => ({ ...line, amount: Math.max(0, this.moneyToNumber(line.amount)) })).filter(line => line.amount > 0);
+      paymentLines.forEach(line => { line.account = this.paymentAccountFor(line.method, line.account); });
       if (paymentLines.some(line => !line.account)) {
         await Swal.fire({ icon: 'warning', title: 'حساب واریز مشخص نیست', text: 'برای هر پرداخت، یکی از حساب‌های ثبت‌شده در تنظیمات را انتخاب کنید.' });
         return;
@@ -10419,7 +10472,8 @@ this.calculateFinalAmount(row)
         await Swal.fire({ icon: "warning", title: "پرونده بیمار مشخص نیست", text: "ابتدا بیمار را از پرونده‌های موجود انتخاب کنید." });
         return;
       }
-      if (deposit > 0 && (!String(this.financialDepositMethod || '').trim() || !String(this.financialDepositAccount || '').trim())) {
+      const depositAccount = this.paymentAccountFor(this.financialDepositMethod, this.isCashPaymentMethod(this.financialDepositMethod) ? '' : this.financialDepositAccount);
+      if (deposit > 0 && (!String(this.financialDepositMethod || '').trim() || !depositAccount)) {
         await Swal.fire({ icon: 'warning', title: 'جزئیات بیعانه ناقص است', text: 'برای ثبت بیعانه، روش پرداخت و حساب مقصد را انتخاب کنید.' });
         return;
       }
@@ -10466,7 +10520,7 @@ this.calculateFinalAmount(row)
           deposit: deposit > 0 ? {
             credit_amount: depositCredit || null,
             method: this.financialDepositMethod,
-            account: this.financialDepositAccount,
+            account: depositAccount,
             occurred_at: this.financialDepositDate,
           } : null,
           service_lines: this.financialInvoiceLines.map(line => ({ key: line.key, service: line.service, section: line.section, subsection: line.subsection, parent_service: line.parent_service, is_addon: line.is_addon, quantity: line.quantity, gross_amount: line.grossAmount, discount_amount: line.discountAmount })),
@@ -13927,6 +13981,10 @@ smsColor(val) {
 
 
 <style>
+/* پرداخت نقدی: به‌جای منوی حساب، حساب صندوق فقط نمایش داده می‌شود. */
+.financial-cash-account { height: 46px; display: flex; align-items: center; gap: 6px; box-sizing: border-box; padding: 0 12px; border: 1px dashed #86efac; border-radius: 11px; background: #f0fdf4; color: #15803d; font-size: 12px; font-weight: 900; }
+.financial-cash-account::before { content: '✓'; font-size: 11px; }
+.swal-cash-account-note { margin: 10px auto 0; width: max-content; max-width: 90%; padding: 8px 12px; border: 1px dashed #86efac; border-radius: 10px; background: #f0fdf4; color: #15803d; font-size: 12px; font-weight: 800; }
 /* دیالوگ حذف نوبت دارای پرداخت (داخل SweetAlert، بیرون از کامپوننت) */
 .delete-refund-dialog { direction: rtl; text-align: right; color: #334155; font-size: 13px; line-height: 1.9; }
 .delete-refund-dialog p { margin: 0 0 8px; }

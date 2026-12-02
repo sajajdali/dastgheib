@@ -9,6 +9,7 @@ use App\Models\Channel;
 use App\Models\Doctor;
 use App\Models\Staff;
 use App\Models\User;
+use App\Support\CashPaymentPolicy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -51,6 +52,24 @@ class HumanResourceController extends Controller
             'service_categories' => is_array($serviceCategories) && $serviceCategories !== [] ? array_values($serviceCategories) : $defaults['service_categories'],
             'service_types' => is_array($serviceTypes) && $serviceTypes !== [] ? array_values($serviceTypes) : $defaults['service_types'],
             'service_statuses' => is_array($serviceStatuses) && $serviceStatuses !== [] ? array_values($serviceStatuses) : $defaults['service_statuses'],
+            ...$this->cashPaymentOptions(
+                is_array($methods) && $methods !== [] ? array_values($methods) : $defaults['methods'],
+                is_array($accounts) && $accounts !== [] ? array_values($accounts) : $defaults['accounts'],
+            ),
+        ];
+    }
+
+    /** روش‌های نقدی بدون حساب ثبت می‌شوند و مبلغشان به حساب صندوق مرکز می‌رود. */
+    private function cashPaymentOptions(array $methods, array $accounts): array
+    {
+        $configuredMethods = CashPaymentPolicy::configuredMethods();
+        $configuredAccount = CashPaymentPolicy::configuredAccount();
+
+        return [
+            'cash_methods' => CashPaymentPolicy::cashMethods($methods, $configuredMethods),
+            'cash_methods_configured' => $configuredMethods !== null,
+            'cash_account' => $configuredAccount ?? CashPaymentPolicy::defaultAccount($accounts),
+            'cash_account_configured' => $configuredAccount !== null,
         ];
     }
 
@@ -91,6 +110,15 @@ class HumanResourceController extends Controller
                 ['key' => $key],
                 ['value' => json_encode($value, JSON_UNESCAPED_UNICODE)]
             );
+        }
+        // صفحه‌های قدیمی و ویزارد راه‌اندازی این دو را نمی‌فرستند؛ پس فقط وقتی آمده‌اند ذخیره می‌شوند.
+        if ($request->has('cash_methods')) {
+            $cashMethods = array_values(array_intersect($this->normalizePaymentOptionList($request, 'cash_methods'), $settings['payment_methods']));
+            AppSetting::updateOrCreate(['key' => CashPaymentPolicy::METHODS_KEY], ['value' => json_encode($cashMethods, JSON_UNESCAPED_UNICODE)]);
+        }
+        if ($request->has('cash_account')) {
+            $cashAccount = mb_substr(trim((string) $request->input('cash_account', '')), 0, 100);
+            AppSetting::updateOrCreate(['key' => CashPaymentPolicy::ACCOUNT_KEY], ['value' => $cashAccount]);
         }
 
         return response()->json($this->paymentOptions());
