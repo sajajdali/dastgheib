@@ -257,6 +257,25 @@ class CompletionSmsController extends Controller
         return response()->json(['results' => $results]);
     }
 
+    public function patientFileLandingLink(Request $request)
+    {
+        $data = $request->validate([
+            'appointment_id' => ['required', 'integer', 'exists:appointments,id'],
+        ]);
+
+        $appointment = Appointment::findOrFail((int) $data['appointment_id']);
+        $patientFiles = app(PatientFileService::class);
+        $phone = $patientFiles->normalizeDigits($appointment->phone ?? '');
+        $patient = $this->resolveAppointmentPatient($appointment, $phone, $patientFiles);
+
+        [$invite, $link] = $this->patientFileLink($request, $appointment, $patient);
+
+        return response()->json([
+            'token' => $invite->token,
+            'link' => $link,
+        ]);
+    }
+
     public function sendPatientFileLanding(Request $request)
     {
         $data = $request->validate([

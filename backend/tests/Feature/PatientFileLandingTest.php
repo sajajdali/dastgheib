@@ -175,6 +175,50 @@ class PatientFileLandingTest extends TestCase
         $this->assertSame(1, PatientFileInvitation::count());
     }
 
+    public function test_link_endpoint_creates_reusable_8_char_invite_without_sending_sms(): void
+    {
+        $appointment = Appointment::create([
+            'lastname' => 'نگار حسینی',
+            'phone' => '09124445566',
+            'status' => 'آمد',
+        ]);
+
+        $smsCalled = false;
+        $fakeSms = new class($smsCalled) extends ShsmsService
+        {
+            public function __construct(private bool &$called)
+            {
+            }
+
+            public function hasCredentials(): bool
+            {
+                return false;
+            }
+
+            public function sendTemplate(string $recipient, string $template, array $params = []): void
+            {
+                $this->called = true;
+            }
+        };
+
+        $controller = new CompletionSmsController($fakeSms);
+        $request = Request::create('http://demo.localhost:5175/api/patient-file-landing/link', 'POST', [
+            'appointment_id' => $appointment->id,
+        ]);
+
+        $res1 = $controller->patientFileLandingLink($request)->getData(true);
+        $this->assertFalse($smsCalled);
+        $this->assertSame(8, strlen($res1['token']));
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $res1['token']);
+        $this->assertStringEndsWith('/p/'.$res1['token'], $res1['link']);
+        $this->assertNull(PatientFileInvitation::first()->sent_at);
+
+        // Repeat call reuses the exact same token.
+        $res2 = $controller->patientFileLandingLink($request)->getData(true);
+        $this->assertSame($res1['token'], $res2['token']);
+        $this->assertSame(1, PatientFileInvitation::count());
+    }
+
     public function test_show_reflects_live_settings_and_branding(): void
     {
         AppSetting::create([

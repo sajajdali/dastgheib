@@ -6670,6 +6670,74 @@ export default {
       this.openTrackingModal(day, row);
     },
 
+    async copyTextToClipboard(text, container = null) {
+      const value = String(text || "");
+      if (!value) return false;
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(value);
+          return true;
+        } catch {
+          // Fallback below for non-HTTPS origins or restricted clipboard contexts.
+        }
+      }
+      const host = container || document.body;
+      const textarea = document.createElement("textarea");
+      textarea.value = value;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      textarea.style.pointerEvents = "none";
+      host.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      let copied = false;
+      try {
+        copied = document.execCommand("copy");
+      } catch {
+        copied = false;
+      } finally {
+        textarea.remove();
+      }
+      return copied;
+    },
+
+    showQuietCopyToast(message = "لینک کپی شد") {
+      const existing = document.querySelector(".pf-quiet-copy-toast");
+      if (existing) existing.remove();
+
+      const toast = document.createElement("div");
+      toast.className = "pf-quiet-copy-toast";
+      toast.setAttribute("role", "status");
+      toast.setAttribute("dir", "rtl");
+      toast.textContent = message;
+      Object.assign(toast.style, {
+        position: "fixed",
+        top: "18px",
+        left: "50%",
+        transform: "translateX(-50%)",
+        zIndex: "20000",
+        padding: "8px 16px",
+        borderRadius: "999px",
+        background: "#1f6f54",
+        color: "#ffffff",
+        fontSize: "13px",
+        fontWeight: "600",
+        fontFamily: "Vazirmatn, sans-serif",
+        boxShadow: "0 10px 26px -10px rgba(15, 23, 42, 0.45)",
+        opacity: "0",
+        transition: "opacity 0.18s ease"
+      });
+      document.body.appendChild(toast);
+      requestAnimationFrame(() => {
+        toast.style.opacity = "1";
+      });
+      window.setTimeout(() => {
+        toast.style.opacity = "0";
+        window.setTimeout(() => toast.remove(), 220);
+      }, 2100);
+    },
+
     async promptPatientFileLandingSms(row) {
       if (!row?.appointmentId) return;
       if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
@@ -6680,14 +6748,81 @@ export default {
         ? `آیا مایلید لینک تکمیل پرونده برای ${patientName || "مراجعه‌کننده"} به شماره ${phone} پیامک شود؟`
         : `شماره موبایل برای ${patientName || "این مراجعه‌کننده"} ثبت نشده است. آیا می‌خواهید ارسال لینک تکمیل پرونده را بررسی کنید؟`;
 
+      let cachedLink = "";
+      let copyBusy = false;
+
       const choice = await Swal.fire({
         icon: "question",
         title: "ارسال لینک تکمیل پرونده",
-        text: description,
+        html: `<p class="pf-sms-prompt-desc"></p><div class="pf-sms-prompt-link-wrap"><button type="button" class="pf-sms-prompt-copy-link">مشاهده لینک</button></div>`,
         showCancelButton: true,
         confirmButtonText: "ارسال لینک",
         cancelButtonText: "فعلاً نه",
-        reverseButtons: true
+        reverseButtons: true,
+        didOpen: popup => {
+          const descEl = popup.querySelector(".pf-sms-prompt-desc");
+          if (descEl) {
+            descEl.textContent = description;
+            descEl.style.margin = "0";
+          }
+          const wrapEl = popup.querySelector(".pf-sms-prompt-link-wrap");
+          if (wrapEl) {
+            wrapEl.style.marginTop = "10px";
+            wrapEl.style.textAlign = "center";
+          }
+          const btn = popup.querySelector(".pf-sms-prompt-copy-link");
+          if (!btn) return;
+          Object.assign(btn.style, {
+            background: "transparent",
+            border: "0",
+            padding: "2px 6px",
+            color: "currentColor",
+            opacity: "0.58",
+            fontSize: "12px",
+            fontWeight: "500",
+            fontFamily: "inherit",
+            cursor: "pointer",
+            textDecoration: "underline",
+            textUnderlineOffset: "3px",
+            transition: "opacity 0.15s ease"
+          });
+          btn.addEventListener("mouseenter", () => {
+            btn.style.opacity = "0.9";
+          });
+          btn.addEventListener("mouseleave", () => {
+            btn.style.opacity = "0.58";
+          });
+          btn.addEventListener("click", async () => {
+            if (copyBusy) return;
+            copyBusy = true;
+            btn.textContent = "در حال آماده‌سازی…";
+            try {
+              if (!cachedLink) {
+                const { data } = await axios.post("/api/patient-file-landing/link", {
+                  appointment_id: row.appointmentId
+                });
+                cachedLink = String(data?.link || "").trim();
+              }
+              if (!cachedLink) throw new Error("لینک دریافت نشد.");
+              const copied = await this.copyTextToClipboard(cachedLink, popup);
+              if (copied) {
+                btn.textContent = "لینک کپی شد";
+                this.showQuietCopyToast("لینک کپی شد");
+              } else {
+                btn.textContent = "کپی انجام نشد";
+                this.showQuietCopyToast("کپی لینک انجام نشد");
+              }
+            } catch {
+              btn.textContent = "خطا در دریافت لینک";
+              this.showQuietCopyToast("دریافت لینک انجام نشد");
+            } finally {
+              copyBusy = false;
+              window.setTimeout(() => {
+                if (btn.isConnected) btn.textContent = "مشاهده لینک";
+              }, 2000);
+            }
+          });
+        }
       });
 
       if (!choice.isConfirmed) return;
