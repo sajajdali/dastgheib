@@ -76,7 +76,8 @@ class CampaignLeadsPaginationTest extends TestCase
         $user = new class extends User {
             public function can($abilities, $arguments = [])
             {
-                return $abilities === 'patients.view_phone';
+                return $abilities === 'patients.view_phone'
+                    || str_starts_with((string) $abilities, 'followups.');
             }
 
             public function hasAnyRole(...$roles): bool
@@ -211,5 +212,197 @@ class CampaignLeadsPaginationTest extends TestCase
         $this->assertTrue(collect($filtered['data'])->every(
             fn ($row) => str_contains((string) $row['fullName'], '12') || str_contains((string) $row['phone'], '12')
         ));
+    }
+
+    public function test_newly_synced_lead_appears_at_top_of_page_1_and_preserves_batch_order(): void
+    {
+        $campaign = $this->seedHeavyCampaign(120);
+
+        $req1 = $this->request([
+            'upserts' => [[
+                '_localId' => 'new-1',
+                'fullName' => 'مراجع جدید اول',
+                'phone' => '09129990001',
+                'consultant' => 'سارا',
+            ]],
+        ], 'POST');
+        app(CampaignController::class)->syncLeads($req1, $campaign);
+
+        $req2 = $this->request([
+            'upserts' => [
+                [
+                    '_localId' => 'new-top',
+                    'fullName' => 'مراجع بالاترین',
+                    'phone' => '09129990003',
+                    'consultant' => 'سارا',
+                ],
+                [
+                    '_localId' => 'new-second',
+                    'fullName' => 'مراجع دومی',
+                    'phone' => '09129990002',
+                    'consultant' => 'سارا',
+                ],
+            ],
+        ], 'POST');
+        app(CampaignController::class)->syncLeads($req2, $campaign);
+
+        $page1 = app(CampaignController::class)
+            ->leads($this->request(['page' => 1, 'per_page' => 50]), $campaign)
+            ->getData(true);
+
+        $this->assertSame('new-top', $page1['data'][0]['_localId']);
+        $this->assertSame('new-second', $page1['data'][1]['_localId']);
+        $this->assertSame('new-1', $page1['data'][2]['_localId']);
+        $this->assertSame('row-1', $page1['data'][3]['_localId']);
+    }
+
+    public function test_existing_legacy_ascending_sort_orders_show_newest_first_on_page_1(): void
+    {
+        $campaign = Campaign::query()->create([
+            'name' => 'پیگیری کلی',
+            'active' => true,
+            'ui_payload' => ['title' => 'پیگیری کلی', 'campaignStatus' => 'active', 'rows' => []],
+        ]);
+
+        // شبیه‌سازی دادهٔ موجود پایگاه‌داده (sort_order 0 = قدیمی‌ترین، sort_order 74 = جدیدترین)
+        for ($i = 0; $i < 75; $i++) {
+            CampaignLead::query()->create([
+                'campaign_id' => $campaign->id,
+                'local_id' => "legacy-{$i}",
+                'sort_order' => $i,
+                'full_name' => "مراجع قدیمی {$i}",
+                'phone' => sprintf('0913%07d', $i),
+                'meaningful' => true,
+                'payload' => ['fullName' => "مراجع قدیمی {$i}", 'phone' => sprintf('0913%07d', $i)],
+            ]);
+        }
+
+        $page1 = app(CampaignController::class)
+            ->leads($this->request(['page' => 1, 'per_page' => 50]), $campaign)
+            ->getData(true);
+
+        $this->assertSame('legacy-74', $page1['data'][0]['_localId']);
+        $this->assertSame('legacy-25', $page1['data'][49]['_localId']);
+    }
+
+    public function test_focus_local_id_jumps_to_exact_page_containing_lead(): void
+    {
+        $campaign = $this->seedHeavyCampaign(120);
+
+        $response = app(CampaignController::class)
+            ->leads($this->request(['page' => 1, 'per_page' => 50, 'focus_local_id' => 'row-115']), $campaign)
+            ->getData(true);
+
+        $this->assertSame(3, $response['meta']['current_page']);
+        $this->assertSame('row-115', $response['meta']['focused_local_id']);
+        $this->assertTrue($response['meta']['focused_found']);
+        $this->assertTrue(collect($response['data'])->contains(fn ($row) => $row['_localId'] === 'row-115'));
+    }
+
+    public function test_sync_leads_three_way_merge_preserves_concurrent_tab_edits(): void
+    {
+        $campaign = $this->seedHeavyCampaign(5);
+        $initialRow = [
+            '_localId' => 'row-1',
+            'fullName' => 'مراجع 1',
+            'phone' => '09120000001',
+            'status' => '',
+            'interest' => '',
+            'followUpDate' => now()->toDateString(),
+            'consultant' => 'سارا',
+        ];
+
+        // تب الف وضعیت تماس را تغییر می‌دهد
+        $tabA = $this->request([
+            'upserts' => [array_merge($initialRow, ['status' => 'پاسخ داد'])],
+            'base_rows' => [$initialRow],
+        ], 'POST');
+        app(CampaignController::class)->syncLeads($tabA, $campaign);
+
+        // تب ب با پایهٔ قدیمی فقط مشاور را عوض می‌کند ⇐ تغییر تب الف نباید پاک شود
+        $tabB = $this->request([
+            'upserts' => [array_merge($initialRow, ['consultant' => 'مریم'])],
+            'base_rows' => [$initialRow],
+        ], 'POST');
+        $mergedResponse = app(CampaignController::class)->syncLeads($tabB, $campaign)->getData(true);
+
+        $this->assertEmpty($mergedResponse['conflicts']);
+        $lead = CampaignLead::query()->where('campaign_id', $campaign->id)->where('local_id', 'row-1')->firstOrFail();
+        $this->assertSame('پاسخ داد', $lead->status);
+        $this->assertSame('مریم', $lead->consultant);
+
+        // تداخل واقعی روی یک فیلد ⇐ گزارش conflicts و حفظ مقدار سرور
+        $tabC = $this->request([
+            'upserts' => [array_merge($initialRow, ['status' => 'پاسخ نداد'])],
+            'base_rows' => [$initialRow],
+        ], 'POST');
+        $conflictResponse = app(CampaignController::class)->syncLeads($tabC, $campaign)->getData(true);
+
+        $this->assertCount(1, $conflictResponse['conflicts']);
+        $this->assertSame('row-1', $conflictResponse['conflicts'][0]['row_id']);
+        $this->assertContains('status', $conflictResponse['conflicts'][0]['fields']);
+        $this->assertSame('پاسخ داد', CampaignLead::query()->where('local_id', 'row-1')->value('status'));
+    }
+
+    public function test_sync_leads_refuses_blank_row_overwrite_and_skips_empty_placeholders(): void
+    {
+        $campaign = $this->seedHeavyCampaign(5);
+
+        $request = $this->request([
+            'upserts' => [
+                [
+                    '_localId' => 'row-1',
+                    'fullName' => '',
+                    'phone' => '',
+                    'status' => '',
+                    'interest' => '',
+                    'followUpDate' => '',
+                    'consultant' => '',
+                    'description' => '',
+                    'notes' => [],
+                ],
+                [
+                    '_localId' => 'empty-placeholder-1',
+                    'fullName' => '',
+                    'phone' => '',
+                    'status' => '',
+                    'description' => '',
+                ],
+            ],
+        ], 'POST');
+
+        $response = app(CampaignController::class)->syncLeads($request, $campaign)->getData(true);
+
+        $this->assertSame(5, $response['lead_stats']['total']);
+        $this->assertSame('مراجع 1', CampaignLead::query()->where('local_id', 'row-1')->value('full_name'));
+        $this->assertFalse(CampaignLead::query()->where('local_id', 'empty-placeholder-1')->exists());
+        $this->assertTrue(collect($response['upserted'])->contains(
+            fn ($row) => $row['_localId'] === 'row-1' && $row['fullName'] === 'مراجع 1'
+        ));
+    }
+
+    public function test_lean_campaign_update_preserves_existing_banners_and_rows(): void
+    {
+        $campaign = $this->seedHeavyCampaign(3);
+        $payload = $campaign->ui_payload;
+        $payload['banners'] = [['id' => 'b-1', 'name' => 'banner.jpg', 'url' => '/tenant-files/campaign-banners/b.jpg']];
+        $campaign->update(['ui_payload' => $payload]);
+
+        $updateReq = $this->request([
+            'name' => 'کمپین سنگین ویرایش‌شده',
+            'active' => true,
+            'ui_payload' => [
+                'title' => 'کمپین سنگین ویرایش‌شده',
+                'campaignStatus' => 'active',
+                'pinned' => true,
+            ],
+        ], 'PUT');
+
+        app(CampaignController::class)->update($updateReq, $campaign);
+        $fresh = $campaign->fresh();
+
+        $this->assertCount(3, $fresh->ui_payload['rows'] ?? []);
+        $this->assertCount(1, $fresh->ui_payload['banners'] ?? []);
+        $this->assertSame('b-1', $fresh->ui_payload['banners'][0]['id']);
     }
 }

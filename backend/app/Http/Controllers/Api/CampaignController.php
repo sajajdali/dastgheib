@@ -83,11 +83,23 @@ class CampaignController extends Controller
             'follow_up_date_to',
         ]);
 
+        $perPage = max(1, (int) $request->input('per_page', CampaignLeadSync::DEFAULT_PER_PAGE));
+        $page = max(1, (int) $request->input('page', 1));
+        $focusLocalId = trim((string) $request->input('focus_local_id', ''));
+        $focusedFound = null;
+        if ($focusLocalId !== '') {
+            $focusedPage = $sync->pageForLocalId($campaign, $focusLocalId, $filters, $perPage);
+            $focusedFound = $focusedPage !== null;
+            if ($focusedPage !== null) {
+                $page = $focusedPage;
+            }
+        }
+
         $paginator = $sync->paginate(
             $campaign,
             $filters,
-            max(1, (int) $request->input('page', 1)),
-            max(1, (int) $request->input('per_page', CampaignLeadSync::DEFAULT_PER_PAGE)),
+            $page,
+            $perPage,
         );
 
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
@@ -101,6 +113,8 @@ class CampaignController extends Controller
                 'total' => $paginator->total(),
                 'last_page' => $paginator->lastPage(),
                 'has_more' => $paginator->hasMorePages(),
+                'focused_local_id' => $focusLocalId !== '' ? $focusLocalId : null,
+                'focused_found' => $focusedFound,
             ],
             'lead_stats' => $request->user()?->can('followups.campaigns.stats') ? $sync->statsForCampaign($campaign->getKey()) : null,
         ]);
@@ -121,28 +135,31 @@ class CampaignController extends Controller
             'upserts.*.sectionPath' => ['nullable', 'string', 'max:500'],
             'upserts.*.serviceId' => ['nullable', 'integer'],
             'upserts.*.serviceName' => ['nullable', 'string', 'max:255'],
+            'base_rows' => ['nullable', 'array'],
             'deletes' => ['nullable', 'array'],
             'deletes.*' => ['string', 'max:64'],
         ]);
 
         // مثل ui_payload.rows: validated() بقیهٔ فیلدهای ردیف را حذف می‌کند.
         $upserts = array_values(array_filter((array) $request->input('upserts', []), 'is_array'));
+        $baseRows = array_values(array_filter((array) $request->input('base_rows', []), 'is_array'));
         $deletes = array_values((array) $request->input('deletes', []));
-        $serverPayload = is_array($campaign->ui_payload) ? $campaign->ui_payload : [];
-        $serverRows = is_array($serverPayload['rows'] ?? null) ? $serverPayload['rows'] : [];
+        $sync = app(CampaignLeadSync::class);
+        $sync->ensureSyncedFromPayload($campaign);
+        $serverRows = $sync->rowsForCampaign($campaign->getKey());
+
         $upserts = FollowupLeadPhoneVisibility::restoreMaskedPhones($upserts, $serverRows);
-        if ($serverRows === []) {
-            app(CampaignLeadSync::class)->ensureSyncedFromPayload($campaign);
-            $serverRows = app(CampaignLeadSync::class)->rowsForCampaign($campaign->getKey());
-        }
-        $upserts = FollowupAccess::enforceRows($request->user(), $upserts, $serverRows, $upserts);
+        $baseRows = FollowupLeadPhoneVisibility::restoreMaskedPhones($baseRows, $serverRows);
+        $upserts = FollowupAccess::enforceRows($request->user(), $upserts, $serverRows, $baseRows !== [] ? $baseRows : $upserts);
         if (! $request->user()?->can('followups.rows.delete')) $deletes = [];
         $upserts = CampaignFollowupNotes::normalizePayloadRows($upserts, $request->user()?->name);
+        $baseRows = CampaignFollowupNotes::normalizePayloadRows($baseRows);
 
-        $result = app(CampaignLeadSync::class)->applyBatch(
+        $result = $sync->applyBatch(
             $campaign,
             $upserts,
             $deletes,
+            $baseRows,
         );
 
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
@@ -150,16 +167,11 @@ class CampaignController extends Controller
         return response()->json([
             'lead_stats' => $result['stats'],
             'upserted' => FollowupAccess::hideRows(FollowupLeadPhoneVisibility::maskRows(
-                array_values(array_filter(
-                    $result['rows'],
-                    fn ($row) => in_array((string) ($row['_localId'] ?? ''), array_map(
-                        fn ($item) => (string) ($item['_localId'] ?? ''),
-                        $upserts
-                    ), true)
-                )),
+                $result['upserted'],
                 $visible
             ), $request->user()),
             'deleted' => $deletes,
+            'conflicts' => $result['conflicts'],
         ]);
     }
 
@@ -357,9 +369,15 @@ class CampaignController extends Controller
                     $request->user()?->name
                 );
             } elseif (is_array($data['ui_payload'] ?? null)) {
-                // ویرایش متادیتای کمپین بدون ارسال ردیف‌ها؛ سرنخ‌های قبلی پاک نمی‌شوند.
+                // ویرایش متادیتای کمپین بدون ارسال ردیف‌ها/بنرها؛ داده‌های قبلی پاک نمی‌شوند.
                 $serverPayload = is_array($campaign->ui_payload) ? $campaign->ui_payload : [];
                 $data['ui_payload']['rows'] = is_array($serverPayload['rows'] ?? null) ? $serverPayload['rows'] : [];
+                if (! array_key_exists('banners', $data['ui_payload']) && array_key_exists('banners', $serverPayload)) {
+                    $data['ui_payload']['banners'] = $serverPayload['banners'];
+                }
+                if (! array_key_exists('attachmentData', $data['ui_payload']) && array_key_exists('attachmentData', $serverPayload)) {
+                    $data['ui_payload']['attachmentData'] = $serverPayload['attachmentData'];
+                }
             }
             $campaign->update($data);
             if ($rowsProvided) {

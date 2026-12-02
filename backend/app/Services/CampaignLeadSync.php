@@ -26,11 +26,10 @@ class CampaignLeadSync
      */
     public function replaceAll(Campaign $campaign, array $rows): void
     {
+        $validRows = array_values(array_filter($rows, 'is_array'));
+        $total = count($validRows);
         $prepared = [];
-        foreach (array_values($rows) as $index => $row) {
-            if (! is_array($row)) {
-                continue;
-            }
+        foreach ($validRows as $index => $row) {
             $normalized = app(FollowupSectionTree::class)->enrichLeadRow(CampaignFollowupNotes::normalizeRow($row));
             $localId = trim((string) ($normalized['_localId'] ?? ''));
             if ($localId === '') {
@@ -38,7 +37,9 @@ class CampaignLeadSync
                 $normalized['_localId'] = $localId;
             }
 
-            $prepared[] = $this->attributesFromRow($campaign->getKey(), $normalized, $index);
+            // ردیف ۰ بالای جدول است؛ پس بزرگ‌ترین sort_order را می‌گیرد تا با مرتب‌سازی نزولی در صدر صفحهٔ ۱ بماند.
+            $sortOrder = max(0, $total - 1 - $index);
+            $prepared[] = $this->attributesFromRow($campaign->getKey(), $normalized, $sortOrder);
         }
 
         DB::transaction(function () use ($campaign, $prepared): void {
@@ -63,19 +64,41 @@ class CampaignLeadSync
 
     /**
      * به‌روزرسانی/درج چند ردیف بدون پاک کردن بقیه؛ برای ذخیرهٔ صفحه‌ای فرانت.
+     * در صورت ارسال base_rows، ادغام سه‌طرفهٔ فیلدبه‌فیلد انجام می‌شود و ردیف خالی هرگز دادهٔ معتبر را پاک نمی‌کند.
      *
      * @param  array<int, array>  $upserts
      * @param  array<int, string>  $deleteLocalIds
-     * @return array{rows: array<int, array>, stats: array<string, int|float>}
+     * @param  array<int, array>  $baseRows
+     * @return array{rows: array<int, array>, upserted: array<int, array>, conflicts: array<int, array{row_id: string, fields: array<int, string>}>, stats: array<string, int|float>}
      */
-    public function applyBatch(Campaign $campaign, array $upserts, array $deleteLocalIds = []): array
+    public function applyBatch(Campaign $campaign, array $upserts, array $deleteLocalIds = [], array $baseRows = []): array
     {
         $deleteLocalIds = array_values(array_filter(array_map(
             fn ($id) => trim((string) $id),
             $deleteLocalIds
         )));
 
-        DB::transaction(function () use ($campaign, $upserts, $deleteLocalIds): void {
+        $tree = app(FollowupSectionTree::class);
+        $merger = app(CampaignRowMerger::class);
+
+        $baseById = [];
+        foreach ($baseRows as $baseRow) {
+            if (! is_array($baseRow)) {
+                continue;
+            }
+            $baseId = trim((string) ($baseRow['_localId'] ?? ''));
+            if ($baseId === '') {
+                continue;
+            }
+            $baseById[$baseId] = $tree->enrichLeadRow(CampaignFollowupNotes::normalizeRow($baseRow));
+        }
+
+        $savedByLocalId = [];
+        $conflicts = [];
+
+        DB::transaction(function () use ($campaign, $upserts, $deleteLocalIds, $baseById, $tree, $merger, &$savedByLocalId, &$conflicts): void {
+            Campaign::query()->lockForUpdate()->find($campaign->getKey());
+
             if ($deleteLocalIds !== []) {
                 CampaignLead::query()
                     ->where('campaign_id', $campaign->getKey())
@@ -83,38 +106,103 @@ class CampaignLeadSync
                     ->delete();
             }
 
-            $maxSort = (int) CampaignLead::query()
-                ->where('campaign_id', $campaign->getKey())
-                ->max('sort_order');
-
+            $preparedUpserts = [];
             foreach ($upserts as $row) {
                 if (! is_array($row)) {
                     continue;
                 }
-                $normalized = app(FollowupSectionTree::class)->enrichLeadRow(CampaignFollowupNotes::normalizeRow($row));
+                $normalized = $tree->enrichLeadRow(CampaignFollowupNotes::normalizeRow($row));
                 $localId = trim((string) ($normalized['_localId'] ?? ''));
                 if ($localId === '') {
                     $localId = 'srv-'.Str::uuid()->toString();
                     $normalized['_localId'] = $localId;
                 }
+                $preparedUpserts[] = ['local_id' => $localId, 'row' => $normalized];
+            }
 
-                $existing = CampaignLead::query()
+            $localIds = array_values(array_unique(array_map(fn ($item) => $item['local_id'], $preparedUpserts)));
+            $existingByLocalId = $localIds === []
+                ? collect()
+                : CampaignLead::query()
                     ->where('campaign_id', $campaign->getKey())
-                    ->where('local_id', $localId)
-                    ->first();
+                    ->whereIn('local_id', $localIds)
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('local_id');
 
-                $sort = $existing?->sort_order;
-                if ($sort === null) {
-                    $maxSort++;
-                    $sort = $maxSort;
-                }
+            $maxSortRaw = CampaignLead::query()
+                ->where('campaign_id', $campaign->getKey())
+                ->max('sort_order');
+            $maxSort = $maxSortRaw === null ? -1 : (int) $maxSortRaw;
 
-                $attrs = $this->attributesFromRow($campaign->getKey(), $normalized, (int) $sort);
-                unset($attrs['created_at']);
-                if ($existing) {
-                    $existing->fill($attrs)->save();
+            $newEntries = [];
+            $updateEntries = [];
+            foreach ($preparedUpserts as $entry) {
+                $localId = $entry['local_id'];
+                if ($existingByLocalId->has($localId)) {
+                    $updateEntries[] = $entry;
                 } else {
-                    CampaignLead::query()->create($attrs);
+                    $newEntries[] = $entry;
+                }
+            }
+
+            // ردیف‌های جدیدِ بالای جدول باید بزرگ‌ترین sort_order را بگیرند تا بعد از بارگذاری مجدد در صدر صفحهٔ ۱ بمانند.
+            $newSortByLocalId = [];
+            foreach (array_reverse($newEntries) as $entry) {
+                $localId = $entry['local_id'];
+                $normalized = $entry['row'];
+                if (! $this->isMeaningful($normalized)) {
+                    continue;
+                }
+                if (isset($baseById[$localId]) && $merger->same($normalized, $baseById[$localId])) {
+                    continue;
+                }
+                $maxSort++;
+                $newSortByLocalId[$localId] = $maxSort;
+            }
+
+            foreach ($preparedUpserts as $entry) {
+                $localId = $entry['local_id'];
+                $normalized = $entry['row'];
+                /** @var CampaignLead|null $existing */
+                $existing = $existingByLocalId->get($localId);
+
+                if ($existing) {
+                    $theirRow = $this->rowFromLead($existing);
+
+                    // محافظت در برابر پاک‌شدن دادهٔ معتبر با ردیف خالی یا تب قدیمی
+                    if ($existing->meaningful && ! $this->isMeaningful($normalized)) {
+                        $savedByLocalId[$localId] = $theirRow;
+                        continue;
+                    }
+
+                    $toSave = $normalized;
+                    if (isset($baseById[$localId])) {
+                        [$merged, $conflictFields] = $merger->mergeRow($baseById[$localId], $theirRow, $normalized);
+                        $merged['_localId'] = $localId;
+                        $merged = $tree->enrichLeadRow(CampaignFollowupNotes::normalizeRow($merged));
+                        if ($conflictFields !== []) {
+                            $conflicts[] = ['row_id' => $localId, 'fields' => $conflictFields];
+                        }
+                        if ($existing->meaningful && ! $this->isMeaningful($merged)) {
+                            $savedByLocalId[$localId] = $theirRow;
+                            continue;
+                        }
+                        $toSave = $merged;
+                    }
+
+                    $attrs = $this->attributesFromRow($campaign->getKey(), $toSave, (int) $existing->sort_order);
+                    unset($attrs['created_at']);
+                    $existing->fill($attrs)->save();
+                    $savedByLocalId[$localId] = $this->rowFromLead($existing);
+                } else {
+                    if (! array_key_exists($localId, $newSortByLocalId)) {
+                        continue;
+                    }
+                    $attrs = $this->attributesFromRow($campaign->getKey(), $normalized, (int) $newSortByLocalId[$localId]);
+                    $created = CampaignLead::query()->create($attrs);
+                    $existingByLocalId->put($localId, $created);
+                    $savedByLocalId[$localId] = $this->rowFromLead($created);
                 }
             }
 
@@ -125,6 +213,8 @@ class CampaignLeadSync
 
         return [
             'rows' => $this->rowsForCampaign($campaign->getKey()),
+            'upserted' => array_values($savedByLocalId),
+            'conflicts' => $conflicts,
             'stats' => $this->statsForCampaign($campaign->getKey()),
         ];
     }
@@ -138,8 +228,8 @@ class CampaignLeadSync
         $page = max(1, $page);
 
         $paginator = $this->filteredQuery($campaign->getKey(), $filters)
-            ->orderBy('sort_order')
-            ->orderBy('id')
+            ->orderByDesc('sort_order')
+            ->orderByDesc('id')
             ->paginate($perPage, ['*'], 'page', $page);
 
         $paginator->setCollection(
@@ -147,6 +237,40 @@ class CampaignLeadSync
         );
 
         return $paginator;
+    }
+
+    /**
+     * شماره صفحهٔ حاوی یک سرنخ خاص با فیلترها و ترتیب فعلی صفحه‌بندی.
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function pageForLocalId(Campaign $campaign, string $localId, array $filters = [], int $perPage = self::DEFAULT_PER_PAGE): ?int
+    {
+        $localId = trim($localId);
+        if ($localId === '') {
+            return null;
+        }
+
+        $perPage = max(1, min(self::MAX_PER_PAGE, $perPage));
+        $target = $this->filteredQuery($campaign->getKey(), $filters)
+            ->where('local_id', $localId)
+            ->first(['id', 'sort_order']);
+
+        if (! $target) {
+            return null;
+        }
+
+        $beforeCount = $this->filteredQuery($campaign->getKey(), $filters)
+            ->where(function (Builder $query) use ($target): void {
+                $query->where('sort_order', '>', $target->sort_order)
+                    ->orWhere(function (Builder $tie) use ($target): void {
+                        $tie->where('sort_order', '=', $target->sort_order)
+                            ->where('id', '>', $target->id);
+                    });
+            })
+            ->count();
+
+        return intdiv($beforeCount, $perPage) + 1;
     }
 
     /**
@@ -274,7 +398,8 @@ class CampaignLeadSync
                         ->orWhereNotIn('status', ['پاسخ داد', 'اشتباه']);
                 })
                 ->orderBy('campaign_id')
-                ->orderBy('sort_order')
+                ->orderByDesc('sort_order')
+                ->orderByDesc('id')
                 ->limit($limit)
                 ->get() as $lead
         ) {
@@ -315,8 +440,8 @@ class CampaignLeadSync
     {
         return CampaignLead::query()
             ->where('campaign_id', $campaignId)
-            ->orderBy('sort_order')
-            ->orderBy('id')
+            ->orderByDesc('sort_order')
+            ->orderByDesc('id')
             ->get()
             ->map(fn (CampaignLead $lead) => $this->rowFromLead($lead))
             ->all();

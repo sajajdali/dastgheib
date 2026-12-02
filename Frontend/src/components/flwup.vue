@@ -712,7 +712,7 @@
       class="modal-overlay large"
       @click.self="closeCampaignModal"
     >
-      <div class="campaign-table-modal" :class="{ danger: hasTodayFollowups(activeCampaign) }">
+      <div class="campaign-table-modal active-campaign-modal" :class="{ danger: hasTodayFollowups(activeCampaign) }">
         <div class="campaign-modal-header">
           <div class="campaign-modal-info">
             <div class="campaign-modal-title-row">
@@ -1407,29 +1407,57 @@
               </table>
             </div>
 
-            <div v-if="canAddFollowupRows || canDeleteFollowupRows" class="row-controls" @click.stop>
-              <button v-if="canAddFollowupRows" class="btn plus" style="    text-align: center !important;" @click="addMultipleRowsToActive">+</button>
-              <input
-                type="number"
-                min="1"
-                v-model.number="rowCount"
-                class="row-input"
-              />
-              <button v-if="canDeleteFollowupRows" class="btn minus" style="    text-align: center !important;" title="حذف ردیف‌های خالی از انتهای جدول" @click="removeRowsFromActive">-</button>
-            </div>
-            <div v-if="activeCampaign?._rowsMode === 'paged'" class="leads-pagination" @click.stop>
-              <div class="leads-pagination-meta">
-                <span v-if="leadsPageLoading">در حال بارگذاری سرنخ‌ها…</span>
-                <span v-else-if="leadsPageError">{{ leadsPageError }}</span>
-                <span v-else>
-                  صفحه {{ (activeLeadsMeta?.current_page || 1).toLocaleString('fa-IR') }}
-                  از {{ (activeLeadsMeta?.last_page || 1).toLocaleString('fa-IR') }}
-                  · {{ (activeLeadsMeta?.total || 0).toLocaleString('fa-IR') }} سرنخ
-                </span>
+            <div
+              v-if="canAddFollowupRows || canDeleteFollowupRows || activeCampaign?._rowsMode === 'paged'"
+              class="table-footer-bar"
+              @click.stop
+            >
+              <div v-if="canAddFollowupRows || canDeleteFollowupRows" class="row-controls">
+                <button v-if="canAddFollowupRows" class="btn plus" style="text-align: center !important;" @click="addMultipleRowsToActive">+</button>
+                <input
+                  type="number"
+                  min="1"
+                  v-model.number="rowCount"
+                  class="row-input"
+                />
+                <button v-if="canDeleteFollowupRows" class="btn minus" style="text-align: center !important;" title="حذف ردیف‌های خالی از انتهای جدول" @click="removeRowsFromActive">-</button>
               </div>
-              <div class="leads-pagination-actions">
-                <button type="button" class="leads-page-btn" :disabled="leadsPageLoading || (activeLeadsMeta?.current_page || 1) <= 1" @click="loadCampaignLeadsPage(activeCampaign, (activeLeadsMeta?.current_page || 1) - 1)">قبلی</button>
-                <button type="button" class="leads-page-btn" :disabled="leadsPageLoading || !(activeLeadsMeta?.has_more)" @click="loadCampaignLeadsPage(activeCampaign, (activeLeadsMeta?.current_page || 1) + 1)">بعدی</button>
+              <div v-if="activeCampaign?._rowsMode === 'paged'" class="leads-pagination">
+                <div class="leads-pagination-meta">
+                  <span v-if="leadsPageLoading">در حال بارگذاری سرنخ‌ها…</span>
+                  <span v-else-if="leadsPageError" class="leads-pagination-error">{{ leadsPageError }}</span>
+                  <span v-else>
+                    صفحه <strong>{{ (activeLeadsMeta?.current_page || 1).toLocaleString('fa-IR') }}</strong>
+                    از <strong>{{ (activeLeadsMeta?.last_page || 1).toLocaleString('fa-IR') }}</strong>
+                    · {{ (activeLeadsMeta?.total || 0).toLocaleString('fa-IR') }} سرنخ
+                  </span>
+                </div>
+                <div class="leads-pagination-actions">
+                  <button
+                    type="button"
+                    class="leads-page-btn"
+                    :disabled="leadsPageLoading || (activeLeadsMeta?.current_page || 1) <= 1"
+                    @click="loadCampaignLeadsPage(activeCampaign, (activeLeadsMeta?.current_page || 1) - 1)"
+                  >قبلی</button>
+                  <template v-for="(item, idx) in activeLeadsPageButtons" :key="`pg-${idx}-${item}`">
+                    <span v-if="item === '…'" class="leads-page-ellipsis" aria-hidden="true">…</span>
+                    <button
+                      v-else
+                      type="button"
+                      class="leads-page-btn leads-page-num"
+                      :class="{ active: item === (activeLeadsMeta?.current_page || 1) }"
+                      :aria-current="item === (activeLeadsMeta?.current_page || 1) ? 'page' : null"
+                      :disabled="leadsPageLoading || item === (activeLeadsMeta?.current_page || 1)"
+                      @click="loadCampaignLeadsPage(activeCampaign, item)"
+                    >{{ item.toLocaleString('fa-IR') }}</button>
+                  </template>
+                  <button
+                    type="button"
+                    class="leads-page-btn"
+                    :disabled="leadsPageLoading || !(activeLeadsMeta?.has_more)"
+                    @click="loadCampaignLeadsPage(activeCampaign, (activeLeadsMeta?.current_page || 1) + 1)"
+                  >بعدی</button>
+                </div>
               </div>
             </div>
             <div v-if="bulkPhonePasteNotice" class="bulk-phone-paste-notice" role="status">
@@ -1863,12 +1891,25 @@ import {
   truncateFollowupNote,
 } from '@/utils/followupNotes';
 
+const PENDING_DRAFTS_STORAGE_KEY = "campaigns_flwup_pending_drafts_v1";
+
 function debounce(fn, delay = 800) {
   let timer = null;
-  return function (...args) {
+  const wrapped = function (...args) {
     clearTimeout(timer);
-    timer = setTimeout(() => fn.apply(this, args), delay);
+    timer = setTimeout(() => {
+      timer = null;
+      fn.apply(this, args);
+    }, delay);
   };
+  wrapped.cancel = () => {
+    if (timer) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+  wrapped.pending = () => timer !== null;
+  return wrapped;
 }
 
 function normalizeStatus(val) {
@@ -2191,6 +2232,7 @@ export default {
       // شمارش سابقه بدون پیمایش همه‌کمپین در هر رندر/کلید.
       followupHistoryCountCache: Object.create(null),
       campaignPersistedFingerprints: {},
+      campaignMetaPersistedFingerprints: {},
       // آخرین ردیف‌هایی که از سرور تأیید شده‌اند؛ پایهٔ ادغام سه‌طرفه هنگام ذخیره.
       campaignServerRows: {},
       followupAlerts: { today: [], missed: [] },
@@ -2200,6 +2242,9 @@ export default {
       pendingAppointmentResult: null,
       campaignSaveInProgress: false,
       campaignSaveQueued: false,
+      autosaveSuspendedDepth: 0,
+      _campaignSavePromise: null,
+      _pendingFocusLocalId: "",
       followupConsultantPhoneRestricted: false,
     };
   },
@@ -2494,6 +2539,23 @@ export default {
       return this.activeCampaign?._leadsMeta || null;
     },
 
+    activeLeadsPageButtons() {
+      const meta = this.activeLeadsMeta;
+      const last = Math.max(1, Number(meta?.last_page) || 1);
+      const current = Math.min(last, Math.max(1, Number(meta?.current_page) || 1));
+      if (last <= 5) {
+        return Array.from({ length: last }, (_, idx) => idx + 1);
+      }
+      const pages = [1];
+      const start = Math.max(2, current - 1);
+      const end = Math.min(last - 1, current + 1);
+      if (start > 2) pages.push('…');
+      for (let p = start; p <= end; p++) pages.push(p);
+      if (end < last - 1) pages.push('…');
+      pages.push(last);
+      return pages;
+    },
+
     activeTodayRows() {
       if (!this.activeCampaign) return [];
       if (!this.isActiveFollowupCampaign(this.activeCampaign)) return [];
@@ -2584,7 +2646,9 @@ export default {
       this.loadFollowupAppointmentStatuses();
       if (id) {
         const campaign = this.campaigns.find(item => String(item.id) === String(id));
-        if (campaign) this.ensureCampaignLeadsLoaded(campaign);
+        const focusLocalId = this._pendingFocusLocalId || this.highlightedFollowupRowId || "";
+        this._pendingFocusLocalId = "";
+        if (campaign) this.ensureCampaignLeadsLoaded(campaign, { focusLocalId });
       }
     },
     campaignSearch() {
@@ -2636,7 +2700,7 @@ export default {
     },
     campaigns: {
       handler() {
-        if (this.campaignsLoadingFromServer || this.campaignInputActive) return;
+        if (this.campaignsLoadingFromServer || this.campaignInputActive || this.autosaveSuspendedDepth > 0) return;
         this.debouncedSaveLocal();
       },
       deep: true,
@@ -3208,20 +3272,19 @@ export default {
 
     campaignBanners(campaign) {
       if (!campaign) return [];
-      if (!Array.isArray(campaign.banners)) campaign.banners = [];
-      if (!campaign.banners.length && campaign.attachmentData) {
-        campaign.banners.push({
+      if (Array.isArray(campaign.banners)) return campaign.banners;
+      if (campaign.attachmentData) {
+        return [{
           id: `legacy-${campaign.id}`,
           name: campaign.attachmentName || "بنر کمپین",
-          data: campaign.attachmentData
-        });
+          data: campaign.attachmentData,
+        }];
       }
-      return campaign.banners;
+      return [];
     },
 
     openBannerGallery(campaign) {
       this.bannerUploadError = "";
-      this.campaignBanners(campaign);
       this.bannerGalleryCampaignId = campaign.id;
     },
 
@@ -3236,7 +3299,10 @@ export default {
         const campaign = this.bannerGalleryCampaign;
         const banners = await this.filesToCampaignBanners(event.target.files);
         if (banners.length && campaign) {
-          const list = this.campaignBanners(campaign);
+          if (!Array.isArray(campaign.banners)) {
+            campaign.banners = [...this.campaignBanners(campaign)];
+          }
+          const list = campaign.banners;
           list.push(...banners);
           campaign.attachmentName = list[0]?.name || "";
           campaign.attachmentData = list[0]?.data || "";
@@ -3264,7 +3330,10 @@ export default {
 
     removeCampaignBanner(index) {
       if (!this.bannerGalleryCampaign) return;
-      const banners = this.campaignBanners(this.bannerGalleryCampaign);
+      if (!Array.isArray(this.bannerGalleryCampaign.banners)) {
+        this.bannerGalleryCampaign.banners = [...this.campaignBanners(this.bannerGalleryCampaign)];
+      }
+      const banners = this.bannerGalleryCampaign.banners;
       banners.splice(index, 1);
       const first = banners[0] || null;
       this.bannerGalleryCampaign.attachmentName = first?.name || "";
@@ -3348,12 +3417,15 @@ export default {
           _deletedLocalIds: [],
           _serverPersisted: true,
         });
-        const index = this.campaigns.findIndex(item => String(item.id) === String(serverCampaign.id));
-        if (index >= 0) this.campaigns.splice(index, 1, serverCampaign);
-        else this.campaigns.unshift(serverCampaign);
-        this.rememberServerRows(serverCampaign, []);
-        this.markCampaignPersisted(serverCampaign);
-        campaign = serverCampaign;
+        this.runWithAutosaveSuspended(() => {
+          const index = this.campaigns.findIndex(item => String(item.id) === String(serverCampaign.id));
+          if (index >= 0) this.campaigns.splice(index, 1, serverCampaign);
+          else this.campaigns.unshift(serverCampaign);
+          const reactiveCampaign = this.campaigns.find(item => String(item.id) === String(serverCampaign.id)) || serverCampaign;
+          this.rememberServerRows(reactiveCampaign, []);
+          this.markCampaignPersisted(reactiveCampaign);
+        });
+        campaign = this.campaigns.find(item => String(item.id) === String(serverCampaign.id)) || serverCampaign;
         this.saveCampaignsToLocal();
       } catch (error) {
         console.error('General followups load error', error);
@@ -3365,7 +3437,9 @@ export default {
 
       this.openCampaign(campaign.id);
       await this.ensureCampaignLeadsLoaded(campaign);
-      this.seedDemoFilterFixtures(campaign);
+      this.runWithAutosaveSuspended(() => {
+        this.seedDemoFilterFixtures(campaign);
+      });
     },
 
     isDemoFollowupHost() {
@@ -3531,8 +3605,15 @@ export default {
       }
     },
 
-    handleBeforeUnload() {
+    handleBeforeUnload(event) {
       this.saveCampaignsToLocal();
+      if (this.hasUnsavedCampaignChanges()) {
+        this.flushPendingCampaignSave();
+        if (event) {
+          event.preventDefault();
+          event.returnValue = "";
+        }
+      }
     },
 
     getTodayString() {
@@ -4116,9 +4197,11 @@ export default {
 
     openCampaign(id, rowId = null) {
       if (!this.can('followups.table.view')) return;
-      if (String(this.activeCampaignId ?? "") !== String(id ?? "")) this.selectedFollowupRowId = "";
-      this.activeCampaignId = id;
-      this.highlightedFollowupRowId = rowId == null ? "" : String(rowId);
+      const sameCampaign = String(this.activeCampaignId ?? "") === String(id ?? "");
+      if (!sameCampaign) this.selectedFollowupRowId = "";
+      const focusLocalId = rowId == null ? "" : String(rowId);
+      this.highlightedFollowupRowId = focusLocalId;
+      this._pendingFocusLocalId = focusLocalId;
       const now = new Date();
       this.appointmentTimelineDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
       this.campaignSearch = "";
@@ -4142,12 +4225,22 @@ export default {
         followUpDate: { from: "", to: "" },
       };
       this.generalDateSort = { key: null, direction: null };
+      this.activeCampaignId = id;
+      if (sameCampaign) {
+        const campaign = this.campaigns.find(item => String(item.id) === String(id));
+        this._pendingFocusLocalId = "";
+        if (campaign) this.ensureCampaignLeadsLoaded(campaign, { focusLocalId });
+      }
       if (this.highlightedFollowupRowId) {
         this.$nextTick(() => this.scrollToHighlightedFollowupRow());
       }
     },
 
-    closeCampaignModal() {
+    async closeCampaignModal() {
+      const closing = this.activeCampaign;
+      if (closing) {
+        await this.flushPendingCampaignSave(closing);
+      }
       this.activeCampaignId = null;
       this.campaignSearch = "";
       this.campaignSearchDraft = "";
@@ -5105,6 +5198,23 @@ export default {
         + (shortfall > 0 ? ` بقیهٔ ردیف‌ها اطلاعات دارند و حذف نمی‌شوند.` : "");
       if (!await this.confirmDanger("حذف ردیف‌های خالی", message, "بله، حذف شود")) return;
       const removeSet = new Set(removable);
+      if (this.activeCampaign._rowsMode === "paged") {
+        const key = this.campaignStorageKey(this.activeCampaign);
+        const persistedIds = new Set(
+          (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : [])
+            .map(row => String(row?._localId ?? ""))
+            .filter(Boolean)
+        );
+        if (!Array.isArray(this.activeCampaign._deletedLocalIds)) {
+          this.activeCampaign._deletedLocalIds = [];
+        }
+        removable.forEach(row => {
+          const id = String(row?._localId ?? "");
+          if (id && persistedIds.has(id) && !this.activeCampaign._deletedLocalIds.includes(id)) {
+            this.activeCampaign._deletedLocalIds.push(id);
+          }
+        });
+      }
       this.activeCampaign.rows = this.activeCampaign.rows.filter(row => !removeSet.has(row));
     },
 
@@ -5573,18 +5683,161 @@ export default {
       return changed;
     },
 
+    runWithAutosaveSuspended(fn) {
+      this.autosaveSuspendedDepth += 1;
+      try {
+        return fn();
+      } finally {
+        this.$nextTick(() => {
+          this.autosaveSuspendedDepth = Math.max(0, this.autosaveSuspendedDepth - 1);
+        });
+      }
+    },
+
+    readPendingLeadDrafts() {
+      try {
+        const raw = localStorage.getItem(PENDING_DRAFTS_STORAGE_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+      } catch {
+        return {};
+      }
+    },
+
+    writePendingLeadDrafts(map) {
+      try {
+        const entries = Object.entries(map || {}).filter(([, value]) =>
+          value && ((Array.isArray(value.upserts) && value.upserts.length) || (Array.isArray(value.deletes) && value.deletes.length))
+        );
+        if (!entries.length) {
+          localStorage.removeItem(PENDING_DRAFTS_STORAGE_KEY);
+          return;
+        }
+        localStorage.setItem(PENDING_DRAFTS_STORAGE_KEY, JSON.stringify(Object.fromEntries(entries)));
+      } catch (e) {
+        console.warn("Pending drafts storage error", e);
+      }
+    },
+
+    followupRowComparable(row) {
+      if (!row || typeof row !== "object") return null;
+      const copy = normalizeFollowupRowNotes({ ...row });
+      delete copy._localDemo;
+      return normalizeMergeValue(copy);
+    },
+
+    getDirtyLeadsForCampaign(campaign) {
+      if (!campaign) return { upserts: [], baseRows: [], deletes: [] };
+      const key = this.campaignStorageKey(campaign);
+      const serverList = Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : [];
+      const serverById = new Map();
+      serverList.forEach(item => {
+        if (item?._localId != null && String(item._localId).trim() !== "") {
+          serverById.set(String(item._localId), item);
+        }
+      });
+
+      const upserts = [];
+      const baseRows = [];
+      (Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
+        if (!row || row._localDemo) return;
+        const localId = String(row._localId ?? "").trim();
+        const serverRow = localId ? serverById.get(localId) : null;
+        if (!serverRow) {
+          // ردیف خالی تازه (مثلاً چند کلیک روی +) تا وقتی داده‌ای وارد نشود به سرور ارسال نمی‌شود.
+          if (this.isEmptyFollowupRow(row)) return;
+          const next = normalizeFollowupRowNotes({ ...row });
+          delete next._localDemo;
+          upserts.push(next);
+          return;
+        }
+        if (JSON.stringify(this.followupRowComparable(row)) !== JSON.stringify(this.followupRowComparable(serverRow))) {
+          const next = normalizeFollowupRowNotes({ ...row });
+          delete next._localDemo;
+          upserts.push(next);
+          baseRows.push(normalizeFollowupRowNotes({ ...serverRow }));
+        }
+      });
+
+      const deletes = Array.from(new Set(
+        (Array.isArray(campaign._deletedLocalIds) ? campaign._deletedLocalIds : [])
+          .map(id => String(id || "").trim())
+          .filter(Boolean)
+      ));
+
+      return { upserts, baseRows, deletes };
+    },
+
+    syncPendingLeadDraftsForCampaigns() {
+      const drafts = this.readPendingLeadDrafts();
+      this.campaigns.forEach(campaign => {
+        if (!campaign || campaign._rowsMode !== "paged" || !campaign._rowsHydrated) return;
+        const key = this.campaignStorageKey(campaign);
+        if (!key) return;
+        const { upserts, baseRows, deletes } = this.getDirtyLeadsForCampaign(campaign);
+        if (upserts.length || deletes.length) {
+          drafts[key] = { upserts, baseRows, deletes, updatedAt: Date.now() };
+        } else {
+          delete drafts[key];
+        }
+      });
+      this.writePendingLeadDrafts(drafts);
+    },
+
+    clearPendingLeadDrafts(campaign) {
+      const key = this.campaignStorageKey(campaign);
+      if (!key) return;
+      const drafts = this.readPendingLeadDrafts();
+      if (drafts[key]) {
+        delete drafts[key];
+        this.writePendingLeadDrafts(drafts);
+      }
+    },
+
+    hasUnsavedCampaignChanges(targetCampaign = null) {
+      if (this.campaignSaveInProgress || this.debouncedSaveLocal?.pending?.()) return true;
+      const list = targetCampaign ? [targetCampaign] : this.campaigns;
+      return list.some(campaign => {
+        if (!campaign) return false;
+        if (!campaign._serverPersisted) return true;
+        const key = this.campaignStorageKey(campaign);
+        if (campaign._rowsMode === "paged") {
+          const metaDirty = this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
+          const { upserts, deletes } = this.getDirtyLeadsForCampaign(campaign);
+          return metaDirty || upserts.length > 0 || deletes.length > 0;
+        }
+        return this.campaignPersistedFingerprints[key] !== this.campaignFingerprint(campaign);
+      });
+    },
+
     saveCampaignsToLocal() {
       const now = new Date().toISOString();
-      this.campaigns.forEach(campaign => {
-        ;(Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
-          if (row.status === "پاسخ داد" && !normalizeInterest(row.interest)) {
-            row.answeredWithoutInterestAt = row.answeredWithoutInterestAt || now;
-          } else {
-            row.answeredWithoutInterestAt = "";
-          }
+      this.runWithAutosaveSuspended(() => {
+        this.campaigns.forEach(campaign => {
+          const key = this.campaignStorageKey(campaign);
+          const serverIds = new Set(
+            (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : [])
+              .map(item => String(item?._localId ?? ""))
+          );
+          (Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
+            if (!row || row._localDemo) return;
+            const current = String(row.answeredWithoutInterestAt || "");
+            if (row.status === "پاسخ داد" && !normalizeInterest(row.interest)) {
+              if (!current && !serverIds.has(String(row._localId ?? ""))) {
+                row.answeredWithoutInterestAt = now;
+              }
+            } else if (current !== "") {
+              row.answeredWithoutInterestAt = "";
+            }
+          });
         });
       });
-      // فقط متادیتا و آمار را در localStorage نگه می‌داریم تا دادهٔ حجیم مرورگر را قفل نکند.
+
+      this.syncPendingLeadDraftsForCampaigns();
+
+      // فقط متادیتا و آمار را در localStorage نگه می‌داریم تا دادهٔ حجیم مرورگر را قفل نکند؛
+      // پیش‌نویس ردیف‌های ذخیره‌نشده جداگانه در campaigns_flwup_pending_drafts_v1 نگه‌داری می‌شوند.
       const lean = this.campaigns.map(campaign => {
         const copy = { ...campaign };
         if (campaign._rowsMode === "paged" || campaign._rowsMode === "lean" || campaign.rows_omitted) {
@@ -5593,8 +5846,12 @@ export default {
           copy._rowsHydrated = false;
           copy._leadsMeta = null;
           copy._deletedLocalIds = [];
+          copy.rows_omitted = true;
         }
         delete copy._leadsRequestId;
+        delete copy._leadsInFlightKey;
+        delete copy._leadsInFlightPromise;
+        delete copy._demoFilterSeeded;
         return copy;
       });
       localStorage.setItem("campaigns_flwup_v1", JSON.stringify(lean));
@@ -5612,6 +5869,12 @@ export default {
       delete uiPayload._leadsMeta;
       delete uiPayload._deletedLocalIds;
       delete uiPayload._leadsRequestId;
+      delete uiPayload._leadsInFlightKey;
+      delete uiPayload._leadsInFlightPromise;
+      if (!Array.isArray(campaign.banners)) {
+        delete uiPayload.banners;
+        if (!campaign.attachmentData) delete uiPayload.attachmentData;
+      }
       if (!includeRows) {
         delete uiPayload.rows;
       } else if (Array.isArray(uiPayload.rows)) {
@@ -5642,6 +5905,25 @@ export default {
       return String(campaign?.id ?? campaign?._localId ?? "");
     },
 
+    campaignMetaFingerprint(campaign) {
+      const {
+        _serverPersisted,
+        _rowsMode,
+        _rowsHydrated,
+        _leadsMeta,
+        _leadsRequestId,
+        _leadsInFlightKey,
+        _leadsInFlightPromise,
+        _deletedLocalIds,
+        _demoFilterSeeded,
+        rows_omitted,
+        lead_stats,
+        rows,
+        ...meta
+      } = campaign || {};
+      return JSON.stringify(normalizeMergeValue(meta));
+    },
+
     campaignFingerprint(campaign) {
       // نرمال‌شده تا تفاوت ""/null و ترتیب کلیدها بین نسخهٔ محلی و سرور، ذخیرهٔ بی‌پایان نسازد.
       const {
@@ -5650,20 +5932,32 @@ export default {
         _rowsHydrated,
         _leadsMeta,
         _leadsRequestId,
+        _leadsInFlightKey,
+        _leadsInFlightPromise,
         _deletedLocalIds,
+        _demoFilterSeeded,
         rows_omitted,
         lead_stats,
         ...rest
       } = campaign || {};
       if (_rowsMode === 'lean' || _rowsMode === 'paged') {
-        // در حالت lean/paged ردیف‌های صفحه را در اثرانگشت متادیتا قاطی نمی‌کنیم؛
-        // ذخیرهٔ سرنخ‌ها جدا (sync) انجام می‌شود.
         const { rows, ...meta } = rest;
+        const key = this.campaignStorageKey(campaign);
+        const persistedIds = new Set(
+          (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : [])
+            .map(item => String(item?._localId ?? ""))
+        );
+        const effectiveRows = _rowsMode === 'paged'
+          ? (Array.isArray(rows) ? rows : [])
+              .filter(row => row && !row._localDemo)
+              .filter(row => persistedIds.has(String(row._localId ?? "")) || !this.isEmptyFollowupRow(row))
+              .map(row => normalizeFollowupRowNotes({ ...row }))
+          : [];
         return JSON.stringify(normalizeMergeValue({
           ...meta,
           _rowsMode,
           _deletedLocalIds: _deletedLocalIds || [],
-          rows: _rowsMode === 'paged' ? rows : [],
+          rows: effectiveRows,
         }));
       }
       return JSON.stringify(normalizeMergeValue(rest));
@@ -5673,6 +5967,7 @@ export default {
       const key = this.campaignStorageKey(campaign);
       if (!key) return;
       this.campaignPersistedFingerprints[key] = this.campaignFingerprint(campaign);
+      this.campaignMetaPersistedFingerprints[key] = this.campaignMetaFingerprint(campaign);
     },
 
     markCampaignsPersisted(campaigns = this.campaigns) {
@@ -5681,7 +5976,11 @@ export default {
 
     rememberServerRows(campaign, rows) {
       const key = this.campaignStorageKey(campaign);
-      if (key) this.campaignServerRows[key] = cloneRows(rows);
+      if (key) {
+        this.campaignServerRows[key] = cloneRows(
+          (Array.isArray(rows) ? rows : []).filter(row => row && !row._localDemo)
+        );
+      }
     },
 
     /**
@@ -5692,18 +5991,28 @@ export default {
       const key = this.campaignStorageKey(campaign);
       const pagedOrLean = campaign._rowsMode === "lean" || campaign._rowsMode === "paged";
       if (pagedOrLean) {
-        Object.assign(campaign, overrides);
-        const snapshot = JSON.parse(JSON.stringify(campaign));
-        const { data } = await axios.put(
-          `/api/campaigns/${campaign.id}`,
-          this.campaignApiPayload(snapshot, { includeRows: false }),
-        );
-        if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
-        if (campaign._rowsMode === "paged") {
-          await this.syncCampaignLeads(campaign);
-        } else {
-          this.markCampaignPersisted(campaign);
+        const hasOverrides = overrides && Object.keys(overrides).length > 0;
+        if (hasOverrides) Object.assign(campaign, overrides);
+        const metaChanged = hasOverrides || this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
+        let data = null;
+
+        if (metaChanged) {
+          const snapshot = JSON.parse(JSON.stringify(campaign));
+          const response = await axios.put(
+            `/api/campaigns/${campaign.id}`,
+            this.campaignApiPayload(snapshot, { includeRows: false }),
+          );
+          data = response.data;
+          if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
+          this.campaignMetaPersistedFingerprints[key] = this.campaignMetaFingerprint(campaign);
         }
+
+        if (campaign._rowsMode === "paged") {
+          const syncData = await this.syncCampaignLeads(campaign);
+          return syncData || data;
+        }
+
+        this.markCampaignPersisted(campaign);
         return data;
       }
 
@@ -5715,17 +6024,22 @@ export default {
         const { data } = await axios.put(`/api/campaigns/${campaign.id}`, payload);
         Object.assign(campaign, overrides);
         const serverRows = Array.isArray(data?.ui_payload?.rows) ? data.ui_payload.rows : [];
-        campaign.rows = mergeRowLists(snapshot.rows, serverRows, campaign.rows, "mine").rows;
-        this.normalizeCampaignRows(campaign);
+        this.runWithAutosaveSuspended(() => {
+          campaign.rows = mergeRowLists(snapshot.rows, serverRows, campaign.rows, "mine").rows;
+          this.normalizeCampaignRows(campaign);
+        });
         this.rememberServerRows(campaign, serverRows);
         this.campaignPersistedFingerprints[key] = this.campaignFingerprint({ ...snapshot, ...overrides, rows: serverRows });
+        this.campaignMetaPersistedFingerprints[key] = this.campaignMetaFingerprint({ ...snapshot, ...overrides });
         return data;
       } catch (error) {
         const serverCampaign = error.response?.status === 409 ? error.response.data?.campaign : null;
         if (serverCampaign) {
           const serverRows = Array.isArray(serverCampaign.ui_payload?.rows) ? serverCampaign.ui_payload.rows : [];
-          campaign.rows = mergeRowLists(baseRows, serverRows, campaign.rows, "theirs").rows;
-          this.normalizeCampaignRows(campaign);
+          this.runWithAutosaveSuspended(() => {
+            campaign.rows = mergeRowLists(baseRows, serverRows, campaign.rows, "theirs").rows;
+            this.normalizeCampaignRows(campaign);
+          });
           this.rememberServerRows(campaign, serverRows);
           const names = (error.response.data?.conflicts || [])
             .map(conflict => serverRows.find(row => String(row._localId) === String(conflict.row_id)))
@@ -5739,69 +6053,173 @@ export default {
     },
 
     async syncCampaignLeads(campaign, overrides = {}) {
-      Object.assign(campaign, overrides);
-      const upserts = (Array.isArray(campaign.rows) ? campaign.rows : [])
-        .filter(row => !row?._localDemo)
-        .map(row => {
-          const next = normalizeFollowupRowNotes({ ...row });
-          delete next._localDemo;
-          return next;
-        });
-      const deletes = Array.isArray(campaign._deletedLocalIds) ? campaign._deletedLocalIds.slice() : [];
-      const { data } = await axios.post(`/api/campaigns/${campaign.id}/leads/sync`, { upserts, deletes });
-      if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
-      campaign._deletedLocalIds = [];
-      this.rememberServerRows(campaign, campaign.rows);
+      if (overrides && Object.keys(overrides).length > 0) Object.assign(campaign, overrides);
+      const key = this.campaignStorageKey(campaign);
+      const { upserts, baseRows, deletes } = this.getDirtyLeadsForCampaign(campaign);
+      if (!upserts.length && !deletes.length) {
+        this.clearPendingLeadDrafts(campaign);
+        this.markCampaignPersisted(campaign);
+        return null;
+      }
+
+      const sentById = new Map(upserts.map(row => [String(row._localId), cloneRows([row])[0]]));
+      const prevServerIds = new Set(
+        (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : [])
+          .map(row => String(row?._localId ?? ""))
+      );
+
+      const { data } = await axios.post(`/api/campaigns/${campaign.id}/leads/sync`, {
+        upserts,
+        base_rows: baseRows,
+        deletes,
+      });
+
+      const returnedUpserted = Array.isArray(data?.upserted) ? data.upserted : [];
+      const returnedDeleted = new Set((Array.isArray(data?.deleted) ? data.deleted : deletes).map(id => String(id)));
+      const conflicts = Array.isArray(data?.conflicts) ? data.conflicts : [];
+      const conflictRowIds = new Set(conflicts.map(item => String(item?.row_id ?? "")));
+
+      // به‌روزرسانی خط پایهٔ سرور برای ردیف‌های همگام‌شده و حذف‌شده
+      const serverMap = new Map();
+      (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : []).forEach(row => {
+        const id = String(row?._localId ?? "");
+        if (id && !returnedDeleted.has(id)) serverMap.set(id, row);
+      });
+      let insertedCount = 0;
+      returnedUpserted.forEach(row => {
+        const id = String(row?._localId ?? "");
+        if (!id) return;
+        if (!prevServerIds.has(id)) insertedCount += 1;
+        serverMap.set(id, normalizeFollowupRowNotes({ ...row }));
+      });
+      this.campaignServerRows[key] = cloneRows(Array.from(serverMap.values()));
+
+      this.runWithAutosaveSuspended(() => {
+        if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
+        if (Array.isArray(campaign._deletedLocalIds)) {
+          campaign._deletedLocalIds = campaign._deletedLocalIds.filter(id => !returnedDeleted.has(String(id)));
+        }
+        if (campaign._leadsMeta && (insertedCount > 0 || returnedDeleted.size > 0)) {
+          const nextTotal = Math.max(0, Number(campaign._leadsMeta.total || 0) + insertedCount - returnedDeleted.size);
+          campaign._leadsMeta = {
+            ...campaign._leadsMeta,
+            total: nextTotal,
+            last_page: Math.max(1, Math.ceil(nextTotal / Math.max(1, Number(campaign._leadsMeta.per_page || this.leadsPerPage)))),
+          };
+        }
+
+        // ادغام ردیف‌های برگشتی سرور با وضعیت فعلی صفحه بدون از بین بردن تایپ جدیدِ حین ارسال
+        if (returnedUpserted.length && Array.isArray(campaign.rows)) {
+          const returnedById = new Map(returnedUpserted.map(row => [String(row._localId), normalizeFollowupRowNotes({ ...row })]));
+          campaign.rows = campaign.rows.map(localRow => {
+            const id = String(localRow?._localId ?? "");
+            if (!id || !returnedById.has(id)) return localRow;
+            const serverRow = returnedById.get(id);
+            const sentRow = sentById.get(id);
+            const conflictMode = conflictRowIds.has(id) ? "theirs" : "mine";
+            if (!sentRow) return serverRow;
+            return mergeRowLists([sentRow], [serverRow], [localRow], conflictMode).rows[0] || serverRow;
+          });
+        }
+      });
+
+      if (conflicts.length) {
+        const names = conflicts
+          .map(conflict => returnedUpserted.find(row => String(row._localId) === String(conflict.row_id)))
+          .map(row => String(row?.fullName || row?.phone || '').trim())
+          .filter(Boolean);
+        this.notify(`${names.length ? `«${names.join('، ')}»` : 'یکی از سرنخ‌ها'} هم‌زمان توسط کاربر دیگری تغییر کرده بود؛ نسخهٔ ذخیره‌شدهٔ آن نمایش داده شد. لطفاً دوباره بررسی کنید.`);
+      }
+
+      const remaining = this.getDirtyLeadsForCampaign(campaign);
+      if (!remaining.upserts.length && !remaining.deletes.length) {
+        this.clearPendingLeadDrafts(campaign);
+      } else {
+        this.syncPendingLeadDraftsForCampaigns();
+      }
       this.markCampaignPersisted(campaign);
       this.loadFollowupAlerts();
       return data;
+    },
+
+    async flushPendingCampaignSave(campaign = null) {
+      if (this.endCampaignInputTimer) {
+        clearTimeout(this.endCampaignInputTimer);
+        this.endCampaignInputTimer = null;
+      }
+      this.campaignInputActive = false;
+      this.debouncedSaveLocal?.cancel?.();
+
+      if (this._campaignSavePromise) {
+        try {
+          await this._campaignSavePromise;
+        } catch {
+          // خطای ذخیرهٔ قبلی قبلاً ثبت شده است.
+        }
+      }
+
+      if (this.hasUnsavedCampaignChanges(campaign)) {
+        this.saveCampaignsToLocal();
+        await this.saveCampaignsToServer();
+      }
     },
 
     async saveCampaignsToServer() {
       if (this.campaignsLoadingFromServer) return;
       if (this.campaignSaveInProgress) {
         this.campaignSaveQueued = true;
-        return;
+        return this._campaignSavePromise;
       }
 
       const changedCampaigns = this.campaigns.filter(campaign => {
         if (!campaign._serverPersisted) return true;
         const key = this.campaignStorageKey(campaign);
+        if (campaign._rowsMode === "paged") {
+          const metaDirty = this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
+          const { upserts, deletes } = this.getDirtyLeadsForCampaign(campaign);
+          return metaDirty || upserts.length > 0 || deletes.length > 0;
+        }
         return this.campaignPersistedFingerprints[key] !== this.campaignFingerprint(campaign);
       });
       if (!changedCampaigns.length) return;
 
       this.campaignSaveInProgress = true;
-      try {
-        for (const campaign of changedCampaigns) {
-          try {
-          if (campaign._serverPersisted) {
-            await this.putCampaign(campaign);
-          } else {
-            const previousKey = this.campaignStorageKey(campaign);
-            const { data } = await axios.post('/api/campaigns', this.campaignApiPayload(campaign));
-            campaign.id = data.id;
-            campaign._serverPersisted = true;
-            if (previousKey && previousKey !== this.campaignStorageKey(campaign)) {
-              delete this.campaignPersistedFingerprints[previousKey];
-              delete this.campaignServerRows[previousKey];
+      const run = (async () => {
+        try {
+          for (const campaign of changedCampaigns) {
+            try {
+              if (campaign._serverPersisted) {
+                await this.putCampaign(campaign);
+              } else {
+                const previousKey = this.campaignStorageKey(campaign);
+                const { data } = await axios.post('/api/campaigns', this.campaignApiPayload(campaign));
+                campaign.id = data.id;
+                campaign._serverPersisted = true;
+                if (previousKey && previousKey !== this.campaignStorageKey(campaign)) {
+                  delete this.campaignPersistedFingerprints[previousKey];
+                  delete this.campaignMetaPersistedFingerprints[previousKey];
+                  delete this.campaignServerRows[previousKey];
+                }
+                this.rememberServerRows(campaign, data?.ui_payload?.rows);
+                if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
+                this.markCampaignPersisted(campaign);
+              }
+            } catch (error) {
+              console.error('Campaign server save error', error);
             }
-            this.rememberServerRows(campaign, data?.ui_payload?.rows);
-            if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
-            this.markCampaignPersisted(campaign);
           }
-          } catch (error) {
-            console.error('Campaign server save error', error);
-          }
+        } finally {
+          this.campaignSaveInProgress = false;
+          this._campaignSavePromise = null;
         }
-      } finally {
-        this.campaignSaveInProgress = false;
-      }
 
-      if (this.campaignSaveQueued) {
-        this.campaignSaveQueued = false;
-        this.debouncedSaveLocal();
-      }
+        if (this.campaignSaveQueued) {
+          this.campaignSaveQueued = false;
+          this.debouncedSaveLocal();
+        }
+      })();
+      this._campaignSavePromise = run;
+      return run;
     },
 
     async loadFollowupAlerts() {
@@ -5874,17 +6292,31 @@ export default {
       }
     },
 
-    async ensureCampaignLeadsLoaded(campaign) {
+    async ensureCampaignLeadsLoaded(campaign, { focusLocalId = "" } = {}) {
+      campaign = this.campaigns.find(item => String(item.id) === String(campaign?.id)) || campaign;
       if (!campaign?._serverPersisted) return;
-      if (campaign._rowsMode === 'paged' && campaign._rowsHydrated) return;
-      await this.loadCampaignLeadsPage(campaign, 1);
+      const targetId = String(focusLocalId || "").trim();
+      if (campaign._rowsMode === 'paged' && campaign._rowsHydrated) {
+        if (!targetId) return;
+        const alreadyVisible = (Array.isArray(campaign.rows) ? campaign.rows : [])
+          .some(row => String(row?._localId ?? "") === targetId);
+        if (alreadyVisible) {
+          this.$nextTick(() => this.scrollToHighlightedFollowupRow());
+          return;
+        }
+        await this.loadCampaignLeadsPage(campaign, 1, { focusLocalId: targetId });
+        return;
+      }
+      await this.loadCampaignLeadsPage(campaign, 1, { focusLocalId: targetId, skipFlush: true });
     },
 
-    activeLeadsQueryParams(page = 1) {
+    activeLeadsQueryParams(page = 1, focusLocalId = "") {
       const params = {
         page: Math.max(1, Number(page) || 1),
         per_page: this.leadsPerPage,
       };
+      const focus = String(focusLocalId || "").trim();
+      if (focus) params.focus_local_id = focus;
       const term = String(this.campaignSearch || '').trim();
       if (term) params.q = term;
       const filters = this.selectedFilters || {};
@@ -5900,37 +6332,105 @@ export default {
       return params;
     },
 
-    async loadCampaignLeadsPage(campaign, page = 1) {
+    async loadCampaignLeadsPage(campaign, page = 1, options = {}) {
+      campaign = this.campaigns.find(item => String(item.id) === String(campaign?.id)) || campaign;
       if (!campaign?._serverPersisted || !campaign.id) return;
-      const requestId = `${campaign.id}:${page}:${Date.now()}`;
-      campaign._leadsRequestId = requestId;
-      this.leadsPageLoading = true;
-      this.leadsPageError = '';
-      try {
-        const { data } = await axios.get(`/api/campaigns/${campaign.id}/leads`, {
-          params: this.activeLeadsQueryParams(page),
-        });
-        if (campaign._leadsRequestId !== requestId) return;
-        campaign.rows = Array.isArray(data?.data) ? data.data : [];
-        campaign._leadsMeta = data?.meta || null;
-        if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
-        campaign._rowsMode = 'paged';
-        campaign._rowsHydrated = true;
-        campaign.rows_omitted = false;
-        if (!Array.isArray(campaign._deletedLocalIds)) campaign._deletedLocalIds = [];
-        this.normalizeCampaignRows(campaign);
-        this.rememberServerRows(campaign, campaign.rows);
-        this.markCampaignPersisted(campaign);
-        this.hydrateFollowupPatientProfilesForCampaign(campaign);
-        this.$nextTick(() => this.refreshFollowupHistoryCounts());
-        if (this.highlightedFollowupRowId) {
-          this.$nextTick(() => this.scrollToHighlightedFollowupRow());
+      const focusLocalId = String(options?.focusLocalId || "").trim();
+      const params = this.activeLeadsQueryParams(page, focusLocalId);
+      const queryKey = `${campaign.id}:${JSON.stringify(params)}`;
+
+      if (campaign._leadsInFlightKey === queryKey && campaign._leadsInFlightPromise) {
+        return campaign._leadsInFlightPromise;
+      }
+
+      const task = (async () => {
+        if (!options?.skipFlush && campaign._rowsMode === 'paged' && campaign._rowsHydrated) {
+          await this.flushPendingCampaignSave(campaign);
         }
-      } catch (error) {
-        console.error('Campaign leads page load error', error);
-        this.leadsPageError = error.response?.data?.message || 'بارگذاری سرنخ‌ها انجام نشد.';
+
+        const key = this.campaignStorageKey(campaign);
+        const unsavedBeforeReload = (campaign._rowsMode === 'paged' && campaign._rowsHydrated)
+          ? this.getDirtyLeadsForCampaign(campaign)
+          : { upserts: [], baseRows: [], deletes: [] };
+
+        const requestId = `${campaign.id}:${page}:${Date.now()}:${Math.random()}`;
+        campaign._leadsRequestId = requestId;
+        this.leadsPageLoading = true;
+        this.leadsPageError = '';
+        try {
+          const { data } = await axios.get(`/api/campaigns/${campaign.id}/leads`, { params });
+          if (campaign._leadsRequestId !== requestId) return;
+
+          const serverPageRows = Array.isArray(data?.data) ? data.data : [];
+          const normalizedServerRows = serverPageRows.map(row => normalizeFollowupRowNotes({ ...row }));
+
+          // بازیابی پیش‌نویس‌های ذخیره‌نشده (در صورت خطای شبکه یا رفرش حین ذخیره)
+          const savedDrafts = this.readPendingLeadDrafts();
+          const campaignDraft = savedDrafts[key] || null;
+          const preserveUpserts = unsavedBeforeReload.upserts.length
+            ? unsavedBeforeReload.upserts
+            : (Array.isArray(campaignDraft?.upserts) ? campaignDraft.upserts : []);
+          const preserveDeletes = new Set([
+            ...unsavedBeforeReload.deletes,
+            ...(Array.isArray(campaignDraft?.deletes) ? campaignDraft.deletes : []),
+          ].map(id => String(id)));
+
+          const mergedRows = normalizedServerRows.filter(row => !preserveDeletes.has(String(row._localId ?? "")));
+          const serverById = new Map(mergedRows.map(row => [String(row._localId ?? ""), row]));
+          const pendingNewRows = [];
+          preserveUpserts.forEach(draftRow => {
+            const id = String(draftRow?._localId ?? "");
+            if (!id) return;
+            if (serverById.has(id)) {
+              const idx = mergedRows.findIndex(r => String(r._localId ?? "") === id);
+              if (idx >= 0) mergedRows.splice(idx, 1, normalizeFollowupRowNotes({ ...draftRow }));
+            } else if ((data?.meta?.current_page || 1) === 1) {
+              pendingNewRows.push(normalizeFollowupRowNotes({ ...draftRow }));
+            }
+          });
+          const finalRows = [...pendingNewRows, ...mergedRows];
+
+          this.runWithAutosaveSuspended(() => {
+            campaign.rows = finalRows;
+            campaign._leadsMeta = data?.meta || null;
+            if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
+            campaign._rowsMode = 'paged';
+            campaign._rowsHydrated = true;
+            campaign.rows_omitted = false;
+            campaign._deletedLocalIds = Array.from(preserveDeletes);
+            this.normalizeCampaignRows(campaign);
+          });
+
+          this.rememberServerRows(campaign, normalizedServerRows);
+          if (!preserveUpserts.length && !preserveDeletes.size) {
+            this.markCampaignPersisted(campaign);
+          } else {
+            this.campaignMetaPersistedFingerprints[key] = this.campaignMetaFingerprint(campaign);
+            this.debouncedSaveLocal?.();
+          }
+
+          this.hydrateFollowupPatientProfilesForCampaign(campaign);
+          this.$nextTick(() => this.refreshFollowupHistoryCounts());
+          if (this.highlightedFollowupRowId) {
+            this.$nextTick(() => this.scrollToHighlightedFollowupRow());
+          }
+        } catch (error) {
+          console.error('Campaign leads page load error', error);
+          this.leadsPageError = error.response?.data?.message || 'بارگذاری سرنخ‌ها انجام نشد.';
+        } finally {
+          if (campaign._leadsRequestId === requestId) this.leadsPageLoading = false;
+        }
+      })();
+
+      campaign._leadsInFlightKey = queryKey;
+      campaign._leadsInFlightPromise = task;
+      try {
+        return await task;
       } finally {
-        if (campaign._leadsRequestId === requestId) this.leadsPageLoading = false;
+        if (campaign._leadsInFlightPromise === task) {
+          campaign._leadsInFlightKey = "";
+          campaign._leadsInFlightPromise = null;
+        }
       }
     },
 
@@ -5946,12 +6446,16 @@ export default {
         return true;
       }).slice(0, 30);
 
+      if (!uniqueRows.length) return;
+      const key = this.campaignStorageKey(campaign);
+
       await Promise.all(uniqueRows.map(async row => {
         try {
-          const { data: patient } = await axios.get(`/api/patients/find-by-phone/${encodeURIComponent(this.normalizePhoneLookup(row.phone))}`);
+          const phoneKey = this.normalizePhoneLookup(row.phone);
+          const { data: patient } = await axios.get(`/api/patients/find-by-phone/${encodeURIComponent(phoneKey)}`);
           if (!patient) return;
-          (campaign.rows || []).forEach(item => {
-            if (this.normalizePhoneLookup(item.phone) !== this.normalizePhoneLookup(row.phone)) return;
+          const applyDisplayFields = (item) => {
+            if (!item || this.normalizePhoneLookup(item.phone) !== phoneKey) return;
             item.patient_id = patient.id || item.patient_id || '';
             item.file_number = patient.file_number || item.file_number || '';
             item.customer_level = patient.customer_level || item.customer_level || 'silver';
@@ -5959,7 +6463,13 @@ export default {
             item.profile_photo_url = patient.profile_photo_url || item.profile_photo_url || '';
             item.avatar_url = patient.avatar_url || item.avatar_url || '';
             item.avatarUrl = avatarUrl(patient) || item.avatarUrl || '';
+          };
+          const wasClean = !this.hasUnsavedCampaignChanges(campaign);
+          this.runWithAutosaveSuspended(() => {
+            (campaign.rows || []).forEach(applyDisplayFields);
+            (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : []).forEach(applyDisplayFields);
           });
+          if (wasClean) this.markCampaignPersisted(campaign);
         } catch (error) {
           if (error.response?.status !== 404) console.warn('دریافت اطلاعات پرونده پیگیری انجام نشد.', error);
         }
@@ -6043,16 +6553,24 @@ export default {
           description: campaign.description || "",
           attachmentName: campaign.attachmentName || "",
           attachmentData: campaign.attachmentData || "",
-          banners: Array.isArray(campaign.banners)
-            ? campaign.banners
-            : (campaign.attachmentData ? [{
-                id: `legacy-${campaign.id || Date.now()}`,
-                name: campaign.attachmentName || "بنر کمپین",
-                data: campaign.attachmentData
-              }] : []),
+          ...(Array.isArray(campaign.banners)
+            ? { banners: campaign.banners }
+            : (campaign.attachmentData ? {
+                banners: [{
+                  id: `legacy-${campaign.id || Date.now()}`,
+                  name: campaign.attachmentName || "بنر کمپین",
+                  data: campaign.attachmentData
+                }]
+              } : {})),
           campaignStatus: ['archived', 'archive', 'آرشیو', 'آرشیو شده', 'آرشیوشده'].includes(String(campaign.campaignStatus || '').trim().toLowerCase()) ? 'archived' : (campaign.campaignStatus || 'active'),
           pinned: Boolean(campaign.pinned),
           isGeneralFollowup: Boolean(campaign.isGeneralFollowup),
+          lead_stats: campaign.lead_stats || null,
+          rows_omitted: Boolean(campaign.rows_omitted),
+          _rowsMode: campaign._rowsMode || (campaign.rows_omitted ? 'lean' : ''),
+          _rowsHydrated: Boolean(campaign._rowsHydrated),
+          _leadsMeta: campaign._leadsMeta || null,
+          _deletedLocalIds: Array.isArray(campaign._deletedLocalIds) ? campaign._deletedLocalIds : [],
           _serverPersisted: Boolean(campaign._serverPersisted),
           rows: Array.isArray(campaign.rows)
             ? campaign.rows.map((r, idx) => normalizeFollowupRowNotes({
@@ -7468,30 +7986,63 @@ export default {
   font-weight: 700;
 }
 
+.table-footer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #f8fafc;
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
+  flex: 0 0 auto;
+  box-shadow: 0 -4px 14px rgba(15, 23, 42, 0.05);
+}
+
 .row-controls {
   display: flex;
   justify-content: center;
-  gap: 10px;
-  margin-top: 18px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 0;
+  flex: 0 0 auto;
 }
 
 .leads-pagination {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 14px;
-  padding: 10px 12px;
-  border: 1px solid #e5e7eb;
-  border-radius: 10px;
-  background: #f8fafc;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-top: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: #334155;
-  font-size: 13px;
+  font-size: 12.5px;
+}
+
+.leads-pagination-meta {
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.leads-pagination-error {
+  color: #dc2626;
 }
 
 .leads-pagination-actions {
   display: flex;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .leads-page-btn {
@@ -7499,11 +8050,44 @@ export default {
   background: #fff;
   color: #0f172a;
   border-radius: 8px;
-  padding: 6px 12px;
+  padding: 5px 11px;
+  min-height: 32px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
   cursor: pointer;
+  transition: background-color 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.leads-page-btn:disabled {
+.leads-page-btn:hover:not(:disabled) {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.leads-page-btn.leads-page-num {
+  min-width: 32px;
+  padding: 5px 8px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.leads-page-btn.leads-page-num.active {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+  opacity: 1;
+  cursor: default;
+}
+
+.leads-page-ellipsis {
+  padding: 0 4px;
+  color: #64748b;
+  font-weight: 700;
+  user-select: none;
+}
+
+.leads-page-btn:disabled:not(.active) {
   opacity: 0.45;
   cursor: not-allowed;
 }
@@ -7933,6 +8517,68 @@ export default {
   overflow-x:auto;
   overflow-y:auto;
   overscroll-behavior:contain;
+}
+/* چیدمان ستونی ثابت برای مودال پیگیری تا صفحه‌بندی در رزولوشن‌های کوچک هم همیشه قابل‌مشاهده باشد */
+.campaign-table-modal.active-campaign-modal{
+  display:flex;
+  flex-direction:column;
+  overflow:hidden;
+}
+.campaign-table-modal.active-campaign-modal > .campaign-modal-header{
+  flex:0 0 auto;
+  margin-bottom:12px;
+}
+.campaign-table-modal.active-campaign-modal > .modal-content-grid{
+  flex:1 1 auto;
+  min-height:0;
+  align-items:stretch;
+}
+.campaign-table-modal.active-campaign-modal .table-panel{
+  display:flex;
+  flex-direction:column;
+  min-height:0;
+  height:100%;
+  overflow:hidden;
+  padding:12px 14px;
+}
+.campaign-table-modal.active-campaign-modal .table-panel > .toolbar{
+  flex:0 0 auto;
+  margin-bottom:10px;
+}
+.campaign-table-modal.active-campaign-modal .table-scroll{
+  flex:1 1 auto;
+  min-height:140px;
+  max-height:none;
+}
+.campaign-table-modal.active-campaign-modal .side-panel{
+  min-height:0;
+  overflow-y:auto;
+}
+.campaign-table-modal.active-campaign-modal .bulk-phone-paste-notice{
+  flex:0 0 auto;
+}
+@media (max-height: 780px){
+  .modal-overlay.large{padding:10px}
+  .campaign-table-modal.active-campaign-modal{padding:12px 14px;border-radius:18px}
+  .campaign-table-modal.active-campaign-modal > .campaign-modal-header{margin-bottom:8px;gap:10px}
+  .campaign-table-modal.active-campaign-modal .campaign-modal-title{font-size:19px}
+  .campaign-table-modal.active-campaign-modal .campaign-modal-meta{margin-top:4px;font-size:12px}
+  .campaign-table-modal.active-campaign-modal .table-panel{padding:10px 12px;border-radius:16px}
+  .campaign-table-modal.active-campaign-modal .table-panel > .toolbar{margin-bottom:8px;gap:8px}
+  .campaign-table-modal.active-campaign-modal .table-footer-bar{margin-top:8px;padding:6px 10px;gap:8px 10px}
+  .campaign-table-modal.active-campaign-modal .row-controls .btn{width:32px;height:32px;font-size:18px;border-radius:9px}
+  .campaign-table-modal.active-campaign-modal .row-controls .row-input{width:54px;height:32px;padding:3px}
+  .campaign-table-modal.active-campaign-modal .leads-page-btn{min-height:28px;padding:4px 9px;font-size:11.5px}
+  .campaign-table-modal.active-campaign-modal .leads-page-btn.leads-page-num{min-width:28px;padding:4px 6px}
+}
+@media (max-width: 1180px){
+  .campaign-table-modal.active-campaign-modal:has(.side-panel){overflow:auto}
+  .campaign-table-modal.active-campaign-modal:has(.side-panel) .table-panel{height:auto;overflow:visible}
+  .campaign-table-modal.active-campaign-modal:has(.side-panel) .table-scroll{max-height:min(54dvh,520px)}
+}
+@media (max-width: 640px){
+  .campaign-table-modal.active-campaign-modal .table-footer-bar{justify-content:center}
+  .campaign-table-modal.active-campaign-modal .leads-pagination{justify-content:center}
 }
 .campaign-table-modal .contacts-table thead th{position:sticky;top:0}
 .campaign-table-modal .filterable{position:relative;overflow:visible!important}
@@ -9012,6 +9658,34 @@ html #app.dark .landing-multi-empty {
 html body.dark .flwup-root .automatic-sms-cell .landing-multi-trigger b,
 html #app.dark .flwup-root .automatic-sms-cell .landing-multi-trigger b {
   color: #c4b5fd !important;
+}
+html body.dark .table-footer-bar,
+html #app.dark .table-footer-bar {
+  background: #151820 !important;
+  border-color: #2c3038 !important;
+  box-shadow: 0 -4px 14px rgba(0, 0, 0, .35) !important;
+}
+html body.dark .leads-pagination,
+html #app.dark .leads-pagination {
+  color: #cbd5e1 !important;
+}
+html body.dark .leads-page-btn,
+html #app.dark .leads-page-btn {
+  background: #22252d !important;
+  border-color: #3a3f4a !important;
+  color: #e8eaed !important;
+}
+html body.dark .leads-page-btn:hover:not(:disabled),
+html #app.dark .leads-page-btn:hover:not(:disabled) {
+  background: #1e2a3f !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
+}
+html body.dark .leads-page-btn.leads-page-num.active,
+html #app.dark .leads-page-btn.leads-page-num.active {
+  background: #2563eb !important;
+  border-color: #2563eb !important;
+  color: #fff !important;
 }
 
 /* Modals that teleport / sit outside scoped root sometimes */

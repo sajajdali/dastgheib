@@ -123,7 +123,7 @@ class FollowupAccess
         }
 
         if (! $user?->can('followups.rows.delete')) {
-            $base = $baseRows === null ? null : collect($baseRows)->filter('is_array')
+            $base = $baseRows === null ? null : collect($baseRows)->filter(fn ($row) => is_array($row))
                 ->map(fn ($row) => (string) ($row['_localId'] ?? ''))->flip();
             foreach ($server as $id => $row) {
                 if (isset($seen[$id])) continue;

@@ -83,7 +83,7 @@ class CampaignRowMerger
         return $row;
     }
 
-    private function mergeRow(array $base, array $theirs, array $mine): array
+    public function mergeRow(array $base, array $theirs, array $mine): array
     {
         $merged = [];
         $conflicts = [];
@@ -111,6 +111,12 @@ class CampaignRowMerger
         return [$merged, $conflicts];
     }
 
+    /** مقایسه بدون حساسیت به ""/null، فاصلهٔ اضافه، نوع عدد/رشته و ترتیب کلیدها. */
+    public function same(mixed $left, mixed $right): bool
+    {
+        return $this->normalize($left) === $this->normalize($right);
+    }
+
     private function index(array $rows): array
     {
         $byId = [];
@@ -130,12 +136,6 @@ class CampaignRowMerger
         }
 
         return count($rows);
-    }
-
-    /** مقایسه بدون حساسیت به ""/null، فاصلهٔ اضافه، نوع عدد/رشته و ترتیب کلیدها. */
-    private function same(mixed $left, mixed $right): bool
-    {
-        return $this->normalize($left) === $this->normalize($right);
     }
 
     private function normalize(mixed $value): mixed
