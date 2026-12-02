@@ -64,7 +64,7 @@ Route::middleware([
         Route::get('/p/{token}', function () {
             $frontend = public_path('app.html');
             return is_file($frontend) ? response()->file($frontend, ['Cache-Control'=>'no-store, no-cache, must-revalidate, max-age=0']) : view('welcome');
-        })->where('token', '[A-Za-z0-9]+');
+        })->where('token', '[A-Za-z0-9]{1,8}');
     });
 
     // فقط گروه api: statefulApi() برای Origin فرانت‌اند نشست را می‌سازد.

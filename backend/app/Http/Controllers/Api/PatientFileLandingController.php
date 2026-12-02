@@ -23,8 +23,9 @@ class PatientFileLandingController extends Controller
 
     public function show(Request $request, string $token): JsonResponse
     {
+        $normalizedToken = $this->normalizeTokenOrAbort($token);
         $invite = PatientFileInvitation::with(['appointment', 'patient'])
-            ->where('token', $token)
+            ->where('token', $normalizedToken)
             ->first();
 
         abort_unless($invite && $invite->appointment, 404, 'لینک تکمیل پرونده معتبر نیست.');
@@ -56,7 +57,8 @@ class PatientFileLandingController extends Controller
 
     public function submit(Request $request, string $token): JsonResponse
     {
-        $invite = PatientFileInvitation::where('token', $token)->first();
+        $normalizedToken = $this->normalizeTokenOrAbort($token);
+        $invite = PatientFileInvitation::where('token', $normalizedToken)->first();
         abort_unless($invite, 404, 'لینک تکمیل پرونده معتبر نیست.');
         abort_if($invite->expires_at?->isPast(), 410, 'مهلت تکمیل این فرم به پایان رسیده است.');
 
@@ -180,6 +182,14 @@ class PatientFileLandingController extends Controller
             'patient_id' => $patient->id,
             'patient_name' => $this->displayPatientName($patient, $appointment),
         ], $result['created'] ? 201 : 200);
+    }
+
+    private function normalizeTokenOrAbort(string $token): string
+    {
+        $normalized = strtoupper(trim($token));
+        abort_unless(preg_match('/^[A-Z0-9]{8}$/', $normalized) === 1, 404, 'لینک تکمیل پرونده معتبر نیست.');
+
+        return $normalized;
     }
 
     private function validateSubmission(Request $request, array $fields): array

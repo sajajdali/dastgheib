@@ -76,7 +76,7 @@ class PatientFileLandingTest extends TestCase
 
         Schema::create('patient_file_invitations', function (Blueprint $table) {
             $table->id();
-            $table->string('token', 12)->unique();
+            $table->string('token', 8)->unique();
             $table->foreignId('appointment_id')->unique()->constrained('appointments')->cascadeOnDelete();
             $table->foreignId('patient_id')->nullable()->constrained('patients')->nullOnDelete();
             $table->timestamp('sent_at')->nullable();
@@ -161,7 +161,8 @@ class PatientFileLandingTest extends TestCase
 
         $first = $controller->sendPatientFileLanding($request)->getData(true);
         $this->assertTrue($first['success']);
-        $this->assertMatchesRegularExpression('/^[A-Z0-9]{12}$/', $first['token']);
+        $this->assertSame(8, strlen($first['token']));
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{8}$/', $first['token']);
         $this->assertStringEndsWith('/p/'.$first['token'], $first['link']);
         $this->assertCount(1, $fakeSms->sent);
         $this->assertSame('09123456789', $fakeSms->sent[0]['recipient']);
@@ -192,13 +193,13 @@ class PatientFileLandingTest extends TestCase
         ]);
 
         $invite = PatientFileInvitation::create([
-            'token' => 'ABCD1234EFGH',
+            'token' => 'ABCD1234',
             'appointment_id' => $appointment->id,
             'expires_at' => now()->addDays(30),
         ]);
 
         $controller = app(PatientFileLandingController::class);
-        $payload = $controller->show(Request::create('/api/public/patient-file/ABCD1234EFGH', 'GET'), 'ABCD1234EFGH')->getData(true);
+        $payload = $controller->show(Request::create('/api/public/patient-file/ABCD1234', 'GET'), 'ABCD1234')->getData(true);
 
         $this->assertSame('کلینیک روشا', $payload['clinic_name']);
         $this->assertSame('/tenant-files/company/logo.png', $payload['logo_url']);
@@ -219,7 +220,7 @@ class PatientFileLandingTest extends TestCase
         AppSetting::where('key', 'profile_fields')->update(['value' => json_encode(['national_id' => true, 'address' => true])]);
         AppSetting::where('key', 'patient_required_fields')->update(['value' => json_encode(['first_name' => true, 'address' => true])]);
 
-        $refreshed = $controller->show(Request::create('/api/public/patient-file/ABCD1234EFGH', 'GET'), 'ABCD1234EFGH')->getData(true);
+        $refreshed = $controller->show(Request::create('/api/public/patient-file/ABCD1234', 'GET'), 'ABCD1234')->getData(true);
         $refreshedByKey = collect($refreshed['fields'])->keyBy('key');
         $this->assertTrue($refreshedByKey->has('address'));
         $this->assertTrue($refreshedByKey->get('address')['required']);
@@ -254,7 +255,7 @@ class PatientFileLandingTest extends TestCase
         ]);
 
         $invite = PatientFileInvitation::create([
-            'token' => 'TOKEN1234567',
+            'token' => 'TOKEN123',
             'appointment_id' => $appointment->id,
             'expires_at' => now()->addDays(30),
         ]);
@@ -263,19 +264,19 @@ class PatientFileLandingTest extends TestCase
 
         // Missing required field (national_id) must block submit with 422.
         try {
-            $controller->submit(Request::create('/api/public/patient-file/TOKEN1234567', 'POST', [
+            $controller->submit(Request::create('/api/public/patient-file/TOKEN123', 'POST', [
                 'first_name' => 'مریم',
                 'last_name' => 'کاظمی',
                 'phone' => '09129998877',
                 'gender' => 'زن',
-            ]), 'TOKEN1234567');
+            ]), 'TOKEN123');
             $this->fail('Missing required national_id should fail validation.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('national_id', $e->errors());
         }
 
         // Valid submit creates patient with file_number 106 and links appointment.
-        $res1 = $controller->submit(Request::create('/api/public/patient-file/TOKEN1234567', 'POST', [
+        $res1 = $controller->submit(Request::create('/api/public/patient-file/TOKEN123', 'POST', [
             'first_name' => 'مریم',
             'last_name' => 'کاظمی',
             'phone' => '۰۹۱۲۹۹۹۸۸۷۷',
@@ -283,7 +284,7 @@ class PatientFileLandingTest extends TestCase
             'birth_date' => '۱۳۷۰/۰۵/۱۲',
             'national_id' => '۰۰۱۲۳۴۵۶۷۸',
             'city' => 'تهران',
-        ]), 'TOKEN1234567');
+        ]), 'TOKEN123');
 
         $this->assertSame(201, $res1->getStatusCode());
         $data1 = $res1->getData(true);
@@ -308,20 +309,20 @@ class PatientFileLandingTest extends TestCase
         $this->assertNotNull($invite->submitted_at);
 
         // Subsequent GET reports submitted=true with assigned file_number.
-        $afterShow = $controller->show(Request::create('/api/public/patient-file/TOKEN1234567', 'GET'), 'TOKEN1234567')->getData(true);
+        $afterShow = $controller->show(Request::create('/api/public/patient-file/TOKEN123', 'GET'), 'TOKEN123')->getData(true);
         $this->assertTrue($afterShow['submitted']);
         $this->assertSame('106', $afterShow['file_number']);
 
         // Second POST (idempotent resubmit) updates the same patient with NO duplicate.
         $countBefore = Patient::withTrashed()->count();
-        $res2 = $controller->submit(Request::create('/api/public/patient-file/TOKEN1234567', 'POST', [
+        $res2 = $controller->submit(Request::create('/api/public/patient-file/TOKEN123', 'POST', [
             'first_name' => 'مریم',
             'last_name' => 'کاظمی‌فر',
             'phone' => '09129998877',
             'gender' => 'زن',
             'national_id' => '0012345678',
             'city' => 'شیراز',
-        ]), 'TOKEN1234567');
+        ]), 'TOKEN123');
 
         $this->assertSame(200, $res2->getStatusCode());
         $data2 = $res2->getData(true);
@@ -350,19 +351,19 @@ class PatientFileLandingTest extends TestCase
         ]);
 
         PatientFileInvitation::create([
-            'token' => 'RECONCILE001',
+            'token' => 'RECON001',
             'appointment_id' => $appointment->id,
             'expires_at' => now()->addDays(10),
         ]);
 
         $controller = app(PatientFileLandingController::class);
-        $res = $controller->submit(Request::create('/api/public/patient-file/RECONCILE001', 'POST', [
+        $res = $controller->submit(Request::create('/api/public/patient-file/RECON001', 'POST', [
             'first_name' => 'علی',
             'last_name' => 'اکبری',
             'phone' => '09125554433',
             'gender' => 'مرد',
             'area' => 'ونک',
-        ]), 'RECONCILE001');
+        ]), 'RECON001');
 
         $this->assertSame(200, $res->getStatusCode());
         $this->assertSame($existing->id, $res->getData(true)['patient_id']);
@@ -374,22 +375,30 @@ class PatientFileLandingTest extends TestCase
         // Expired token returns 410.
         $expiredAppt = Appointment::create(['lastname' => 'منقضی', 'phone' => '09127776655']);
         PatientFileInvitation::create([
-            'token' => 'EXPIRED00001',
+            'token' => 'EXPIR001',
             'appointment_id' => $expiredAppt->id,
             'expires_at' => now()->subMinute(),
         ]);
 
         try {
-            $controller->show(Request::create('/api/public/patient-file/EXPIRED00001', 'GET'), 'EXPIRED00001');
+            $controller->show(Request::create('/api/public/patient-file/EXPIR001', 'GET'), 'EXPIR001');
             $this->fail('Expired token must return 410.');
         } catch (HttpException $e) {
             $this->assertSame(410, $e->getStatusCode());
         }
 
-        // Unknown token returns 404.
+        // Unknown 8-char token returns 404.
         try {
-            $controller->show(Request::create('/api/public/patient-file/DOESNOTEXIST', 'GET'), 'DOESNOTEXIST');
+            $controller->show(Request::create('/api/public/patient-file/NOTFOUND', 'GET'), 'NOTFOUND');
             $this->fail('Unknown token must return 404.');
+        } catch (HttpException $e) {
+            $this->assertSame(404, $e->getStatusCode());
+        }
+
+        // Oversized (>8 char) token returns 404.
+        try {
+            $controller->show(Request::create('/api/public/patient-file/ABCD1234EFGH', 'GET'), 'ABCD1234EFGH');
+            $this->fail('Oversized token must return 404.');
         } catch (HttpException $e) {
             $this->assertSame(404, $e->getStatusCode());
         }
@@ -397,18 +406,18 @@ class PatientFileLandingTest extends TestCase
         // Submitting a phone belonging to a different patient must fail with 422 without duplicating.
         $otherAppt = Appointment::create(['lastname' => 'شخص دیگر', 'phone' => '09128887766']);
         PatientFileInvitation::create([
-            'token' => 'COLLIDE00001',
+            'token' => 'COLLD001',
             'appointment_id' => $otherAppt->id,
             'expires_at' => now()->addDays(10),
         ]);
 
         try {
-            $controller->submit(Request::create('/api/public/patient-file/COLLIDE00001', 'POST', [
+            $controller->submit(Request::create('/api/public/patient-file/COLLD001', 'POST', [
                 'first_name' => 'تست',
                 'last_name' => 'تکراری',
                 'phone' => '09125554433',
                 'gender' => 'مرد',
-            ]), 'COLLIDE00001');
+            ]), 'COLLD001');
             $this->fail('Phone collision with another patient should fail validation.');
         } catch (ValidationException $e) {
             $this->assertArrayHasKey('phone', $e->errors());

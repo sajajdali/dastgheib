@@ -71,8 +71,8 @@ use App\Http\Controllers\Api\GroupChatController;
 //تنظیمات
 Route::get('/public/satisfaction/{token}', [SatisfactionController::class, 'show'])->middleware('throttle:60,1');
 Route::post('/public/satisfaction/{token}', [SatisfactionController::class, 'submit'])->middleware('throttle:10,1');
-Route::get('/public/patient-file/{token}', [PatientFileLandingController::class, 'show'])->middleware('throttle:60,1');
-Route::post('/public/patient-file/{token}', [PatientFileLandingController::class, 'submit'])->middleware('throttle:10,1');
+Route::get('/public/patient-file/{token}', [PatientFileLandingController::class, 'show'])->where('token', '[A-Za-z0-9]{1,8}')->middleware('throttle:60,1');
+Route::post('/public/patient-file/{token}', [PatientFileLandingController::class, 'submit'])->where('token', '[A-Za-z0-9]{1,8}')->middleware('throttle:10,1');
 Route::get('/public/satisfaction/integration/swagger', [SatisfactionDocumentationController::class, 'index'])->middleware('throttle:60,1');
 Route::get('/public/satisfaction/integration/openapi.json', [SatisfactionDocumentationController::class, 'spec'])->middleware('throttle:60,1');
 Route::get('/connectivity', fn () => response()->json(['online' => true]))->middleware('throttle:120,1,connectivity');

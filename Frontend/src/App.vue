@@ -667,7 +667,7 @@ export default {
 
       ,connectionAbortController: null
       ,surveyToken: window.location.pathname.match(/^\/r\/([A-Za-z0-9]+)\/?$/)?.[1] || ""
-      ,patientFileToken: window.location.pathname.match(/^\/p\/([A-Za-z0-9]+)\/?$/)?.[1] || ""
+      ,patientFileToken: window.location.pathname.match(/^\/p\/([A-Za-z0-9]{1,8})\/?$/)?.[1] || ""
 
     };
 

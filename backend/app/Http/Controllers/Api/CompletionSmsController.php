@@ -407,7 +407,7 @@ class CompletionSmsController extends Controller
         $invite = PatientFileInvitation::firstOrNew(['appointment_id' => $appointment->id]);
         if (! $invite->exists) {
             do {
-                $token = Str::upper(Str::random(12));
+                $token = Str::upper(Str::random(8));
             } while (PatientFileInvitation::where('token', $token)->exists());
 
             $invite->fill([
