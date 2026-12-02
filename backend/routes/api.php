@@ -385,6 +385,8 @@ Route::get('/inventory/context', [InventoryController::class, 'context'])->middl
 Route::post('/inventory/addons', [InventoryController::class, 'storeAddonDefinitions'])->middleware('permission:inventory.create|inventory.update');
 Route::post('/inventory', [InventoryController::class, 'store'])->middleware('permission:inventory.create|inventory.update');
 Route::delete('/inventory/commissions', [InventoryController::class, 'destroyCommission'])->middleware('permission:inventory.item_commission.edit|inventory.section_commission.edit');
+Route::post('/inventory/sections/{section}/bulk-price-increase', [InventoryController::class, 'bulkPriceIncrease'])->whereNumber('section')->middleware('permission:inventory.price.edit|inventory.cost.edit');
+Route::get('/inventory/sections/{section}/bulk-price-increases', [InventoryController::class, 'bulkPriceIncreases'])->whereNumber('section')->middleware('permission:inventory.view');
 Route::post('/inventory/{inventory}/duplicate', [InventoryController::class, 'duplicate'])->middleware('permission:inventory.create|inventory.update');
 Route::post('/inventory/adjust-stock', [InventoryController::class, 'adjustStock'])->middleware('permission:inventory.stock.edit');
 Route::get('/inventory/{inventory}/movements', [InventoryController::class, 'movements'])->middleware('permission:inventory.view');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ActivityLog;
 use App\Models\Doctor;
 use App\Models\Inventory;
 use App\Models\InventoryCommission;
@@ -426,6 +427,407 @@ class InventoryController extends Controller
             'message' => 'پورسانت حذف شد.',
             'items' => $items,
         ]);
+    }
+
+    public function bulkPriceIncreases(Request $request, int $section)
+    {
+        $section = InventorySection::query()->findOrFail($section);
+        if (! Schema::hasTable('activity_logs')) {
+            return response()->json(['history' => []]);
+        }
+
+        $user = $request->user();
+        $showPrice = ! $user || $user->canAny(['inventory.price.view', 'appointments.columns.amount.view']);
+        $showCost = ! $user || $user->can('inventory.cost');
+
+        $logs = ActivityLog::query()
+            ->where('event', 'bulk_price_increase')
+            ->where('subject_type', InventorySection::class)
+            ->where('subject_id', $section->id)
+            ->latest('id')
+            ->limit(25)
+            ->get()
+            ->map(function (ActivityLog $log) use ($showPrice, $showCost): array {
+                $meta = is_array($log->metadata) ? $log->metadata : [];
+                $items = collect($meta['items'] ?? [])->map(function ($row) use ($showPrice, $showCost): array {
+                    return [
+                        'inventory_id' => $row['inventory_id'] ?? null,
+                        'name' => (string) ($row['name'] ?? ''),
+                        'old_amount' => $showPrice ? ($row['old_amount'] ?? null) : null,
+                        'new_amount' => $showPrice ? ($row['new_amount'] ?? null) : null,
+                        'old_price' => $showCost ? ($row['old_price'] ?? null) : null,
+                        'new_price' => $showCost ? ($row['new_price'] ?? null) : null,
+                    ];
+                })->values()->all();
+
+                return [
+                    'id' => $log->id,
+                    'user_id' => $log->user_id,
+                    'user_name' => $log->user_name ?: 'سیستم',
+                    'created_at' => $log->created_at,
+                    'section_id' => $meta['section_id'] ?? $log->subject_id,
+                    'section_name' => $meta['section_name'] ?? $log->subject_label,
+                    'section_path' => $meta['section_path'] ?? $log->subject_label,
+                    'method' => $meta['method'] ?? null,
+                    'value' => $meta['value'] ?? null,
+                    'apply_price' => (bool) ($meta['apply_price'] ?? false),
+                    'apply_cost' => (bool) ($meta['apply_cost'] ?? false),
+                    'column_labels' => $meta['column_labels'] ?? [],
+                    'rounding' => $meta['rounding'] ?? 'half_up_integer_toman',
+                    'updated_count' => (int) ($meta['updated_count'] ?? count($items)),
+                    'changed_count' => (int) ($meta['changed_count'] ?? count($items)),
+                    'skipped_inactive_count' => (int) ($meta['skipped_inactive_count'] ?? 0),
+                    'items' => $items,
+                ];
+            })
+            ->values();
+
+        return response()->json([
+            'section_id' => $section->id,
+            'section_name' => $section->name,
+            'history' => $logs,
+        ]);
+    }
+
+    public function bulkPriceIncrease(Request $request, int $section)
+    {
+        $section = InventorySection::query()->findOrFail($section);
+        $data = $request->validate([
+            'method' => ['required', 'in:percent,fixed'],
+            'value' => ['required', 'numeric', 'gt:0'],
+            'apply_price' => ['required', 'boolean'],
+            'apply_cost' => ['required', 'boolean'],
+            'idempotency_key' => ['nullable', 'string', 'max:100'],
+        ], [
+            'method.required' => 'روش افزایش را انتخاب کنید.',
+            'method.in' => 'روش افزایش نامعتبر است.',
+            'value.required' => 'مقدار افزایش را وارد کنید.',
+            'value.numeric' => 'مقدار افزایش باید عددی باشد.',
+            'value.gt' => 'مقدار افزایش باید بزرگ‌تر از صفر باشد.',
+        ]);
+
+        $method = (string) $data['method'];
+        $rawValue = (float) $data['value'];
+        $applyPrice = (bool) $data['apply_price'];
+        $applyCost = (bool) $data['apply_cost'];
+        $idempotencyKey = trim((string) ($data['idempotency_key'] ?? ''));
+
+        if (! $applyPrice && ! $applyCost) {
+            throw ValidationException::withMessages([
+                'columns' => 'حداقل یکی از ستون‌های «قیمت کالا / خدمت» یا «هزینه مواد» را انتخاب کنید.',
+            ]);
+        }
+
+        if ($method === 'percent') {
+            if ($rawValue > 1000) {
+                throw ValidationException::withMessages([
+                    'value' => 'درصد افزایش نمی‌تواند بیشتر از ۱۰۰۰ درصد باشد.',
+                ]);
+            }
+            if (abs($rawValue * 100 - round($rawValue * 100)) > 1e-6) {
+                throw ValidationException::withMessages([
+                    'value' => 'درصد افزایش حداکثر می‌تواند تا ۲ رقم اعشار داشته باشد.',
+                ]);
+            }
+            $normalizedValue = round($rawValue, 2);
+        } else {
+            if (abs($rawValue - round($rawValue)) > 1e-6 || $rawValue < 1 || $rawValue > 1000000000000) {
+                throw ValidationException::withMessages([
+                    'value' => 'مبلغ ثابت باید یک عدد صحیح و معتبر به تومان باشد.',
+                ]);
+            }
+            $normalizedValue = (int) round($rawValue);
+        }
+
+        $user = $request->user();
+        if ($applyPrice && $user && ! $user->can('inventory.price.edit')) {
+            return response()->json(['message' => 'شما مجوز ویرایش قیمت کالا / خدمت را ندارید.'], 403);
+        }
+        if ($applyCost && $user && ! $user->can('inventory.cost.edit')) {
+            return response()->json(['message' => 'شما مجوز ویرایش هزینه مواد را ندارید.'], 403);
+        }
+
+        if (! $section->parent_id) {
+            throw ValidationException::withMessages([
+                'section_id' => 'افزایش گروهی قیمت فقط برای زیربخش‌ها مجاز است.',
+            ]);
+        }
+
+        $result = DB::transaction(function () use ($request, $section, $method, $normalizedValue, $applyPrice, $applyCost, $idempotencyKey, $user) {
+            $lockedSection = InventorySection::query()->lockForUpdate()->findOrFail($section->id);
+            $sectionPath = $this->inventorySectionPath($lockedSection);
+
+            if ($idempotencyKey !== '' && Schema::hasTable('activity_logs')) {
+                $existingAudit = ActivityLog::query()
+                    ->where('event', 'bulk_price_increase')
+                    ->where('subject_type', InventorySection::class)
+                    ->where('subject_id', $lockedSection->id)
+                    ->latest('id')
+                    ->limit(25)
+                    ->get()
+                    ->first(fn (ActivityLog $log) => data_get($log->metadata, 'idempotency_key') === $idempotencyKey);
+
+                if ($existingAudit) {
+                    $meta = is_array($existingAudit->metadata) ? $existingAudit->metadata : [];
+                    $currentItems = $this->loadSectionInventoriesForResponse($lockedSection->id, $user);
+
+                    return [
+                        'idempotent_replay' => true,
+                        'audit_id' => $existingAudit->id,
+                        'summary' => [
+                            'section_id' => $lockedSection->id,
+                            'section_name' => (string) $lockedSection->name,
+                            'section_path' => (string) ($meta['section_path'] ?? $sectionPath),
+                            'method' => (string) ($meta['method'] ?? $method),
+                            'value' => $meta['value'] ?? $normalizedValue,
+                            'apply_price' => (bool) ($meta['apply_price'] ?? $applyPrice),
+                            'apply_cost' => (bool) ($meta['apply_cost'] ?? $applyCost),
+                            'rounding' => (string) ($meta['rounding'] ?? 'half_up_integer_toman'),
+                            'updated_count' => (int) ($meta['updated_count'] ?? $currentItems->count()),
+                            'changed_count' => (int) ($meta['changed_count'] ?? 0),
+                            'skipped_inactive_count' => (int) ($meta['skipped_inactive_count'] ?? 0),
+                            'created_at' => $existingAudit->created_at,
+                        ],
+                        'items' => $currentItems->values(),
+                    ];
+                }
+            }
+
+            // Scope: direct active services of this subsection only (inactive rows act as soft-retired services).
+            $activeItems = Inventory::query()
+                ->where('section_id', $lockedSection->id)
+                ->where('active', true)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
+
+            $skippedInactiveCount = Inventory::query()
+                ->where('section_id', $lockedSection->id)
+                ->where('active', false)
+                ->count();
+
+            if ($activeItems->isEmpty()) {
+                throw ValidationException::withMessages([
+                    'section_id' => 'خدمت فعالی در این زیربخش برای افزایش قیمت پیدا نشد.',
+                ]);
+            }
+
+            $auditItems = [];
+            $oldTotalAmount = 0;
+            $newTotalAmount = 0;
+            $oldTotalPrice = 0;
+            $newTotalPrice = 0;
+            $changedCount = 0;
+
+            foreach ($activeItems as $inventory) {
+                $oldAmount = $this->parseInventoryMoney($inventory->amount);
+                $oldPrice = $this->parseInventoryMoney($inventory->price);
+                $newAmount = $applyPrice
+                    ? $this->computeBulkIncreasedMoney($oldAmount, $method, $normalizedValue)
+                    : $oldAmount;
+                $newPrice = $applyCost
+                    ? $this->computeBulkIncreasedMoney($oldPrice, $method, $normalizedValue)
+                    : $oldPrice;
+
+                $oldTotalAmount += $oldAmount;
+                $newTotalAmount += $newAmount;
+                $oldTotalPrice += $oldPrice;
+                $newTotalPrice += $newPrice;
+
+                $dirty = false;
+                if ($applyPrice && (string) $inventory->amount !== (string) $newAmount) {
+                    $inventory->amount = (string) $newAmount;
+                    $dirty = true;
+                }
+                if ($applyCost && (string) $inventory->price !== (string) $newPrice) {
+                    $inventory->price = (string) $newPrice;
+                    $dirty = true;
+                }
+                if ($dirty) {
+                    $inventory->save();
+                    $changedCount++;
+                }
+
+                $auditItems[] = [
+                    'inventory_id' => $inventory->id,
+                    'name' => (string) ($inventory->name ?? ''),
+                    'old_amount' => $oldAmount,
+                    'new_amount' => $newAmount,
+                    'old_price' => $oldPrice,
+                    'new_price' => $newPrice,
+                ];
+            }
+
+            $columnKeys = array_values(array_filter([
+                $applyPrice ? 'amount' : null,
+                $applyCost ? 'price' : null,
+            ]));
+            $columnLabels = array_values(array_filter([
+                $applyPrice ? 'قیمت کالا / خدمت' : null,
+                $applyCost ? 'هزینه مواد' : null,
+            ]));
+
+            $oldSummary = [];
+            $newSummary = [
+                'method' => $method,
+                'method_label' => $method === 'percent' ? 'درصدی' : 'مبلغ ثابت',
+                'value' => $normalizedValue,
+                'columns' => $columnLabels,
+                'updated_count' => $activeItems->count(),
+                'changed_count' => $changedCount,
+                'skipped_inactive_count' => $skippedInactiveCount,
+            ];
+            if ($applyPrice) {
+                $oldSummary['total_amount'] = $oldTotalAmount;
+                $newSummary['total_amount'] = $newTotalAmount;
+            }
+            if ($applyCost) {
+                $oldSummary['total_price'] = $oldTotalPrice;
+                $newSummary['total_price'] = $newTotalPrice;
+            }
+
+            $auditLog = ActivityLog::query()->create([
+                'event' => 'bulk_price_increase',
+                'section' => 'انبار',
+                'subject_type' => InventorySection::class,
+                'subject_id' => $lockedSection->id,
+                'subject_label' => $sectionPath,
+                'user_id' => $user?->id,
+                'user_name' => $user?->name,
+                'user_email' => $user?->email,
+                'old_values' => $oldSummary,
+                'new_values' => $newSummary,
+                'metadata' => [
+                    'section_id' => $lockedSection->id,
+                    'section_name' => (string) $lockedSection->name,
+                    'section_path' => $sectionPath,
+                    'scope' => 'direct_active_services',
+                    'method' => $method,
+                    'value' => $normalizedValue,
+                    'apply_price' => $applyPrice,
+                    'apply_cost' => $applyCost,
+                    'columns' => $columnKeys,
+                    'column_labels' => $columnLabels,
+                    'rounding' => 'half_up_integer_toman',
+                    'updated_count' => $activeItems->count(),
+                    'changed_count' => $changedCount,
+                    'skipped_inactive_count' => $skippedInactiveCount,
+                    'idempotency_key' => $idempotencyKey !== '' ? $idempotencyKey : null,
+                    'items' => $auditItems,
+                ],
+                'ip_address' => $request->ip(),
+                'user_agent' => substr((string) $request->userAgent(), 0, 1000),
+            ]);
+
+            $reloadedItems = $this->loadSectionInventoriesForResponse($lockedSection->id, $user);
+
+            return [
+                'idempotent_replay' => false,
+                'audit_id' => $auditLog->id,
+                'summary' => [
+                    'section_id' => $lockedSection->id,
+                    'section_name' => (string) $lockedSection->name,
+                    'section_path' => $sectionPath,
+                    'method' => $method,
+                    'value' => $normalizedValue,
+                    'apply_price' => $applyPrice,
+                    'apply_cost' => $applyCost,
+                    'rounding' => 'half_up_integer_toman',
+                    'updated_count' => $activeItems->count(),
+                    'changed_count' => $changedCount,
+                    'skipped_inactive_count' => $skippedInactiveCount,
+                    'created_at' => $auditLog->created_at,
+                ],
+                'items' => $reloadedItems->values(),
+            ];
+        });
+
+        return response()->json([
+            'message' => 'افزایش گروهی قیمت با موفقیت اعمال شد.',
+            ...$result,
+        ]);
+    }
+
+    private function loadSectionInventoriesForResponse(int $sectionId, ?User $user)
+    {
+        $relations = ['section'];
+        if (Schema::hasTable('inventory_commissions')) $relations[] = 'commissions';
+        if (Schema::hasTable('inventory_addons')) $relations[] = 'defaultAddons';
+        if (Schema::hasTable('inventory_addon_definitions') && Schema::hasTable('inventory_addon_assignments')) $relations[] = 'addonDefinitions';
+        if (Schema::hasTable('inventory_booking_settings')) $relations[] = 'bookingSetting';
+        if (Schema::hasTable('inventory_booking_resources') && Schema::hasTable('inventory_booking_availabilities') && Schema::hasTable('inventory_booking_breaks')) {
+            $relations[] = 'bookingResources.availabilities.breaks';
+        }
+
+        $items = Inventory::with($relations)
+            ->where('section_id', $sectionId)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get();
+
+        if ($user) {
+            InventoryAccess::hideItems($items, $user);
+            InventoryAccess::hideSections($items->pluck('section')->filter()->values(), $user);
+        }
+
+        return $items;
+    }
+
+    private function parseInventoryMoney(mixed $raw): int
+    {
+        if ($raw === null || $raw === '') {
+            return 0;
+        }
+        $normalized = strtr((string) $raw, [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            ',' => '', '،' => '', ' ' => '',
+        ]);
+        if (! is_numeric($normalized)) {
+            return 0;
+        }
+
+        return max(0, (int) round((float) $normalized, 0, PHP_ROUND_HALF_UP));
+    }
+
+    private function computeBulkIncreasedMoney(int $current, string $method, float|int $value): int
+    {
+        if ($method === 'fixed') {
+            return max(0, $current + (int) $value);
+        }
+
+        if ($current <= 0) {
+            return 0;
+        }
+
+        // Exact half-up integer rounding in basis points (percent up to 2 decimal places).
+        $basisPoints = (int) round((float) $value * 100, 0, PHP_ROUND_HALF_UP);
+        $multiplier = 10000 + $basisPoints;
+        if ($current <= 50000000000000) {
+            return intdiv(($current * $multiplier) + 5000, 10000);
+        }
+
+        return (int) round(($current * $multiplier) / 10000, 0, PHP_ROUND_HALF_UP);
+    }
+
+    private function inventorySectionPath(InventorySection $section): string
+    {
+        $names = [];
+        $current = $section;
+        $visited = [];
+        while ($current && ! in_array($current->id, $visited, true)) {
+            $visited[] = $current->id;
+            $label = trim((string) ($current->name ?? ''));
+            if ($label !== '') {
+                array_unshift($names, $label);
+            }
+            $current = $current->parent_id ? InventorySection::query()->find($current->parent_id) : null;
+        }
+
+        return implode(' / ', $names) ?: ('زیربخش #'.$section->id);
     }
 
     private function commissionDeletionPayload(Inventory $inventory): array

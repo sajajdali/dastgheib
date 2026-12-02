@@ -114,6 +114,7 @@ class ActivityLogController extends Controller
             'login' => 'ورود',
             'logout' => 'خروج',
             'role_permissions_updated' => 'تغییر دسترسی نقش',
+            'bulk_price_increase' => 'افزایش گروهی قیمت',
             'sms_sent' => 'ارسال پیامک',
             'sms_failed' => 'خطای ارسال پیامک',
         ][$event] ?? $event;

@@ -99,6 +99,16 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.2 15.4 14.9 8.6M9.5 9.5h.01M14.5 14.5h.01"/></svg>
             <i v-if="sectionHasCommissionRule(node.section)" class="tree-commission-active-mark" aria-hidden="true">✓</i>
           </button>
+          <button
+            v-if="canBulkIncreasePrice && isSubsection(node.section) && (!node.hasChildren || sectionItemCount(node.section) > 0)"
+            type="button"
+            class="tree-bulk-price-btn"
+            title="افزایش گروهی قیمت و هزینه"
+            aria-label="افزایش گروهی قیمت و هزینه"
+            @click.stop="openBulkPriceModal(node.section)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7"/><path d="M15 8h5v5"/></svg>
+          </button>
           <div class="tree-color-picker"><button type="button" class="tree-color-btn" title="رنگ فعلی این آیتم؛ برای بازکردن پالت کلیک کنید" @click.stop="toggleSectionColorMenu(sectionKey(node.section))"><span :style="{ background: sectionColor(node.section) }"></span></button><div v-if="colorPickerSectionKey === sectionKey(node.section)" class="section-color-menu tree-color-menu" @click.stop><button v-for="color in sectionColorsList" :key="color" type="button" class="section-color-swatch" :style="{ background: color }" :title="`انتخاب رنگ ${color}`" @click="setSectionColorFor(sectionKey(node.section), color)"></button><button type="button" class="section-color-reset" @click="setSectionColorFor(sectionKey(node.section), '')">حذف رنگ</button></div></div>
           <span class="tree-count">{{ treeNodeCount(node.section).toLocaleString('fa-IR') }}</span>
           <span
@@ -243,6 +253,12 @@
             <p>{{ lowStockOnly ? 'از همهٔ بخش‌ها؛ تمام‌شده‌ها اول. با کلیک روی نام بخش به همان زیرخدمت می‌روید.' : searchQuery ? 'نتایج همه بخش‌ها نمایش داده می‌شوند.' : isRootSelection ? 'پورسانت این گروه را از آیکون ٪ کنار نام بخش در درخت ساختار تنظیم کنید.' : inventoryTableSubtitle }}</p>
           </div>
           <div class="panel-actions">
+            <button
+              v-if="!isRootSelection && !needsCompletedHierarchy && !searchQuery && !lowStockOnly && canBulkIncreasePrice"
+              class="text-btn ghost bulk-price-trigger-btn"
+              type="button"
+              @click="openBulkPriceModal(activeSection)"
+            >افزایش گروهی قیمت و هزینه</button>
             <button
               v-if="!isRootSelection && can('inventory.create')"
               class="text-btn primary"
@@ -578,6 +594,262 @@
           <button class="text-btn primary" type="button" @click="saveSectionCommissionModal">ذخیره</button>
         </div>
       </div>
+    </div>
+
+    <div v-if="bulkPriceModal.open" class="modal-backdrop" @click.self="closeBulkPriceModal">
+      <section class="commission-modal bulk-price-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-price-modal-title">
+        <div class="modal-head">
+          <div>
+            <small>تغییر تعرفه زیربخش</small>
+            <h3 id="bulk-price-modal-title">افزایش گروهی قیمت و هزینه</h3>
+            <p>
+              زیربخش <b>{{ bulkPriceSectionPath }}</b>
+              · {{ bulkPriceActiveRows.length.toLocaleString('fa-IR') }} خدمت فعال
+              <span v-if="bulkPriceInactiveCount > 0">
+                ({{ bulkPriceInactiveCount.toLocaleString('fa-IR') }} خدمت غیرفعال بدون تغییر)
+              </span>
+            </p>
+          </div>
+          <button data-keep-enabled class="modal-close" type="button" aria-label="بستن" @click="closeBulkPriceModal">×</button>
+        </div>
+
+        <template v-if="bulkPriceModal.step === 'form'">
+          <div v-if="!bulkPriceActiveRows.length" class="bulk-price-empty-alert">
+            در این زیربخش هیچ خدمت فعالی برای افزایش قیمت وجود ندارد.
+          </div>
+
+          <div class="bulk-price-section">
+            <span class="bulk-price-label">۱. روش افزایش</span>
+            <div class="modal-grid section-commission-modes bulk-price-modes">
+              <label>
+                <input v-model="bulkPriceModal.method" type="radio" value="percent" @change="onBulkPriceMethodChange">
+                درصدی
+              </label>
+              <label>
+                <input v-model="bulkPriceModal.method" type="radio" value="fixed" @change="onBulkPriceMethodChange">
+                مبلغ ثابت
+              </label>
+            </div>
+          </div>
+
+          <div class="bulk-price-section">
+            <label class="bulk-price-input-label" for="bulk-price-value-input">
+              {{ bulkPriceModal.method === 'percent' ? '۲. درصد افزایش' : '۲. مبلغ افزایش (تومان)' }}
+            </label>
+            <div class="bulk-price-input-wrap">
+              <input
+                v-if="bulkPriceModal.method === 'fixed'"
+                id="bulk-price-value-input"
+                :value="formatMoneyInput(bulkPriceModal.fixedAmount)"
+                type="text"
+                inputmode="numeric"
+                placeholder="مثلاً ۵۰۰,۰۰۰"
+                @input="onBulkFixedAmountInput"
+              >
+              <input
+                v-else
+                id="bulk-price-value-input"
+                :value="bulkPriceModal.percentInput"
+                type="text"
+                inputmode="decimal"
+                placeholder="مثلاً ۵ یا ۷.۵"
+                @input="onBulkPercentInput"
+              >
+              <span class="bulk-price-unit">{{ bulkPriceModal.method === 'percent' ? 'درصد (٪)' : 'تومان' }}</span>
+            </div>
+            <p v-if="bulkPriceValueError" class="bulk-price-field-error">{{ bulkPriceValueError }}</p>
+            <small v-else class="bulk-price-hint">
+              {{ bulkPriceModal.method === 'percent'
+                ? 'در حالت درصدی، مبلغ هر ستون انتخاب‌شده با گرد کردن به نزدیک‌ترین عدد صحیح (تومان) محاسبه می‌شود.'
+                : 'مبلغ ثابت به مقدار فعلی هر ستون انتخاب‌شده برای هر خدمت اضافه می‌شود.' }}
+            </small>
+          </div>
+
+          <div class="bulk-price-section">
+            <span class="bulk-price-label">۳. ستون‌های مشمول افزایش</span>
+            <div class="bulk-price-columns">
+              <label class="bulk-price-check" :class="{ checked: bulkPriceModal.applyPrice, disabled: !can('inventory.price.edit') }">
+                <input v-model="bulkPriceModal.applyPrice" type="checkbox" :disabled="!can('inventory.price.edit')">
+                <span>
+                  <b>قیمت کالا / خدمت</b>
+                  <small>{{ can('inventory.price.edit') ? 'اعمال روی ستون قیمت فروش خدمات' : 'مجوز ویرایش قیمت ندارید' }}</small>
+                </span>
+              </label>
+              <label class="bulk-price-check" :class="{ checked: bulkPriceModal.applyCost, disabled: !can('inventory.cost.edit') }">
+                <input v-model="bulkPriceModal.applyCost" type="checkbox" :disabled="!can('inventory.cost.edit')">
+                <span>
+                  <b>هزینه مواد</b>
+                  <small>{{ can('inventory.cost.edit') ? 'اعمال روی ستون هزینه مواد مصرفی' : 'مجوز ویرایش هزینه مواد ندارید' }}</small>
+                </span>
+              </label>
+            </div>
+            <p v-if="!bulkPriceModal.applyPrice && !bulkPriceModal.applyCost" class="bulk-price-field-error">
+              حداقل یکی از دو ستون را انتخاب کنید.
+            </p>
+          </div>
+
+          <div v-if="bulkPriceFormValid && bulkPricePreviewRows.length" class="bulk-price-preview-box">
+            <div class="bulk-price-preview-head">
+              <strong>پیش‌نمایش تغییرات ({{ bulkPriceActiveRows.length.toLocaleString('fa-IR') }} خدمت فعال)</strong>
+              <span>{{ bulkPriceMethodSummary }}</span>
+            </div>
+            <table class="bulk-price-preview-table">
+              <thead>
+                <tr>
+                  <th>خدمت</th>
+                  <th v-if="bulkPriceModal.applyPrice">قیمت کالا / خدمت</th>
+                  <th v-if="bulkPriceModal.applyCost">هزینه مواد</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="sample in bulkPricePreviewRows.slice(0, 3)" :key="`preview-${sample.id}`">
+                  <td>{{ sample.name || 'بدون نام' }}</td>
+                  <td v-if="bulkPriceModal.applyPrice">
+                    <s>{{ formatNumberWithCommas(sample.oldAmount) }}</s>
+                    <b>← {{ formatNumberWithCommas(sample.newAmount) }}</b>
+                  </td>
+                  <td v-if="bulkPriceModal.applyCost">
+                    <s>{{ formatNumberWithCommas(sample.oldPrice) }}</s>
+                    <b>← {{ formatNumberWithCommas(sample.newPrice) }}</b>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <small v-if="bulkPricePreviewRows.length > 3" class="bulk-price-more-note">
+              و {{ (bulkPricePreviewRows.length - 3).toLocaleString('fa-IR') }} خدمت دیگر در همین زیربخش
+            </small>
+          </div>
+
+          <div class="modal-actions">
+            <button data-keep-enabled class="text-btn ghost" type="button" @click="closeBulkPriceModal">انصراف</button>
+            <button
+              class="text-btn primary"
+              type="button"
+              :disabled="!bulkPriceFormValid"
+              @click="proceedBulkPriceConfirm"
+            >ادامه و تأیید نهایی</button>
+          </div>
+
+          <div class="bulk-price-history">
+            <div class="bulk-price-history-head">
+              <strong>آخرین افزایش‌های گروهی این زیربخش</strong>
+              <small>گزارش کامل در بخش «سوابق» نیز قابل مشاهده است</small>
+            </div>
+            <p v-if="bulkPriceModal.historyLoading" class="bulk-price-history-empty">در حال دریافت سوابق...</p>
+            <p v-else-if="!bulkPriceModal.history.length" class="bulk-price-history-empty">هنوز افزایش گروهی برای این زیربخش ثبت نشده است.</p>
+            <ul v-else class="bulk-price-history-list">
+              <li v-for="entry in bulkPriceModal.history.slice(0, 5)" :key="`bp-hist-${entry.id}`">
+                <div class="bulk-price-history-row">
+                  <div>
+                    <b>{{ entry.method === 'percent' ? `+${Number(entry.value || 0).toLocaleString('fa-IR')}٪` : `+${formatNumberWithCommas(entry.value)} تومان` }}</b>
+                    <span>{{ (entry.column_labels || []).join(' و ') }} · {{ Number(entry.updated_count || 0).toLocaleString('fa-IR') }} خدمت</span>
+                  </div>
+                  <div class="bulk-price-history-meta">
+                    <small>{{ entry.user_name || 'سیستم' }} · {{ formatMovementDate(entry.created_at) }}</small>
+                    <button
+                      type="button"
+                      class="bulk-price-history-toggle"
+                      @click="bulkPriceModal.expandedHistoryId = bulkPriceModal.expandedHistoryId === entry.id ? null : entry.id"
+                    >{{ bulkPriceModal.expandedHistoryId === entry.id ? 'بستن جزئیات' : 'جزئیات' }}</button>
+                  </div>
+                </div>
+                <table v-if="bulkPriceModal.expandedHistoryId === entry.id && (entry.items || []).length" class="bulk-price-preview-table compact">
+                  <thead>
+                    <tr>
+                      <th>خدمت</th>
+                      <th v-if="entry.apply_price">قیمت کالا</th>
+                      <th v-if="entry.apply_cost">هزینه مواد</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="item in entry.items" :key="`hist-item-${entry.id}-${item.inventory_id}`">
+                      <td>{{ item.name || 'بدون نام' }}</td>
+                      <td v-if="entry.apply_price">
+                        <s>{{ item.old_amount !== null ? formatNumberWithCommas(item.old_amount) : '-' }}</s>
+                        <b>← {{ item.new_amount !== null ? formatNumberWithCommas(item.new_amount) : '-' }}</b>
+                      </td>
+                      <td v-if="entry.apply_cost">
+                        <s>{{ item.old_price !== null ? formatNumberWithCommas(item.old_price) : '-' }}</s>
+                        <b>← {{ item.new_price !== null ? formatNumberWithCommas(item.new_price) : '-' }}</b>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </li>
+            </ul>
+          </div>
+        </template>
+
+        <template v-else>
+          <div class="bulk-price-confirm-card">
+            <div class="bulk-price-confirm-title">تأیید نهایی اعمال افزایش گروهی</div>
+            <p class="bulk-price-confirm-desc">
+              لطفاً جزئیات زیر را پیش از ثبت نهایی بررسی کنید. این تغییر فقط روی تعرفهٔ خدمات فعال همین زیربخش اعمال می‌شود و مبالغ نوبت‌ها و پرداخت‌های قبلی تغییری نمی‌کند.
+            </p>
+            <dl class="bulk-price-confirm-summary">
+              <div>
+                <dt>زیربخش</dt>
+                <dd>{{ bulkPriceSectionPath }}</dd>
+              </div>
+              <div>
+                <dt>ستون‌های تغییریافته</dt>
+                <dd>{{ bulkPriceSelectedColumnsLabel }}</dd>
+              </div>
+              <div>
+                <dt>روش و مقدار افزایش</dt>
+                <dd>{{ bulkPriceMethodSummary }}</dd>
+              </div>
+              <div>
+                <dt>تعداد خدمات مشمول</dt>
+                <dd>
+                  {{ bulkPriceActiveRows.length.toLocaleString('fa-IR') }} خدمت فعال
+                  <span v-if="bulkPriceInactiveCount > 0">
+                    ({{ bulkPriceInactiveCount.toLocaleString('fa-IR') }} خدمت غیرفعال بدون تغییر)
+                  </span>
+                </dd>
+              </div>
+            </dl>
+
+            <div v-if="bulkPricePreviewRows.length" class="bulk-price-confirm-preview">
+              <table class="bulk-price-preview-table">
+                <thead>
+                  <tr>
+                    <th>نام خدمت</th>
+                    <th v-if="bulkPriceModal.applyPrice">قیمت کالا / خدمت (قبل ← بعد)</th>
+                    <th v-if="bulkPriceModal.applyCost">هزینه مواد (قبل ← بعد)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="sample in bulkPricePreviewRows.slice(0, 5)" :key="`confirm-${sample.id}`">
+                    <td>{{ sample.name || 'بدون نام' }}</td>
+                    <td v-if="bulkPriceModal.applyPrice">
+                      <s>{{ formatNumberWithCommas(sample.oldAmount) }}</s>
+                      <b>← {{ formatNumberWithCommas(sample.newAmount) }} تومان</b>
+                    </td>
+                    <td v-if="bulkPriceModal.applyCost">
+                      <s>{{ formatNumberWithCommas(sample.oldPrice) }}</s>
+                      <b>← {{ formatNumberWithCommas(sample.newPrice) }} تومان</b>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <small v-if="bulkPricePreviewRows.length > 5" class="bulk-price-more-note">
+                و {{ (bulkPricePreviewRows.length - 5).toLocaleString('fa-IR') }} خدمت دیگر
+              </small>
+            </div>
+          </div>
+
+          <div class="modal-actions">
+            <button data-keep-enabled class="text-btn ghost" type="button" :disabled="bulkPriceModal.saving" @click="bulkPriceModal.step = 'form'">بازگشت و ویرایش</button>
+            <button
+              class="text-btn primary"
+              type="button"
+              :disabled="bulkPriceModal.saving"
+              @click="confirmBulkPriceIncrease"
+            >{{ bulkPriceModal.saving ? 'در حال اعمال...' : 'تأیید و اعمال افزایش قیمت' }}</button>
+          </div>
+        </template>
+      </section>
     </div>
 
     <div v-if="showDefaultCommissionModal" class="modal-backdrop" @click.self="closeDefaultCommissionModal">
@@ -937,6 +1209,21 @@ export default {
         mode: "inherit",
         value: 0,
       },
+      bulkPriceModal: {
+        open: false,
+        step: "form",
+        section: null,
+        method: "percent",
+        percentInput: "",
+        fixedAmount: 0,
+        applyPrice: true,
+        applyCost: true,
+        saving: false,
+        idempotencyKey: "",
+        history: [],
+        historyLoading: false,
+        expandedHistoryId: null,
+      },
       stockMovement: {
         open: false,
         row: null,
@@ -961,6 +1248,111 @@ export default {
   },
 
   computed: {
+    canBulkIncreasePrice() {
+      return this.can("inventory.price.edit") || this.can("inventory.cost.edit")
+    },
+    bulkPriceSectionKey() {
+      return this.bulkPriceModal.section ? this.sectionKey(this.bulkPriceModal.section) : ""
+    },
+    bulkPriceSectionPath() {
+      if (!this.bulkPriceModal.section) return "زیربخش انتخاب‌شده"
+      return this.sectionLineage(this.bulkPriceModal.section).map(item => item.name).filter(Boolean).join(" / ")
+        || this.bulkPriceModal.section.name
+        || "زیربخش انتخاب‌شده"
+    },
+    bulkPriceDirectRows() {
+      const key = this.bulkPriceSectionKey
+      if (!key) return []
+      return this.rows.filter(row => this.rowSectionKey(row) === key)
+    },
+    bulkPriceActiveRows() {
+      return this.bulkPriceDirectRows.filter(row => row.active !== false)
+    },
+    bulkPriceInactiveCount() {
+      return this.bulkPriceDirectRows.filter(row => row.active === false).length
+    },
+    bulkPriceParsedPercent() {
+      const raw = String(this.bulkPriceModal.percentInput ?? "")
+        .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+        .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+        .replace(/٫/g, ".")
+        .replace(/,/g, "")
+        .trim()
+      if (!raw) return null
+      if (!/^\d+(\.\d{1,2})?$/.test(raw)) return NaN
+      const num = Number(raw)
+      return Number.isFinite(num) ? num : NaN
+    },
+    bulkPriceNumericValue() {
+      if (this.bulkPriceModal.method === "percent") {
+        return this.bulkPriceParsedPercent
+      }
+      const amt = Number(this.bulkPriceModal.fixedAmount)
+      return Number.isFinite(amt) && amt > 0 ? Math.trunc(amt) : null
+    },
+    bulkPriceValueError() {
+      if (this.bulkPriceModal.method === "percent") {
+        const raw = String(this.bulkPriceModal.percentInput ?? "").trim()
+        if (!raw) return ""
+        const val = this.bulkPriceParsedPercent
+        if (Number.isNaN(val)) return "درصد افزایش را به‌صورت عدد معتبر (حداکثر ۲ رقم اعشار، مثل ۵ یا ۷.۵) وارد کنید."
+        if (val <= 0) return "درصد افزایش باید بزرگ‌تر از صفر باشد."
+        if (val > 1000) return "درصد افزایش نمی‌تواند بیشتر از ۱۰۰۰ درصد باشد."
+        return ""
+      }
+      const amt = Number(this.bulkPriceModal.fixedAmount)
+      if (!amt) return ""
+      if (!Number.isInteger(amt) || amt < 1) return "مبلغ ثابت باید یک عدد صحیح و بزرگ‌تر از صفر به تومان باشد."
+      if (amt > 1000000000000) return "مبلغ واردشده بیش از حد مجاز است."
+      return ""
+    },
+    bulkPriceFormValid() {
+      if (!this.bulkPriceModal.section?.id) return false
+      if (!this.bulkPriceActiveRows.length) return false
+      if (!this.bulkPriceModal.applyPrice && !this.bulkPriceModal.applyCost) return false
+      if (this.bulkPriceValueError) return false
+      const val = this.bulkPriceNumericValue
+      if (val === null || Number.isNaN(val) || val <= 0) return false
+      if (this.bulkPriceModal.method === "percent" && val > 1000) return false
+      return true
+    },
+    bulkPriceSelectedColumnsLabel() {
+      const cols = []
+      if (this.bulkPriceModal.applyPrice) cols.push("قیمت کالا / خدمت")
+      if (this.bulkPriceModal.applyCost) cols.push("هزینه مواد")
+      return cols.join(" و ") || "-"
+    },
+    bulkPriceMethodSummary() {
+      const val = this.bulkPriceNumericValue
+      if (!val || Number.isNaN(val)) return "-"
+      if (this.bulkPriceModal.method === "percent") {
+        return `درصدی (+${val.toLocaleString("fa-IR")}٪)`
+      }
+      return `مبلغ ثابت (+${this.formatNumberWithCommas(val)} تومان)`
+    },
+    bulkPricePreviewRows() {
+      if (!this.bulkPriceFormValid) return []
+      const method = this.bulkPriceModal.method
+      const val = this.bulkPriceNumericValue
+      return this.bulkPriceActiveRows.map(row => {
+        const oldAmount = Math.max(0, Math.round(Number(row.amount) || 0))
+        const oldPrice = Math.max(0, Math.round(Number(row.price) || 0))
+        const newAmount = this.bulkPriceModal.applyPrice
+          ? this.computeBulkPricePreview(oldAmount, method, val)
+          : oldAmount
+        const newPrice = this.bulkPriceModal.applyCost
+          ? this.computeBulkPricePreview(oldPrice, method, val)
+          : oldPrice
+        return {
+          id: row.id || row.localId,
+          name: row.name,
+          oldAmount,
+          newAmount,
+          oldPrice,
+          newPrice,
+        }
+      })
+    },
     inventoryColspan() {
       return 8 + ['price', 'cost', 'stock', 'min_stock', 'item_commission', 'booking'].filter(field => this.fieldView(field)).length - 1;
     },
@@ -2136,6 +2528,165 @@ export default {
       this.closeSectionCommissionModal()
     },
 
+    computeBulkPricePreview(current, method, value) {
+      const base = Math.max(0, Math.round(Number(current) || 0))
+      if (method === "fixed") {
+        return base + Math.round(Number(value) || 0)
+      }
+      if (base <= 0) return 0
+      const basisPoints = Math.round(Number(value) * 100)
+      return Math.floor((base * (10000 + basisPoints) + 5000) / 10000)
+    },
+
+    generateBulkPriceIdempotencyKey() {
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID()
+      }
+      return `bp-${Date.now()}-${Math.random().toString(16).slice(2)}`
+    },
+
+    async openBulkPriceModal(section) {
+      if (!section || !this.isSubsection(section)) return
+      if (!this.canBulkIncreasePrice) return
+
+      let targetSection = section
+      if (!targetSection.id) {
+        await Swal.fire({
+          icon: "warning",
+          title: "ابتدا تغییرات را ذخیره کنید",
+          text: "این زیربخش هنوز ذخیره نشده است. ابتدا روی «ذخیره تغییرات» بزنید و سپس افزایش گروهی قیمت را انجام دهید.",
+        })
+        return
+      }
+
+      if (this.hasUnsavedChanges) {
+        const result = await Swal.fire({
+          icon: "question",
+          title: "ذخیره تغییرات قبلی",
+          text: "تغییرات ذخیره‌نشده دارید. پیش از افزایش گروهی قیمت، ابتدا تغییرات فعلی ذخیره شود؟",
+          showCancelButton: true,
+          confirmButtonText: "ذخیره و ادامه",
+          cancelButtonText: "انصراف",
+          reverseButtons: true,
+        })
+        if (!result.isConfirmed) return
+        const targetId = targetSection.id
+        await this.saveData(false)
+        if (this.hasUnsavedChanges) return
+        targetSection = this.sections.find(item => Number(item.id) === Number(targetId))
+        if (!targetSection) return
+      }
+
+      this.bulkPriceModal = {
+        open: true,
+        step: "form",
+        section: targetSection,
+        method: "percent",
+        percentInput: "",
+        fixedAmount: 0,
+        applyPrice: this.can("inventory.price.edit"),
+        applyCost: this.can("inventory.cost.edit"),
+        saving: false,
+        idempotencyKey: this.generateBulkPriceIdempotencyKey(),
+        history: [],
+        historyLoading: true,
+        expandedHistoryId: null,
+      }
+      await this.loadBulkPriceHistory(targetSection.id)
+    },
+
+    closeBulkPriceModal() {
+      if (this.bulkPriceModal.saving) return
+      this.bulkPriceModal.open = false
+    },
+
+    onBulkPriceMethodChange() {
+      this.bulkPriceModal.idempotencyKey = this.generateBulkPriceIdempotencyKey()
+    },
+
+    onBulkPercentInput(event) {
+      const normalized = String(event.target.value ?? "")
+        .replace(/[۰-۹]/g, d => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+        .replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+        .replace(/٫/g, ".")
+        .replace(/[^0-9.]/g, "")
+      this.bulkPriceModal.percentInput = normalized
+      event.target.value = normalized
+    },
+
+    onBulkFixedAmountInput(event) {
+      this.bulkPriceModal.fixedAmount = applyMoneyInput(event.target)
+    },
+
+    proceedBulkPriceConfirm() {
+      if (!this.bulkPriceFormValid) return
+      this.bulkPriceModal.idempotencyKey = this.generateBulkPriceIdempotencyKey()
+      this.bulkPriceModal.step = "confirm"
+    },
+
+    async loadBulkPriceHistory(sectionId) {
+      if (!sectionId) return
+      this.bulkPriceModal.historyLoading = true
+      try {
+        const { data } = await axios.get(`${API}/inventory/sections/${sectionId}/bulk-price-increases`)
+        this.bulkPriceModal.history = Array.isArray(data?.history) ? data.history : []
+      } catch {
+        this.bulkPriceModal.history = []
+      } finally {
+        this.bulkPriceModal.historyLoading = false
+      }
+    },
+
+    async confirmBulkPriceIncrease() {
+      const modal = this.bulkPriceModal
+      if (modal.saving || !this.bulkPriceFormValid || !modal.section?.id) return
+
+      modal.saving = true
+      try {
+        const sectionId = modal.section.id
+        const { data } = await axios.post(`${API}/inventory/sections/${sectionId}/bulk-price-increase`, {
+          method: modal.method,
+          value: this.bulkPriceNumericValue,
+          apply_price: Boolean(modal.applyPrice),
+          apply_cost: Boolean(modal.applyCost),
+          idempotency_key: modal.idempotencyKey,
+        })
+
+        // Switch view to the updated subsection and reload from server so table matches DB 100%.
+        const targetSection = this.sections.find(item => Number(item.id) === Number(sectionId))
+        if (targetSection) {
+          this.selectHierarchyForLeaf(targetSection)
+        }
+        modal.open = false
+        await this.fetchData({ keepState: true })
+
+        const count = Number(data?.summary?.updated_count || 0).toLocaleString("fa-IR")
+        const auditId = data?.audit_id ? ` (کد سابقه: #${data.audit_id})` : ""
+        Swal.fire({
+          icon: "success",
+          toast: true,
+          position: "top-end",
+          timer: 3500,
+          showConfirmButton: false,
+          title: `افزایش قیمت برای ${count} خدمت اعمال شد${auditId}`,
+        })
+      } catch (error) {
+        const errors = error?.response?.data?.errors || {}
+        const first = Object.values(errors).flat()[0]
+        const rawMessage = String(first || error?.response?.data?.message || "")
+        const message = /SQLSTATE|Connection:/i.test(rawMessage)
+          ? "اعمال افزایش گروهی قیمت انجام نشد. دوباره تلاش کنید."
+          : (rawMessage || "اعمال افزایش گروهی قیمت انجام نشد. اتصال را بررسی کنید.")
+        await Swal.fire({
+          icon: "error",
+          title: "افزایش گروهی اعمال نشد",
+          text: message,
+        })
+      } finally {
+        modal.saving = false
+      }
+    },
+
     normalizeFaceProblem(value) {
       return String(value || '').trim().replace(/[يى]/g, 'ی').replace(/ك/g, 'ک').replace(/\s+/g, ' ')
     },
@@ -2957,7 +3508,23 @@ export default {
 .movement-history-head{display:flex;align-items:center;justify-content:space-between}.movement-history-head button{border:0;background:transparent;color:#2563eb;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.movement-page{display:grid;gap:16px;padding:18px;border:1px solid #dbeafe;border-radius:18px;background:#fff}.movement-filters{display:flex;align-items:end;gap:10px;flex-wrap:wrap;padding:14px;border-radius:13px;background:#f8fafc}.movement-filters label{display:grid;gap:5px;color:#64748b;font-size:11px;font-weight:800}.movement-filters input{height:37px;border:1px solid #cbd5e1;border-radius:8px;padding:0 9px;font-family:inherit}.movement-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.movement-summary article{display:grid;gap:5px;padding:14px;border:1px solid #e2e8f0;border-radius:12px;color:#64748b;font-size:11px}.movement-summary strong{font-size:20px;color:#0f172a}.movement-summary .in{border-color:#bbf7d0;background:#f0fdf4}.movement-summary .in strong{color:#15803d}.movement-summary .out{border-color:#fecaca;background:#fff7f7}.movement-summary .out strong{color:#dc2626}.movement-table-wrap{overflow:auto;border:1px solid #e2e8f0;border-radius:12px}.movement-table{width:100%;border-collapse:collapse}.movement-table th,.movement-table td{padding:12px;border-bottom:1px solid #e2e8f0;text-align:right;font-size:12px}.movement-table th{background:#f8fafc;color:#475569}.movement-table tr.in b{color:#15803d}.movement-table tr.out b{color:#dc2626}.movement-loading{padding:14px;color:#64748b;font-size:12px}@media(max-width:700px){.movement-summary{grid-template-columns:1fr}.movement-table{min-width:620px}}
 
 .inventory-addons-page-btn,.face-problems-page-btn{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:0 11px;border:1px solid #c4b5fd;border-radius:10px;background:#faf5ff;color:#6d28d9;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.inventory-addons-page-btn:hover{border-color:#8b5cf6;background:#f3e8ff}.face-problems-page-btn{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}.face-problems-page-btn:hover{border-color:#60a5fa;background:#dbeafe}.inventory-addons-btn{gap:2px;width:38px;height:32px;min-height:32px;padding:0}.inventory-addons-btn span{font-size:14px}.inventory-addons-parent{width:100%;box-sizing:border-box;margin-top:14px;padding:11px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;font-family:inherit;text-align:right}.face-problems-form{display:flex;gap:8px;margin-top:14px}.face-problems-form input{flex:1;min-width:0;height:38px;padding:0 11px;border:1px solid #cbd5e1;border-radius:9px;font-family:inherit}.face-problems-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;min-height:48px}.face-problems-list>span{display:inline-flex;align-items:center;gap:6px;padding:6px 8px 6px 10px;border:1px solid #dbeafe;border-radius:999px;background:#f8fbff;color:#1e3a8a;font-size:12px;font-weight:800}.face-problems-list>span button{width:20px;height:20px;border:0;border-radius:50%;background:#fee2e2;color:#dc2626;cursor:pointer}.face-problems-error{margin:10px 0 0;color:#dc2626;font-size:12px}.section-commission-modes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}.section-commission-modes label{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;padding:10px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;color:#334155;font-size:12px;font-weight:800;cursor:pointer}.section-commission-modes label:has(input:checked){border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}.section-commission-modes input[type=radio]{appearance:none!important;-webkit-appearance:none!important;width:16px!important;min-width:16px;max-width:16px;height:16px!important;min-height:16px!important;max-height:16px;margin:0!important;padding:0!important;border:2px solid #94a3b8!important;border-radius:50%!important;background:#fff!important;box-shadow:none!important;flex:0 0 16px;aspect-ratio:1/1;accent-color:#2563eb}.section-commission-modes input[type=radio]:checked{border-color:#2563eb!important;background:radial-gradient(circle at center,#2563eb 0 5px,#fff 5.5px)!important}.section-commission-modes input[type=radio]:focus,.section-commission-modes input[type=radio]:focus-visible{outline:2px solid rgba(37,99,235,.35);outline-offset:2px;box-shadow:none!important;border-radius:50%!important}.text-btn.danger{color:#dc2626}
-.addon-manager-modal{width:min(980px,96vw)}.addon-manager-table{margin-top:16px;overflow:auto;border:1px solid #e2e8f0;border-radius:11px}.addon-manager-row{display:grid;grid-template-columns:minmax(170px,1.7fr) repeat(4,minmax(90px,1fr)) 72px 34px;gap:8px;align-items:center;padding:9px;border-bottom:1px solid #edf2f7}.addon-manager-row:last-child{border-bottom:0}.addon-manager-head{background:#f8fafc;color:#475569;font-size:11px;font-weight:900}.addon-manager-row input[type="number"],.addon-manager-row input[type="text"]{width:100%;box-sizing:border-box;height:35px;border:1px solid #cbd5e1;border-radius:7px;padding:0 8px;font-family:inherit;text-align:right}.addon-active{display:flex;align-items:center;justify-content:center;gap:5px;color:#475569;font-size:11px;font-weight:800}.addon-active input{width:16px;height:16px;accent-color:#2563eb}.addon-delete{width:30px;height:30px;border:0;border-radius:7px;background:#fee2e2;color:#dc2626;font-size:18px;cursor:pointer}.addon-add-btn{margin-top:12px}@media(max-width:760px){.addon-manager-row{min-width:760px}}
+.addon-manager-modal{width:min(980px,96vw)}.addon-manager-table{margin-top:16px;overflow:auto;border:1px solid #e2e8f0;border-radius:11px}
+.bulk-price-trigger-btn{border:1px solid #a7f3d0;background:#ecfdf5;color:#047857;font-weight:900}.bulk-price-trigger-btn:hover{border-color:#34d399;background:#d1fae5}
+.bulk-price-modal{width:min(680px,96vw)}.bulk-price-modal .modal-head small{display:block;color:#059669;font-size:11px;font-weight:900;margin-bottom:2px}
+.bulk-price-empty-alert{margin-top:14px;padding:11px 13px;border:1px solid #fecaca;border-radius:10px;background:#fef2f2;color:#b91c1c;font-size:12px;font-weight:800}
+.bulk-price-section{margin-top:15px;display:grid;gap:8px}.bulk-price-label,.bulk-price-input-label{color:#334155;font-size:12px;font-weight:900}
+.bulk-price-modes{margin-top:0!important}
+.bulk-price-input-wrap{display:flex;align-items:center;gap:8px;border:1px solid #cbd5e1;border-radius:10px;padding:0 12px;background:#fff}.bulk-price-input-wrap:focus-within{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12)}.bulk-price-input-wrap input{flex:1;min-width:0;height:40px;border:0!important;outline:0!important;box-shadow:none!important;background:transparent!important;font-family:inherit;font-size:14px;font-weight:900;color:#0f172a;text-align:right}.bulk-price-unit{color:#64748b;font-size:12px;font-weight:800;white-space:nowrap}
+.bulk-price-hint{color:#64748b;font-size:11px;line-height:1.7}.bulk-price-field-error{margin:0;color:#dc2626;font-size:11px;font-weight:800}
+.bulk-price-columns{display:grid;grid-template-columns:1fr 1fr;gap:10px}.bulk-price-check{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;cursor:pointer;transition:border-color .15s,background .15s}.bulk-price-check.checked{border-color:#93c5fd;background:#eff6ff}.bulk-price-check.disabled{opacity:.55;cursor:not-allowed}.bulk-price-check input{width:17px;height:17px;margin-top:2px;accent-color:#2563eb;flex:0 0 auto}.bulk-price-check span{display:grid;gap:3px}.bulk-price-check b{color:#0f172a;font-size:12px}.bulk-price-check small{color:#64748b;font-size:10px;line-height:1.5}
+.bulk-price-preview-box{margin-top:16px;padding:12px;border:1px solid #bfdbfe;border-radius:11px;background:#f8fbff;display:grid;gap:9px}.bulk-price-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.bulk-price-preview-head strong{color:#1e3a8a;font-size:12px}.bulk-price-preview-head span{padding:3px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:11px;font-weight:900}
+.bulk-price-preview-table{width:100%;border-collapse:collapse;font-size:11px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden}.bulk-price-preview-table th,.bulk-price-preview-table td{padding:7px 9px;border-bottom:1px solid #eef2f7;text-align:right}.bulk-price-preview-table th{background:#f8fafc;color:#475569;font-size:10px}.bulk-price-preview-table tr:last-child td{border-bottom:0}.bulk-price-preview-table s{color:#94a3b8;margin-left:5px}.bulk-price-preview-table b{color:#047857}.bulk-price-preview-table.compact{margin-top:8px}
+.bulk-price-more-note{color:#64748b;font-size:11px;font-weight:700}
+.bulk-price-confirm-card{margin-top:16px;padding:15px;border:1px solid #fcd34d;border-radius:12px;background:#fffbeb;display:grid;gap:12px}.bulk-price-confirm-title{color:#92400e;font-size:14px;font-weight:900}.bulk-price-confirm-desc{margin:0;color:#78350f;font-size:12px;line-height:1.8}
+.bulk-price-confirm-summary{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.bulk-price-confirm-summary>div{padding:9px 11px;border:1px solid #fde68a;border-radius:9px;background:#fff}.bulk-price-confirm-summary dt{color:#92400e;font-size:10px;font-weight:800;margin-bottom:3px}.bulk-price-confirm-summary dd{margin:0;color:#0f172a;font-size:12px;font-weight:900}.bulk-price-confirm-summary dd span{display:block;margin-top:2px;color:#64748b;font-size:10px;font-weight:700}
+.bulk-price-confirm-preview{display:grid;gap:6px}
+.bulk-price-history{margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;display:grid;gap:9px}.bulk-price-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.bulk-price-history-head strong{color:#334155;font-size:12px}.bulk-price-history-head small{color:#64748b;font-size:10px}.bulk-price-history-empty{margin:0;color:#94a3b8;font-size:11px}.bulk-price-history-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}.bulk-price-history-list li{padding:9px 11px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc}.bulk-price-history-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bulk-price-history-row b{color:#047857;font-size:12px;margin-left:7px}.bulk-price-history-row span{color:#334155;font-size:11px;font-weight:700}.bulk-price-history-meta{display:flex;align-items:center;gap:8px}.bulk-price-history-meta small{color:#64748b;font-size:10px}.bulk-price-history-toggle{border:1px solid #bfdbfe;border-radius:7px;background:#eff6ff;color:#1d4ed8;padding:3px 8px;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}
+@media(max-width:640px){.bulk-price-columns,.bulk-price-confirm-summary{grid-template-columns:1fr}}.addon-manager-row{display:grid;grid-template-columns:minmax(170px,1.7fr) repeat(4,minmax(90px,1fr)) 72px 34px;gap:8px;align-items:center;padding:9px;border-bottom:1px solid #edf2f7}.addon-manager-row:last-child{border-bottom:0}.addon-manager-head{background:#f8fafc;color:#475569;font-size:11px;font-weight:900}.addon-manager-row input[type="number"],.addon-manager-row input[type="text"]{width:100%;box-sizing:border-box;height:35px;border:1px solid #cbd5e1;border-radius:7px;padding:0 8px;font-family:inherit;text-align:right}.addon-active{display:flex;align-items:center;justify-content:center;gap:5px;color:#475569;font-size:11px;font-weight:800}.addon-active input{width:16px;height:16px;accent-color:#2563eb}.addon-delete{width:30px;height:30px;border:0;border-radius:7px;background:#fee2e2;color:#dc2626;font-size:18px;cursor:pointer}.addon-add-btn{margin-top:12px}@media(max-width:760px){.addon-manager-row{min-width:760px}}
 
 .inventory-page {
   display: grid;
@@ -3545,7 +4112,8 @@ p {
 .tree-add-btn,
 .tree-toggle-btn,
 .tree-photo-btn,
-.tree-commission-btn {
+.tree-commission-btn,
+.tree-bulk-price-btn {
   flex: 0 0 auto;
   border: 0;
   background: transparent;
@@ -3554,7 +4122,8 @@ p {
 }
 
 .tree-photo-btn,
-.tree-commission-btn {
+.tree-commission-btn,
+.tree-bulk-price-btn {
   position: relative;
   width: 22px;
   height: 22px;
@@ -3562,6 +4131,24 @@ p {
   place-items: center;
   border-radius: 6px;
   color: #2563eb;
+}
+
+.tree-bulk-price-btn {
+  color: #059669;
+}
+
+.tree-bulk-price-btn svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.tree-bulk-price-btn:hover {
+  background: #ecfdf5;
 }
 
 .tree-commission-btn {
@@ -5532,6 +6119,64 @@ html body.dark .inventory-page .tree-commission-btn,
 html #app.dark .inventory-page .tree-commission-btn { color:#64748b; }
 html body.dark .inventory-page .tree-commission-btn.active,
 html #app.dark .inventory-page .tree-commission-btn.active { color:#5eead4; }
+html body.dark .inventory-page .tree-bulk-price-btn,
+html #app.dark .inventory-page .tree-bulk-price-btn { color:#34d399; }
+html body.dark .inventory-page .tree-bulk-price-btn:hover,
+html #app.dark .inventory-page .tree-bulk-price-btn:hover { background:#14352a; }
+html body.dark .inventory-page .bulk-price-trigger-btn,
+html #app.dark .inventory-page .bulk-price-trigger-btn { border-color:#065f46 !important; background:#14352a !important; color:#86efac !important; }
+html body.dark .inventory-page .bulk-price-input-wrap,
+html #app.dark .inventory-page .bulk-price-input-wrap { background:#121417 !important; border-color:#3a3f4a !important; }
+html body.dark .inventory-page .bulk-price-input-wrap input,
+html #app.dark .inventory-page .bulk-price-input-wrap input { color:#f1f3f4 !important; -webkit-text-fill-color:#f1f3f4 !important; }
+html body.dark .inventory-page .bulk-price-label,
+html body.dark .inventory-page .bulk-price-input-label,
+html body.dark .inventory-page .bulk-price-check b,
+html body.dark .inventory-page .bulk-price-history-head strong,
+html body.dark .inventory-page .bulk-price-history-row span,
+html #app.dark .inventory-page .bulk-price-label,
+html #app.dark .inventory-page .bulk-price-input-label,
+html #app.dark .inventory-page .bulk-price-check b,
+html #app.dark .inventory-page .bulk-price-history-head strong,
+html #app.dark .inventory-page .bulk-price-history-row span { color:#f1f3f4 !important; }
+html body.dark .inventory-page .bulk-price-check,
+html body.dark .inventory-page .bulk-price-history-list li,
+html #app.dark .inventory-page .bulk-price-check,
+html #app.dark .inventory-page .bulk-price-history-list li { background:#22252d !important; border-color:#3a3f4a !important; }
+html body.dark .inventory-page .bulk-price-check.checked,
+html #app.dark .inventory-page .bulk-price-check.checked { background:#1e3a5f !important; border-color:#4f8cff !important; }
+html body.dark .inventory-page .bulk-price-preview-box,
+html #app.dark .inventory-page .bulk-price-preview-box { background:#1c2536 !important; border-color:#3a4f6a !important; }
+html body.dark .inventory-page .bulk-price-preview-head strong,
+html #app.dark .inventory-page .bulk-price-preview-head strong { color:#dbeafe !important; }
+html body.dark .inventory-page .bulk-price-preview-head span,
+html #app.dark .inventory-page .bulk-price-preview-head span { background:#1e3a5f !important; color:#93c5fd !important; }
+html body.dark .inventory-page .bulk-price-preview-table,
+html body.dark .inventory-page .bulk-price-preview-table td,
+html #app.dark .inventory-page .bulk-price-preview-table,
+html #app.dark .inventory-page .bulk-price-preview-table td { background:#1a1c22 !important; border-color:#2c3038 !important; color:#e8eaed !important; }
+html body.dark .inventory-page .bulk-price-preview-table th,
+html #app.dark .inventory-page .bulk-price-preview-table th { background:#22252d !important; border-color:#2c3038 !important; color:#9aa0a6 !important; }
+html body.dark .inventory-page .bulk-price-preview-table b,
+html body.dark .inventory-page .bulk-price-history-row b,
+html #app.dark .inventory-page .bulk-price-preview-table b,
+html #app.dark .inventory-page .bulk-price-history-row b { color:#86efac !important; }
+html body.dark .inventory-page .bulk-price-confirm-card,
+html #app.dark .inventory-page .bulk-price-confirm-card { background:#2c2516 !important; border-color:#785a1c !important; }
+html body.dark .inventory-page .bulk-price-confirm-title,
+html body.dark .inventory-page .bulk-price-confirm-summary dt,
+html #app.dark .inventory-page .bulk-price-confirm-title,
+html #app.dark .inventory-page .bulk-price-confirm-summary dt { color:#fcd34d !important; }
+html body.dark .inventory-page .bulk-price-confirm-desc,
+html #app.dark .inventory-page .bulk-price-confirm-desc { color:#fde68a !important; }
+html body.dark .inventory-page .bulk-price-confirm-summary > div,
+html #app.dark .inventory-page .bulk-price-confirm-summary > div { background:#1a1c22 !important; border-color:#5c4819 !important; }
+html body.dark .inventory-page .bulk-price-confirm-summary dd,
+html #app.dark .inventory-page .bulk-price-confirm-summary dd { color:#f1f3f4 !important; }
+html body.dark .inventory-page .bulk-price-history,
+html #app.dark .inventory-page .bulk-price-history { border-color:#2c3038 !important; }
+html body.dark .inventory-page .bulk-price-history-toggle,
+html #app.dark .inventory-page .bulk-price-history-toggle { background:#2a2f3a !important; border-color:#3a3f4a !important; color:#93c5fd !important; }
 
 html body.dark .inventory-page .tree-node,
 html body.dark .inventory-page .tree-node:hover,
