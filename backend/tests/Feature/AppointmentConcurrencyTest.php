@@ -2,15 +2,279 @@
 
 namespace Tests\Feature;
 
+use App\Events\AppointmentChanged;
 use App\Models\Appointment;
+use App\Models\AppointmentFinancialTransaction;
 use App\Models\User;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
 class AppointmentConcurrencyTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Event::fake([AppointmentChanged::class]);
+
+        $this->withoutMiddleware([
+            \Stancl\Tenancy\Middleware\PreventAccessFromCentralDomains::class,
+            \Stancl\Tenancy\Middleware\InitializeTenancyByDomain::class,
+            \App\Http\Middleware\EnsureTenantIsActive::class,
+            \App\Http\Middleware\EnsureTenantSubscriptionActive::class,
+            \App\Http\Middleware\EnforceTenantStorageQuota::class,
+            \App\Http\Middleware\EnsureClientAppVersion::class,
+        ]);
+
+        Schema::create('users', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('email')->unique();
+            $table->timestamp('email_verified_at')->nullable();
+            $table->string('password');
+            $table->rememberToken();
+            $table->timestamps();
+        });
+
+        Schema::create('permissions', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+        });
+
+        Schema::create('roles', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->string('guard_name');
+            $table->timestamps();
+        });
+
+        Schema::create('model_has_permissions', function (Blueprint $table) {
+            $table->unsignedBigInteger('permission_id');
+            $table->string('model_type');
+            $table->unsignedBigInteger('model_id');
+            $table->primary(['permission_id', 'model_id', 'model_type']);
+        });
+
+        Schema::create('model_has_roles', function (Blueprint $table) {
+            $table->unsignedBigInteger('role_id');
+            $table->string('model_type');
+            $table->unsignedBigInteger('model_id');
+            $table->primary(['role_id', 'model_id', 'model_type']);
+        });
+
+        Schema::create('role_has_permissions', function (Blueprint $table) {
+            $table->unsignedBigInteger('permission_id');
+            $table->unsignedBigInteger('role_id');
+            $table->primary(['permission_id', 'role_id']);
+        });
+
+        Schema::create('appointments', function (Blueprint $table) {
+            $table->id();
+            $table->string('month');
+            $table->unsignedInteger('day_num');
+            $table->unsignedInteger('sort_order')->default(0);
+            $table->unsignedInteger('lock_version')->default(1);
+            $table->string('lastname')->nullable();
+            $table->string('gender')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('file_number')->nullable();
+            $table->string('time')->nullable();
+            $table->unsignedSmallInteger('duration_minutes')->nullable();
+            $table->string('status')->nullable();
+            $table->string('arrived_at')->nullable();
+            $table->integer('wait_minutes')->nullable();
+            $table->string('doctor')->nullable();
+            $table->string('consultant')->nullable();
+            $table->string('source')->nullable();
+            $table->unsignedBigInteger('campaign_id')->nullable();
+            $table->text('description')->nullable();
+            $table->text('doctor_note')->nullable();
+            $table->string('done')->nullable();
+            $table->string('completed_at')->nullable();
+            $table->decimal('amount', 15, 2)->default(0);
+            $table->decimal('original_amount', 15, 2)->default(0);
+            $table->decimal('debt', 15, 2)->default(0);
+            $table->string('payment_method')->nullable();
+            $table->string('payment_account')->nullable();
+            $table->json('payment_details')->nullable();
+            $table->string('payment_link')->nullable();
+            $table->unsignedInteger('payment_link_sent_count')->default(0);
+            $table->string('payment_link_last_sent_at')->nullable();
+            $table->string('referrer_phone')->nullable();
+            $table->string('referrer_type')->nullable();
+            $table->unsignedBigInteger('referrer_id')->nullable();
+            $table->string('referrer_name')->nullable();
+            $table->decimal('referral_score', 15, 2)->default(0);
+            $table->decimal('wallet_applied', 15, 2)->default(0);
+            $table->string('referral_commission_type')->nullable();
+            $table->decimal('referral_commission_value', 15, 2)->default(0);
+            $table->json('referral_commission_snapshot')->nullable();
+            $table->decimal('discount', 15, 2)->default(0);
+            $table->boolean('new_customer')->default(false);
+            $table->boolean('doctor_commission_enabled')->default(true);
+            $table->boolean('staff_commission_enabled')->default(true);
+            $table->boolean('referral_reward_enabled')->default(true);
+            $table->string('appointment_sms')->nullable();
+            $table->string('info_sms')->nullable();
+            $table->json('completion_sms_statuses')->nullable();
+            $table->json('services')->nullable();
+            $table->json('service_types')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('patients', function (Blueprint $table) {
+            $table->id();
+            $table->string('first_name')->nullable();
+            $table->string('last_name')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('file_number')->nullable();
+            $table->decimal('wallet_balance', 15, 2)->default(0);
+            $table->timestamps();
+            $table->softDeletes();
+        });
+
+        Schema::create('wallet_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('patient_id')->nullable();
+            $table->unsignedBigInteger('appointment_id')->nullable();
+            $table->string('type')->nullable();
+            $table->string('source_type')->nullable();
+            $table->string('source_key')->nullable();
+            $table->decimal('amount', 15, 2)->default(0);
+            $table->timestamp('reversed_at')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('appointment_financial_transactions', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('appointment_id');
+            $table->unsignedBigInteger('patient_id')->nullable();
+            $table->string('type');
+            $table->decimal('amount', 15, 2)->default(0);
+            $table->string('payment_method')->nullable();
+            $table->timestamp('voided_at')->nullable();
+            $table->unsignedBigInteger('voided_by')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('appointment_balance_audits', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('appointment_id')->nullable();
+            $table->string('month')->nullable();
+            $table->unsignedInteger('day_num')->nullable();
+            $table->unsignedInteger('sort_order')->nullable();
+            $table->string('lastname')->nullable();
+            $table->string('phone')->nullable();
+            $table->decimal('previous_amount', 15, 2)->default(0);
+            $table->decimal('current_amount', 15, 2)->default(0);
+            $table->decimal('previous_debt', 15, 2)->default(0);
+            $table->decimal('current_debt', 15, 2)->default(0);
+            $table->string('action')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('user_name')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('appointment_note_messages', function (Blueprint $table) {
+            $table->id();
+            $table->string('appointment_key');
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->text('body')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('app_settings', function (Blueprint $table) {
+            $table->id();
+            $table->string('key')->unique();
+            $table->text('value')->nullable();
+            $table->timestamps();
+        });
+
+        Schema::create('inventories', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->decimal('amount', 15, 2)->default(0);
+            $table->integer('stock')->nullable();
+            $table->boolean('track_stock')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('inventory_addon_definitions', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->integer('stock')->nullable();
+            $table->boolean('track_stock')->default(false);
+            $table->timestamps();
+        });
+
+        Schema::create('inventory_movements', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('inventory_id')->nullable();
+            $table->unsignedBigInteger('inventory_addon_definition_id')->nullable();
+            $table->string('inventory_name');
+            $table->decimal('quantity', 14, 3);
+            $table->string('type');
+            $table->string('source_key')->nullable();
+            $table->unsignedBigInteger('appointment_id')->nullable();
+            $table->string('description')->nullable();
+            $table->timestamp('occurred_at');
+            $table->timestamps();
+        });
+
+        Schema::create('doctors', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('staff', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->timestamps();
+        });
+
+        Schema::create('resource_earning_lines', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('appointment_id')->nullable();
+            $table->string('month')->nullable();
+            $table->unsignedInteger('day_num')->nullable();
+            $table->string('resource_type')->nullable();
+            $table->unsignedBigInteger('resource_id')->nullable();
+            $table->string('resource_name')->nullable();
+            $table->string('earning_type')->nullable();
+            $table->decimal('amount', 15, 2)->default(0);
+            $table->string('status')->default('active');
+            $table->timestamps();
+        });
+
+        Schema::create('activity_logs', function (Blueprint $table) {
+            $table->id();
+            $table->string('event')->nullable();
+            $table->string('section')->nullable();
+            $table->string('subject_type')->nullable();
+            $table->unsignedBigInteger('subject_id')->nullable();
+            $table->string('subject_label')->nullable();
+            $table->unsignedBigInteger('user_id')->nullable();
+            $table->string('user_name')->nullable();
+            $table->string('user_email')->nullable();
+            $table->json('old_values')->nullable();
+            $table->json('new_values')->nullable();
+            $table->json('meta')->nullable();
+            $table->string('ip_address')->nullable();
+            $table->text('user_agent')->nullable();
+            $table->timestamps();
+        });
+
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
 
     public function test_empty_or_stale_scheduler_payload_cannot_remove_existing_appointments(): void
     {
@@ -48,19 +312,305 @@ class AppointmentConcurrencyTest extends TestCase
         ]);
     }
 
-    public function test_clearing_the_patient_name_on_the_current_version_is_saved(): void
+    public function test_clearing_meaningful_appointment_without_explicit_flag_is_refused_even_on_matching_version(): void
     {
         $this->actingAs($this->user());
-        $appointment = Appointment::create(['month' => '1405-06', 'day_num' => 22, 'sort_order' => 0, 'lastname' => 'پاک‌شدنی', 'time' => '10:00', 'lock_version' => 1]);
+        $appointment = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 0,
+            'lastname' => 'پاک‌نشدنی',
+            'phone' => '09120001122',
+            'status' => 'وقت داده شد',
+            'time' => '10:00',
+            'lock_version' => 1,
+        ]);
+
+        // Even with matching lock_version and default structural flags (the stub-wipe shape),
+        // POST /api/appointments/row must refuse wiping a meaningful appointment.
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $appointment->id,
+            'lock_version' => 1,
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 0,
+            'lastname' => '',
+            'phone' => '',
+            'status' => '',
+            'time' => '10:00',
+            'new_customer' => true,
+            'services' => [['name' => '', 'discount_source' => 'shared', 'line_id' => 'old-line-1']],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'lastname' => 'پاک‌نشدنی',
+            'phone' => '09120001122',
+            'status' => 'وقت داده شد',
+            'lock_version' => 1,
+        ]);
+    }
+
+    public function test_clearing_unpaid_appointment_succeeds_only_with_explicit_allow_clear_and_matching_version(): void
+    {
+        $this->actingAs($this->user());
+        $appointment = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 0,
+            'lastname' => 'پاک‌شدنی',
+            'time' => '10:00',
+            'lock_version' => 2,
+        ]);
+
+        // Stale version with allow_clear must conflict (409), not wipe.
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $appointment->id,
+            'lock_version' => 1,
+            'allow_clear' => true,
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 0,
+            'lastname' => '',
+            'time' => '10:00',
+            'services' => [],
+        ])->assertStatus(409);
+
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'lastname' => 'پاک‌شدنی', 'lock_version' => 2]);
+
+        // Matching version + explicit allow_clear is allowed on an unpaid, non-finalized row.
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $appointment->id,
+            'lock_version' => 2,
+            'allow_clear' => true,
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 0,
+            'lastname' => '',
+            'time' => '10:00',
+            'services' => [],
+        ])->assertOk()->assertJsonPath('appointment.lock_version', 3);
+
+        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'lastname' => null, 'lock_version' => 3]);
+        $this->getJson('/api/appointments?month=1405-06')->assertOk()->assertJsonMissing(['id' => $appointment->id]);
+    }
+
+    public function test_paid_or_finalized_appointment_cannot_be_wiped_even_with_matching_version_and_allow_clear(): void
+    {
+        $user = $this->user();
+        $user->givePermissionTo(Permission::findOrCreate('appointments.finalized_services.edit', 'web'));
+        $this->actingAs($user);
+
+        $paid = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 24,
+            'sort_order' => 0,
+            'lastname' => 'بیمار پرداخت‌شده',
+            'phone' => '09123334455',
+            'status' => 'آمد',
+            'time' => '11:00',
+            'amount' => 1995000,
+            'payment_details' => ['card' => 1995000, 'cash' => 0],
+            'services' => [[
+                'line_id' => 'line-finalized-1',
+                'name' => 'فیلر',
+                'cc' => '1',
+                'finalized' => true,
+            ]],
+            'lock_version' => 5,
+        ]);
+
+        foreach ([false, true] as $allowClear) {
+            $this->postJson('/api/appointments/row', [
+                'appointment_id' => $paid->id,
+                'lock_version' => 5,
+                'allow_clear' => $allowClear,
+                'month' => '1405-06',
+                'day_num' => 24,
+                'sort_order' => 0,
+                'lastname' => '',
+                'phone' => '',
+                'status' => '',
+                'time' => '11:00',
+                'amount' => 0,
+                'services' => [],
+            ])->assertUnprocessable();
+        }
+
+        $fresh = $paid->fresh();
+        $this->assertSame('بیمار پرداخت‌شده', $fresh->lastname);
+        $this->assertSame('09123334455', $fresh->phone);
+        $this->assertSame(1995000, (int) $fresh->amount);
+        $this->assertSame(5, (int) $fresh->lock_version);
+        $this->assertTrue((bool) ($fresh->services[0]['finalized'] ?? false));
+
+        // Finalized-only (amount=0) appointment is also protected from row clear.
+        $finalizedOnly = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 25,
+            'sort_order' => 0,
+            'lastname' => 'بیمار نهایی‌شده',
+            'time' => '12:00',
+            'amount' => 0,
+            'services' => [[
+                'line_id' => 'line-finalized-2',
+                'name' => 'مشاوره',
+                'cc' => '1',
+                'finalized' => true,
+            ]],
+            'lock_version' => 2,
+        ]);
 
         $this->postJson('/api/appointments/row', [
-            'appointment_id' => $appointment->id, 'lock_version' => 1,
-            'month' => '1405-06', 'day_num' => 22, 'sort_order' => 0,
-            'lastname' => '', 'time' => '10:00', 'services' => [],
+            'appointment_id' => $finalizedOnly->id,
+            'lock_version' => 2,
+            'allow_clear' => true,
+            'month' => '1405-06',
+            'day_num' => 25,
+            'sort_order' => 0,
+            'lastname' => '',
+            'time' => '12:00',
+            'services' => [],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $finalizedOnly->id,
+            'lastname' => 'بیمار نهایی‌شده',
+            'lock_version' => 2,
+        ]);
+
+        // Ledger-paid appointment (even with amount=0 on row) is also protected from row clear.
+        $ledgerPaid = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 25,
+            'sort_order' => 1,
+            'lastname' => 'بیمار دفتر مالی',
+            'time' => '12:30',
+            'amount' => 0,
+            'lock_version' => 1,
+        ]);
+        AppointmentFinancialTransaction::query()->create([
+            'appointment_id' => $ledgerPaid->id,
+            'type' => 'payment',
+            'amount' => 300000,
+            'payment_method' => 'کارت',
+        ]);
+
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $ledgerPaid->id,
+            'lock_version' => 1,
+            'allow_clear' => true,
+            'month' => '1405-06',
+            'day_num' => 25,
+            'sort_order' => 1,
+            'lastname' => '',
+            'time' => '12:30',
+            'services' => [],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $ledgerPaid->id,
+            'lastname' => 'بیمار دفتر مالی',
+            'lock_version' => 1,
+        ]);
+    }
+
+    public function test_normal_partial_edit_on_meaningful_appointment_still_succeeds(): void
+    {
+        $this->actingAs($this->user());
+        $appointment = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 26,
+            'sort_order' => 0,
+            'lastname' => 'بیمار اول',
+            'phone' => '09129998877',
+            'status' => 'وقت داده شد',
+            'time' => '13:00',
+            'lock_version' => 1,
+        ]);
+
+        // Clearing lastname while phone/status remain is a normal edit, not a full wipe.
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $appointment->id,
+            'lock_version' => 1,
+            'month' => '1405-06',
+            'day_num' => 26,
+            'sort_order' => 0,
+            'lastname' => '',
+            'phone' => '09129998877',
+            'status' => 'وقت داده شد',
+            'time' => '13:00',
+            'services' => [],
         ])->assertOk()->assertJsonPath('appointment.lock_version', 2);
 
-        $this->assertDatabaseHas('appointments', ['id' => $appointment->id, 'lastname' => '']);
-        $this->getJson('/api/appointments?month=1405-06')->assertOk()->assertJsonMissing(['id' => $appointment->id]);
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'lastname' => null,
+            'phone' => '09129998877',
+            'lock_version' => 2,
+        ]);
+    }
+
+    public function test_phone_only_or_status_only_appointment_cannot_be_wiped_without_allow_clear(): void
+    {
+        $this->actingAs($this->user());
+        $appointment = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 27,
+            'sort_order' => 0,
+            'lastname' => '',
+            'phone' => '09127776655',
+            'time' => '14:00',
+            'lock_version' => 1,
+        ]);
+
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $appointment->id,
+            'lock_version' => 1,
+            'month' => '1405-06',
+            'day_num' => 27,
+            'sort_order' => 0,
+            'lastname' => '',
+            'phone' => '',
+            'time' => '14:00',
+            'services' => [],
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'phone' => '09127776655',
+            'lock_version' => 1,
+        ]);
+    }
+
+    public function test_zero_lock_version_on_existing_appointment_is_rejected(): void
+    {
+        $this->actingAs($this->user());
+        $appointment = Appointment::create([
+            'month' => '1405-06',
+            'day_num' => 28,
+            'sort_order' => 0,
+            'lastname' => 'بیمار تستی',
+            'time' => '15:00',
+            'lock_version' => 2,
+        ]);
+
+        $this->postJson('/api/appointments/row', [
+            'appointment_id' => $appointment->id,
+            'lock_version' => 0,
+            'month' => '1405-06',
+            'day_num' => 28,
+            'sort_order' => 0,
+            'lastname' => 'تغییر',
+            'time' => '15:00',
+            'services' => [],
+        ])->assertUnprocessable()->assertJsonValidationErrors(['lock_version']);
+
+        $this->assertDatabaseHas('appointments', [
+            'id' => $appointment->id,
+            'lastname' => 'بیمار تستی',
+            'lock_version' => 2,
+        ]);
     }
 
     public function test_stale_empty_row_does_not_clear_the_patient_name(): void
@@ -110,8 +660,21 @@ class AppointmentConcurrencyTest extends TestCase
     private function user(): User
     {
         $user = User::factory()->create();
-        $user->givePermissionTo(Permission::findOrCreate('appointments.create', 'web'));
-        $user->givePermissionTo(Permission::findOrCreate('appointments.update', 'web'));
+        $permissions = [
+            'appointments.view',
+            'appointments.create',
+            'appointments.update',
+            'appointments.past_view',
+            'appointments.past_update',
+            'patients.phone.view',
+        ];
+        foreach (array_keys(\App\Support\AppointmentColumnAccess::COLUMNS) as $column) {
+            $permissions[] = "appointments.columns.{$column}.view";
+            $permissions[] = "appointments.columns.{$column}.edit";
+        }
+        foreach ($permissions as $permission) {
+            $user->givePermissionTo(Permission::findOrCreate($permission, 'web'));
+        }
         return $user;
     }
 }

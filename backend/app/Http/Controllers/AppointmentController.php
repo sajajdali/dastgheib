@@ -647,6 +647,7 @@ class AppointmentController extends Controller
             'appointments' => ['required', 'array', 'min:1'],
             'appointments.*.appointment_id' => ['nullable', 'integer'],
             'appointments.*.lock_version' => ['nullable', 'integer', 'min:1'],
+            'appointments.*.allow_clear' => ['nullable', 'boolean'],
             'appointments.*.description' => ['nullable', 'string', 'max:20000'],
             'appointments.*.services' => ['nullable', 'array'],
             'appointments.*.services.*.cc' => ['nullable', 'integer', 'min:0'],
@@ -698,19 +699,33 @@ class AppointmentController extends Controller
                 // می‌شود و تأیید پیگیری در ذخیرهٔ بعدیِ همان نوبتِ بدون تغییر می‌رسد؛ پس پیش از رد شدن
                 // ردیف‌های بدون تغییر خوانده می‌شود تا پیگیری خدمات ثبت شود.
                 $followupConfirmed = filter_var($incoming['followup_confirmed'] ?? false, FILTER_VALIDATE_BOOLEAN);
-                // A delayed browser request containing an empty slot must
-                // never clear a booking which has already been persisted.
-                // Clearing the row on its current version is a deliberate
-                // edit by the operator and is saved like any other change.
+                $explicitClear = filter_var($incoming['allow_clear'] ?? false, FILTER_VALIDATE_BOOLEAN);
+                $currentLockVersion = $previous ? max(1, (int) $previous->lock_version) : null;
+
+                // A delayed, buggy, or outdated browser request containing an
+                // empty row must never wipe a persisted appointment — even when
+                // lock_version matches. Paid or finalized appointments can
+                // never be cleared via row upsert (must use explicit DELETE).
                 if (
                     $previous
-                    && trim((string) $previous->lastname) !== ''
-                    && trim((string) ($incoming['lastname'] ?? '')) === ''
+                    && $this->appointmentHasMeaningfulData($previous)
                     && ! $this->incomingAppointmentHasMeaningfulData($incoming)
-                    && (int) ($incoming['lock_version'] ?? 0) !== max(1, (int) $previous->lock_version)
                 ) {
-                    $saved[] = $previous->fresh();
-                    continue;
+                    if ($this->appointmentIsProtectedFromRowClear($previous)) {
+                        if (! $explicitClear && (int) ($incoming['lock_version'] ?? 0) !== $currentLockVersion) {
+                            $saved[] = $previous->fresh();
+                            continue;
+                        }
+                        abort(422, 'نوبت دارای مبلغ، پرداخت یا خدمت ثبت نهایی‌شده را نمی‌توان از طریق ذخیره ردیف خالی کرد. برای حذف از گزینه حذف نوبت استفاده کنید.');
+                    }
+
+                    if (! $explicitClear) {
+                        if ((int) ($incoming['lock_version'] ?? 0) !== $currentLockVersion) {
+                            $saved[] = $previous->fresh();
+                            continue;
+                        }
+                        abort(422, 'پاک کردن کامل اطلاعات یک نوبت ثبت‌شده از طریق ذخیره ردیف مجاز نیست. برای حذف نوبت از دکمه حذف استفاده کنید.');
+                    }
                 }
                 // The client currently sends the visible month as a payload.
                 // Never write a row which is already identical: doing so would
@@ -720,7 +735,6 @@ class AppointmentController extends Controller
                     $saved[] = $this->syncStoredCustomerType($previous, $incoming);
                     continue;
                 }
-                $currentLockVersion = $previous ? max(1, (int) $previous->lock_version) : null;
                 if ($previous && (int) ($incoming['lock_version'] ?? 0) !== $currentLockVersion) {
                     // The current screen submits a month payload. A stale
                     // version on an *unchanged* row must not reject a real
@@ -738,7 +752,7 @@ class AppointmentController extends Controller
                 AppointmentPastAccess::assertCanEditAppointment($request->user(), $previous);
                 AppointmentPastAccess::assertCanEdit($request->user(), $data['month'], $incoming['day_num'] ?? $previous?->day_num);
 
-                unset($incoming['id'], $incoming['appointment_id'], $incoming['lock_version'], $incoming['followup_confirmed'], $incoming['_client_key']);
+                unset($incoming['id'], $incoming['appointment_id'], $incoming['lock_version'], $incoming['followup_confirmed'], $incoming['allow_clear'], $incoming['_client_key']);
                 $incoming = collect($incoming)->only([
                     'day_num', 'sort_order', 'lastname', 'gender', 'phone',
                     'file_number', 'time', 'duration_minutes', 'status', 'arrived_at', 'wait_minutes',
@@ -786,7 +800,9 @@ class AppointmentController extends Controller
                 }
                 $incoming = [...$incoming, ...$this->commissionFlagsForDraft($previous, $incoming['source'] ?? null)];
                 // نوع مشتری را سرور از سابقهٔ پرداختِ خدمت تعیین می‌کند؛ مقدار کلاینت نادیده گرفته می‌شود.
-                $incoming['new_customer'] = $this->resolveAppointmentIsNewCustomer($incoming, $previous);
+                $incoming['new_customer'] = $this->incomingAppointmentHasMeaningfulData($incoming)
+                    ? $this->resolveAppointmentIsNewCustomer($incoming, $previous)
+                    : false;
                 $incoming = $this->normalizeAppointmentTracking($incoming, $previous);
                 $reward = $this->calculateReferralReward($incoming);
                 $incoming['referral_score'] = $reward['amount'];
@@ -1241,6 +1257,7 @@ class AppointmentController extends Controller
         $request->validate([
             'appointment_id' => ['nullable', 'integer'],
             'lock_version' => ['nullable', 'integer', 'min:1'],
+            'allow_clear' => ['nullable', 'boolean'],
             'month' => ['required', 'string', 'regex:/^1[34]\\d{2}-(0[1-9]|1[0-2])$/'],
             'day_num' => ['required', 'integer', 'between:1,31'],
             'sort_order' => ['required', 'integer', 'min:0'],
@@ -1309,13 +1326,97 @@ class AppointmentController extends Controller
     /** A generated clock value alone is not an appointment; every user field is. */
     private function incomingAppointmentHasMeaningfulData(array $appointment): bool
     {
-        $ignored = ['id', 'appointment_id', 'lock_version', '_client_key', 'confirm_occupied_slot', 'month', 'day_num', 'sort_order', 'time'];
+        $ignored = [
+            'id', 'appointment_id', 'lock_version', '_client_key', 'confirm_occupied_slot',
+            'allow_clear', 'followup_confirmed', 'month', 'day_num', 'sort_order', 'time',
+            'new_customer', 'doctor_commission_enabled', 'staff_commission_enabled', 'referral_reward_enabled',
+        ];
 
         foreach (collect($appointment)->except($ignored) as $value) {
             if (is_bool($value) && $value) return true;
             if (is_numeric($value) && (float) $value !== 0.0) return true;
             if (is_string($value) && trim($value) !== '' && trim($value) !== '0') return true;
             if (is_array($value) && $this->arrayHasMeaningfulAppointmentValue($value)) return true;
+        }
+
+        return false;
+    }
+
+    private function appointmentHasMeaningfulData(Appointment $appointment): bool
+    {
+        foreach ([
+            'lastname', 'gender', 'phone', 'file_number', 'status',
+            'doctor', 'consultant', 'source', 'description', 'doctor_note',
+            'done', 'payment_method', 'payment_account', 'payment_link',
+            'referrer_phone', 'referrer_type', 'appointment_sms', 'info_sms',
+        ] as $column) {
+            if (trim((string) ($appointment->getAttribute($column) ?? '')) !== '') {
+                return true;
+            }
+        }
+
+        foreach (['amount', 'original_amount', 'debt', 'discount', 'wallet_applied', 'payment_link_sent_count'] as $numericColumn) {
+            if ((float) ($appointment->getAttribute($numericColumn) ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        foreach (['services', 'service_types', 'payment_details', 'completion_sms_statuses'] as $arrayColumn) {
+            $value = $appointment->getAttribute($arrayColumn);
+            if (is_array($value) && $this->arrayHasMeaningfulAppointmentValue($value)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function appointmentIsProtectedFromRowClear(Appointment $appointment): bool
+    {
+        if ($this->hasFinalizedServices($appointment->services ?? [])) {
+            return true;
+        }
+
+        foreach (['amount', 'original_amount', 'debt', 'wallet_applied'] as $financialColumn) {
+            if ((float) ($appointment->getAttribute($financialColumn) ?? 0) > 0) {
+                return true;
+            }
+        }
+
+        $details = is_array($appointment->payment_details) ? $appointment->payment_details : [];
+        $detailsPaid = $this->signedMoneyToInteger($details['cash'] ?? 0)
+            + $this->signedMoneyToInteger($details['card'] ?? 0)
+            + $this->signedMoneyToInteger($details['deposit'] ?? 0)
+            + $this->signedMoneyToInteger(data_get($details, 'check.amount', 0))
+            + (int) collect($details['debt_payments'] ?? [])->sum(fn ($payment) => $this->signedMoneyToInteger($payment['amount'] ?? 0))
+            + (int) collect($details['payment_breakdown'] ?? [])->sum(fn ($payment) => $this->signedMoneyToInteger($payment['amount'] ?? 0));
+        if ($detailsPaid > 0) {
+            return true;
+        }
+
+        if (
+            Schema::hasTable('appointment_financial_transactions')
+            && AppointmentFinancialTransaction::query()
+                ->where('appointment_id', $appointment->id)
+                ->whereIn('type', ['payment', 'debt_settlement'])
+                ->whereNull('voided_at')
+                ->where('amount', '>', 0)
+                ->exists()
+        ) {
+            return true;
+        }
+
+        if (
+            Schema::hasTable('wallet_transactions')
+            && WalletTransaction::query()
+                ->where('appointment_id', $appointment->id)
+                ->where('type', 'withdraw')
+                ->whereIn('source_type', ['appointment_payment', 'appointment_financial_payment', 'debt_settlement'])
+                ->whereNull('reversed_at')
+                ->where('amount', '>', 0)
+                ->exists()
+        ) {
+            return true;
         }
 
         return false;
@@ -1328,7 +1429,11 @@ class AppointmentController extends Controller
             // the user filled the slot by themselves.
             if (is_string($key) && (
                 str_starts_with($key, '_')
-                || in_array($key, ['adjustment_mode', 'surcharge_for_doctor_commission', 'section_id', 'root_section_id'], true)
+                || in_array($key, [
+                    'adjustment_mode', 'surcharge_for_doctor_commission',
+                    'section_id', 'root_section_id', 'discount_source',
+                    'line_id', 'finalized_at', 'finalized_by_id', 'finalized_by_name',
+                ], true)
             )) {
                 continue;
             }

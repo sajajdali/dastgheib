@@ -3048,6 +3048,7 @@ export default {
       monthEventsCache: {},
       monthAppointmentsCache: {},
       monthDaysCache: {},
+      searchMonthDaysCache: {},
 
       months: ["1405-01"],
       selectedScheduleYear: "",
@@ -3125,6 +3126,7 @@ export default {
       timelineFileNumberLookupTimer: null,
       timelineFileNumberLookupRequest: 0,
       suspendScheduleAutosave: false,
+      _autosaveSuspendCount: 0,
       activeTimelineCreatedInModal: false,
       activeTimelineInsertAfterRowId: null,
       timelineMergePendingId: null,
@@ -3348,6 +3350,9 @@ export default {
       saveRetryTimeout: null,
       saveInProgress: false,
       saveQueued: false,
+      _pendingSaveTarget: null,
+      _queuedSaveTargets: {},
+      _monthSwitchRequestId: 0,
       saveRetryCount: 0,
       saveWaiters: [],
       timelineSaving: false,
@@ -3998,10 +4003,13 @@ export default {
       if (!month) return;
 
       // Timeline and table share the same rows, but their cached representation
-      // can be stale after edits or realtime events. Returning to the table must
-      // always reconcile the current month with the server, just like a refresh.
+      // can be stale after edits or realtime events. Flush any unsaved edits
+      // before reconciling the current month with the server.
+      await this.flushPendingScheduleSave(month, this.days);
+      if (requestId !== this._appointmentViewSwitchRequest) return;
       delete this.monthAppointmentsCache[month];
       delete this.monthDaysCache[month];
+      delete this.searchMonthDaysCache[month];
       await this.fetchData(true);
       if (requestId !== this._appointmentViewSwitchRequest) return;
 
@@ -4214,8 +4222,93 @@ export default {
       const display = { pending: 'در انتظار', done: 'انجام شد', cancelled: 'لغو شد', confirmed: 'تأیید شده', sent: 'ارسال شد', waiting: 'در انتظار ارسال', cash: 'نقدی', card: 'کارت', check: 'چک' }
       return display[String(value).trim().toLowerCase()] || String(value)
     },
+    beginAutosaveSuspend() {
+      this._autosaveSuspendCount = (this._autosaveSuspendCount || 0) + 1;
+      this.suspendScheduleAutosave = true;
+    },
+
+    endAutosaveSuspend() {
+      this._autosaveSuspendCount = Math.max(0, (this._autosaveSuspendCount || 0) - 1);
+      if (this._autosaveSuspendCount === 0) this.suspendScheduleAutosave = false;
+    },
+
+    runWithAutosaveSuspended(fn) {
+      this.beginAutosaveSuspend();
+      try {
+        return fn();
+      } finally {
+        this.$nextTick(() => this.endAutosaveSuspend());
+      }
+    },
+
+    removeOrDetachRealtimeRow(day, appointmentId, fallbackTime = '') {
+      if (!day || !appointmentId) return false;
+      let changed = false;
+      for (let index = day.rows.length - 1; index >= 0; index -= 1) {
+        const current = day.rows[index];
+        if (Number(current?.appointmentId) !== appointmentId) continue;
+        changed = true;
+        const hasDraft = !this.isEmptyAppointmentRow(current)
+          && this.appointmentRowStateFingerprint(day, current) !== current._persistedStateFingerprint;
+        if (hasDraft) {
+          // Keep the operator's edits as a new draft when another operator
+          // deletes or moves the underlying appointment.
+          current.appointmentId = null;
+          current.lockVersion = 1;
+          current._persistedStateFingerprint = null;
+        } else {
+          const slotTime = current.time || fallbackTime || '';
+          const hasSiblingAtTime = slotTime && day.rows.some((item, itemIndex) =>
+            itemIndex !== index && String(item.time || '') === String(slotTime)
+          );
+          if (hasSiblingAtTime || !slotTime) {
+            day.rows.splice(index, 1);
+          } else {
+            const emptyRow = {
+              ...this.createEmptyAppointmentRow(),
+              time: slotTime
+            };
+            emptyRow._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, emptyRow);
+            day.rows.splice(index, 1, emptyRow);
+          }
+        }
+      }
+      return changed;
+    },
+
     async handleRealtimeAppointmentChange(event) {
-      if (!event || event.month !== this.months[this.currentMonth]) return;
+      if (!event) return;
+      if (event.month) {
+        delete this.monthAppointmentsCache[event.month];
+        delete this.monthDaysCache[event.month];
+        delete this.searchMonthDaysCache[event.month];
+      }
+      const appointmentId = Number(event.appointment_id || event.appointment?.id || 0);
+      if (event.month !== this.months[this.currentMonth]) {
+        // An appointment rescheduled out of the currently open month must be
+        // removed/detached from the current view so it cannot stay behind as a duplicate.
+        if (appointmentId) {
+          const wasClean = this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint;
+          let removedAny = false;
+          this.runWithAutosaveSuspended(() => {
+            this.days.forEach(day => {
+              if (this.removeOrDetachRealtimeRow(day, appointmentId)) removedAny = true;
+            });
+            if (removedAny && wasClean) {
+              this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+            }
+          });
+          if (removedAny) {
+            const currentMonthKey = this.months[this.currentMonth];
+            if (currentMonthKey) {
+              delete this.monthAppointmentsCache[currentMonthKey];
+              delete this.monthDaysCache[currentMonthKey];
+              delete this.searchMonthDaysCache[currentMonthKey];
+            }
+          }
+        }
+        return;
+      }
       // رویداد WebSocket فقط شناسهٔ نوبت را دارد؛ نوبت با فیلتر دسترسی همین کاربر دوباره گرفته می‌شود.
       if (event.action !== 'deleted' && event.appointment?.stub) {
         try {
@@ -4243,6 +4336,7 @@ export default {
       const month = key.split('|')[0];
       delete this.monthDaysCache[month];
       delete this.monthAppointmentsCache[month];
+      delete this.searchMonthDaysCache[month];
       if (month !== this.months[this.currentMonth]) return;
 
       this.days.forEach(day => day.rows.forEach(row => {
@@ -4267,74 +4361,108 @@ export default {
     applyRealtimeAppointmentChange(event) {
       const appointmentId = Number(event.appointment_id || event.appointment?.id || 0);
       const payload = event.appointment || {};
-      let day = this.days.find(item => Number(item.dayNum) === Number(payload.day_num));
+      // Never hydrate an unexpanded realtime stub into the schedule table.
+      if (event.action !== 'deleted' && payload.stub) return;
+
+      const payloadDayNum = Number(payload.day_num || 0);
+      let day = payloadDayNum
+        ? this.days.find(item => Number(item.dayNum) === payloadDayNum)
+        : null;
       const existingDay = this.days.find(item =>
         item.rows?.some(row => Number(row.appointmentId) === appointmentId)
       );
-      day ||= existingDay;
 
       if (event.action === 'deleted') {
-        if (!existingDay) return;
-        const index = existingDay.rows.findIndex(row => Number(row.appointmentId) === appointmentId);
-        if (index < 0) return;
-        const current = existingDay.rows[index];
-        const currentFingerprint = this.appointmentRowStateFingerprint(existingDay, current, index);
-        const hasDraft = currentFingerprint !== current._persistedStateFingerprint;
-        if (hasDraft) {
-          // Keep the operator's edits as a new draft when another operator
-          // deletes the underlying appointment.
-          current.appointmentId = null;
-          current.lockVersion = 1;
-        } else {
-          existingDay.rows.splice(index, 1, {
-            ...this.createEmptyAppointmentRow(),
-            time: current.time || payload.time || ''
+        if (!existingDay && !appointmentId) return;
+        const wasClean = this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint;
+        this.runWithAutosaveSuspended(() => {
+          this.days.forEach(d => {
+            this.removeOrDetachRealtimeRow(d, appointmentId, payload.time || '');
           });
-        }
+          if (wasClean) {
+            this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+          }
+        });
         delete this.monthAppointmentsCache[event.month];
         delete this.monthDaysCache[event.month];
+        delete this.searchMonthDaysCache[event.month];
         return;
       }
 
-      if (!payload.id || !day) return;
-      const byIdIndex = day.rows.findIndex(row => Number(row.appointmentId) === appointmentId);
-      const slotIndex = day.rows.findIndex(row =>
-        !row.appointmentId && String(row.time || '') === String(payload.time || '')
-      );
-      const targetIndex = byIdIndex >= 0 ? byIdIndex : slotIndex;
-      const target = targetIndex >= 0 ? day.rows[targetIndex] : null;
-      const targetHasDraft = target && this.appointmentRowStateFingerprint(day, target, targetIndex)
-        !== target._persistedStateFingerprint;
-      const serverRow = this.realtimeAppointmentRow(payload);
-      let appliedServerRow = false;
+      if (!payload.id) return;
+      const wasClean = this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint;
 
-      if (byIdIndex >= 0 && targetHasDraft) {
-        // The same appointment already has local edits. A realtime update
-        // must not add another card with its ID beside that draft.
-      } else if (target && !targetHasDraft) {
-        // همان شناسهٔ ردیف حفظ می‌شود تا پنجرهٔ باز (خدمات، منوی ردیف، هایلایت) بسته نشود.
-        serverRow._rowId = target._rowId;
-        day.rows.splice(targetIndex, 1, serverRow);
-        appliedServerRow = true;
-      } else if (target && this.saveInProgress && !target.appointmentId) {
-        // A create event can arrive before the POST response assigns the ID
-        // to this draft. Keep the draft; the response will identify it.
-      } else {
-        // Never overwrite somebody's in-progress form. Add the authoritative
-        // booking as its own row and leave the draft available for moving.
-        day.rows.push(serverRow);
-        appliedServerRow = true;
-      }
+      this.runWithAutosaveSuspended(() => {
+        // If an appointment was created or rescheduled onto a day not yet in
+        // this.days (e.g. a holiday/off-day without generated empty slots),
+        // create that day instead of falling back to existingDay.
+        if (!day && payloadDayNum > 0) {
+          const { year, month: m } = this.parseJalaliMonth();
+          const date = moment(`${year}/${m}/${payloadDayNum}`, 'jYYYY/jM/jD');
+          if (date.isValid()) {
+            day = this.createScheduleDay(payloadDayNum, date);
+            this.days.push(day);
+            this.days.sort((a, b) => Number(a.dayNum) - Number(b.dayNum));
+          }
+        }
+        day ||= existingDay;
+        if (!day) return;
 
-      this.sortDayRowsByTime(day);
-      const serverIndex = day.rows.findIndex(row => Number(row.appointmentId) === appointmentId);
-      if (appliedServerRow && serverIndex >= 0) {
-        day.rows[serverIndex]._persistedStateFingerprint =
-          this.appointmentRowStateFingerprint(day, day.rows[serverIndex], serverIndex);
-      }
-      this.expandMatchingFilteredDays();
+        // When an appointment is rescheduled to another day in the same month,
+        // remove or detach its old card from every other day so two rows never
+        // share the same appointmentId.
+        this.days.forEach(otherDay => {
+          if (otherDay === day) return;
+          this.removeOrDetachRealtimeRow(otherDay, appointmentId);
+        });
+
+        const byIdIndex = day.rows.findIndex(row => Number(row.appointmentId) === appointmentId);
+        const slotIndex = day.rows.findIndex(row =>
+          !row.appointmentId && this.isEmptyAppointmentRow(row) && String(row.time || '') === String(payload.time || '')
+        );
+        const targetIndex = byIdIndex >= 0 ? byIdIndex : slotIndex;
+        const target = targetIndex >= 0 ? day.rows[targetIndex] : null;
+        const targetHasDraft = Boolean(
+          target
+          && !this.isEmptyAppointmentRow(target)
+          && this.appointmentRowStateFingerprint(day, target, targetIndex) !== target._persistedStateFingerprint
+        );
+        const serverRow = this.realtimeAppointmentRow(payload);
+        let appliedServerRow = false;
+
+        if (byIdIndex >= 0 && targetHasDraft) {
+          // The same appointment already has local edits. A realtime update
+          // must not add another card with its ID beside that draft.
+        } else if (target && !targetHasDraft) {
+          // همان شناسهٔ ردیف حفظ می‌شود تا پنجرهٔ باز (خدمات، منوی ردیف، هایلایت) بسته نشود.
+          serverRow._rowId = target._rowId;
+          day.rows.splice(targetIndex, 1, serverRow);
+          appliedServerRow = true;
+        } else if (target && this.saveInProgress && !target.appointmentId) {
+          // A create event can arrive before the POST response assigns the ID
+          // to this draft. Keep the draft; the response will identify it.
+        } else {
+          // Never overwrite somebody's in-progress form. Add the authoritative
+          // booking as its own row and leave the draft available for moving.
+          day.rows.push(serverRow);
+          appliedServerRow = true;
+        }
+
+        this.sortDayRowsByTime(day);
+        const serverIndex = day.rows.findIndex(row => Number(row.appointmentId) === appointmentId);
+        if (appliedServerRow && serverIndex >= 0) {
+          day.rows[serverIndex]._persistedStateFingerprint =
+            this.appointmentRowStateFingerprint(day, day.rows[serverIndex], serverIndex);
+        }
+        this.expandMatchingFilteredDays();
+        if (wasClean) {
+          this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+        }
+      });
+
       delete this.monthAppointmentsCache[event.month];
       delete this.monthDaysCache[event.month];
+      delete this.searchMonthDaysCache[event.month];
     },
 
     realtimeAppointmentRow(item) {
@@ -4412,6 +4540,8 @@ export default {
 
     async refreshAfterRealtimeChange() {
       const hasLocalChanges = this.timelineModalOpen || this.saveInProgress
+        || Boolean(this.saveTimeout)
+        || Object.keys(this._queuedSaveTargets || {}).length > 0
         || this.scheduleFingerprint() !== this.lastPersistedScheduleFingerprint;
       if (hasLocalChanges) {
         clearTimeout(this.realtimeRefreshTimer);
@@ -4437,6 +4567,8 @@ export default {
 
     handleBeforeUnload(event) {
       const hasUnsavedChanges = this.saveInProgress
+        || Boolean(this.saveTimeout)
+        || Object.keys(this._queuedSaveTargets || {}).length > 0
         || this.scheduleFingerprint() !== this.lastPersistedScheduleFingerprint;
       if (!hasUnsavedChanges) return;
 
@@ -4560,7 +4692,7 @@ export default {
       });
     },
 
-    scheduleFingerprint() {
+    scheduleFingerprint(days = this.days) {
       const transient = new Set([
         'id', 'collapsed', 'dateLabel', 'holidayTitle', 'isHoliday',
         'patientId', 'profileThumbnailUrl', 'profilePhotoUrl', 'hasPatientFile',
@@ -4568,13 +4700,94 @@ export default {
         'walletBalance', 'originalDebt', 'patientOutstandingDebt', 'customerLevel',
         'noteMessageCount', 'doctorNoteUnread', 'timelineDoctors', 'timelineConsultant'
       ]);
-      return JSON.stringify(this.days, (key, value) => {
+      return JSON.stringify(days, (key, value) => {
         if (key.startsWith('_') || transient.has(key)) return undefined;
         return value;
       });
     },
 
-    appointmentRowStateFingerprint(day, row, rowIndex) {
+    hasDirtyRowsInDays(days) {
+      if (!Array.isArray(days)) return false;
+      for (const day of days) {
+        for (let rowIndex = 0; rowIndex < (day?.rows?.length || 0); rowIndex += 1) {
+          const row = day.rows[rowIndex];
+          if (!this.rowNeedsServerWrite(row)) continue;
+          if (!row.appointmentId) return true;
+          if (row._persistedStateFingerprint !== this.appointmentRowStateFingerprint(day, row, rowIndex)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    },
+
+    isMonthDaysCacheUsable(days) {
+      if (!Array.isArray(days) || !days.length) return false;
+      for (const day of days) {
+        for (const row of day?.rows || []) {
+          if (row?._isSearchStub) return false;
+          if (row?.appointmentId && !(Number(row.lockVersion) >= 1)) return false;
+        }
+      }
+      return !this.hasDirtyRowsInDays(days);
+    },
+
+    queueSaveTarget(month, days, force = false) {
+      if (!month || !Array.isArray(days)) return;
+      if (!this._queuedSaveTargets) this._queuedSaveTargets = {};
+      const existing = this._queuedSaveTargets[month];
+      this._queuedSaveTargets[month] = {
+        month,
+        days,
+        force: Boolean(force || existing?.force)
+      };
+    },
+
+    async flushPendingScheduleSave(targetMonth = null, targetDays = null) {
+      const month = targetMonth || this.months[this.currentMonth];
+      const days = targetDays || this.days;
+      const hasPendingTimer = Boolean(this.saveTimeout);
+      const hasDirty = Boolean(month && Array.isArray(days) && this.hasDirtyRowsInDays(days));
+      const hasQueuedForMonth = Boolean(month && this._queuedSaveTargets && this._queuedSaveTargets[month]);
+
+      if (!hasPendingTimer && !hasDirty && !hasQueuedForMonth && !this.saveInProgress) {
+        return true;
+      }
+
+      if (hasPendingTimer) {
+        clearTimeout(this.saveTimeout);
+        this.saveTimeout = null;
+        if (
+          this._pendingSaveTarget
+          && this._pendingSaveTarget.month
+          && this._pendingSaveTarget.month !== month
+          && this.hasDirtyRowsInDays(this._pendingSaveTarget.days)
+        ) {
+          this.queueSaveTarget(this._pendingSaveTarget.month, this._pendingSaveTarget.days, true);
+        }
+        this._pendingSaveTarget = null;
+      }
+
+      if (month && Array.isArray(days) && (hasDirty || hasPendingTimer || hasQueuedForMonth)) {
+        if (this.saveInProgress) {
+          this.saveQueued = true;
+          this.queueSaveTarget(month, days, true);
+          await new Promise(resolve => this.saveWaiters.push(resolve));
+          if (this.saveInProgress || (this._queuedSaveTargets && this._queuedSaveTargets[month])) {
+            await new Promise(resolve => this.saveWaiters.push(resolve));
+          }
+          return !this.hasDirtyRowsInDays(days);
+        }
+        return await this.saveData(0, true, { month, days });
+      }
+
+      if (this.saveInProgress) {
+        await new Promise(resolve => this.saveWaiters.push(resolve));
+      }
+      return true;
+    },
+
+    appointmentRowStateFingerprint(day, row, _rowIndex = 0) {
       const transient = new Set([
         'appointmentId', 'lockVersion', 'patientId', 'profileThumbnailUrl',
         'profilePhotoUrl', 'hasPatientFile', 'walletBalance', 'originalDebt',
@@ -4584,7 +4797,10 @@ export default {
         'doctorNoteUnread', 'timelineDoctors', 'timelineConsultant',
         'registeredBy', 'registeredAt', 'lastEditedBy', 'lastEditedAt'
       ]);
-      return JSON.stringify({ dayNum: Number(day?.dayNum || 0), sortOrder: rowIndex, row }, (key, value) => {
+      // Row order is always derived from `time` via sortDayRowsByTime; omitting
+      // sortOrder prevents inserting a realtime row from marking every sibling
+      // row in the day dirty and triggering a write/409 storm.
+      return JSON.stringify({ dayNum: Number(day?.dayNum || 0), row }, (key, value) => {
         if (key.startsWith('_') || transient.has(key)) return undefined;
         return value;
       });
@@ -4613,6 +4829,7 @@ export default {
 
       const targetMonthIndex = this.months.indexOf(targetMonth);
       if (targetMonthIndex !== this.currentMonth) {
+        await this.flushPendingScheduleSave();
         this.generatingNewMonth = true;
         try {
           this.currentMonth = targetMonthIndex;
@@ -4653,6 +4870,7 @@ export default {
         }
         const targetMonthIndex = this.months.indexOf(targetMonth);
         if (targetMonthIndex !== this.currentMonth) {
+          await this.flushPendingScheduleSave();
           this.generatingNewMonth = true;
           try {
             this.currentMonth = targetMonthIndex;
@@ -6086,9 +6304,9 @@ export default {
       const existingTimer = tableFileNumberLookupTimers.get(row);
       if (existingTimer) clearTimeout(existingTimer);
 
-      this.suspendScheduleAutosave = true;
+      this.beginAutosaveSuspend();
       row.fileNumber = event?.target?.value ?? '';
-      this.$nextTick(() => { this.suspendScheduleAutosave = false; });
+      this.$nextTick(() => { this.endAutosaveSuspend(); });
 
       if (!String(row.fileNumber || '').trim()) return;
       const timer = setTimeout(() => {
@@ -6280,11 +6498,11 @@ export default {
           return;
         }
 
-        if (!isTimelineDraft) this.suspendScheduleAutosave = true;
+        if (!isTimelineDraft) this.beginAutosaveSuspend();
         this.applyPatientToAppointment(row, patient);
         if (!isTimelineDraft) {
           await this.$nextTick();
-          this.suspendScheduleAutosave = false;
+          this.endAutosaveSuspend();
           await this.persistDirectAppointment(row, notify);
         }
       } catch (e) {
@@ -6593,6 +6811,7 @@ export default {
         this.closeTimelineModal(true);
 
         if (targetMonth !== this.months[this.currentMonth]) {
+          await this.flushPendingScheduleSave();
           if (!this.months.includes(targetMonth)) {
             this.months.push(targetMonth);
             this.months = this.fillMissingMonths(this.months);
@@ -6604,6 +6823,7 @@ export default {
 
         delete this.monthAppointmentsCache[targetMonth];
         delete this.monthDaysCache[targetMonth];
+        delete this.searchMonthDaysCache[targetMonth];
         await this.fetchData(true);
         const targetDay = this.days.find(day => Number(day.dayNum) === Number(date.format('jD')));
         const targetRow = targetDay?.rows.find(item => Number(item.appointmentId) === Number(data.appointment_id));
@@ -7776,6 +7996,7 @@ export default {
           }
         };
         this.monthDaysCache = {};
+        this.searchMonthDaysCache = {};
       }
     },
 
@@ -7795,10 +8016,10 @@ export default {
       const targetMonth = this.months[this.currentMonth];
       if (!targetMonth) return;
 
-      // [] is truthy — an empty cached month (e.g. future ماه دی before slots
-      // were generated) must not short-circuit and leave the timeline blank.
+      // [] is truthy — an empty, dirty, or search-stub cached month must not
+      // short-circuit and hydrate incomplete rows into the editable schedule.
       const cachedDays = this.monthDaysCache[targetMonth];
-      if (!force && Array.isArray(cachedDays) && cachedDays.length) {
+      if (!force && this.isMonthDaysCacheUsable(cachedDays)) {
         this.isFetching = true;
         this.days = cachedDays;
         this.generateClinicScheduleForCurrentMonth();
@@ -8183,17 +8404,18 @@ export default {
       return `appointment-pending-draft:${month || 'unknown'}`;
     },
 
-    persistPendingDraft() {
-      if (this.isFetching) return;
+    persistPendingDraft(targetMonth = null, targetDays = null) {
+      if (this.isFetching && !targetDays) return;
 
-      const month = this.months[this.currentMonth];
-      if (!month) return;
+      const month = targetMonth || this.months[this.currentMonth];
+      const days = targetDays || this.days;
+      if (!month || !Array.isArray(days)) return;
 
       try {
         localStorage.setItem(this.pendingDraftKey(month), JSON.stringify({
           version: this.draftRevision,
           savedAt: Date.now(),
-          days: this.days
+          days
         }));
       } catch (error) {
         // Local storage can be unavailable or full; saving to the API still continues.
@@ -8215,6 +8437,9 @@ export default {
           day.id ||= this._idCounter++;
           (day.rows || []).forEach(row => {
             row._rowId ||= `row-${this._rowCounter++}`;
+            if (row.appointmentId) {
+              row.lockVersion = Math.max(1, Number(row.lockVersion) || 1);
+            }
             row.paymentDetails = this.normalizePaymentDetails(row.paymentDetails || {});
             row.services = Array.isArray(row.services) && row.services.length
               ? row.services
@@ -8410,8 +8635,8 @@ export default {
       return String(message || '').includes('در تنظیمات غیرفعال است');
     },
 
-    slotConfirmKey(day, row) {
-      return `${this.months[this.currentMonth] || ''}|${day?.dayNum || ''}|${String(row?.time || '').slice(0, 5)}`;
+    slotConfirmKey(day, row, month = null) {
+      return `${month || this.months[this.currentMonth] || ''}|${day?.dayNum || ''}|${String(row?.time || '').slice(0, 5)}`;
     },
 
     /** نوبت‌های فعال دیگرِ همان روز و ساعت (کنسل و منتقل‌شده ساعت را پر نمی‌کنند). */
@@ -8453,12 +8678,12 @@ export default {
       if (index >= 0) day.rows.splice(index, 1);
     },
 
-    async confirmOccupiedSlots(days) {
+    async confirmOccupiedSlots(days, month = null) {
       for (const day of days) {
         for (const row of [...(day.rows || [])]) {
           if (!this.rowShouldPersist(row) || !String(row.time || '').trim()) continue;
           const movesSlot = !row.appointmentId || (row._persistedTime !== undefined && row._persistedTime !== row.time);
-          const key = this.slotConfirmKey(day, row);
+          const key = this.slotConfirmKey(day, row, month);
           if (!movesSlot || row._occupiedSlotConfirmedFor === key) continue;
           const occupants = this.slotOccupants(day, row);
           if (!occupants.length) continue;
@@ -8468,13 +8693,13 @@ export default {
       }
     },
 
-    async resolveOccupiedRejections(rejections, days) {
+    async resolveOccupiedRejections(rejections, days, month = null) {
       let confirmed = false;
       for (const { row, data } of rejections) {
         const day = days.find(item => (item.rows || []).includes(row));
         if (!day) continue;
         if (await this.askOccupiedSlot(day, row.time, data.occupants || [], data.message || '')) {
-          row._occupiedSlotConfirmedFor = this.slotConfirmKey(day, row);
+          row._occupiedSlotConfirmedFor = this.slotConfirmKey(day, row, month);
           confirmed = true;
         } else {
           this.discardOccupiedSlotRow(day, row);
@@ -8496,8 +8721,8 @@ export default {
 
     // تعارض نسخه (409): آخرین نسخهٔ سرور گرفته می‌شود و فقط فیلدهایی که کاربر در این صفحه
     // تغییر داده (نسبت به آخرین وضعیت ذخیره‌شده) روی آن می‌نشیند؛ بعد دوباره ذخیره می‌شود.
-    async recoverConflictedRows(conflicts, scheduledDays) {
-      let recovered = 0;
+    async recoverConflictedRows(conflicts, scheduledDays, scheduledMonth = null) {
+      const recoveredRows = new Set();
       for (const row of conflicts) {
         if (!row?.appointmentId || !row._persistedStateFingerprint) continue;
         let base;
@@ -8506,85 +8731,120 @@ export default {
         try {
           const { data } = await axios.get(`/api/appointments/${row.appointmentId}`);
           if (!data?.appointment?.id) continue;
-          const server = this.realtimeAppointmentRow(data.appointment);
           const day = scheduledDays.find(item => (item.rows || []).includes(row));
           const rowIndex = day ? day.rows.indexOf(row) : -1;
           if (rowIndex < 0) continue;
+          // If the appointment was moved to another month or day on the server,
+          // never rebase lockVersion onto the old day (that would move it back).
+          if (
+            (scheduledMonth && String(data.appointment.month || '') !== String(scheduledMonth))
+            || Number(data.appointment.day_num || 0) !== Number(day.dayNum || 0)
+          ) {
+            continue;
+          }
+          const server = this.realtimeAppointmentRow(data.appointment);
           const edited = mergeConflictedRow(row, base, server);
           const localEdits = Object.fromEntries(edited.map(key => [key, row[key]]));
-          row.lockVersion = Number(data.appointment.lock_version || row.lockVersion || 1);
+          row.lockVersion = Math.max(1, Number(data.appointment.lock_version || row.lockVersion || 1));
           // «ذخیره‌شده» = نسخهٔ سرور؛ پس ویرایش‌های کاربر تغییر به حساب می‌آیند و دوباره فرستاده می‌شوند.
           const snapshot = { ...row, ...Object.fromEntries(Object.keys(localEdits).map(key => [key, server[key]])) };
           row._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, snapshot, rowIndex);
-          recovered += 1;
+          recoveredRows.add(row);
         } catch {
           // دسترسی یا شبکه؛ همان خطای معمول به کاربر نشان داده می‌شود.
         }
       }
-      return recovered;
+      return recoveredRows;
     },
 
-    retrySave(error) {
+    retrySave(error, target = null) {
       if (!this.isRetriableSaveError(error) || this.saveRetryCount >= 3) return false;
 
       const retryDelays = [700, 1600, 3200];
       const delay = retryDelays[this.saveRetryCount++] || 3200;
       clearTimeout(this.saveRetryTimeout);
-      this.saveRetryTimeout = setTimeout(() => this.saveData(0, true), delay);
+      this.saveRetryTimeout = setTimeout(() => this.saveData(0, true, target), delay);
       return true;
     },
 
-    saveData(delay = 700, force = false) {
+    saveData(delay = 700, force = false, target = null, options = {}) {
       if (this.isFetching && !force) return Promise.resolve(false);
 
       const completion = new Promise(resolve => this.saveWaiters.push(resolve));
 
-      clearTimeout(this.saveTimeout);
-
       // ماه و آرایه روزها را هنگام زمان‌بندی ذخیره ثابت نگه می‌داریم؛
       // ممکن است کاربر پیش از اجرای debounce ماه دیگری را انتخاب کند.
-      const scheduledMonth = this.months[this.currentMonth];
-      const scheduledDays = this.days;
-      if (!scheduledMonth) {
+      const scheduledMonth = target?.month || this.months[this.currentMonth];
+      const scheduledDays = target?.days || this.days;
+      if (!scheduledMonth || !Array.isArray(scheduledDays)) {
         // این waiter را همان‌جا resolve کن؛ در غیر این صورت تا ذخیرهٔ بعدی معلق می‌ماند.
         const orphaned = this.saveWaiters.pop();
         if (orphaned) orphaned(false);
         return completion;
       }
+
+      if (
+        this.saveTimeout
+        && this._pendingSaveTarget
+        && this._pendingSaveTarget.month
+        && this._pendingSaveTarget.month !== scheduledMonth
+        && this.hasDirtyRowsInDays(this._pendingSaveTarget.days)
+      ) {
+        this.queueSaveTarget(this._pendingSaveTarget.month, this._pendingSaveTarget.days, true);
+      }
+
+      clearTimeout(this.saveTimeout);
+      this._pendingSaveTarget = { month: scheduledMonth, days: scheduledDays };
+      const skipFailedFingerprints = options?.skipFailedFingerprints || null;
+
       this.saveTimeout =
         setTimeout(async () => {
           this.saveTimeout = null;
+          this._pendingSaveTarget = null;
 
           // نوشتن کل ماه در localStorage کار سنگینی است. آن را فقط یک‌بار
           // پس از توقف ویرایش انجام می‌دهیم، نه در هر ضربه کلید.
-          this.persistPendingDraft();
+          this.persistPendingDraft(scheduledMonth, scheduledDays);
 
           // ارسال هم‌زمانِ یک ماه می‌تواند باعث بازنویسی‌های متداخل شود.
           // تغییر جدید را پس از پایان درخواست فعلی، یک‌بار دیگر ذخیره می‌کنیم.
           if (this.saveInProgress) {
             this.saveQueued = true;
+            this.queueSaveTarget(scheduledMonth, scheduledDays, force);
             return;
           }
 
           this.saveInProgress = true;
           let saveSucceeded = false;
+          let authExpired = false;
+          let retryScheduled = false;
+          let conflictFollowupNeeded = false;
+          let skippedFailedRows = false;
+          const failedRowFingerprints = new WeakMap();
+          const month = scheduledMonth;
           this._saveErrorDialogShown = false;
 
           try {
+            const isCurrentMonthTarget = this.months[this.currentMonth] === scheduledMonth && this.days === scheduledDays;
 
             // A watcher may have queued a save while Vue was hydrating the
             // screen.  If the scheduler state is still exactly the server
             // snapshot, opening the page must be a read-only operation.
-            if (!force && this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint) {
-              saveSucceeded = true;
-              return;
+            if (!force) {
+              if (isCurrentMonthTarget && this.scheduleFingerprint(scheduledDays) === this.lastPersistedScheduleFingerprint) {
+                saveSucceeded = true;
+                return;
+              }
+              if (!isCurrentMonthTarget && !this.hasDirtyRowsInDays(scheduledDays)) {
+                saveSucceeded = true;
+                return;
+              }
             }
 
             const draftRevisionAtRequest = this.draftRevision;
-            const month = scheduledMonth;
 
             // ثبت در ساعتی که قبلاً نوبت دارد فقط با تأیید کاربر.
-            await this.confirmOccupiedSlots(scheduledDays);
+            await this.confirmOccupiedSlots(scheduledDays, month);
 
             const payload = [];
             const payloadRows = [];
@@ -8593,13 +8853,18 @@ export default {
             scheduledDays.forEach(day => {
               day.rows.forEach((row, rowIndex) => {
                 if (!this.rowNeedsServerWrite(row)) return;
+                const currentRowFingerprint = this.appointmentRowStateFingerprint(day, row, rowIndex);
                 // Existing rows which have not changed are not part of this
                 // request. This prevents an edit/new appointment from being
                 // rejected because of an unrelated row in the same month.
                 if (
                   row.appointmentId &&
-                  row._persistedStateFingerprint === this.appointmentRowStateFingerprint(day, row, rowIndex)
+                  row._persistedStateFingerprint === currentRowFingerprint
                 ) {
+                  return;
+                }
+                if (skipFailedFingerprints && skipFailedFingerprints.get(row) === currentRowFingerprint) {
+                  skippedFailedRows = true;
                   return;
                 }
                 // محاسبه مبلغ کل خدمات
@@ -8637,11 +8902,11 @@ this.calculateFinalAmount(row)
                   appointment_id:
                     row.appointmentId || null,
 
-                  lock_version: row.appointmentId ? Number(row.lockVersion || 0) : null,
+                  lock_version: row.appointmentId ? Math.max(1, Number(row.lockVersion) || 1) : null,
 
                   _client_key: row._rowId,
 
-                  confirm_occupied_slot: row._occupiedSlotConfirmedFor === this.slotConfirmKey(day, row) || undefined,
+                  confirm_occupied_slot: row._occupiedSlotConfirmedFor === this.slotConfirmKey(day, row, month) || undefined,
 
                   day_num:
                     day.dayNum,
@@ -8793,7 +9058,9 @@ this.calculateFinalAmount(row)
             });
 
             if (!payload.length) {
-              this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+              if (isCurrentMonthTarget && !skippedFailedRows) {
+                this.lastPersistedScheduleFingerprint = this.scheduleFingerprint(scheduledDays);
+              }
               saveSucceeded = true;
               return;
             }
@@ -8813,14 +9080,20 @@ this.calculateFinalAmount(row)
                   return;
                 }
                 if (Number(result.reason?.response?.status) === 409 && payloadRows[index]?.appointmentId && !this._conflictRecoveryUsed) {
-                  versionConflicts.push({ row: payloadRows[index], error: result.reason });
+                  versionConflicts.push({
+                    row: payloadRows[index],
+                    fingerprint: payloadFingerprints[index],
+                    error: result.reason
+                  });
                   return;
                 }
+                failedRowFingerprints.set(payloadRows[index], payloadFingerprints[index]);
                 firstError ||= result.reason;
                 return;
               }
               const appointment = result.value.data?.appointment;
               if (!appointment?.id) {
+                failedRowFingerprints.set(payloadRows[index], payloadFingerprints[index]);
                 firstError ||= new Error('Missing appointment confirmation');
                 return;
               }
@@ -8835,7 +9108,7 @@ this.calculateFinalAmount(row)
               scheduledDays.forEach(day => {
                 day.rows = day.rows.filter(item => item === row || Number(item.appointmentId) !== Number(appointment.id));
               });
-              row.lockVersion = Number(appointment.lock_version || 1);
+              row.lockVersion = Math.max(1, Number(appointment.lock_version || 1));
               row._persistedTime = appointment.time || '';
               row.registeredBy = appointment.registered_by || row.registeredBy || '';
               row.registeredAt = appointment.registered_at || row.registeredAt || appointment.created_at || '';
@@ -8866,28 +9139,45 @@ this.calculateFinalAmount(row)
                 row._persistedStateFingerprint = payloadFingerprints[index];
               }
             });
-            if (occupiedRejections.length && await this.resolveOccupiedRejections(occupiedRejections, scheduledDays)) {
-              setTimeout(() => this.saveData(0, true), 0);
+            if (occupiedRejections.length && await this.resolveOccupiedRejections(occupiedRejections, scheduledDays, month)) {
+              this.queueSaveTarget(month, scheduledDays, true);
             }
             if (versionConflicts.length) {
-              const recovered = await this.recoverConflictedRows(versionConflicts.map(item => item.row), scheduledDays);
-              if (recovered === versionConflicts.length) {
-                // فقط یک بار پشت سر هم؛ اگر دوباره تعارض شد، خطا به کاربر نشان داده می‌شود.
-                this._conflictRecoveryUsed = true;
-                setTimeout(() => this.saveData(0, true).finally(() => { this._conflictRecoveryUsed = false; }), 0);
-              } else {
-                firstError ||= versionConflicts[0].error;
+              const recoveredRows = await this.recoverConflictedRows(
+                versionConflicts.map(item => item.row),
+                scheduledDays,
+                month
+              );
+              versionConflicts.forEach(item => {
+                if (!recoveredRows.has(item.row)) {
+                  failedRowFingerprints.set(item.row, item.fingerprint);
+                }
+              });
+              if (recoveredRows.size > 0) {
+                conflictFollowupNeeded = true;
+                this.queueSaveTarget(month, scheduledDays, true);
+              }
+              if (recoveredRows.size < versionConflicts.length) {
+                const unrecovered = versionConflicts.find(item => !recoveredRows.has(item.row)) || versionConflicts[0];
+                firstError ||= unrecovered.error;
               }
             }
             if (firstError) throw firstError;
             saveSucceeded = true;
             this.saveRetryCount = 0;
 
-            this.monthDaysCache[month] = scheduledDays;
+            if (!skippedFailedRows && !this.hasDirtyRowsInDays(scheduledDays)) {
+              this.monthDaysCache[month] = scheduledDays;
+            } else {
+              delete this.monthDaysCache[month];
+            }
             delete this.monthAppointmentsCache[month];
+            delete this.searchMonthDaysCache[month];
 
-            if (this.draftRevision === draftRevisionAtRequest) {
-              this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+            if (!skippedFailedRows && isCurrentMonthTarget && this.draftRevision === draftRevisionAtRequest) {
+              this.lastPersistedScheduleFingerprint = this.scheduleFingerprint(scheduledDays);
+              this.clearPendingDraft(month);
+            } else if (!skippedFailedRows && !isCurrentMonthTarget && !this.hasDirtyRowsInDays(scheduledDays)) {
               this.clearPendingDraft(month);
             }
 
@@ -8895,18 +9185,21 @@ this.calculateFinalAmount(row)
 
             console.error(e);
 
-            if (e.isAuthExpired || [401, 419].includes(e.response?.status)) return;
-
-            // Another operator won the same slot. Replace the losing draft
-            // with the authoritative server row immediately.
-            if (Number(e.response?.status) === 409) {
-              delete this.monthAppointmentsCache[month];
-              delete this.monthDaysCache[month];
+            if (e.isAuthExpired || [401, 419].includes(e.response?.status)) {
+              authExpired = true;
+              return;
             }
+
+            // Invalidate cached representations on any save failure so returning
+            // to this month always reconciles with authoritative server state.
+            delete this.monthAppointmentsCache[month];
+            delete this.monthDaysCache[month];
+            delete this.searchMonthDaysCache[month];
 
             // خطای شبکه و قفل کوتاه‌مدت ماه معمولاً گذرا هستند. ابتدا بدون
             // مزاحمت کاربر دوباره تلاش می‌کنیم؛ نسخهٔ محلی نیز تا موفقیت حذف نمی‌شود.
-            if (!this.retrySave(e)) {
+            retryScheduled = this.retrySave(e, { month, days: scheduledDays });
+            if (!retryScheduled) {
               this._saveErrorDialogShown = true;
               Swal.fire({
                 icon: "error",
@@ -8917,7 +9210,9 @@ this.calculateFinalAmount(row)
 
           } finally {
             this.saveInProgress = false;
-            const replayQueuedEdits = this.saveQueued && saveSucceeded;
+            const queuedEntries = Object.values(this._queuedSaveTargets || {});
+            this._queuedSaveTargets = {};
+            const hadSaveQueued = this.saveQueued;
             this.saveQueued = false;
 
             // اول waiterهای فعلی (از جمله ثبت نوبت تایم‌لاین) را resolve کن؛
@@ -8926,8 +9221,26 @@ this.calculateFinalAmount(row)
             const waiters = this.saveWaiters.splice(0);
             waiters.forEach(resolve => resolve(saveSucceeded));
 
-            if (replayQueuedEdits) {
-              this.saveData(0, true);
+            if (!authExpired && (hadSaveQueued || queuedEntries.length)) {
+              const nextEntries = queuedEntries.length
+                ? queuedEntries
+                : [{ month: this.months[this.currentMonth], days: this.days, force: true }];
+              const [firstNext, ...restNext] = nextEntries;
+              restNext.forEach(entry => this.queueSaveTarget(entry.month, entry.days, entry.force));
+
+              const sameMonthRetryPending = retryScheduled && firstNext.month === scheduledMonth;
+              if (!sameMonthRetryPending && firstNext.month && Array.isArray(firstNext.days)) {
+                const replayOptions = (!saveSucceeded && firstNext.month === scheduledMonth)
+                  ? { skipFailedFingerprints: failedRowFingerprints }
+                  : {};
+                if (conflictFollowupNeeded && firstNext.month === scheduledMonth) {
+                  this._conflictRecoveryUsed = true;
+                  this.saveData(0, true, { month: firstNext.month, days: firstNext.days }, replayOptions)
+                    .finally(() => { this._conflictRecoveryUsed = false; });
+                } else {
+                  this.saveData(0, true, { month: firstNext.month, days: firstNext.days }, replayOptions);
+                }
+              }
             }
 
           }
@@ -11335,6 +11648,7 @@ this.calculateFinalAmount(row)
 
     async jumpToScheduleMonth(monthKey) {
       if (!monthKey || monthKey === this.months[this.currentMonth]) return;
+      await this.flushPendingScheduleSave();
       if (!this.months.includes(monthKey)) {
         this.months = this.fillMissingMonths([...this.months, monthKey]);
       }
@@ -11371,14 +11685,13 @@ this.calculateFinalAmount(row)
     async ensureYearMonthsCached(year) {
       const keys = this.jalaliYearMonthKeys(year);
       const currentKey = this.months[this.currentMonth];
-      if (currentKey && this.days?.length) this.monthDaysCache[currentKey] = this.days;
 
       await Promise.all(keys.map(async (monthKey) => {
         if (monthKey === currentKey && this.days?.length) {
-          this.monthDaysCache[monthKey] = this.days;
           return;
         }
-        if (Array.isArray(this.monthDaysCache[monthKey]) && this.monthDaysCache[monthKey].length) return;
+        if (this.isMonthDaysCacheUsable(this.monthDaysCache[monthKey])) return;
+        if (Object.prototype.hasOwnProperty.call(this.searchMonthDaysCache, monthKey)) return;
 
         let data = this.monthAppointmentsCache[monthKey];
         if (!data) {
@@ -11388,11 +11701,14 @@ this.calculateFinalAmount(row)
             this.monthAppointmentsCache[monthKey] = data;
           } catch (error) {
             console.error('سال‌جستجو: دریافت ماه انجام نشد', monthKey, error);
-            this.monthDaysCache[monthKey] = [];
+            this.searchMonthDaysCache[monthKey] = [];
             return;
           }
         }
-        this.monthDaysCache[monthKey] = this.buildSearchMonthDays(monthKey, data);
+        // Keep lightweight search stubs strictly separated from monthDaysCache
+        // so opening that month always hydrates complete editable rows with
+        // authoritative lockVersion and _persistedStateFingerprint.
+        this.searchMonthDaysCache[monthKey] = this.buildSearchMonthDays(monthKey, data);
       }));
     },
 
@@ -11444,7 +11760,9 @@ this.calculateFinalAmount(row)
 
       return {
         _rowId: `search-row-${item.id || `${item.day_num}-${item.time}`}`,
+        _isSearchStub: true,
         appointmentId: item.id || null,
+        lockVersion: Math.max(1, Number(item.lock_version || 1)),
         lastname: item.lastname || '',
         gender: item.gender || '',
         phone: item.phone || '',
@@ -11509,7 +11827,9 @@ this.calculateFinalAmount(row)
           this.searchResults = this.jalaliYearMonthKeys(year).flatMap(monthKey => {
             const days = monthKey === this.months[this.currentMonth]
               ? this.days
-              : (this.monthDaysCache[monthKey] || []);
+              : (this.isMonthDaysCacheUsable(this.monthDaysCache[monthKey])
+                ? this.monthDaysCache[monthKey]
+                : (this.searchMonthDaysCache[monthKey] || []));
             return this.collectSearchResultsFromDays(days, search, monthKey);
           });
         } finally {
@@ -12524,11 +12844,16 @@ this.calculateFinalAmount(row)
       if (row.appointmentId) {
         try {
           await axios.delete(`/api/appointments/${row.appointmentId}`, {
-            data: { lock_version: Number(row.lockVersion || 0), refund_to_wallet: refundToWallet }
+            data: { lock_version: Math.max(1, Number(row.lockVersion) || 1), refund_to_wallet: refundToWallet }
           });
+          const deletedMonth = this.months[this.currentMonth];
+          if (deletedMonth) {
+            delete this.monthAppointmentsCache[deletedMonth];
+            delete this.searchMonthDaysCache[deletedMonth];
+          }
         } catch (error) {
           if (error.response?.status === 409) {
-            await this.fetchData();
+            await this.fetchData(true);
           }
           Swal.fire({ icon: 'error', title: 'حذف نوبت انجام نشد', text: error.response?.data?.message || 'لطفاً دوباره تلاش کنید.' });
           return;
@@ -13367,6 +13692,7 @@ smsColor(val) {
         return;
       }
 
+      await this.flushPendingScheduleSave();
       this.generatingNewMonth = true;
       this.currentMonth = this.months.indexOf(next);
       this.selectedScheduleYear = next.slice(0, 4);
@@ -13527,7 +13853,9 @@ smsColor(val) {
         }
         if (!this.isFetching) {
           const month = this.months[this.currentMonth];
-          if (month) this.monthDaysCache[month] = this.days;
+          if (month && !this.hasDirtyRowsInDays(this.days)) {
+            this.monthDaysCache[month] = this.days;
+          }
           this.draftRevision++;
         }
         this.saveData();
@@ -13552,8 +13880,13 @@ smsColor(val) {
 
     async currentMonth(val, oldVal) {
       const oldMonth = this.months[oldVal];
-      if (oldMonth && this.days.length) {
-        this.monthDaysCache[oldMonth] = this.days;
+      const oldDays = this.days;
+      if (oldMonth && Array.isArray(oldDays) && oldDays.length) {
+        if (this.hasDirtyRowsInDays(oldDays) || this.saveTimeout) {
+          delete this.monthDaysCache[oldMonth];
+        } else {
+          this.monthDaysCache[oldMonth] = oldDays;
+        }
       }
       localStorage.setItem(
         "schedule_current_month",
@@ -13562,19 +13895,28 @@ smsColor(val) {
 
       if (this.generatingNewMonth) return;
 
+      const requestId = ++this._monthSwitchRequestId;
       this.isFetching = true;
-      // Drop a blank cached month so future months (e.g. دی) regenerate slots.
-      const nextMonth = this.months[val];
-      if (nextMonth && Array.isArray(this.monthDaysCache[nextMonth]) && !this.monthDaysCache[nextMonth].length) {
-        delete this.monthDaysCache[nextMonth];
-      }
       try {
+        if (oldMonth && Array.isArray(oldDays) && oldDays.length) {
+          await this.flushPendingScheduleSave(oldMonth, oldDays);
+        }
+        if (requestId !== this._monthSwitchRequestId) return;
+
+        // Drop blank, dirty, or search-stub cached months before loading.
+        const nextMonth = this.months[val];
+        if (nextMonth && !this.isMonthDaysCacheUsable(this.monthDaysCache[nextMonth])) {
+          delete this.monthDaysCache[nextMonth];
+        }
         await this.fetchMonthEvents();
+        if (requestId !== this._monthSwitchRequestId) return;
         await this.fetchData();
       } catch (error) {
         console.error('خطا در بارگذاری ماه نوبت‌دهی', error);
       } finally {
-        this.isFetching = false;
+        if (requestId === this._monthSwitchRequestId) {
+          this.isFetching = false;
+        }
       }
     }
 
