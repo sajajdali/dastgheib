@@ -2243,8 +2243,10 @@ export default {
       campaignSaveInProgress: false,
       campaignSaveQueued: false,
       autosaveSuspendedDepth: 0,
+      suppressLeadsReloadDepth: 0,
       _campaignSavePromise: null,
       _pendingFocusLocalId: "",
+      _skipNextActiveCampaignLoadId: null,
       followupConsultantPhoneRestricted: false,
     };
   },
@@ -2314,7 +2316,8 @@ export default {
         .sort((a, b) => this.normalizeDateValue(a.followUpDate).localeCompare(this.normalizeDateValue(b.followUpDate)));
     },
     activeCampaign() {
-      return this.campaigns.find(c => c.id === this.activeCampaignId) || null;
+      if (this.activeCampaignId == null || this.activeCampaignId === "") return null;
+      return this.campaigns.find(c => String(c.id) === String(this.activeCampaignId)) || null;
     },
 
     bannerGalleryCampaign() {
@@ -2645,6 +2648,11 @@ export default {
       this.loadFollowupAutomaticSms();
       this.loadFollowupAppointmentStatuses();
       if (id) {
+        if (this._skipNextActiveCampaignLoadId != null && String(this._skipNextActiveCampaignLoadId) === String(id)) {
+          this._skipNextActiveCampaignLoadId = null;
+          return;
+        }
+        this._skipNextActiveCampaignLoadId = null;
         const campaign = this.campaigns.find(item => String(item.id) === String(id));
         const focusLocalId = this._pendingFocusLocalId || this.highlightedFollowupRowId || "";
         this._pendingFocusLocalId = "";
@@ -2655,6 +2663,7 @@ export default {
       this.queueActiveLeadsReload();
     },
     campaignSearchDraft() {
+      if (this.suppressLeadsReloadDepth > 0) return;
       this.applyDebouncedCampaignSearch?.();
     },
     reportSearchDraft() {
@@ -4199,37 +4208,46 @@ export default {
       if (!this.can('followups.table.view')) return;
       const sameCampaign = String(this.activeCampaignId ?? "") === String(id ?? "");
       if (!sameCampaign) this.selectedFollowupRowId = "";
-      const focusLocalId = rowId == null ? "" : String(rowId);
+      const focusLocalId = rowId == null ? "" : String(rowId).trim();
       this.highlightedFollowupRowId = focusLocalId;
       this._pendingFocusLocalId = focusLocalId;
+      clearTimeout(this._leadsReloadTimer);
+      this.applyDebouncedCampaignSearch?.cancel?.();
+
       const now = new Date();
       this.appointmentTimelineDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-      this.campaignSearch = "";
-      this.campaignSearchDraft = "";
-      this.activeFilter = null;
-      this.filterAnchorEl = null;
-      this.filterMenuStyle = {};
-      this.closeSubsectionMenu();
-      this.subsectionFilterSearch = "";
-      this.selectedFilters = {
-        gender: [],
-        consultant: [],
-        source: [],
-        subsection: [],
-        status: [],
-        interest: [],
-        reason: [],
-      };
-      this.dateFilters = {
-        contactDate: { from: "", to: "" },
-        followUpDate: { from: "", to: "" },
-      };
-      this.generalDateSort = { key: null, direction: null };
+      this.runWithLeadsReloadSuppressed(() => {
+        this.campaignSearch = "";
+        this.campaignSearchDraft = "";
+        this.activeFilter = null;
+        this.filterAnchorEl = null;
+        this.filterMenuStyle = {};
+        this.closeSubsectionMenu();
+        this.subsectionFilterSearch = "";
+        this.selectedFilters = {
+          gender: [],
+          consultant: [],
+          source: [],
+          subsection: [],
+          status: [],
+          interest: [],
+          reason: [],
+        };
+        this.dateFilters = {
+          contactDate: { from: "", to: "" },
+          followUpDate: { from: "", to: "" },
+        };
+        this.generalDateSort = { key: null, direction: null };
+      });
+
+      const campaign = this.campaigns.find(item => String(item.id) === String(id)) || null;
+      if (!sameCampaign && campaign) {
+        this._skipNextActiveCampaignLoadId = id;
+      }
       this.activeCampaignId = id;
-      if (sameCampaign) {
-        const campaign = this.campaigns.find(item => String(item.id) === String(id));
+      if (campaign) {
         this._pendingFocusLocalId = "";
-        if (campaign) this.ensureCampaignLeadsLoaded(campaign, { focusLocalId });
+        this.ensureCampaignLeadsLoaded(campaign, { focusLocalId });
       }
       if (this.highlightedFollowupRowId) {
         this.$nextTick(() => this.scrollToHighlightedFollowupRow());
@@ -4237,17 +4255,24 @@ export default {
     },
 
     async closeCampaignModal() {
+      clearTimeout(this._leadsReloadTimer);
+      this.applyDebouncedCampaignSearch?.cancel?.();
       const closing = this.activeCampaign;
       if (closing) {
         await this.flushPendingCampaignSave(closing);
       }
-      this.activeCampaignId = null;
-      this.campaignSearch = "";
-      this.campaignSearchDraft = "";
-      this.activeFilter = null;
-      this.filterAnchorEl = null;
-      this.filterMenuStyle = {};
-      this.generalDateSort = { key: null, direction: null };
+      this.runWithLeadsReloadSuppressed(() => {
+        this.activeCampaignId = null;
+        this.highlightedFollowupRowId = "";
+        this._pendingFocusLocalId = "";
+        this._skipNextActiveCampaignLoadId = null;
+        this.campaignSearch = "";
+        this.campaignSearchDraft = "";
+        this.activeFilter = null;
+        this.filterAnchorEl = null;
+        this.filterMenuStyle = {};
+        this.generalDateSort = { key: null, direction: null };
+      });
     },
 
     openAppointmentsTimeline() {
@@ -4926,9 +4951,28 @@ export default {
 
     scrollToHighlightedFollowupRow() {
       if (!this.highlightedFollowupRowId) return;
-      const row = Array.from(document.querySelectorAll(".campaign-table-modal [data-followup-row-id]"))
-        .find(element => element.dataset.followupRowId === this.highlightedFollowupRowId);
-      row?.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+      const targetId = String(this.highlightedFollowupRowId);
+      const runScroll = () => {
+        const row = Array.from(document.querySelectorAll(".campaign-table-modal [data-followup-row-id]"))
+          .find(element => element.dataset.followupRowId === targetId);
+        if (!row) return;
+        const scroller = this.$el?.querySelector?.(".campaign-table-modal .table-scroll");
+        if (scroller) {
+          const scrollerRect = scroller.getBoundingClientRect();
+          const rowRect = row.getBoundingClientRect();
+          const headerHeight = scroller.querySelector("thead")?.getBoundingClientRect()?.height || 44;
+          const visibleHeight = Math.max(80, scroller.clientHeight - headerHeight);
+          const targetTop = scroller.scrollTop + (rowRect.top - scrollerRect.top) - headerHeight - Math.max(0, (visibleHeight - rowRect.height) / 2);
+          scroller.scrollTo({ top: Math.max(0, targetTop), behavior: "smooth" });
+        } else {
+          row.scrollIntoView({ behavior: "smooth", block: "center", inline: "nearest" });
+        }
+      };
+      if (typeof window !== "undefined" && typeof window.requestAnimationFrame === "function") {
+        window.requestAnimationFrame(runScroll);
+      } else {
+        runScroll();
+      }
     },
 
     normalizeBulkMobile(value) {
@@ -6234,12 +6278,26 @@ export default {
       }
     },
 
+    runWithLeadsReloadSuppressed(fn) {
+      this.suppressLeadsReloadDepth += 1;
+      try {
+        return fn();
+      } finally {
+        this.$nextTick(() => {
+          this.suppressLeadsReloadDepth = Math.max(0, this.suppressLeadsReloadDepth - 1);
+        });
+      }
+    },
+
     queueActiveLeadsReload() {
+      if (this.suppressLeadsReloadDepth > 0) return;
       if (!this.activeCampaign || this.activeCampaign._rowsMode !== 'paged') return;
       if (this.campaignsLoadingFromServer || this.leadsPageLoading) return;
       clearTimeout(this._leadsReloadTimer);
       this._leadsReloadTimer = setTimeout(() => {
-        if (this.activeCampaign) this.loadCampaignLeadsPage(this.activeCampaign, 1);
+        if (this.activeCampaign && this.suppressLeadsReloadDepth === 0) {
+          this.loadCampaignLeadsPage(this.activeCampaign, 1);
+        }
       }, 280);
     },
 
@@ -6297,9 +6355,15 @@ export default {
       if (!campaign?._serverPersisted) return;
       const targetId = String(focusLocalId || "").trim();
       if (campaign._rowsMode === 'paged' && campaign._rowsHydrated) {
-        if (!targetId) return;
-        const alreadyVisible = (Array.isArray(campaign.rows) ? campaign.rows : [])
-          .some(row => String(row?._localId ?? "") === targetId);
+        if (!targetId) {
+          if ((campaign._leadsMeta?.current_page || 1) > 1 || campaign._lastLeadsFiltered) {
+            await this.loadCampaignLeadsPage(campaign, 1);
+          }
+          return;
+        }
+        const alreadyVisible = !campaign._lastLeadsFiltered
+          && (Array.isArray(campaign.rows) ? campaign.rows : [])
+            .some(row => String(row?._localId ?? "") === targetId);
         if (alreadyVisible) {
           this.$nextTick(() => this.scrollToHighlightedFollowupRow());
           return;
@@ -6335,8 +6399,23 @@ export default {
     async loadCampaignLeadsPage(campaign, page = 1, options = {}) {
       campaign = this.campaigns.find(item => String(item.id) === String(campaign?.id)) || campaign;
       if (!campaign?._serverPersisted || !campaign.id) return;
+      clearTimeout(this._leadsReloadTimer);
       const focusLocalId = String(options?.focusLocalId || "").trim();
       const params = this.activeLeadsQueryParams(page, focusLocalId);
+      const hasActiveFilters = Boolean(
+        params.q
+        || params.gender
+        || params.consultant
+        || params.source
+        || params.status
+        || params.interest
+        || params.reason
+        || params.subsection
+        || params.contact_date_from
+        || params.contact_date_to
+        || params.follow_up_date_from
+        || params.follow_up_date_to
+      );
       const queryKey = `${campaign.id}:${JSON.stringify(params)}`;
 
       if (campaign._leadsInFlightKey === queryKey && campaign._leadsInFlightPromise) {
@@ -6344,20 +6423,22 @@ export default {
       }
 
       const task = (async () => {
-        if (!options?.skipFlush && campaign._rowsMode === 'paged' && campaign._rowsHydrated) {
-          await this.flushPendingCampaignSave(campaign);
-        }
-
-        const key = this.campaignStorageKey(campaign);
-        const unsavedBeforeReload = (campaign._rowsMode === 'paged' && campaign._rowsHydrated)
-          ? this.getDirtyLeadsForCampaign(campaign)
-          : { upserts: [], baseRows: [], deletes: [] };
-
-        const requestId = `${campaign.id}:${page}:${Date.now()}:${Math.random()}`;
+        const requestId = `${campaign.id}:${page}:${focusLocalId}:${Date.now()}:${Math.random()}`;
         campaign._leadsRequestId = requestId;
         this.leadsPageLoading = true;
         this.leadsPageError = '';
+
         try {
+          if (!options?.skipFlush && campaign._rowsMode === 'paged' && campaign._rowsHydrated) {
+            await this.flushPendingCampaignSave(campaign);
+            if (campaign._leadsRequestId !== requestId) return;
+          }
+
+          const key = this.campaignStorageKey(campaign);
+          const unsavedBeforeReload = (campaign._rowsMode === 'paged' && campaign._rowsHydrated)
+            ? this.getDirtyLeadsForCampaign(campaign)
+            : { upserts: [], baseRows: [], deletes: [] };
+
           const { data } = await axios.get(`/api/campaigns/${campaign.id}/leads`, { params });
           if (campaign._leadsRequestId !== requestId) return;
 
@@ -6393,6 +6474,7 @@ export default {
           this.runWithAutosaveSuspended(() => {
             campaign.rows = finalRows;
             campaign._leadsMeta = data?.meta || null;
+            campaign._lastLeadsFiltered = hasActiveFilters;
             if (data?.lead_stats) campaign.lead_stats = data.lead_stats;
             campaign._rowsMode = 'paged';
             campaign._rowsHydrated = true;
@@ -6436,6 +6518,7 @@ export default {
 
     async hydrateFollowupPatientProfilesForCampaign(campaign) {
       const rows = (Array.isArray(campaign?.rows) ? campaign.rows : [])
+        .filter(row => row && !row._localDemo)
         .filter(row => this.normalizePhoneLookup(row.phone).length >= 10)
         .filter(row => !row.patient_id || !row.customer_level || !row.avatarUrl);
       const seen = new Set();

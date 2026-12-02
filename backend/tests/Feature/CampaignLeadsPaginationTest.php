@@ -405,4 +405,72 @@ class CampaignLeadsPaginationTest extends TestCase
         $this->assertCount(1, $fresh->ui_payload['banners'] ?? []);
         $this->assertSame('b-1', $fresh->ui_payload['banners'][0]['id']);
     }
+
+    public function test_four_page_today_alert_jumps_to_page_4_and_page_1_shows_newest_first(): void
+    {
+        $campaign = Campaign::query()->create([
+            'name' => 'پیگیری کلی',
+            'active' => true,
+            'ui_payload' => [
+                'title' => 'پیگیری کلی',
+                'isGeneralFollowup' => true,
+                'campaignStatus' => 'active',
+                'rows' => [],
+            ],
+        ]);
+
+        $today = now()->toDateString();
+        $rows = [];
+        for ($i = 0; $i < 180; $i++) {
+            $isPage4Target = $i === 10;
+            $rows[] = [
+                'campaign_id' => $campaign->id,
+                'local_id' => "lead-{$i}",
+                'sort_order' => $i,
+                'full_name' => $isPage4Target ? 'سرنخ صفحه چهار' : "سرنخ {$i}",
+                'phone' => sprintf('0912%07d', 2000000 + $i),
+                'status' => $isPage4Target ? 'پیگیری' : '',
+                'follow_up_date' => $isPage4Target ? $today : null,
+                'appointment_registered' => false,
+                'meaningful' => true,
+                'payload' => json_encode([
+                    '_localId' => "lead-{$i}",
+                    'fullName' => $isPage4Target ? 'سرنخ صفحه چهار' : "سرنخ {$i}",
+                    'phone' => sprintf('0912%07d', 2000000 + $i),
+                    'status' => $isPage4Target ? 'پیگیری' : '',
+                    'followUpDate' => $isPage4Target ? $today : '',
+                    'appointmentRegistered' => false,
+                ], JSON_UNESCAPED_UNICODE),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+        }
+        CampaignLead::query()->insert($rows);
+
+        $controller = app(CampaignController::class);
+
+        // صفحه ۱ باید جدیدترین‌ها (بزرگ‌ترین sort_order) را در صدر نشان دهد
+        $page1 = $controller->leads($this->request(['page' => 1, 'per_page' => 50]), $campaign)->getData(true);
+        $this->assertSame(1, $page1['meta']['current_page']);
+        $this->assertSame(4, $page1['meta']['last_page']);
+        $this->assertSame('lead-179', $page1['data'][0]['_localId']);
+        $this->assertSame('lead-130', $page1['data'][49]['_localId']);
+
+        // هشدار امروز باید سرنخ صفحه ۴ را برگرداند و focus_local_id دقیقاً روی صفحه ۴ بپرد
+        $alerts = $controller->alerts($this->request())->getData(true);
+        $alert = collect($alerts['today'])->firstWhere('_localId', 'lead-10');
+        $this->assertNotNull($alert);
+        $this->assertSame($campaign->id, $alert['campaignId']);
+
+        $focused = $controller->leads(
+            $this->request(['page' => 1, 'per_page' => 50, 'focus_local_id' => $alert['_localId']]),
+            $campaign
+        )->getData(true);
+
+        $this->assertSame(4, $focused['meta']['current_page']);
+        $this->assertSame(4, $focused['meta']['last_page']);
+        $this->assertTrue($focused['meta']['focused_found']);
+        $this->assertSame('lead-10', $focused['meta']['focused_local_id']);
+        $this->assertTrue(collect($focused['data'])->contains(fn ($r) => $r['_localId'] === 'lead-10'));
+    }
 }
