@@ -183,6 +183,20 @@
           </div>
 
           <textarea v-model="company.about" class="green-input" placeholder="درباره مجموعه"></textarea>
+
+          <section v-if="canReopenClinicSetup" class="clinic-setup-reopen-card">
+            <div class="clinic-setup-reopen-copy">
+              <strong>تنظیمات اولیه مجموعه</strong>
+              <small>ویزارد راه‌اندازی اولیه را برای تکمیل یا بازبینی مراحل دوباره باز کنید.</small>
+            </div>
+            <button
+              type="button"
+              class="clinic-setup-reopen-btn"
+              @click="openClinicSetupWizard"
+            >
+              باز کردن ویزارد راه‌اندازی
+            </button>
+          </section>
         </div>
       </div>
 
@@ -1081,6 +1095,7 @@ const props = defineProps({
   initialResourceTab: { type: String, default: "doctor" },
   highlightResource: { type: Object, default: null }
 });
+const emit = defineEmits(['open-clinic-setup']);
 // دسترسی هر تب و هر بخش داخلی تنظیمات از نقش کاربر می‌آید (config/roles.php → تنظیمات سامانه).
 const userPermissions = computed(() => Array.isArray(props.currentUser?.permissions) ? props.currentUser.permissions : []);
 const can = (permission) => userPermissions.value.includes(permission);
@@ -1088,6 +1103,15 @@ const INTERNAL_SECTION_PERMISSIONS = { users: ['settings.users.view', 'settings.
 const internalPermission = (section, mode) => INTERNAL_SECTION_PERMISSIONS[section]?.[mode === 'view' ? 0 : 1] || `settings.internal.${section}.${mode}`;
 const canViewInternal = (section) => can('settings.internal.view') && can(internalPermission(section, 'view'));
 const canEditInternal = (section) => can('settings.internal.edit') && can(internalPermission(section, 'edit'));
+const isClinicManager = computed(() => {
+  const allowed = ['مدیر کل', 'مدیر سیستم', 'super admin', 'super-admin'];
+  return (props.currentUser?.roles || []).some((role) => allowed.includes(String(role).trim().toLowerCase()));
+});
+const canReopenClinicSetup = computed(() => isClinicManager.value && canEditInternal('company'));
+const openClinicSetupWizard = () => {
+  if (!canReopenClinicSetup.value) return;
+  emit('open-clinic-setup');
+};
 const canEditAnyInternal = computed(() => ['profile', 'company', 'appointment_columns', 'birthday_sms', 'wallet', 'schedule', 'users', 'customer_levels'].some(canEditInternal));
 const canViewSettings = computed(() => can('settings.view'));
 const canViewResources = computed(() => can('settings.view') && can('settings.resources.view'));
@@ -1401,7 +1425,18 @@ const clearClinicLocation = () => {
   if (clinicMapMarker && clinicMap) clinicMap.removeLayer(clinicMapMarker);
   clinicMapMarker = null;
 };
-watch(openAccordion, (accordion) => { if (accordion === 'company') ensureClinicMap(); });
+const destroyClinicMap = () => {
+  if (clinicMap) {
+    clinicMap.remove();
+    clinicMap = null;
+  }
+  clinicMapMarker = null;
+};
+watch(openAccordion, (accordion) => {
+  if (accordion === 'company') ensureClinicMap();
+  else destroyClinicMap();
+});
+onBeforeUnmount(destroyClinicMap);
 const makePasswordRow = () => ({
   id: null,
   user: "",
@@ -2047,6 +2082,7 @@ const fetchSettings = async () => {
       company.value.location_url = data.company.location_url || '';
       company.value.latitude = data.company.latitude === '' || data.company.latitude === null ? null : Number(data.company.latitude);
       company.value.longitude = data.company.longitude === '' || data.company.longitude === null ? null : Number(data.company.longitude);
+      if (openAccordion.value === 'company') ensureClinicMap();
     }
     if (data.users && data.users.length) {
       passwords.value = data.users.map(u => ({
@@ -2551,6 +2587,13 @@ textarea{ min-height:120px; resize:none; }
 .add-btn{ background:#2563eb; } .remove-btn{ background:#ef4444; }
 .add-btn:hover, .remove-btn:hover{ transform:translateY(-2px); }
 .upload-box{ display:flex; flex-direction:column; gap:10px; background:#f8fbff; padding:16px; border-radius:16px; }
+.clinic-setup-reopen-card{ display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; padding:14px 16px; border:1px solid #99f6e4; border-radius:16px; background:linear-gradient(135deg,#f0fdfa,#f8fafc); }
+.clinic-setup-reopen-copy{ display:grid; gap:4px; min-width:0; }
+.clinic-setup-reopen-copy strong{ color:#0f766e; font-size:13px; font-weight:800; }
+.clinic-setup-reopen-copy small{ color:#475569; font-size:11px; line-height:1.7; }
+.clinic-setup-reopen-btn{ flex:0 0 auto; border:0; border-radius:12px; padding:10px 16px; background:linear-gradient(135deg,#0f766e,#0e7490); color:#fff; font-family:inherit; font-size:12px; font-weight:800; cursor:pointer; box-shadow:0 8px 18px rgba(15,118,110,.22); transition:transform .16s ease, box-shadow .16s ease, filter .16s ease; }
+.clinic-setup-reopen-btn:hover:not(:disabled){ filter:brightness(1.04); transform:translateY(-1px); box-shadow:0 10px 22px rgba(15,118,110,.28); }
+.clinic-setup-reopen-btn:disabled{ opacity:.55; cursor:not-allowed; transform:none; box-shadow:none; }
 .schedule-interval-field{ display:flex; flex-direction:column; gap:7px; color:#334155; font-size:12px; font-weight:800; }
 .schedule-interval-field input{ max-width:170px; }
 .schedule-days-hint{margin:0 0 12px;color:#64748b;font-size:12px;line-height:1.7}.schedule-days-grid{ display:grid; gap:10px; }
@@ -4123,5 +4166,24 @@ html body.dark .settings-page .lead-alert-template-card li b,
 html #app.dark .settings-page .lead-alert-template-card li b {
   background: #2a2f3a !important;
   color: #e8eaed !important;
+}
+html body.dark .settings-page .clinic-setup-reopen-card,
+html #app.dark .settings-page .clinic-setup-reopen-card {
+  background: linear-gradient(135deg, #132726, #181d25) !important;
+  border-color: #1f4f4b !important;
+}
+html body.dark .settings-page .clinic-setup-reopen-copy strong,
+html #app.dark .settings-page .clinic-setup-reopen-copy strong {
+  color: #5eead4 !important;
+}
+html body.dark .settings-page .clinic-setup-reopen-copy small,
+html #app.dark .settings-page .clinic-setup-reopen-copy small {
+  color: #b8c2cf !important;
+}
+html body.dark .settings-page .clinic-setup-reopen-btn,
+html #app.dark .settings-page .clinic-setup-reopen-btn {
+  background: linear-gradient(135deg, #2dd4bf, #22d3ee) !important;
+  color: #042f2e !important;
+  box-shadow: 0 8px 18px rgba(45, 212, 191, 0.22) !important;
 }
 </style>

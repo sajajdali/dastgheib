@@ -27,11 +27,13 @@
   <StorageFullScreen v-else-if="storageFull" :manager="isClinicManager" :initial-storage="storageFullData" @available="handleStorageAvailable" @logout="logout" />
 
   <ClinicSetupWizard
-    v-else-if="needsClinicSetup"
+    v-else-if="showClinicSetup"
     :is-dark="isDark"
     :enabled-features="tenantEnabledFeatures"
+    :reopened="clinicSetupManualOpen && !needsClinicSetup"
     @theme="setClinicSetupTheme"
     @completed="handleClinicSetupCompleted"
+    @close="handleClinicSetupClosed"
   />
 
   <div
@@ -332,7 +334,7 @@
       <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
       <!-- تنظیمات -->
-      <Setting v-if="currentPage === 'Setting' || currentPage === 'Satisfaction'" :current-user="user" :enabled-features="tenantEnabledFeatures" :initial-section="currentPage === 'Satisfaction' ? 'satisfaction' : settingsInitialSection" :initial-accordion="settingsInitialAccordion" :initial-resource-tab="settingsInitialResourceTab" :highlight-resource="settingsHighlightResource" />
+      <Setting v-if="currentPage === 'Setting' || currentPage === 'Satisfaction'" :current-user="user" :enabled-features="tenantEnabledFeatures" :initial-section="currentPage === 'Satisfaction' ? 'satisfaction' : settingsInitialSection" :initial-accordion="settingsInitialAccordion" :initial-resource-tab="settingsInitialResourceTab" :highlight-resource="settingsHighlightResource" @open-clinic-setup="openClinicSetupWizard" />
       <Store
         v-if="currentPage === 'Store'"
         :enabled-features="tenantEnabledFeatures"
@@ -656,6 +658,7 @@ export default {
       ,storageStatusTimer: null
       ,subscriptionWarningOpen: false
       ,subscriptionRenewalOpen: false
+      ,clinicSetupManualOpen: false
       ,legacyLeadsEnabled: false
       ,isCentralApp: centralDomains.includes(window.location.hostname.toLowerCase())
       ,backGuardActive: false
@@ -868,6 +871,11 @@ export default {
     needsClinicSetup() {
       if (!this.user || !this.isClinicManager || this.subscriptionExpired || this.storageFull) return false;
       return this.user?.tenant?.clinic_setup_completed === false;
+    },
+
+    showClinicSetup() {
+      if (!this.user || !this.isClinicManager || this.subscriptionExpired || this.storageFull) return false;
+      return this.needsClinicSetup || this.clinicSetupManualOpen;
     },
 
     canViewAiUsage() {
@@ -1269,7 +1277,15 @@ export default {
       this.isDark = Boolean(dark);
     },
 
+    openClinicSetupWizard() {
+      if (!this.user || !this.isClinicManager || this.subscriptionExpired || this.storageFull) return;
+      this.uiMenuOpen = false;
+      this.clinicSetupManualOpen = true;
+    },
+
     async handleClinicSetupCompleted() {
+      const wasManual = this.clinicSetupManualOpen && !this.needsClinicSetup;
+      this.clinicSetupManualOpen = false;
       if (this.user?.tenant) {
         this.user = {
           ...this.user,
@@ -1283,9 +1299,30 @@ export default {
         console.error("به‌روزرسانی عنوان پس از نصب اولیه انجام نشد.", error);
       }
       this.syncDocumentBranding();
-      this.currentPage = null;
-      startPresence(this.user);
-      this.loadAttendanceStatus();
+      if (wasManual) {
+        this.settingsInitialSection = "internal";
+        this.settingsInitialAccordion = "company";
+        this.currentPage = "Setting";
+      } else {
+        this.currentPage = null;
+        startPresence(this.user);
+        this.loadAttendanceStatus();
+      }
+    },
+
+    async handleClinicSetupClosed() {
+      if (!this.clinicSetupManualOpen) return;
+      this.clinicSetupManualOpen = false;
+      try {
+        const { data } = await axios.get("/api/auth/user");
+        if (data?.user) this.user = data.user;
+      } catch (error) {
+        console.error("به‌روزرسانی اطلاعات پس از بستن ویزارد انجام نشد.", error);
+      }
+      this.syncDocumentBranding();
+      this.settingsInitialSection = "internal";
+      this.settingsInitialAccordion = "company";
+      this.currentPage = "Setting";
     },
 
     async refreshStorageStatus() {
@@ -1306,6 +1343,7 @@ export default {
       if (!this.user || this.storageFull) return;
       this.storageFullData = event.detail?.storage || null;
       this.storageFull = true;
+      this.clinicSetupManualOpen = false;
       this.currentPage = null;
       this.uiMenuOpen = false;
       stopPresence();
@@ -1318,6 +1356,7 @@ export default {
         ...this.user,
         tenant: { ...(this.user.tenant || {}), subscription },
       };
+      this.clinicSetupManualOpen = false;
       this.currentPage = null;
       this.uiMenuOpen = false;
       this.subscriptionRenewalOpen = false;
@@ -1557,6 +1596,7 @@ export default {
       this.user = null;
       this.currentPage = null;
       this.storageFull = false;
+      this.clinicSetupManualOpen = false;
       await Swal.fire({
         icon: "info",
         title: "از حساب خارج شدید",
@@ -1574,6 +1614,7 @@ export default {
       this.user = null;
       this.currentPage = null;
       this.storageFull = false;
+      this.clinicSetupManualOpen = false;
       try {
         await axios.post("/logout");
       } catch (error) {

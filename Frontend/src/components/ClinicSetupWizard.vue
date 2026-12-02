@@ -32,10 +32,11 @@
         <button
           type="button"
           class="wizard-skip-link welcome-gate__skip"
+          :class="{ 'welcome-gate__skip--reopened': reopened }"
           :disabled="saving || loading"
           @click="declineWizard"
         >
-          نیازی به نصب اولیه ندارم
+          {{ reopened ? 'بازگشت به تنظیمات' : 'نیازی به نصب اولیه ندارم' }}
         </button>
       </div>
     </div>
@@ -47,14 +48,26 @@
           <h1>{{ currentStepMeta.title }}</h1>
           <p>{{ currentStepMeta.subtitle }}</p>
         </div>
-        <div class="clinic-setup__brand" aria-hidden="true">
-          <img
-            src="/assets/salak-teb-emblem.png"
-            alt=""
-            width="1038"
-            height="1035"
-            draggable="false"
+        <div class="clinic-setup__header-side">
+          <button
+            v-if="reopened"
+            type="button"
+            class="clinic-setup__close"
+            :disabled="saving"
+            aria-label="بستن ویزارد راه‌اندازی"
+            @click="closeWizard"
           >
+            بازگشت به تنظیمات
+          </button>
+          <div class="clinic-setup__brand" aria-hidden="true">
+            <img
+              src="/assets/salak-teb-emblem.png"
+              alt=""
+              width="1038"
+              height="1035"
+              draggable="false"
+            >
+          </div>
         </div>
       </header>
 
@@ -448,7 +461,7 @@
         <div class="clinic-setup__footer-actions">
           <button v-if="currentStepMeta.skippable" type="button" class="btn-ghost" :disabled="saving" @click="skip">رد کردن</button>
           <button type="button" class="btn-primary" :disabled="saving || loading" @click="next">
-            {{ saving ? 'در حال ذخیره…' : (isLastStep ? 'پایان و ورود به سامانه' : 'بعدی') }}
+            {{ saving ? 'در حال ذخیره…' : (isLastStep ? (reopened ? 'پایان و بازگشت' : 'پایان و ورود به سامانه') : 'بعدی') }}
           </button>
         </div>
       </footer>
@@ -531,8 +544,9 @@ export default {
   props: {
     isDark: { type: Boolean, default: false },
     enabledFeatures: { type: Array, default: () => [] },
+    reopened: { type: Boolean, default: false },
   },
-  emits: ['completed', 'theme'],
+  emits: ['completed', 'theme', 'close'],
   data() {
     return {
       loading: true,
@@ -621,10 +635,23 @@ export default {
     },
   },
   async mounted() {
+    window.addEventListener('keydown', this.handleKeydown)
     await this.bootstrap()
+  },
+  beforeUnmount() {
+    window.removeEventListener('keydown', this.handleKeydown)
   },
   methods: {
     normalizeDigits,
+    handleKeydown(event) {
+      if (event.key !== 'Escape' || !this.reopened || this.saving) return
+      if (document.querySelector('.swal2-container')) return
+      this.closeWizard()
+    },
+    closeWizard() {
+      if (!this.reopened || this.saving) return
+      this.$emit('close')
+    },
     startSetup() {
       this.setupStarted = true
       this.error = ''
@@ -810,6 +837,10 @@ export default {
       this.$emit('completed')
     },
     async declineWizard() {
+      if (this.reopened) {
+        this.closeWizard()
+        return
+      }
       const result = await Swal.fire({
         icon: 'question',
         title: 'مطمئن هستید نیازی ندارید؟',
@@ -1202,6 +1233,14 @@ export default {
   text-align: center;
   width: auto;
 }
+.welcome-gate__skip--reopened {
+  opacity: 0.78;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.welcome-gate__skip--reopened:hover {
+  opacity: 1;
+}
 .clinic-setup__stage {
   width: min(820px, 100%);
   display: flex;
@@ -1229,6 +1268,34 @@ export default {
   justify-content: space-between;
   gap: 12px;
   align-items: flex-start;
+}
+.clinic-setup__header-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+}
+.clinic-setup__close {
+  border: 1px solid var(--cs-line);
+  border-radius: 10px;
+  background: var(--cs-surface);
+  color: var(--cs-muted);
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+.clinic-setup__close:hover:not(:disabled) {
+  color: var(--cs-ink);
+  border-color: color-mix(in srgb, var(--cs-accent) 40%, var(--cs-line));
+  background: var(--cs-soft);
+}
+.clinic-setup__close:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 .clinic-setup__brand {
   flex: 0 0 auto;
@@ -1683,6 +1750,7 @@ export default {
 @media (max-width: 760px) {
   .clinic-setup { padding: 12px; }
   .clinic-setup__header { flex-direction: column; }
+  .clinic-setup__header-side { align-self: flex-end; }
   .theme-picker,
   .entity-grid,
   .entity-grid--3,
