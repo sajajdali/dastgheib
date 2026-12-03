@@ -659,16 +659,17 @@
           </tr>
 
           <tr
-            v-for="row in (isDayRowsRendered(day) ? getFilteredRows(day) : [])"
+            v-for="(row, visibleIndex) in (isDayRowsRendered(day) ? getFilteredRows(day) : [])"
             :key="row._rowId"
             v-lock-controls="isDayReadonly(day)"
             :id="'row-' + row._rowId"
             :class="[
               'data-row',
               isDayReadonly(day) ? 'past-readonly-row' : '',
-              row._visibleIndex % 2 === 1 ? 'stripe' : '',
+              visibleIndex % 2 === 1 ? 'stripe' : '',
               isAppointmentSearchResult(row) ? 'search-result-row' : '',
               highlightedRowId === row._rowId ? 'search-highlight-row' : '',
+              isRowSaveFailed(row) ? 'save-failed-row' : '',
               isDebtor(row) ? 'debtor-row' : '',
               isCreditor(row) ? 'creditor-row' : '',
               isProblematicCustomer(row) ? 'problematic-customer-row' : ''
@@ -737,6 +738,13 @@
                     @click.stop="startPatientNameEdit(row)"
                     @keyup.enter.stop.prevent="startPatientNameEdit(row)"
                   >{{ row.lastname }}</span>
+                  <button
+                    v-if="isRowSaveFailed(row)"
+                    type="button"
+                    class="row-save-retry-btn"
+                    title="ذخیره این نوبت انجام نشد؛ برای تلاش مجدد کلیک کنید"
+                    @click.stop="retryFailedRowSave(row)"
+                  >تلاش مجدد</button>
                 </div>
               </td>
 
@@ -2991,6 +2999,7 @@ import { lockControls } from '../utils/lockControls';
 import { mergeConflictedRow } from '../utils/appointmentConflictMerge';
 import { access, columnAccess, APPOINTMENT_COLUMNS } from '../utils/access';
 import { appointmentIncome } from '../utils/appointmentIncome';
+import { resolveActiveTableFilterDefaults, applyFilterDefaultsToNewTableRow, revertAutoAppliedTableRowDefaults, rowMatchesRootSectionFilter } from '../utils/tabularFilterBooking';
 
 const directAppointmentSaves = new WeakMap();
 
@@ -3025,6 +3034,8 @@ export default {
     return {
       expandedAddonServices: new WeakSet(),
       dayRowsRenderedKeys: {},
+      pinnedFilterRowIds: {},
+      failedSaveRowIds: {},
       appointmentView: "table",
       bookingFiltersOpen: false,
       appointmentReady: false,
@@ -4941,6 +4952,157 @@ export default {
       return isWaitingSlotStatus(row?.status);
     },
 
+    pinTableRowInFilters(row) {
+      const rowId = row?._rowId;
+      if (!rowId || this.pinnedFilterRowIds?.[rowId]) return;
+      this.pinnedFilterRowIds = { ...this.pinnedFilterRowIds, [rowId]: true };
+    },
+
+    unpinTableRowFromFilters(row) {
+      const rowId = row?._rowId;
+      if (!rowId || !this.pinnedFilterRowIds?.[rowId]) return;
+      const next = { ...this.pinnedFilterRowIds };
+      delete next[rowId];
+      this.pinnedFilterRowIds = next;
+    },
+
+    isTableRowPinnedInFilters(row) {
+      const rowId = row?._rowId;
+      return Boolean(rowId && this.pinnedFilterRowIds?.[rowId]);
+    },
+
+    markRowSaveFailed(row) {
+      const rowId = row?._rowId;
+      if (!rowId) return;
+      if (!this.failedSaveRowIds?.[rowId]) {
+        this.failedSaveRowIds = { ...this.failedSaveRowIds, [rowId]: true };
+      }
+      this.pinTableRowInFilters(row);
+    },
+
+    clearRowSaveFailed(row) {
+      const rowId = row?._rowId;
+      if (!rowId || !this.failedSaveRowIds?.[rowId]) return;
+      const next = { ...this.failedSaveRowIds };
+      delete next[rowId];
+      this.failedSaveRowIds = next;
+    },
+
+    isRowSaveFailed(row) {
+      const rowId = row?._rowId;
+      return Boolean(rowId && this.failedSaveRowIds?.[rowId]);
+    },
+
+    isTableRowActivelyEdited(row) {
+      const rowId = row?._rowId;
+      if (!rowId) return false;
+      return (
+        this.editingPatientNameRowId === rowId
+        || this.activeServicePopup === rowId
+        || this.tablePatientSearchRowId === rowId
+        || this.tablePhoneSearchRowId === rowId
+        || this.activeFinancialRow === rowId
+        || this.activeRowActionMenu === rowId
+      );
+    },
+
+    shouldKeepRowVisibleInActiveFilters(row, options = {}) {
+      if (options?.forSearch || !row) return false;
+      if (this.isRowSaveFailed(row)) return true;
+      if (this.isTableRowPinnedInFilters(row)) return true;
+      if (this.isTableRowActivelyEdited(row)) return true;
+      if (!row.appointmentId && this.rowHasAppointment(row)) return true;
+      return false;
+    },
+
+    prunePinnedFilterRows() {
+      const pinnedKeys = Object.keys(this.pinnedFilterRowIds || {});
+      if (!pinnedKeys.length) return;
+      const rowsById = new Map();
+      (this.days || []).forEach(day => {
+        (day?.rows || []).forEach(row => {
+          if (row?._rowId) rowsById.set(String(row._rowId), row);
+        });
+      });
+      const next = {};
+      pinnedKeys.forEach(key => {
+        const row = rowsById.get(String(key));
+        if (!row) return;
+        const keep = this.isRowSaveFailed(row)
+          || this.isTableRowActivelyEdited(row)
+          || (!row.appointmentId && this.rowHasAppointment(row));
+        if (keep) next[key] = true;
+      });
+      this.pinnedFilterRowIds = next;
+    },
+
+    resetTableFilterVisibilityTracking() {
+      this.pinnedFilterRowIds = {};
+      this.failedSaveRowIds = {};
+      if (this._tableRowAutoDefaults) this._tableRowAutoDefaults.clear();
+    },
+
+    activeTableFilterDefaults() {
+      const defaults = resolveActiveTableFilterDefaults({
+        bookingRootSectionFilter: this.bookingRootSectionFilter,
+        bookingServiceFilter: this.bookingServiceFilter,
+        bookingResourceFilter: this.bookingResourceFilter,
+        bookingResourceOptions: this.bookingResourceOptions,
+        selectedServiceSections: this.selectedServiceSections,
+        selectedServiceSubsections: this.selectedServiceSubsections,
+        selectedServiceDoctors: this.selectedServiceDoctors,
+        selectedServiceConsultants: this.selectedServiceConsultants,
+        doctors: this.doctors,
+        staff: this.staff,
+        rootSectionIdFor: sectionId => this.rootSectionIdFor(sectionId),
+      });
+      if (defaults.subsectionId) {
+        defaults.subsectionId = String(
+          this.bookingSectionsForFilters(defaults.rootSectionId, defaults.subsectionId)[0]?.id
+          || defaults.subsectionId
+        );
+      }
+      return defaults;
+    },
+
+    applyTableFilterDefaultsToNewRow(row) {
+      if (!row || row.appointmentId) return null;
+      const defaults = this.activeTableFilterDefaults();
+      const applied = applyFilterDefaultsToNewTableRow(row, defaults, {
+        createEmptyServiceLine: () => this.createEmptyAppointmentRow().services[0],
+      });
+      if (applied && row._rowId) {
+        if (!this._tableRowAutoDefaults) this._tableRowAutoDefaults = new Map();
+        const existing = this._tableRowAutoDefaults.get(row._rowId) || {};
+        this._tableRowAutoDefaults.set(row._rowId, { ...existing, ...applied });
+      }
+      return applied;
+    },
+
+    revertTableRowAutoDefaults(row) {
+      const rowId = row?._rowId;
+      if (!rowId || !this._tableRowAutoDefaults) return false;
+      const applied = this._tableRowAutoDefaults.get(rowId);
+      if (!applied) return false;
+      const reverted = revertAutoAppliedTableRowDefaults(row, applied);
+      this._tableRowAutoDefaults.delete(rowId);
+      return reverted;
+    },
+
+    clearTableRowAutoDefaults(row) {
+      const rowId = row?._rowId;
+      if (rowId && this._tableRowAutoDefaults) {
+        this._tableRowAutoDefaults.delete(rowId);
+      }
+    },
+
+    async retryFailedRowSave(row) {
+      if (!row) return false;
+      this.saveRetryCount = 0;
+      this.pinTableRowInFilters(row);
+      return await this.persistDirectAppointment(row, true);
+    },
+
     onPatientNameFocus(row) {
       // ذخیرهٔ خودکار در حین تایپ به ردیف جدید شناسهٔ نوبت می‌دهد؛ بدون این
       // خط، فیلد نام وسط تایپ به متن ثابت تبدیل می‌شد و لیست جست‌وجو بسته می‌شد.
@@ -4958,6 +5120,18 @@ export default {
         row.patientOutstandingDebt = 0;
         row.walletBalance = 0;
         row.customerLevel = 'silver';
+        if (!row.appointmentId) {
+          this.revertTableRowAutoDefaults(row);
+          if (!this.rowHasAppointment(row)) {
+            this.clearRowSaveFailed(row);
+            this.unpinTableRowFromFilters(row);
+          }
+        }
+      } else {
+        this.pinTableRowInFilters(row);
+        if (!row.appointmentId) {
+          this.applyTableFilterDefaultsToNewRow(row);
+        }
       }
       this.autoSetAppointmentStatus(row);
       this.searchTablePatients(row);
@@ -5024,6 +5198,9 @@ export default {
 
     onTablePhoneInput(row) {
       if (!row) return;
+      if (String(row.phone || '').trim()) {
+        this.pinTableRowInFilters(row);
+      }
       this.autoSetAppointmentStatus(row);
       this.searchTablePatientsByPhone(row);
     },
@@ -5075,6 +5252,10 @@ export default {
     async selectTablePhonePatient(row, patient) {
       this.tablePhoneSearchRequest += 1;
       clearTimeout(this.tablePhoneSearchTimer);
+      this.pinTableRowInFilters(row);
+      if (!row?.appointmentId) {
+        this.applyTableFilterDefaultsToNewRow(row);
+      }
       this.applyPatientToAppointment(row, patient);
       this.tablePhoneSearchRowId = null;
       this.tablePhoneSearchResults = [];
@@ -5163,6 +5344,10 @@ export default {
     async selectTablePatient(row, patient) {
       this.tablePatientSearchRequest += 1;
       clearTimeout(this.tablePatientSearchTimer);
+      this.pinTableRowInFilters(row);
+      if (!row?.appointmentId) {
+        this.applyTableFilterDefaultsToNewRow(row);
+      }
       this.applyPatientToAppointment(row, patient);
       this.tablePatientSearchRowId = null;
       this.tablePatientSearchResults = [];
@@ -5813,6 +5998,10 @@ export default {
         draft.services[0].rootSectionId = rootSectionId;
       } else if (selectedRootSectionId) {
         draft.serviceTypes = [selectedRootSectionId];
+        if (!Array.isArray(draft.services) || !draft.services.length) {
+          draft.services = [this.createEmptyAppointmentRow().services[0]];
+        }
+        draft.services[0].rootSectionId = selectedRootSectionId;
       }
 
       const [resourceType, resourceId] = String(this.bookingResourceFilter || '').split(':');
@@ -6320,6 +6509,7 @@ export default {
       this.$nextTick(() => { this.endAutosaveSuspend(); });
 
       if (!String(row.fileNumber || '').trim()) return;
+      this.pinTableRowInFilters(row);
       const timer = setTimeout(() => {
         tableFileNumberLookupTimers.delete(row);
         this.fillPatientByFileNumber(row, false, false);
@@ -6468,6 +6658,10 @@ export default {
           if (!isTimelineDraft) await this.persistDirectAppointment(row);
           return;
         }
+        if (!isTimelineDraft) {
+          this.pinTableRowInFilters(row);
+          if (!row.appointmentId) this.applyTableFilterDefaultsToNewRow(row);
+        }
         this.applyPatientToAppointment(row, patient);
         if (!isTimelineDraft) await this.persistDirectAppointment(row);
 
@@ -6509,7 +6703,11 @@ export default {
           return;
         }
 
-        if (!isTimelineDraft) this.beginAutosaveSuspend();
+        if (!isTimelineDraft) {
+          this.beginAutosaveSuspend();
+          this.pinTableRowInFilters(row);
+          if (!row.appointmentId) this.applyTableFilterDefaultsToNewRow(row);
+        }
         this.applyPatientToAppointment(row, patient);
         if (!isTimelineDraft) {
           await this.$nextTick();
@@ -8026,6 +8224,7 @@ export default {
       const cachedDays = this.monthDaysCache[targetMonth];
       if (!force && this.isMonthDaysCacheUsable(cachedDays)) {
         this.isFetching = true;
+        this.resetTableFilterVisibilityTracking();
         this.days = cachedDays;
         this.generateClinicScheduleForCurrentMonth();
         this.monthDaysCache[targetMonth] = this.days;
@@ -8058,6 +8257,7 @@ export default {
 
         const month = targetMonth;
         this.hiddenScheduleDayNumbers = [];
+        this.resetTableFilterVisibilityTracking();
 
         this.days = [];
 
@@ -8674,11 +8874,14 @@ export default {
     /** ردیف رد‌شده: نوبت تازه حذف و جابه‌جایی به ساعت قبلی برمی‌گردد. */
     discardOccupiedSlotRow(day, row) {
       if (!day) return;
+      this.clearRowSaveFailed(row);
+      this.clearTableRowAutoDefaults(row);
       if (row.appointmentId && row._persistedTime) {
         row.time = row._persistedTime;
         this.sortDayRowsByTime(day);
         return;
       }
+      this.unpinTableRowFromFilters(row);
       const index = day.rows.indexOf(row);
       if (index >= 0) day.rows.splice(index, 1);
     },
@@ -9093,12 +9296,14 @@ this.calculateFinalAmount(row)
                   return;
                 }
                 failedRowFingerprints.set(payloadRows[index], payloadFingerprints[index]);
+                this.markRowSaveFailed(payloadRows[index]);
                 firstError ||= result.reason;
                 return;
               }
               const appointment = result.value.data?.appointment;
               if (!appointment?.id) {
                 failedRowFingerprints.set(payloadRows[index], payloadFingerprints[index]);
+                this.markRowSaveFailed(payloadRows[index]);
                 firstError ||= new Error('Missing appointment confirmation');
                 return;
               }
@@ -9106,6 +9311,8 @@ this.calculateFinalAmount(row)
               // version, or a retry could create the same booking again.
               const row = payloadRows[index];
               const wasNewAppointment = !row.appointmentId;
+              this.clearRowSaveFailed(row);
+              this.clearTableRowAutoDefaults(row);
               row.appointmentId = appointment.id;
               // A realtime event may have reached this tab before the POST
               // response. Keep the edited row and remove any second card for
@@ -9156,6 +9363,7 @@ this.calculateFinalAmount(row)
               versionConflicts.forEach(item => {
                 if (!recoveredRows.has(item.row)) {
                   failedRowFingerprints.set(item.row, item.fingerprint);
+                  this.markRowSaveFailed(item.row);
                 }
               });
               if (recoveredRows.size > 0) {
@@ -10841,7 +11049,9 @@ this.calculateFinalAmount(row)
 
     addRow(day) {
       if (!this.canCreateBookingOnDay(day)) return;
-      day.rows.push(this.createEmptyAppointmentRow());
+      const newRow = this.createEmptyAppointmentRow();
+      day.rows.push(newRow);
+      this.pinTableRowInFilters(newRow);
     },
 
     nextTimeForInsertedRow(row) {
@@ -10866,6 +11076,7 @@ this.calculateFinalAmount(row)
       const newRow = this.createEmptyAppointmentRow();
       newRow.time = this.nextTimeForInsertedRow(row);
       day.rows.splice(index >= 0 ? index + 1 : day.rows.length, 0, newRow);
+      this.pinTableRowInFilters(newRow);
       this.$nextTick(() => {
         const element = document.getElementById(`row-${newRow._rowId}`);
         element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -11342,20 +11553,22 @@ this.calculateFinalAmount(row)
     },
 
     toggleDay(day) {
-      day.collapsed = !day.collapsed;
+      this.runWithAutosaveSuspended(() => {
+        day.collapsed = !day.collapsed;
+      });
       this.syncAllDaysCollapsedState();
     },
 
     expandMatchingFilteredDays() {
       if (this.appointmentView !== 'table' || !this.hasActiveTableFilters) return;
-      let opened = false;
-      this.days.forEach(day => {
-        if (day.collapsed && this.getFilteredRows(day).length) {
+      const daysToExpand = this.days.filter(day => day.collapsed && this.getFilteredRows(day).length);
+      if (!daysToExpand.length) return;
+      this.runWithAutosaveSuspended(() => {
+        daysToExpand.forEach(day => {
           day.collapsed = false;
-          opened = true;
-        }
+        });
       });
-      if (opened) this.syncAllDaysCollapsedState();
+      this.syncAllDaysCollapsedState();
     },
 
     toggleAllDays() {
@@ -11363,9 +11576,11 @@ this.calculateFinalAmount(row)
       this.allCollapsed =
         !this.allCollapsed;
 
-      this.days.forEach(d => {
-        d.collapsed =
-          this.allCollapsed;
+      this.runWithAutosaveSuspended(() => {
+        this.days.forEach(d => {
+          d.collapsed =
+            this.allCollapsed;
+        });
       });
 
     },
@@ -12913,6 +13128,9 @@ this.calculateFinalAmount(row)
           return;
         }
       }
+      this.clearRowSaveFailed(row);
+      this.unpinTableRowFromFilters(row);
+      this.clearTableRowAutoDefaults(row);
       if (preserveTimeSlot && row.time) {
         const otherEmptySlot = day.rows.some((item, itemIndex) =>
           itemIndex !== index && item.time === row.time && this.isEmptyAppointmentRow(item)
@@ -13137,9 +13355,10 @@ this.calculateFinalAmount(row)
       if (this.isEmptyAppointmentRow(row)) return false;
       const services = row.services || [];
       if (this.bookingRootSectionFilter) {
-        const rootOk = services.some(service => {
-          const sectionId = service.sectionId || service.section_id || this.sectionIdForService(service.name, row);
-          return String(this.rootSectionIdFor(sectionId) || sectionId || '') === String(this.bookingRootSectionFilter);
+        const rootOk = rowMatchesRootSectionFilter(row, this.bookingRootSectionFilter, {
+          normalizeServiceSectionIds: values => this.normalizeServiceSectionIds(values),
+          rootSectionIdFor: sectionId => this.rootSectionIdFor(sectionId),
+          sectionIdForService: (name, itemRow) => this.sectionIdForService(name, itemRow),
         });
         if (!rootOk) return false;
       }
@@ -13200,6 +13419,9 @@ this.calculateFinalAmount(row)
 
     rowMatchesActiveTableFilters(day, row, options = {}) {
       const forSearch = Boolean(options.forSearch);
+      if (!forSearch && this.shouldKeepRowVisibleInActiveFilters(row, options)) {
+        return true;
+      }
       const statusOk =
         !this.selectedStatuses.length ||
         this.selectedStatuses.includes(row.status);
@@ -13225,11 +13447,15 @@ this.calculateFinalAmount(row)
       const afterPhotoOk = !this.selectedAfterPhotoStates.length || this.selectedAfterPhotoStates.includes(this.photoStatusState(row, 'after'));
 
       const sectionOk = !this.selectedServiceSections.length ||
-        this.normalizeServiceSectionIds(row.serviceTypes).some(sectionId =>
-          this.selectedServiceSections.map(String).includes(String(sectionId))
+        this.selectedServiceSections.some(selected =>
+          rowMatchesRootSectionFilter(row, selected, {
+            normalizeServiceSectionIds: values => this.normalizeServiceSectionIds(values),
+            rootSectionIdFor: sectionId => this.rootSectionIdFor(sectionId),
+            sectionIdForService: (name, itemRow) => this.sectionIdForService(name, itemRow),
+          })
         ) ||
         (row.services || []).some(service => {
-          const sectionId = service.sectionId || this.sectionIdForService(service.name, row);
+          const sectionId = service.sectionId || service.section_id || this.sectionIdForService(service.name, row);
           return this.selectedServiceSections.some(selected =>
             this.serviceSectionScopeIds([selected]).includes(String(sectionId))
           );
@@ -13254,9 +13480,10 @@ this.calculateFinalAmount(row)
       const debtorOk = !this.amountFilterDebtorsOnly || this.isDebtor(row);
       const hasAppointment = !this.isEmptyAppointmentRow(row);
       const keepEmptyBookingSlot = !forSearch && !hasAppointment;
-      const bookingRootSectionOk = !this.bookingRootSectionFilter || keepEmptyBookingSlot || services.some(service => {
-        const sectionId = service.sectionId || service.section_id || this.sectionIdForService(service.name, row);
-        return String(this.rootSectionIdFor(sectionId) || sectionId || '') === String(this.bookingRootSectionFilter);
+      const bookingRootSectionOk = !this.bookingRootSectionFilter || keepEmptyBookingSlot || rowMatchesRootSectionFilter(row, this.bookingRootSectionFilter, {
+        normalizeServiceSectionIds: values => this.normalizeServiceSectionIds(values),
+        rootSectionIdFor: sectionId => this.rootSectionIdFor(sectionId),
+        sectionIdForService: (name, itemRow) => this.sectionIdForService(name, itemRow),
       });
       const bookingBranchIds = this.bookingServiceFilter ? new Set(this.serviceBranchIds(this.bookingServiceFilter).map(String)) : null;
       const bookingServiceOk = !bookingBranchIds || keepEmptyBookingSlot || services.some(service => {
@@ -13304,15 +13531,10 @@ this.calculateFinalAmount(row)
         return this.rowMatchesActiveTableFilters(day, row);
       });
 
-      rows = rows
+      return rows
         .map((row, index) => ({ row, index }))
         .sort(this.compareAppointmentRowsByTime)
         .map(item => item.row);
-
-      return rows.map((r, i) => {
-        r._visibleIndex = i;
-        return r;
-      });
     },
 
     statusColor(status) {
@@ -13868,6 +14090,7 @@ smsColor(val) {
     },
 
     tableFilterSignature() {
+      this.prunePinnedFilterRows();
       this.$nextTick(() => {
         this.expandMatchingFilteredDays();
         if (this.appliedSearchQuery.trim()) this.searchTable();
@@ -15323,6 +15546,30 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
 }
 .problematic-customer-row > td {
   background-color: #fff7f7;
+}
+.save-failed-row {
+  box-shadow: inset -4px 0 0 #d97706;
+}
+.save-failed-row > td {
+  background-color: #fffbeb !important;
+}
+.row-save-retry-btn {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  background: #fef3c7;
+  color: #92400e;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.4;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.row-save-retry-btn:hover {
+  background: #f59e0b;
+  color: #fff;
 }
 .insert-appointment-row-btn{width:26px;height:26px;display:inline-grid;place-items:center;vertical-align:middle;margin-left:5px;padding:0;border:1px solid #93c5fd;border-radius:8px;background:#eff6ff;color:#2563eb;font-family:inherit;font-size:18px;font-weight:900;line-height:1;cursor:pointer;transition:.16s ease}.insert-appointment-row-btn:hover{background:#2563eb;color:#fff;border-color:#2563eb;transform:scale(1.04)}
 .debtor-row,.creditor-row{box-shadow:inset -4px 0 0 #dc2626}.debtor-row>td,.creditor-row>td{background-color:#fff7f7}.debtor-row .appointment-patient-name input,.creditor-row .appointment-patient-name input{color:#b91c1c!important;background:#fee2e2!important;border:1px solid #fca5a5!important;font-weight:900}.debtor-warning-icon,.creditor-warning-icon{width:20px;height:20px;flex:0 0 20px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dc2626;color:#fff;font-size:12px;font-weight:1000;line-height:1;box-shadow:0 2px 7px rgba(220,38,38,.35);cursor:help;animation:debtorPulse 1.8s ease-in-out infinite}.creditor-warning-icon{font-size:10px}.debtor-balance-input,.creditor-balance-input{color:#b91c1c!important;background:#fee2e2!important;border:1px solid #fca5a5!important;font-weight:1000!important}@keyframes debtorPulse{0%,100%{box-shadow:0 0 0 0 rgba(220,38,38,.25)}50%{box-shadow:0 0 0 5px rgba(220,38,38,0)}}
