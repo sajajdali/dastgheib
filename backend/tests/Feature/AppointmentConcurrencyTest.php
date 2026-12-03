@@ -8,6 +8,7 @@ use App\Models\AppointmentFinancialTransaction;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Schema;
 use Spatie\Permission\Models\Permission;
@@ -655,6 +656,77 @@ class AppointmentConcurrencyTest extends TestCase
             'file_number' => '7',
             'time' => '09:00',
         ]);
+    }
+
+    public function test_save_row_returns_live_patient_file_complete_flag_on_arrival(): void
+    {
+        $this->actingAs($this->user());
+
+        DB::table('app_settings')->insert([
+            ['key' => 'patient_required_fields', 'value' => json_encode(['first_name' => true, 'last_name' => true, 'phone' => true]), 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        DB::table('patients')->insert([
+            [
+                'first_name' => 'نیلوفر',
+                'last_name' => 'مرادی',
+                'phone' => '09123331111',
+                'file_number' => '801',
+                'wallet_balance' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'first_name' => 'آرش',
+                'last_name' => '',
+                'phone' => '09123332222',
+                'file_number' => '802',
+                'wallet_balance' => 0,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        // 1) Existing complete patient -> patient_file_complete = true
+        $complete = $this->postJson('/api/appointments/row', [
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 0,
+            'lastname' => 'نیلوفر مرادی',
+            'phone' => '09123331111',
+            'file_number' => '801',
+            'status' => 'آمد',
+            'time' => '10:00',
+            'services' => [],
+        ]);
+        $complete->assertOk()->assertJsonPath('appointment.patient_file_complete', true);
+
+        // 2) Existing patient missing required last_name -> patient_file_complete = false
+        $incomplete = $this->postJson('/api/appointments/row', [
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 1,
+            'lastname' => 'آرش',
+            'phone' => '09123332222',
+            'file_number' => '802',
+            'status' => 'آمد',
+            'time' => '10:30',
+            'services' => [],
+        ]);
+        $incomplete->assertOk()->assertJsonPath('appointment.patient_file_complete', false);
+
+        // 3) Walk-in without any patient file -> patient_file_complete = false
+        $missingFile = $this->postJson('/api/appointments/row', [
+            'month' => '1405-06',
+            'day_num' => 22,
+            'sort_order' => 2,
+            'lastname' => 'مراجع تازه',
+            'phone' => '09123339999',
+            'status' => 'آمد',
+            'time' => '11:00',
+            'services' => [],
+        ]);
+        $missingFile->assertOk()->assertJsonPath('appointment.patient_file_complete', false);
     }
 
     private function user(): User

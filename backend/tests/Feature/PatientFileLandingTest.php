@@ -9,6 +9,7 @@ use App\Models\AppSetting;
 use App\Models\Appointment;
 use App\Models\Patient;
 use App\Models\PatientFileInvitation;
+use App\Services\PatientFileService;
 use App\Services\ShsmsService;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\Request;
@@ -467,5 +468,100 @@ class PatientFileLandingTest extends TestCase
             $this->assertArrayHasKey('phone', $e->errors());
         }
         $this->assertSame(1, Patient::count());
+    }
+
+    public function test_patient_file_completeness_follows_live_clinic_settings_and_gates_arrived_prompt(): void
+    {
+        $service = app(PatientFileService::class);
+
+        $completePatient = Patient::create([
+            'first_name' => 'زهرا',
+            'last_name' => 'کریمی',
+            'phone' => '09121110001',
+            'file_number' => '501',
+            'gender' => 'زن',
+            'national_id' => '0011223344',
+        ]);
+
+        $incompletePatient = Patient::create([
+            'first_name' => 'پویا',
+            'last_name' => 'حسینی',
+            'phone' => '09121110002',
+            'file_number' => '502',
+            'gender' => 'مرد',
+            'national_id' => null,
+        ]);
+
+        $noFileNumberPatient = Patient::create([
+            'first_name' => 'بی‌شماره',
+            'last_name' => 'تست',
+            'phone' => '09121110003',
+            'file_number' => null,
+            'gender' => 'مرد',
+            'national_id' => '0099887766',
+        ]);
+
+        $deletedPatient = Patient::create([
+            'first_name' => 'حذف',
+            'last_name' => 'شده',
+            'phone' => '09121110004',
+            'file_number' => '504',
+            'national_id' => '0044556677',
+        ]);
+        $deletedPatient->delete();
+
+        $apptCompleteByFile = Appointment::create(['file_number' => '501', 'phone' => '09121110001', 'lastname' => 'زهرا کریمی', 'status' => 'آمد']);
+        $apptCompleteByPersianPhone = Appointment::create(['file_number' => null, 'phone' => '۰۹۱۲۱۱۱۰۰۰۱', 'lastname' => 'زهرا کریمی', 'status' => 'آمد']);
+        $apptMissingRequired = Appointment::create(['file_number' => '502', 'phone' => '09121110002', 'lastname' => 'پویا حسینی', 'status' => 'آمد']);
+        $apptNoFileNumber = Appointment::create(['file_number' => null, 'phone' => '09121110003', 'lastname' => 'بی‌شماره تست', 'status' => 'آمد']);
+        $apptDeletedPatient = Appointment::create(['file_number' => '504', 'phone' => '09121110004', 'lastname' => 'حذف شده', 'status' => 'آمد']);
+        $apptNoPatient = Appointment::create(['file_number' => null, 'phone' => '09129990099', 'lastname' => 'مراجع جدید', 'status' => 'آمد']);
+
+        // 1) No required fields configured: any existing patient with file_number is complete; missing/deleted/no-file-number are incomplete.
+        $all = [$apptCompleteByFile, $apptCompleteByPersianPhone, $apptMissingRequired, $apptNoFileNumber, $apptDeletedPatient, $apptNoPatient];
+        $service->decorateAppointmentsCompleteness($all);
+
+        $this->assertTrue($apptCompleteByFile->patient_file_complete);
+        $this->assertTrue($apptCompleteByPersianPhone->patient_file_complete);
+        $this->assertTrue($apptMissingRequired->patient_file_complete);
+        $this->assertFalse($apptNoFileNumber->patient_file_complete);
+        $this->assertFalse($apptDeletedPatient->patient_file_complete);
+        $this->assertFalse($apptNoPatient->patient_file_complete);
+
+        // 2) Enable national_id (toggleable) + mark national_id and disabled address as required:
+        //    national_id is enforced, disabled toggleable address is ignored.
+        AppSetting::updateOrCreate(['key' => 'profile_fields'], [
+            'value' => json_encode(['national_id' => true, 'address' => false]),
+        ]);
+        AppSetting::updateOrCreate(['key' => 'patient_required_fields'], [
+            'value' => json_encode(['first_name' => true, 'last_name' => true, 'phone' => true, 'national_id' => true, 'address' => true]),
+        ]);
+
+        $service->decorateAppointmentsCompleteness($all);
+
+        $this->assertTrue($apptCompleteByFile->patient_file_complete);
+        $this->assertTrue($apptCompleteByPersianPhone->patient_file_complete);
+        $this->assertFalse($apptMissingRequired->patient_file_complete);
+        $this->assertSame(['national_id'], $service->missingRequiredFields($incompletePatient));
+        $this->assertSame([], $service->missingRequiredFields($completePatient));
+        $this->assertFalse($apptNoPatient->patient_file_complete);
+
+        // 3) Once patient completes the missing national_id via the landing form, completeness flips to true.
+        PatientFileInvitation::create([
+            'token' => 'FILL0502',
+            'appointment_id' => $apptMissingRequired->id,
+            'expires_at' => now()->addDays(10),
+        ]);
+        app(PatientFileLandingController::class)->submit(Request::create('/api/public/patient-file/FILL0502', 'POST', [
+            'first_name' => 'پویا',
+            'last_name' => 'حسینی',
+            'phone' => '09121110002',
+            'gender' => 'مرد',
+            'national_id' => '0055667788',
+        ]), 'FILL0502');
+
+        $refreshed = $apptMissingRequired->fresh();
+        $service->decorateAppointmentsCompleteness([$refreshed]);
+        $this->assertTrue($refreshed->patient_file_complete);
     }
 }

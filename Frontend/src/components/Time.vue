@@ -4529,6 +4529,7 @@ export default {
         lastEditedBy: item.last_edited_by || '', lastEditedAt: item.last_edited_at || '',
         patientId: item.patient_id || null, lastname: item.lastname || '', gender: item.gender || '',
         phone: item.phone || '', fileNumber: item.file_number || '', time: item.time || '',
+        patientFileComplete: Boolean(item.patient_file_complete),
         durationMinutes: Number(item.duration_minutes || 0),
         status: this.emptyScheduleCellValue(item.status), arrivedAt: item.arrived_at || '',
         waitMinutes: item.wait_minutes == null ? null : Number(item.wait_minutes), doctor: item.doctor || '',
@@ -4717,7 +4718,7 @@ export default {
     scheduleFingerprint(days = this.days) {
       const transient = new Set([
         'id', 'collapsed', 'dateLabel', 'holidayTitle', 'isHoliday',
-        'patientId', 'profileThumbnailUrl', 'profilePhotoUrl', 'hasPatientFile',
+        'patientId', 'profileThumbnailUrl', 'profilePhotoUrl', 'hasPatientFile', 'patientFileComplete',
         'doctorCommissionEnabled', 'staffCommissionEnabled', 'referralRewardEnabled',
         'walletBalance', 'originalDebt', 'patientOutstandingDebt', 'customerLevel',
         'noteMessageCount', 'doctorNoteUnread', 'timelineDoctors', 'timelineConsultant'
@@ -4812,7 +4813,7 @@ export default {
     appointmentRowStateFingerprint(day, row, _rowIndex = 0) {
       const transient = new Set([
         'appointmentId', 'lockVersion', 'patientId', 'profileThumbnailUrl',
-        'profilePhotoUrl', 'hasPatientFile', 'walletBalance', 'originalDebt',
+        'profilePhotoUrl', 'hasPatientFile', 'patientFileComplete', 'walletBalance', 'originalDebt',
         'patientOutstandingDebt', 'customerLevel', 'noteMessageCount',
         'doctorCommissionEnabled', 'staffCommissionEnabled', 'referralRewardEnabled',
         'referrerCommission', 'referralCommissionSnapshot',
@@ -5116,6 +5117,7 @@ export default {
         row.profileThumbnailUrl = '';
         row.profilePhotoUrl = '';
         row.hasPatientFile = false;
+        row.patientFileComplete = false;
         row.patientId = null;
         row.patientOutstandingDebt = 0;
         row.walletBalance = 0;
@@ -7167,12 +7169,27 @@ export default {
       }, 2100);
     },
 
-    async promptPatientFileLandingSms(row) {
-      if (!row?.appointmentId) return;
-      if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
+    findLiveAppointmentRow(row) {
+      if (!row) return null;
+      for (const day of this.days || []) {
+        const match = (day.rows || []).find(item =>
+          item === row
+          || (row.appointmentId && Number(item.appointmentId) === Number(row.appointmentId))
+          || (row._rowId && item._rowId === row._rowId)
+        );
+        if (match) return match;
+      }
+      return row;
+    },
 
-      const patientName = String(row.lastname || "").trim();
-      const phone = this.normalizePhoneDigits(row.phone);
+    async promptPatientFileLandingSms(row) {
+      const targetRow = this.findLiveAppointmentRow(row) || row;
+      if (!targetRow?.appointmentId) return;
+      if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
+      if (targetRow.patientFileComplete) return;
+
+      const patientName = String(targetRow.lastname || "").trim();
+      const phone = this.normalizePhoneDigits(targetRow.phone);
       const description = phone
         ? `آیا مایلید لینک تکمیل پرونده برای ${patientName || "مراجعه‌کننده"} به شماره ${phone} پیامک شود؟`
         : `شماره موبایل برای ${patientName || "این مراجعه‌کننده"} ثبت نشده است. آیا می‌خواهید ارسال لینک تکمیل پرونده را بررسی کنید؟`;
@@ -7228,7 +7245,7 @@ export default {
             try {
               if (!cachedLink) {
                 const { data } = await axios.post("/api/patient-file-landing/link", {
-                  appointment_id: row.appointmentId
+                  appointment_id: targetRow.appointmentId
                 });
                 cachedLink = String(data?.link || "").trim();
               }
@@ -7267,7 +7284,7 @@ export default {
 
       try {
         await axios.post("/api/sms/patient-file-landing", {
-          appointment_id: row.appointmentId,
+          appointment_id: targetRow.appointmentId,
           patient_phone: phone,
           patient_name: patientName
         });
@@ -8334,6 +8351,7 @@ export default {
             profileThumbnailUrl: this.patientPhotoUrl(item),
             profilePhotoUrl: this.patientOriginalPhotoUrl(item),
             hasPatientFile: !!item.has_patient_file,
+            patientFileComplete: !!item.patient_file_complete,
             time: item.time || "",
             _persistedTime: item.time || "",
             durationMinutes: Number(item.duration_minutes || 0),
@@ -9321,6 +9339,9 @@ this.calculateFinalAmount(row)
                 day.rows = day.rows.filter(item => item === row || Number(item.appointmentId) !== Number(appointment.id));
               });
               row.lockVersion = Math.max(1, Number(appointment.lock_version || 1));
+              if (typeof appointment.patient_file_complete === 'boolean') {
+                row.patientFileComplete = appointment.patient_file_complete;
+              }
               row._persistedTime = appointment.time || '';
               row.registeredBy = appointment.registered_by || row.registeredBy || '';
               row.registeredAt = appointment.registered_at || row.registeredAt || appointment.created_at || '';
@@ -9741,6 +9762,7 @@ this.calculateFinalAmount(row)
         profileThumbnailUrl: "",
         profilePhotoUrl: "",
         hasPatientFile: false,
+        patientFileComplete: false,
         customerLevel: "silver",
         time: "",
         durationMinutes: 0,
@@ -12052,6 +12074,7 @@ this.calculateFinalAmount(row)
         beforePhotoTakenAt: item.before_photo_taken_at || '',
         afterPhotoTakenAt: item.after_photo_taken_at || '',
         hasPatientFile: !!item.has_patient_file,
+        patientFileComplete: !!item.patient_file_complete,
         customerLevel: this.normalizeCustomerLevel(item.customer_level),
         serviceTypes: this.normalizeServiceSectionIds(item.service_types),
         services,

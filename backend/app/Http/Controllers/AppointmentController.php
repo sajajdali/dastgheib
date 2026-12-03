@@ -30,6 +30,7 @@ use App\Models\AppSetting;
 use Illuminate\Support\Facades\DB;
 use App\Services\CustomerLevelService;
 use App\Services\CustomerTypeResolver;
+use App\Services\PatientFileService;
 use App\Services\ShsmsService;
 use App\Services\AppointmentAutomaticSmsService;
 use App\Services\FinancialCheckoutBalanceService;
@@ -101,10 +102,18 @@ class AppointmentController extends Controller
                 $appointment->setAttribute('profile_thumbnail_url', null)
                     ->setAttribute('profile_photo_url', null)
                     ->setAttribute('has_patient_file', false)
+                    ->setAttribute('patient_file_complete', false)
             );
 
             return response()->json($this->withScheduleReferrerCommission($appointments));
         }
+
+        $patientFiles = app(PatientFileService::class);
+        $requiredFieldKeys = $patientFiles->requiredActiveFieldKeys();
+        $patientColumns = array_values(array_unique(array_merge(
+            ['id', 'file_number', 'phone', 'customer_level', 'profile_photo_path', 'profile_thumbnail_path'],
+            $requiredFieldKeys
+        )));
 
         $patients = $levels->decorate(Patient::query()
             ->where(function ($query) use ($fileNumbers, $phones) {
@@ -116,11 +125,11 @@ class AppointmentController extends Controller
                     $query->{$method}('phone', $phones);
                 }
             })
-            ->get(['id', 'file_number', 'phone', 'customer_level', 'profile_photo_path', 'profile_thumbnail_path']));
+            ->get($patientColumns));
 
         $byFileNumber = $patients->filter->file_number->keyBy('file_number');
         $byPhone = $patients->filter->phone->keyBy('phone');
-        $appointments->each(function (Appointment $appointment) use ($byFileNumber, $byPhone) {
+        $appointments->each(function (Appointment $appointment) use ($byFileNumber, $byPhone, $patientFiles, $requiredFieldKeys) {
             $patient = $byFileNumber->get($appointment->file_number)
                 ?? $byPhone->get($appointment->phone);
             $appointment->setAttribute('profile_thumbnail_url', $patient?->profile_thumbnail_url);
@@ -128,6 +137,7 @@ class AppointmentController extends Controller
             $appointment->setAttribute('avatar_url', $patient?->avatar_url);
             $appointment->setAttribute('customer_level', $patient?->customer_level ?? 'silver');
             $appointment->setAttribute('has_patient_file', (bool) $patient);
+            $appointment->setAttribute('patient_file_complete', $patientFiles->isPatientFileComplete($patient, $requiredFieldKeys));
             $appointment->setAttribute('patient_id', $patient?->id);
             $appointment->setAttribute('wallet_balance', $patient?->wallet_balance ?? 0);
             $appointment->setAttribute('patient_outstanding_debt', $patient?->outstanding_debt ?? 0);
@@ -847,6 +857,7 @@ class AppointmentController extends Controller
 
         $saved = $this->withPatientHistoryRegistrationMeta($saved);
         app(AppointmentAutomaticSmsService::class)->decorateAppointments(collect($saved));
+        app(PatientFileService::class)->decorateAppointmentsCompleteness($saved);
         $this->withScheduleReferrerCommission($saved);
 
         return response()->json(['message' => 'نوبت‌های تغییرکرده ثبت شدند.', 'appointments' => $this->hideAppointmentPhones(collect($saved), $request)->values()]);
@@ -1902,6 +1913,7 @@ class AppointmentController extends Controller
     {
         AppointmentPastAccess::assertCanViewAppointment($request->user(), $appointment);
         app(AppointmentAutomaticSmsService::class)->decorateAppointments(collect([$appointment]));
+        app(PatientFileService::class)->decorateAppointmentsCompleteness([$appointment]);
         $items = $this->withPatientHistoryRegistrationMeta(collect([$appointment]));
         $this->withScheduleReferrerCommission($items);
 
@@ -1963,6 +1975,7 @@ class AppointmentController extends Controller
 
         $this->broadcastAppointmentChange($appointment, 'created');
         app(AppointmentAutomaticSmsService::class)->decorateAppointments(collect([$appointment]));
+        app(PatientFileService::class)->decorateAppointmentsCompleteness([$appointment]);
 
         return response()->json(['appointment' => $this->hideAppointmentPhones(collect([$appointment]), $request)->first()], 201);
     }

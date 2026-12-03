@@ -3,10 +3,13 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use App\Models\Appointment;
 use App\Models\Patient;
+use App\Models\PatientFileInvitation;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 class PatientFileService
@@ -36,6 +39,10 @@ class PatientFileService
 
     public function profileFields(): array
     {
+        if (! Schema::hasTable('app_settings')) {
+            return self::TOGGLEABLE_PROFILE_FIELDS;
+        }
+
         $raw = AppSetting::getByKey('profile_fields');
         $decoded = $raw;
 
@@ -54,6 +61,10 @@ class PatientFileService
 
     public function requiredFields(): array
     {
+        if (! Schema::hasTable('app_settings')) {
+            return [];
+        }
+
         $raw = AppSetting::getByKey('patient_required_fields', '{}');
         $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
 
@@ -64,6 +75,10 @@ class PatientFileService
 
     public function educationOptions(): array
     {
+        if (! Schema::hasTable('app_settings')) {
+            return self::DEFAULT_EDUCATION_OPTIONS;
+        }
+
         $raw = AppSetting::getByKey('education_options');
         $stored = is_string($raw) ? json_decode($raw, true) : $raw;
 
@@ -136,6 +151,177 @@ class PatientFileService
         }
 
         return $enabled;
+    }
+
+    /**
+     * Active required field keys derived from «تنظیمات داخلی ← پرونده»
+     * (enabled toggleable fields intersected with `patient_required_fields`).
+     *
+     * @return array<int, string>
+     */
+    public function requiredActiveFieldKeys(): array
+    {
+        $required = [];
+        foreach ($this->landingFields() as $field) {
+            if (! empty($field['required'])) {
+                $required[] = $field['key'];
+            }
+        }
+
+        return $required;
+    }
+
+    /**
+     * Missing required fields for a patient file, aligned with `parvande.vue`
+     * (requires an existing file with `file_number` plus every active required field).
+     *
+     * @param  array<int, string>|null  $requiredKeys
+     * @return array<int, string>
+     */
+    public function missingRequiredFields(?Patient $patient, ?array $requiredKeys = null): array
+    {
+        $requiredKeys ??= $this->requiredActiveFieldKeys();
+
+        if (! $patient) {
+            return array_values(array_unique(array_merge(['file_number'], $requiredKeys)));
+        }
+
+        $missing = [];
+        if (trim((string) ($patient->file_number ?? '')) === '') {
+            $missing[] = 'file_number';
+        }
+
+        foreach ($requiredKeys as $key) {
+            $value = $patient->{$key} ?? null;
+            if ($value === null || trim((string) $value) === '') {
+                $missing[] = $key;
+            }
+        }
+
+        return $missing;
+    }
+
+    /**
+     * Whether the patient has an existing پرونده with `file_number` and every
+     * clinic-configured active required field populated.
+     *
+     * @param  array<int, string>|null  $requiredKeys
+     */
+    public function isPatientFileComplete(?Patient $patient, ?array $requiredKeys = null): bool
+    {
+        return $patient !== null && $this->missingRequiredFields($patient, $requiredKeys) === [];
+    }
+
+    /**
+     * Attach live `patient_file_complete` boolean to a batch of appointments
+     * using normalized `file_number`, normalized `phone`, and linked invitations.
+     *
+     * @param  iterable<mixed>  $appointments
+     */
+    public function decorateAppointmentsCompleteness(iterable $appointments): void
+    {
+        $list = collect($appointments)
+            ->filter(fn ($item) => $item instanceof Appointment)
+            ->values();
+
+        if ($list->isEmpty()) {
+            return;
+        }
+
+        if (
+            ! Schema::hasTable('patients')
+            || ! Schema::hasColumn('patients', 'file_number')
+            || ! Schema::hasColumn('patients', 'phone')
+        ) {
+            $list->each(fn (Appointment $appointment) => $appointment->setAttribute('patient_file_complete', false));
+
+            return;
+        }
+
+        $requiredKeys = $this->requiredActiveFieldKeys();
+
+        $fileNumbers = $list
+            ->map(fn (Appointment $appointment) => $this->normalizeDigits($appointment->file_number ?? ''))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $phones = $list
+            ->map(fn (Appointment $appointment) => $this->normalizeDigits($appointment->phone ?? ''))
+            ->filter()
+            ->unique()
+            ->values();
+
+        $byFileNumber = collect();
+        $byPhone = collect();
+
+        if ($fileNumbers->isNotEmpty() || $phones->isNotEmpty()) {
+            $patients = Patient::query()
+                ->where(function ($query) use ($fileNumbers, $phones) {
+                    if ($fileNumbers->isNotEmpty()) {
+                        $placeholders = implode(',', array_fill(0, $fileNumbers->count(), '?'));
+                        $query->whereRaw($this->normalizedDigitColumn('file_number')." IN ({$placeholders})", $fileNumbers->all());
+                    }
+                    if ($phones->isNotEmpty()) {
+                        $placeholders = implode(',', array_fill(0, $phones->count(), '?'));
+                        $method = $fileNumbers->isNotEmpty() ? 'orWhereRaw' : 'whereRaw';
+                        $query->{$method}($this->normalizedDigitColumn('phone')." IN ({$placeholders})", $phones->all());
+                    }
+                })
+                ->get();
+
+            foreach ($patients as $patient) {
+                $normFile = $this->normalizeDigits($patient->file_number ?? '');
+                if ($normFile !== '' && ! $byFileNumber->has($normFile)) {
+                    $byFileNumber->put($normFile, $patient);
+                }
+                $normPhone = $this->normalizeDigits($patient->phone ?? '');
+                if ($normPhone !== '' && ! $byPhone->has($normPhone)) {
+                    $byPhone->put($normPhone, $patient);
+                }
+            }
+        }
+
+        $unresolvedIds = $list
+            ->filter(function (Appointment $appointment) use ($byFileNumber, $byPhone): bool {
+                $normFile = $this->normalizeDigits($appointment->file_number ?? '');
+                $normPhone = $this->normalizeDigits($appointment->phone ?? '');
+                $patient = ($normFile !== '' ? $byFileNumber->get($normFile) : null)
+                    ?? ($normPhone !== '' ? $byPhone->get($normPhone) : null);
+
+                return $patient === null && $appointment->getKey() !== null;
+            })
+            ->pluck('id')
+            ->filter()
+            ->values();
+
+        $byAppointmentId = collect();
+        if ($unresolvedIds->isNotEmpty() && Schema::hasTable('patient_file_invitations')) {
+            $invites = PatientFileInvitation::query()
+                ->whereIn('appointment_id', $unresolvedIds)
+                ->whereNotNull('patient_id')
+                ->with('patient')
+                ->get();
+
+            foreach ($invites as $invite) {
+                if ($invite->patient) {
+                    $byAppointmentId->put((int) $invite->appointment_id, $invite->patient);
+                }
+            }
+        }
+
+        foreach ($list as $appointment) {
+            $normFile = $this->normalizeDigits($appointment->file_number ?? '');
+            $normPhone = $this->normalizeDigits($appointment->phone ?? '');
+            $patient = ($normFile !== '' ? $byFileNumber->get($normFile) : null)
+                ?? ($normPhone !== '' ? $byPhone->get($normPhone) : null)
+                ?? ($appointment->getKey() ? $byAppointmentId->get((int) $appointment->getKey()) : null);
+
+            $appointment->setAttribute(
+                'patient_file_complete',
+                $this->isPatientFileComplete($patient, $requiredKeys)
+            );
+        }
     }
 
     public function normalizeRequestDigits(Request $request): void
