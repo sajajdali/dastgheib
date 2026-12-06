@@ -11431,12 +11431,27 @@ this.calculateFinalAmount(row)
       this._servicePathDropdownAnchor = null;
     },
 
+    /**
+     * backdrop-filter on the overlay creates a fixed containing block, so pin
+     * coords must be relative to that overlay — not the viewport — or the
+     * section dropdown paints outside the dialog.
+     */
+    getServicePathDropdownOrigin() {
+      const panel = this.$refs.servicePopupPanel;
+      const overlay = panel?.closest?.('.service-popup-overlay') || panel;
+      return overlay?.getBoundingClientRect?.() || { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight, width: window.innerWidth, height: window.innerHeight };
+    },
+
     getServicePathDropdownBounds() {
       const panel = this.$refs.servicePopupPanel;
+      const origin = this.getServicePathDropdownOrigin();
       if (!panel) {
         return {
           top: 8,
-          bottom: window.innerHeight - 8,
+          bottom: origin.height - 8,
+          left: 8,
+          right: origin.width - 8,
+          origin,
         };
       }
       const panelRect = panel.getBoundingClientRect();
@@ -11451,8 +11466,11 @@ this.calculateFinalAmount(row)
         ? Math.min(footerRect.top, btnRect ? btnRect.top : footerRect.top) - 8
         : panelRect.bottom - 8;
       return {
-        top: Math.max(panelRect.top + 4, headerBottom + 4),
-        bottom: Math.min(panelRect.bottom - 4, footerCeiling),
+        top: Math.max(panelRect.top + 4, headerBottom + 4) - origin.top,
+        bottom: Math.min(panelRect.bottom - 4, footerCeiling) - origin.top,
+        left: panelRect.left - origin.left + 4,
+        right: panelRect.right - origin.left - 4,
+        origin,
       };
     },
 
@@ -11472,8 +11490,12 @@ this.calculateFinalAmount(row)
       const rect = anchor.getBoundingClientRect();
       const gap = 4;
       const bounds = this.getServicePathDropdownBounds();
-      const spaceBelow = Math.max(0, bounds.bottom - rect.bottom - gap);
-      const spaceAbove = Math.max(0, rect.top - bounds.top - gap);
+      const origin = bounds.origin;
+      const localTop = rect.top - origin.top;
+      const localBottom = rect.bottom - origin.top;
+      const localLeft = rect.left - origin.left;
+      const spaceBelow = Math.max(0, bounds.bottom - localBottom - gap);
+      const spaceAbove = Math.max(0, localTop - bounds.top - gap);
 
       // Empty #noOptions / #noResult is a short strip — pin to natural height so the
       // message does not float at the top of a 180px shell above the field.
@@ -11494,12 +11516,19 @@ this.calculateFinalAmount(row)
       const room = useAbove ? spaceAbove : spaceBelow;
       const clampedHeight = Math.max(0, Math.min(idealMax, room > 0 ? room : idealMax));
 
+      // Keep the list fully inside the dialog horizontally too.
+      const width = Math.min(rect.width, Math.max(80, bounds.right - bounds.left));
+      const left = Math.min(
+        Math.max(bounds.left, localLeft),
+        Math.max(bounds.left, bounds.right - width)
+      );
+
       this.$refs.servicePopupPanel?.classList?.add('is-path-dropdown-open');
 
       dropdown.classList.add('service-path-dropdown-fixed');
       dropdown.style.position = 'fixed';
-      dropdown.style.left = `${Math.round(rect.left)}px`;
-      dropdown.style.width = `${Math.round(rect.width)}px`;
+      dropdown.style.left = `${Math.round(left)}px`;
+      dropdown.style.width = `${Math.round(width)}px`;
       dropdown.style.right = 'auto';
       dropdown.style.setProperty('z-index', '2147483647', 'important');
       dropdown.style.setProperty('max-height', `${Math.round(clampedHeight)}px`, 'important');
@@ -11507,12 +11536,12 @@ this.calculateFinalAmount(row)
       if (useAbove) {
         active.classList.add('multiselect--above');
         // Bottom-align empty strip to the trigger so text sits just above the field.
-        const top = Math.max(bounds.top, rect.top - gap - clampedHeight);
+        const top = Math.max(bounds.top, localTop - gap - clampedHeight);
         dropdown.style.bottom = 'auto';
         dropdown.style.top = `${Math.round(top)}px`;
       } else {
         active.classList.remove('multiselect--above');
-        const top = Math.min(rect.bottom + gap, bounds.bottom - clampedHeight);
+        const top = Math.min(localBottom + gap, bounds.bottom - clampedHeight);
         dropdown.style.bottom = 'auto';
         dropdown.style.top = `${Math.round(Math.max(bounds.top, top))}px`;
       }
@@ -17574,9 +17603,10 @@ td.row-action-col {
 .service-addon-toggle{height:32px;display:flex;align-items:center;gap:4px;padding:0 8px;border:1px solid #c4b5fd;border-radius:7px;background:#f5f3ff;color:#6d28d9;font-family:inherit;font-size:10px;font-weight:900;white-space:nowrap;cursor:pointer}.service-addon-toggle:disabled{opacity:.45;cursor:not-allowed}.service-addon-toggle.active{background:#ede9fe;border-color:#8b5cf6}.service-addon-toggle span{display:grid;place-items:center;min-width:17px;height:17px;border-radius:9px;background:#7c3aed;color:#fff}.service-addons-panel{flex:0 0 100%;width:100%;margin-top:4px;padding:10px;border:1px dashed #c4b5fd;border-radius:11px;background:#faf8ff}.service-addons-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;color:#5b21b6;font-size:11px;font-weight:900}.service-addons-title small{color:#8b5cf6;font-weight:500}.service-addon-row{display:flex;align-items:center;gap:7px;margin-top:6px}.service-addon-multiselect{flex:1;min-width:220px}.addon-cc-input{width:95px!important}.remove-addon-btn{width:29px;height:29px;border:0;border-radius:7px;background:#fee2e2;color:#dc2626;font-size:18px;cursor:pointer}.add-another-addon-btn{margin-top:8px;padding:6px 10px;border:1px solid #ddd6fe;border-radius:7px;background:#fff;color:#6d28d9;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}
 .service-addons-panel{margin-top:7px;direction:rtl;text-align:right}.service-addon-row{direction:rtl}.service-addon-multiselect,.service-addon-multiselect .multiselect__input,.service-addon-multiselect .multiselect__single,.service-addon-multiselect .multiselect__placeholder{text-align:right!important;direction:rtl}.service-addon-multiselect .multiselect__tags{padding-right:9px;padding-left:35px}
 .service-section-select{flex:0 0 145px!important;max-width:145px}
-.service-section-multiselect{flex:0 0 124px;max-width:124px;min-width:124px;direction:rtl;text-align:right;font-size:11px}
+.service-section-multiselect{flex:1 1 auto;width:100%;max-width:100%;min-width:0;direction:rtl;text-align:right;font-size:11px}
+.service-popup .service-section-multiselect{min-width:0!important;max-width:100%}
 .service-section-multiselect .multiselect__tags{height:34px;min-height:34px;padding:7px 9px 0 32px;overflow:hidden;text-align:right;direction:rtl}
-.service-section-multiselect .multiselect__placeholder,.service-section-multiselect .multiselect__single,.service-section-multiselect .multiselect__input{display:block;width:100%;max-width:84px;margin:0;padding:0;overflow:hidden;color:#64748b;font-family:inherit;font-size:10.5px!important;line-height:18px;text-align:right!important;direction:rtl;white-space:nowrap;text-overflow:ellipsis}
+.service-section-multiselect .multiselect__placeholder,.service-section-multiselect .multiselect__single,.service-section-multiselect .multiselect__input{display:block;width:100%;max-width:100%;margin:0;padding:0;overflow:hidden;color:#64748b;font-family:inherit;font-size:10.5px!important;line-height:18px;text-align:right!important;direction:rtl;white-space:nowrap;text-overflow:ellipsis}
 .service-section-multiselect .multiselect__single{color:#334155;font-weight:700}
 .service-section-multiselect .multiselect__select{right:auto;left:1px;width:30px;height:32px}
 .service-section-multiselect .multiselect__content-wrapper{font-family:inherit;font-size:11px;text-align:right;direction:rtl}
@@ -19230,7 +19260,11 @@ td.st-arrived select {
 }
 /* Dynamic service path: section → every nested subsection → service → tags. */
 .service-choice-row{grid-template-columns:minmax(0,1fr)!important}
-.service-path-selectors{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));align-items:start;gap:10px;min-width:0;overflow:visible}
+.service-path-selectors{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(155px,100%),1fr));align-items:start;gap:10px;min-width:0;max-width:100%;overflow:visible}
+.service-popup .service-path-selectors,
+.service-popup .service-choice-row,
+.service-popup .service-main-row,
+.service-popup .service-item{min-width:0;max-width:100%}
 .service-path-selectors:has(.multiselect--active){position:relative;z-index:40}
 .service-choice-row:has(.multiselect--active),
 .service-main-row:has(.multiselect--active){overflow:visible}
@@ -20529,6 +20563,56 @@ html #app.dark .timeline-service-panel {
   border-color: #2c3038 !important;
   color: #e8eaed !important;
   box-shadow: 0 18px 48px rgba(0,0,0,.55) !important;
+}
+html body.dark .service-popup-header,
+html #app.dark .service-popup-header,
+html body.dark .timeline-service-panel .service-popup-header,
+html #app.dark .timeline-service-panel .service-popup-header {
+  background: #1a1c22 !important;
+  border-bottom-color: #2c3038 !important;
+  color: #f1f3f4 !important;
+}
+html body.dark .service-popup .service-path-selectors .multiselect__content-wrapper,
+html #app.dark .service-popup .service-path-selectors .multiselect__content-wrapper,
+html body.dark .service-popup .service-multiselect .multiselect__tags,
+html #app.dark .service-popup .service-multiselect .multiselect__tags,
+html body.dark .service-popup .service-section-multiselect .multiselect__tags,
+html #app.dark .service-popup .service-section-multiselect .multiselect__tags {
+  background: #121417 !important;
+  border-color: #3a3f4a !important;
+  color: #f1f3f4 !important;
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.45) !important;
+}
+html body.dark .service-popup .service-path-selectors .multiselect__option,
+html #app.dark .service-popup .service-path-selectors .multiselect__option,
+html body.dark .service-popup .service-section-multiselect .multiselect__single,
+html body.dark .service-popup .service-section-multiselect .multiselect__placeholder,
+html body.dark .service-popup .service-section-multiselect .multiselect__input,
+html body.dark .service-popup .service-path-selectors .multiselect__single,
+html body.dark .service-popup .service-path-selectors .multiselect__placeholder,
+html body.dark .service-popup .service-path-selectors .multiselect__input,
+html #app.dark .service-popup .service-section-multiselect .multiselect__single,
+html #app.dark .service-popup .service-section-multiselect .multiselect__placeholder,
+html #app.dark .service-popup .service-section-multiselect .multiselect__input,
+html #app.dark .service-popup .service-path-selectors .multiselect__single,
+html #app.dark .service-popup .service-path-selectors .multiselect__placeholder,
+html #app.dark .service-popup .service-path-selectors .multiselect__input {
+  color: #e8eaed !important;
+  -webkit-text-fill-color: #e8eaed !important;
+  background: transparent !important;
+}
+html body.dark .service-popup .service-path-empty,
+html #app.dark .service-popup .service-path-empty {
+  color: #9aa0a6 !important;
+}
+html body.dark .service-popup .service-path-selectors .multiselect__option--highlight,
+html body.dark .service-popup .service-path-selectors .multiselect__option--selected,
+html body.dark .service-popup .service-path-selectors .multiselect__option--selected.multiselect__option--highlight,
+html #app.dark .service-popup .service-path-selectors .multiselect__option--highlight,
+html #app.dark .service-popup .service-path-selectors .multiselect__option--selected,
+html #app.dark .service-popup .service-path-selectors .multiselect__option--selected.multiselect__option--highlight {
+  background: #2a3a52 !important;
+  color: #93c5fd !important;
 }
 html body.dark .service-popup-title,
 html body.dark .timeline-service-panel .service-popup-title,
