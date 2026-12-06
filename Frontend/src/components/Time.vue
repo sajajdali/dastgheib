@@ -7419,24 +7419,54 @@ export default {
       return row;
     },
 
+    async refreshPatientFilePresence(row) {
+      const targetRow = this.findLiveAppointmentRow(row) || row;
+      if (!targetRow) return false;
+      if (targetRow.hasPatientFile || targetRow.patientFileComplete) return true;
+
+      const fileNumber = String(targetRow.fileNumber || "").trim();
+      const phone = this.normalizePhoneDigits(targetRow.phone);
+      if (!fileNumber && !phone) return false;
+
+      try {
+        const params = fileNumber ? { file_number: fileNumber } : { phone };
+        const { data } = await axios.get("/api/patients/search", { params });
+        const patient = Array.isArray(data) ? data[0] : data;
+        const exists = Boolean(patient && (patient.id || patient.file_number));
+        // وجود پرونده (حتی ناقص / پذیرفته‌شده از لندینگ) یعنی لینک تشکیل پرونده نشان داده نمی‌شود.
+        targetRow.hasPatientFile = exists;
+        if (exists && patient?.id) targetRow.patientId = patient.id;
+        if (exists && patient?.file_number) {
+          targetRow.fileNumber = String(patient.file_number);
+        }
+        return exists;
+      } catch (error) {
+        if (error.response?.status !== 404) {
+          console.warn("بررسی زنده وجود پرونده انجام نشد.", error);
+        }
+        return Boolean(targetRow.hasPatientFile || targetRow.patientFileComplete);
+      }
+    },
+
     async promptPatientFileLandingSms(row) {
       const targetRow = this.findLiveAppointmentRow(row) || row;
       if (!targetRow?.appointmentId) return;
       if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
-      if (targetRow.patientFileComplete) return;
+      // فقط وقتی پرونده‌ای وجود ندارد مودال «ارسال لینک تشکیل پرونده» نشان داده می‌شود.
+      if (await this.refreshPatientFilePresence(targetRow)) return;
 
       const patientName = String(targetRow.lastname || "").trim();
       const phone = this.normalizePhoneDigits(targetRow.phone);
       const description = phone
-        ? `آیا مایلید لینک تکمیل پرونده برای ${patientName || "مراجعه‌کننده"} به شماره ${phone} پیامک شود؟`
-        : `شماره موبایل برای ${patientName || "این مراجعه‌کننده"} ثبت نشده است. آیا می‌خواهید ارسال لینک تکمیل پرونده را بررسی کنید؟`;
+        ? `آیا مایلید لینک تشکیل پرونده برای ${patientName || "مراجعه‌کننده"} به شماره ${phone} پیامک شود؟`
+        : `شماره موبایل برای ${patientName || "این مراجعه‌کننده"} ثبت نشده است. آیا می‌خواهید ارسال لینک تشکیل پرونده را بررسی کنید؟`;
 
       let cachedLink = "";
       let copyBusy = false;
 
       const choice = await Swal.fire({
         icon: "question",
-        title: "ارسال لینک تکمیل پرونده",
+        title: "ارسال لینک تشکیل پرونده",
         html: `<p class="pf-sms-prompt-desc"></p><div class="pf-sms-prompt-link-wrap"><button type="button" class="pf-sms-prompt-copy-link">مشاهده لینک</button></div>`,
         showCancelButton: true,
         confirmButtonText: "ارسال لینک",
@@ -9601,6 +9631,9 @@ this.calculateFinalAmount(row)
                 day.rows = day.rows.filter(item => item === row || Number(item.appointmentId) !== Number(appointment.id));
               });
               row.lockVersion = Math.max(1, Number(appointment.lock_version || 1));
+              if (typeof appointment.has_patient_file === 'boolean') {
+                row.hasPatientFile = appointment.has_patient_file;
+              }
               if (typeof appointment.patient_file_complete === 'boolean') {
                 row.patientFileComplete = appointment.patient_file_complete;
               }

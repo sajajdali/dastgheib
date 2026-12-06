@@ -6,12 +6,14 @@
         <div class="title-wrap">
           <div class="top-actions" role="toolbar" aria-label="عملیات پیگیری">
             <button v-if="can('followups.campaigns')" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
+            <button v-if="can('followups.campaigns') && visibleCampaigns.length" type="button" class="followup-action collapse-campaigns-action" title="جمع کردن همه کمپین‌ها" aria-label="جمع کردن همه کمپین‌ها" @click.stop="collapseAllCampaignCards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg><span>جمع کردن همه</span></button>
             <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
             <button v-if="can('followups.archive.view')" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
             <button type="button" class="followup-action missed-action" :class="{ active: showMissedFollowups }" title="نمایش عدم پیگیری‌ها" aria-label="نمایش عدم پیگیری‌ها" @click.stop="toggleMissedFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><span>عدم پیگیری</span><b v-if="missedFollowups.length">{{ missedFollowups.length }}</b></button>
             <button type="button" class="followup-action waiting-slot-action" :class="{ active: showWaitingSlotList }" title="افراد در انتظار وقت" aria-label="در انتظار وقت" @click.stop="toggleWaitingSlotList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>در انتظار وقت</span><b v-if="waitingSlotItems.length">{{ waitingSlotItems.length }}</b></button>
             <button type="button" class="followup-action general-followup-action" title="ثبت پیگیری بدون کمپین" aria-label="پیگیری کلی" @click.stop="openGeneralFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>پیگیری کلی</span><b v-if="generalFollowupCount">{{ generalFollowupCount }}</b></button>
-            <button v-if="serviceFollowupsEnabled" type="button" class="followup-action appointment-followups-action" :class="{ active: showServiceFollowups }" title="پیگیری نوبت‌ها" aria-label="پیگیری نوبت‌ها" @click.stop="toggleServiceFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14l2 2 5-5"/></svg><span>پیگیری نوبت‌ها</span><b v-if="serviceFollowupCount">{{ serviceFollowupCount }}</b></button>
+            <button v-if="serviceFollowupsEnabled" type="button" class="followup-action period-followups-action" :class="{ active: showPeriodFollowups }" title="دورهٔ پیگیری خدمات" aria-label="دورهٔ پیگیری" @click.stop="togglePeriodFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>دورهٔ پیگیری</span><b v-if="periodFollowupCount">{{ periodFollowupCount }}</b></button>
+            <button v-if="serviceFollowupsEnabled" type="button" class="followup-action appointment-followups-action" :class="{ active: showBookingFollowups }" title="پیگیری نوبت‌ها" aria-label="پیگیری نوبت‌ها" @click.stop="toggleBookingFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14l2 2 5-5"/></svg><span>پیگیری نوبت‌ها</span><b v-if="bookingFollowupCount">{{ bookingFollowupCount }}</b></button>
           </div>
         </div>
       </header>
@@ -60,11 +62,21 @@
         </div>
       </div>
 
-      <div v-if="showServiceFollowups" class="service-followups-panel">
+      <div v-if="showPeriodFollowups" class="service-followups-panel period-followups-panel">
         <ServiceFollowups
           embedded
+          kind="period"
           @open-appointment="$emit('open-appointment', $event)"
-          @attention-count="onServiceFollowupAttentionCount"
+          @attention-count="onPeriodFollowupAttentionCount"
+        />
+      </div>
+
+      <div v-if="showBookingFollowups" class="service-followups-panel booking-followups-panel">
+        <ServiceFollowups
+          embedded
+          kind="booking"
+          @open-appointment="$emit('open-appointment', $event)"
+          @attention-count="onBookingFollowupAttentionCount"
         />
       </div>
 
@@ -139,14 +151,22 @@
             v-for="campaign in visibleCampaigns"
             :key="campaign.id"
             class="campaign-card"
-            :class="{ danger: !showArchived && hasTodayFollowups(campaign), archived: isCampaignArchived(campaign) }"
+            :class="{ danger: !showArchived && hasTodayFollowups(campaign), archived: isCampaignArchived(campaign), 'is-collapsed': isCampaignCardCollapsed(campaign) }"
           >
 
-            <div class="campaign-card-top">
+            <div class="campaign-card-top" @click.stop="toggleCampaignCardCollapse(campaign)">
 
               <div class="campaign-main-info">
 
                 <div class="campaign-title-row">
+                  <button
+                    type="button"
+                    class="campaign-collapse-chevron"
+                    :class="{ collapsed: isCampaignCardCollapsed(campaign) }"
+                    :title="isCampaignCardCollapsed(campaign) ? 'باز کردن کارت' : 'جمع کردن کارت'"
+                    :aria-label="isCampaignCardCollapsed(campaign) ? 'باز کردن کارت' : 'جمع کردن کارت'"
+                    @click.stop="toggleCampaignCardCollapse(campaign)"
+                  >▾</button>
 
                   <h3 class="campaign-title">
                     کمپین {{ campaignNumber(campaign) }} ـ {{ campaign.title || 'بدون عنوان' }}
@@ -227,7 +247,7 @@
 
             </div>
 
-            <div v-if="canViewCampaignStats" class="stats-grid">
+            <div v-if="canViewCampaignStats && !isCampaignCardCollapsed(campaign)" class="stats-grid">
 
               <div class="stat-card answered">
                 <div class="stat-title">پاسخ دادند</div>
@@ -266,7 +286,7 @@
 
             </div>
 
-            <div v-if="canViewCampaignStats" class="chart-card">
+            <div v-if="canViewCampaignStats && !isCampaignCardCollapsed(campaign)" class="chart-card">
 
               <div class="chart-title">
                 گزارش عملکرد تبلیغ
@@ -317,7 +337,7 @@
 
             </div>
 
-            <div class="campaign-footer">
+            <div v-if="!isCampaignCardCollapsed(campaign)" class="campaign-footer">
 
               <button
                 v-if="can('followups.table.view')"
@@ -2062,8 +2082,11 @@ export default {
       showArchived: false,
       showMissedFollowups: false,
       showWaitingSlotList: false,
-      showServiceFollowups: false,
-      serviceFollowupCount: 0,
+      showPeriodFollowups: false,
+      showBookingFollowups: false,
+      periodFollowupCount: 0,
+      bookingFollowupCount: 0,
+      collapsedCampaignIds: {},
       waitingSlotLoading: false,
       waitingSlotError: '',
       waitingSlotItems: [],
@@ -2613,7 +2636,7 @@ export default {
     this.loadLandingSmsTags();
     this.loadCampaignsFromServer();
     this.loadWaitingSlotAppointments();
-    this.loadServiceFollowupCount();
+    this.loadServiceFollowupCounts();
     this.applyAppointmentResult(this.appointmentResult);
     if (this.openFollowupRequest) this.openRequestedFollowups(this.openFollowupRequest);
     if (this.openServiceFollowupsRequest) this.openRequestedServiceFollowups(this.openServiceFollowupsRequest);
@@ -2622,7 +2645,7 @@ export default {
     window.addEventListener("resize", this.onFilterAnchorSync);
     window.addEventListener("focus", this.loadFollowupAppointmentStatuses);
     window.addEventListener("focus", this.loadWaitingSlotAppointments);
-    window.addEventListener("focus", this.loadServiceFollowupCount);
+    window.addEventListener("focus", this.loadServiceFollowupCounts);
     document.addEventListener("click", this.closeAutoAssignPanel);
   },
 
@@ -2638,7 +2661,7 @@ export default {
     window.removeEventListener("resize", this.onFilterAnchorSync);
     window.removeEventListener("focus", this.loadFollowupAppointmentStatuses);
     window.removeEventListener("focus", this.loadWaitingSlotAppointments);
-    window.removeEventListener("focus", this.loadServiceFollowupCount);
+    window.removeEventListener("focus", this.loadServiceFollowupCounts);
     document.removeEventListener("click", this.closeAutoAssignPanel);
   },
 
@@ -3410,7 +3433,7 @@ export default {
       this.showArchived = false;
       this.showMissedFollowups = false;
       this.showWaitingSlotList = false;
-      this.showServiceFollowups = false;
+      this.showPeriodFollowups = false; this.showBookingFollowups = false;
       this.loadChannels();
       this.ensureSectionTreeLoaded(true);
 
@@ -3522,6 +3545,8 @@ export default {
     toggleArchivedView() {
       this.showArchived = !this.showArchived;
       this.showMissedFollowups = false;
+      this.showPeriodFollowups = false;
+      this.showBookingFollowups = false;
       this.$nextTick(() => {
         document.querySelector('.archive-view-banner, .campaign-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
@@ -4294,7 +4319,8 @@ export default {
       this.showMissedFollowups = !this.showMissedFollowups;
       if (this.showMissedFollowups) {
         this.showWaitingSlotList = false;
-        this.showServiceFollowups = false;
+        this.showPeriodFollowups = false;
+        this.showBookingFollowups = false;
       }
     },
 
@@ -4302,54 +4328,106 @@ export default {
       this.showWaitingSlotList = !this.showWaitingSlotList;
       if (this.showWaitingSlotList) {
         this.showMissedFollowups = false;
-        this.showServiceFollowups = false;
+        this.showPeriodFollowups = false;
+        this.showBookingFollowups = false;
         this.loadWaitingSlotAppointments();
       }
     },
 
-    toggleServiceFollowups() {
+    togglePeriodFollowups() {
       if (!this.serviceFollowupsEnabled) return;
-      this.showServiceFollowups = !this.showServiceFollowups;
-      if (this.showServiceFollowups) {
+      this.showPeriodFollowups = !this.showPeriodFollowups;
+      if (this.showPeriodFollowups) {
+        this.showBookingFollowups = false;
         this.showMissedFollowups = false;
         this.showWaitingSlotList = false;
         this.showArchived = false;
-        this.loadServiceFollowupCount();
+        this.loadServiceFollowupCounts();
+      }
+    },
+
+    toggleBookingFollowups() {
+      if (!this.serviceFollowupsEnabled) return;
+      this.showBookingFollowups = !this.showBookingFollowups;
+      if (this.showBookingFollowups) {
+        this.showPeriodFollowups = false;
+        this.showMissedFollowups = false;
+        this.showWaitingSlotList = false;
+        this.showArchived = false;
+        this.loadServiceFollowupCounts();
       }
     },
 
     openRequestedServiceFollowups(request) {
       if (!request || !this.serviceFollowupsEnabled) return;
-      this.showServiceFollowups = true;
+      const kind = String(request?.kind || 'period').trim() === 'booking' ? 'booking' : 'period';
+      this.showPeriodFollowups = kind === 'period';
+      this.showBookingFollowups = kind === 'booking';
       this.showMissedFollowups = false;
       this.showWaitingSlotList = false;
       this.showArchived = false;
-      this.loadServiceFollowupCount();
+      this.loadServiceFollowupCounts();
     },
 
-    onServiceFollowupAttentionCount(count) {
+    onPeriodFollowupAttentionCount(count) {
       const next = Number(count);
-      this.serviceFollowupCount = Number.isFinite(next) ? Math.max(0, next) : 0;
+      this.periodFollowupCount = Number.isFinite(next) ? Math.max(0, next) : 0;
     },
 
-    async loadServiceFollowupCount() {
+    onBookingFollowupAttentionCount(count) {
+      const next = Number(count);
+      this.bookingFollowupCount = Number.isFinite(next) ? Math.max(0, next) : 0;
+    },
+
+    countAttentionRows(rows) {
+      const pendingStatuses = new Set(['pending', 'called']);
+      const today = this.getTodayString();
+      return (Array.isArray(rows) ? rows : []).filter((row) => {
+        if (!pendingStatuses.has(String(row?.status || '').trim())) return false;
+        const due = this.normalizeDateValue(row?.due_date);
+        return Boolean(due && due <= today);
+      }).length;
+    },
+
+    async loadServiceFollowupCounts() {
       if (!this.serviceFollowupsEnabled) {
-        this.serviceFollowupCount = 0;
+        this.periodFollowupCount = 0;
+        this.bookingFollowupCount = 0;
         return;
       }
       try {
-        const { data } = await axios.get('/api/service-followups');
-        const rows = Array.isArray(data) ? data : [];
-        const pendingStatuses = new Set(['pending', 'called']);
-        const today = this.getTodayString();
-        this.serviceFollowupCount = rows.filter((row) => {
-          if (!pendingStatuses.has(String(row?.status || '').trim())) return false;
-          const due = this.normalizeDateValue(row?.due_date);
-          return Boolean(due && due <= today);
-        }).length;
+        const [periodRes, bookingRes] = await Promise.all([
+          axios.get('/api/service-followups', { params: { kind: 'period' } }),
+          axios.get('/api/service-followups', { params: { kind: 'booking' } }),
+        ]);
+        this.periodFollowupCount = this.countAttentionRows(periodRes.data);
+        this.bookingFollowupCount = this.countAttentionRows(bookingRes.data);
       } catch (error) {
-        console.warn('شمارش پیگیری نوبت‌ها انجام نشد.', error);
+        console.warn('شمارش پیگیری‌های خدمت انجام نشد.', error);
       }
+    },
+
+    isCampaignCardCollapsed(campaign) {
+      const id = String(campaign?.id ?? '');
+      return Boolean(id && this.collapsedCampaignIds[id]);
+    },
+
+    toggleCampaignCardCollapse(campaign) {
+      const id = String(campaign?.id ?? '');
+      if (!id) return;
+      this.collapsedCampaignIds = {
+        ...this.collapsedCampaignIds,
+        [id]: !this.collapsedCampaignIds[id],
+      };
+    },
+
+    collapseAllCampaignCards() {
+      const next = { ...this.collapsedCampaignIds };
+      (this.visibleCampaigns || []).forEach((campaign) => {
+        const id = String(campaign?.id ?? '');
+        if (id) next[id] = true;
+      });
+      this.collapsedCampaignIds = next;
     },
 
     async loadWaitingSlotAppointments() {
@@ -8632,6 +8710,17 @@ export default {
 .followup-action.general-followup-action{border-color:#c4b5fd;background:#f5f3ff;color:#6d28d9}
 .followup-action.general-followup-action:hover{border-color:#8b5cf6;background:#ede9fe;color:#5b21b6}
 .followup-action.general-followup-action b{background:#ddd6fe;color:#5b21b6}
+.followup-action.collapse-campaigns-action{border-color:#cbd5e1;background:#f8fafc;color:#475569}
+.followup-action.collapse-campaigns-action:hover{border-color:#94a3b8;background:#f1f5f9;color:#334155}
+.followup-action.period-followups-action{border-color:#fcd34d;background:#fffbeb;color:#b45309}
+.followup-action.period-followups-action:hover{border-color:#f59e0b;background:#fef3c7;color:#92400e}
+.followup-action.period-followups-action.active{border-color:#f59e0b;background:#d97706;color:#fff;box-shadow:0 5px 14px rgba(217,119,6,.22)}
+.followup-action.period-followups-action b{background:#fde68a;color:#92400e}
+.followup-action.period-followups-action.active b{background:#fff;color:#b45309;box-shadow:0 0 0 1px rgba(180,83,9,.12)}
+.campaign-collapse-chevron{width:24px;height:24px;display:grid;place-items:center;padding:0;border:1px solid #e2e8f0;border-radius:7px;background:#fff;color:#64748b;font-size:14px;line-height:1;cursor:pointer;transition:transform .16s ease,border-color .16s ease,background .16s ease}
+.campaign-collapse-chevron.collapsed{transform:rotate(-90deg)}
+.campaign-collapse-chevron:hover{border-color:#94a3b8;background:#f8fafc;color:#334155}
+.campaign-card.is-collapsed{padding-bottom:12px}
 .followup-action.appointment-followups-action{border-color:#99f6e4;background:#f0fdfa;color:#0f766e}
 .followup-action.appointment-followups-action:hover{border-color:#2dd4bf;background:#ccfbf1;color:#115e59}
 .followup-action.appointment-followups-action.active{border-color:#2dd4bf;background:#0f766e;color:#fff;box-shadow:0 5px 14px rgba(15,118,110,.22)}

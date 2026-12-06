@@ -7,7 +7,19 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 class ServiceFollowupController extends Controller {
  public function index(Request $request) {
-  $followups = ServiceFollowup::query()->when($request->status, fn($q,$s)=>$q->where('status',$s))->orderBy('due_date')->get();
+  $kind = trim((string) $request->query('kind', ''));
+  $followups = ServiceFollowup::query()
+    ->when($request->status, fn($q,$s)=>$q->where('status',$s))
+    ->when(in_array($kind, ['period', 'booking'], true), function ($q) use ($kind) {
+      // booking-origin: cancel / no-answer / request-followup via scheduleFromAppointment
+      // period: service «دورهٔ پیگیری» auto-scheduled after انجام شد
+      if ($kind === 'booking') {
+        $q->where('source_key', 'like', 'appointment-manual-followup|%');
+      } else {
+        $q->where('source_key', 'not like', 'appointment-manual-followup|%');
+      }
+    })
+    ->orderBy('due_date')->get();
   $patients = \App\Models\Patient::query()
     ->whereIn('phone', $followups->pluck('patient_phone')->filter()->unique())
     ->get(['id', 'first_name', 'last_name', 'phone', 'file_number', 'profile_photo_path', 'profile_thumbnail_path'])
@@ -40,6 +52,8 @@ class ServiceFollowupController extends Controller {
       'file_number' => $patient->file_number,
       'avatar_url' => $patient->avatar_url,
     ] : null);
+    $isBooking = str_starts_with((string) $followup->source_key, 'appointment-manual-followup|');
+    $followup->setAttribute('kind', $isBooking ? 'booking' : 'period');
   });
 
   return $followups;

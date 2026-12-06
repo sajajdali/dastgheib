@@ -265,7 +265,7 @@ class PatientFileService
     }
 
     /**
-     * Attach live `patient_file_complete` boolean to a batch of appointments
+     * Attach live `has_patient_file` and `patient_file_complete` booleans to a batch of appointments
      * using normalized `file_number`, normalized `phone`, and linked invitations.
      *
      * @param  iterable<mixed>  $appointments
@@ -285,7 +285,9 @@ class PatientFileService
             || ! Schema::hasColumn('patients', 'file_number')
             || ! Schema::hasColumn('patients', 'phone')
         ) {
-            $list->each(fn (Appointment $appointment) => $appointment->setAttribute('patient_file_complete', false));
+            $list->each(fn (Appointment $appointment) => $appointment
+                ->setAttribute('has_patient_file', false)
+                ->setAttribute('patient_file_complete', false));
 
             return;
         }
@@ -369,6 +371,7 @@ class PatientFileService
                 ?? ($normPhone !== '' ? $byPhone->get($normPhone) : null)
                 ?? ($appointment->getKey() ? $byAppointmentId->get((int) $appointment->getKey()) : null);
 
+            $appointment->setAttribute('has_patient_file', $patient !== null);
             $appointment->setAttribute(
                 'patient_file_complete',
                 $this->isPatientFileComplete($patient, $requiredKeys)

@@ -526,10 +526,11 @@ export default {
       if (stats && Number.isFinite(Number(stats.total))) return Number(stats.total)
       return Array.isArray(campaign.rows) ? campaign.rows.length : 0
     },
-    async countServiceFollowupsAttention() {
+    async countServiceFollowupsAttention(kind = '') {
       if (!this.featureEnabled('service_followups')) return 0
       try {
-        const response = await fetch(`${API}/service-followups`, {
+        const query = kind === 'period' || kind === 'booking' ? `?kind=${encodeURIComponent(kind)}` : ''
+        const response = await fetch(`${API}/service-followups${query}`, {
           headers: { Accept: 'application/json' },
           credentials: 'same-origin'
         })
@@ -1124,10 +1125,15 @@ export default {
       // شمارندهٔ دکمهٔ «پیگیری کلی» حجم کل جدول است؛ سهم اقدام‌پذیرش در today/missed می‌آید.
       const beautyTodayCount = await this.countTodayBeautyPatients()
       const missedFollowups = this.countMissedFollowups()
-      const serviceFollowups = await this.countServiceFollowupsAttention()
+      const [periodFollowups, bookingFollowups] = await Promise.all([
+        this.countServiceFollowupsAttention('period'),
+        this.countServiceFollowupsAttention('booking'),
+      ])
+      // نشان منو = امروز + عدم پیگیری + دورهٔ پیگیری + پیگیری نوبت‌ها + زیبایار امروز
       this.notificationCounts.Peygiri = this.countTodayFollowups()
         + missedFollowups
-        + serviceFollowups
+        + periodFollowups
+        + bookingFollowups
         + beautyTodayCount
       this.notificationCounts.Ticket = await this.countTodayTickets()
       this.inventoryZeroCount = this.countInventoryZeroNotifications()

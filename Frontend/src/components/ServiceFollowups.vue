@@ -15,8 +15,8 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
             <span>بازگشت</span>
           </button>
-          <h1>پیگیری خدمات</h1>
-          <p>پیگیری‌های ثبت‌شده برای نوبت‌ها و خدمات</p>
+          <h1>{{ pageTitle }}</h1>
+          <p>{{ pageSubtitle }}</p>
         </div>
         <div class="fu-head-actions">
           <div class="fu-chip-overdue">
@@ -171,8 +171,21 @@ const PENDING = ['در انتظار','تماس گرفته شد']
 const SERVICES = ['ژل لب','بوتاکس مصپورت','لیزر صورت','مزوتراپی مو','هایفوتراپی','پاکسازی پوست','تزریق چربی']
 const NAMES = ['سارا کریمی','مریم موسوی','نگار احمدی','فرهاد رضایی','الهام صادقی','حسین نوری','پریسا کاظمی','محمد شریفی','لیلا بهرامی','رضا موحد','آیدا فراهانی','سپیده رستمی']
 
-defineProps({
+const props = defineProps({
   embedded: { type: Boolean, default: false },
+  // period = service «دورهٔ پیگیری»; booking = cancel/request-followup from نوبت‌دهی
+  kind: { type: String, default: 'all', validator: (value) => ['all', 'period', 'booking'].includes(value) },
+})
+
+const pageTitle = computed(() => {
+  if (props.kind === 'period') return 'دورهٔ پیگیری'
+  if (props.kind === 'booking') return 'پیگیری نوبت‌ها'
+  return 'پیگیری خدمات'
+})
+const pageSubtitle = computed(() => {
+  if (props.kind === 'period') return 'سررسیدهای دورهٔ پیگیری خدمات (مثلاً ۱۰۰ روز بعد از انجام)'
+  if (props.kind === 'booking') return 'پیگیری‌های ناشی از نوبت‌دهی: کنسلی، پاسخ نداد، درخواست پیگیری'
+  return 'پیگیری‌های ثبت‌شده برای نوبت‌ها و خدمات'
 })
 
 const jalaliParts = (value = new Date()) => {
@@ -341,11 +354,13 @@ async function openPatientSummary(item) {
 }
 async function refresh() {
   Object.keys(cache).forEach((k) => delete cache[k])
-  const { data } = await axios.get('/api/service-followups')
+  const params = {}
+  if (props.kind === 'period' || props.kind === 'booking') params.kind = props.kind
+  const { data } = await axios.get('/api/service-followups', { params })
   data.forEach((row) => {
     const due = jalaliParts(row.due_date)
     const patient = row.patient || {}
-    const item = { id: row.id, name: [patient.first_name, patient.last_name].filter(Boolean).join(' ') || row.patient_name || 'بیمار', service: row.service_name, phone: patient.phone || row.patient_phone || '', avatar: patient.avatar_url || '', patient, status: uiStatus[row.status] || 'در انتظار', note: row.action_note || '', saved: Boolean(row.actioned_at), due, appointment: row.appointment || null }
+    const item = { id: row.id, name: [patient.first_name, patient.last_name].filter(Boolean).join(' ') || row.patient_name || 'بیمار', service: row.service_name, phone: patient.phone || row.patient_phone || '', avatar: patient.avatar_url || '', patient, status: uiStatus[row.status] || 'در انتظار', note: row.action_note || '', saved: Boolean(row.actioned_at), due, appointment: row.appointment || null, kind: row.kind || (String(row.source_key || '').startsWith('appointment-manual-followup|') ? 'booking' : 'period') }
     const bucket = key(due.y, due.m, due.d)
     if (!cache[bucket]) cache[bucket] = []
     cache[bucket].push(item)
