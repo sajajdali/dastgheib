@@ -254,12 +254,6 @@
           </div>
           <div class="panel-actions">
             <button
-              v-if="!isRootSelection && !needsCompletedHierarchy && !searchQuery && !lowStockOnly && canBulkIncreasePrice"
-              class="text-btn ghost bulk-price-trigger-btn"
-              type="button"
-              @click="openBulkPriceModal(activeSection)"
-            >افزایش گروهی قیمت و هزینه</button>
-            <button
               v-if="!isRootSelection && can('inventory.create')"
               class="text-btn primary"
               type="button"
@@ -336,8 +330,12 @@
                 </td>
                 <td v-lock-controls="!rowGeneralEditable(row)" data-label="نواحی" class="mobile-service-tags">
                   <div class="service-tags-editor" @click.stop>
-                    <span v-for="(tag, tagIndex) in row.serviceTags" :key="`${row.localId}-tag-${tagIndex}`">
-                      {{ tag }}
+                    <span
+                      v-for="(tag, tagIndex) in row.serviceTags"
+                      :key="`${row.localId}-tag-${tagIndex}`"
+                      :title="tag"
+                    >
+                      <em>{{ tag }}</em>
                       <button type="button" title="حذف ناحیه" @click.stop="removeServiceTag(row, tagIndex)">×</button>
                     </span>
                     <div class="service-tag-picker">
@@ -4746,7 +4744,7 @@ th,
 td {
   border-bottom: 1px solid #e8eef6;
   padding: 10px 8px;
-  text-align: center;
+  text-align: center !important;
   vertical-align: middle;
 }
 
@@ -4756,6 +4754,13 @@ th {
   font-weight: 800;
   background: #f6f9fd;
   white-space: nowrap;
+  text-align: center !important;
+}
+
+/* Beat global RTL `th/td { text-align: right !important }` so headers match centered columns. */
+.table-wrap th,
+.table-wrap td {
+  text-align: center !important;
 }
 
 tbody tr {
@@ -4798,7 +4803,14 @@ select:focus {
   box-shadow: 0 0 0 3px rgba(37, 99, 235, .12);
 }
 
+.mobile-service-tags {
+  overflow: hidden;
+}
+
 .service-tags-editor {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 54px;
   display: flex;
   justify-content: center;
@@ -4811,15 +4823,18 @@ select:focus {
   border-radius: 12px;
   background: linear-gradient(145deg, #fbfdff, #f1f6ff);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
+  box-sizing: border-box;
+  overflow: hidden;
   transition: border-color .18s ease, box-shadow .18s ease;
 }
 
 .service-tags-editor:focus-within{border-color:#7aa7f8;box-shadow:0 0 0 3px rgba(37,99,235,.10),inset 0 1px 0 #fff}
-.service-tags-editor span {
+.service-tags-editor > span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   max-width: 100%;
+  min-width: 0;
   padding: 5px 7px 5px 9px;
   border-radius: 999px;
   border:1px solid #d9e7ff;
@@ -4827,11 +4842,22 @@ select:focus {
   color: #1e4fbf;
   font-size: 10px;
   font-weight: 900;
-  white-space: nowrap;
+  box-sizing: border-box;
+  overflow: hidden;
   box-shadow:0 2px 5px rgba(37,99,235,.08);
 }
 
+.service-tags-editor > span em {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  font-style: normal;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .service-tags-editor > span button {
+  flex: 0 0 auto;
   width: 18px;
   height: 18px;
   display: grid;
@@ -4849,7 +4875,7 @@ select:focus {
 
 .service-tags-editor input {
   flex: 1 1 86px;
-  min-width: 80px;
+  min-width: 0;
   min-height: 30px;
   padding: 0 9px;
   border: 1px dashed #b8cbea;
@@ -4866,14 +4892,15 @@ select:focus {
 
 .service-tag-picker {
   position: relative;
-  flex: 1 1 154px;
-  min-width: 140px;
+  flex: 1 1 100%;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .service-tag-picker input {
   width: 100%;
   min-width: 0;
-  text-align: right;
+  text-align: center !important;
 }
 
 .service-tag-popover-backdrop {
@@ -5019,7 +5046,10 @@ select:focus {
 .commission-cell {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 4px;
+  width: 100%;
+  min-width: 0;
 }
 
 .commission-cell .commission-chip {
