@@ -313,6 +313,27 @@ class AppointmentConcurrencyTest extends TestCase
         ]);
     }
 
+    public function test_saving_deleted_appointment_id_returns_missing_code(): void
+    {
+        $this->actingAs($this->user());
+
+        $response = $this->postJson('/api/appointments/row', [
+            'appointment_id' => 987654,
+            'lock_version' => 1,
+            'month' => '1405-06',
+            'day_num' => 12,
+            'sort_order' => 0,
+            'lastname' => 'حذف‌شده',
+            'time' => '11:00',
+            'services' => [],
+        ]);
+
+        $response->assertStatus(409)
+            ->assertJsonPath('code', 'appointment_missing')
+            ->assertJsonPath('appointment_id', 987654);
+        $this->assertDatabaseMissing('appointments', ['lastname' => 'حذف‌شده']);
+    }
+
     public function test_clearing_meaningful_appointment_without_explicit_flag_is_refused_even_on_matching_version(): void
     {
         $this->actingAs($this->user());

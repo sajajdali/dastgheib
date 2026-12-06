@@ -684,7 +684,13 @@ class AppointmentController extends Controller
                 $before = null;
 
                 if ($id && ! $previous) {
-                    abort(409, 'این نوبت دیگر وجود ندارد. لطفاً صفحه را تازه‌سازی کنید.');
+                    // Structured code lets clients drop the stale row instead of
+                    // treating this like a lock_version conflict and retry-looping.
+                    abort(response()->json([
+                        'message' => 'این نوبت دیگر وجود ندارد. لطفاً صفحه را تازه‌سازی کنید.',
+                        'code' => 'appointment_missing',
+                        'appointment_id' => (int) $id,
+                    ], 409));
                 }
                 if ($previous && $previous->month !== $data['month']) {
                     abort(422, 'نوبت ارسالی متعلق به ماه انتخاب‌شده نیست.');

@@ -3435,6 +3435,9 @@ export default {
       saveWaiters: [],
       timelineSaving: false,
       _saveErrorDialogShown: false,
+      _saveErrorDialogKey: '',
+      // Cross-device deletes: remember IDs so a stale autosave/draft cannot recreate them.
+      recentlyDeletedAppointmentIds: {},
       draftRevision: 0,
       lastPersistedScheduleFingerprint: '',
       isFetching: true,
@@ -4335,22 +4338,58 @@ export default {
       }
     },
 
-    removeOrDetachRealtimeRow(day, appointmentId, fallbackTime = '') {
-      if (!day || !appointmentId) return false;
+    rememberDeletedAppointment(appointmentId) {
+      const id = Number(appointmentId || 0);
+      if (!id) return;
+      if (!this.recentlyDeletedAppointmentIds || typeof this.recentlyDeletedAppointmentIds !== 'object') {
+        this.recentlyDeletedAppointmentIds = {};
+      }
+      this.recentlyDeletedAppointmentIds[id] = Date.now();
+      // Bound growth: drop IDs remembered for more than an hour.
+      const cutoff = Date.now() - (60 * 60 * 1000);
+      Object.keys(this.recentlyDeletedAppointmentIds).forEach(key => {
+        if (Number(this.recentlyDeletedAppointmentIds[key] || 0) < cutoff) {
+          delete this.recentlyDeletedAppointmentIds[key];
+        }
+      });
+    },
+
+    isRecentlyDeletedAppointment(appointmentId) {
+      const id = Number(appointmentId || 0);
+      if (!id) return false;
+      const rememberedAt = Number(this.recentlyDeletedAppointmentIds?.[id] || 0);
+      if (!rememberedAt) return false;
+      if (Date.now() - rememberedAt > (60 * 60 * 1000)) {
+        delete this.recentlyDeletedAppointmentIds[id];
+        return false;
+      }
+      return true;
+    },
+
+    isAppointmentMissingError(error) {
+      const status = Number(error?.response?.status || 0);
+      const code = String(error?.response?.data?.code || '');
+      if (status === 409 && code === 'appointment_missing') return true;
+      if (status === 404) return true;
+      const message = String(error?.response?.data?.message || error?.message || '');
+      return status === 409 && message.includes('دیگر وجود ندارد');
+    },
+
+    /**
+     * Drop a locally held booking after the server says it is gone.
+     * Never convert it into a recreate-draft — that is what brought deleted
+     * rows back and kept autosave toasting.
+     */
+    dropMissingAppointmentRows(appointmentId, days = this.days, fallbackTime = '') {
+      const id = Number(appointmentId || 0);
+      if (!id || !Array.isArray(days)) return false;
+      this.rememberDeletedAppointment(id);
       let changed = false;
-      for (let index = day.rows.length - 1; index >= 0; index -= 1) {
-        const current = day.rows[index];
-        if (Number(current?.appointmentId) !== appointmentId) continue;
-        changed = true;
-        const hasDraft = !this.isEmptyAppointmentRow(current)
-          && this.appointmentRowStateFingerprint(day, current) !== current._persistedStateFingerprint;
-        if (hasDraft) {
-          // Keep the operator's edits as a new draft when another operator
-          // deletes or moves the underlying appointment.
-          current.appointmentId = null;
-          current.lockVersion = 1;
-          current._persistedStateFingerprint = null;
-        } else {
+      days.forEach(day => {
+        for (let index = (day.rows || []).length - 1; index >= 0; index -= 1) {
+          const current = day.rows[index];
+          if (Number(current?.appointmentId) !== id) continue;
+          changed = true;
           const slotTime = current.time || fallbackTime || '';
           const hasSiblingAtTime = slotTime && day.rows.some((item, itemIndex) =>
             itemIndex !== index && String(item.time || '') === String(slotTime)
@@ -4362,12 +4401,19 @@ export default {
               ...this.createEmptyAppointmentRow(),
               time: slotTime
             };
-            emptyRow._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, emptyRow);
+            emptyRow._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, emptyRow, index);
             day.rows.splice(index, 1, emptyRow);
           }
         }
-      }
+      });
       return changed;
+    },
+
+    removeOrDetachRealtimeRow(day, appointmentId, fallbackTime = '') {
+      // Always clear the slot. Converting a "dirty" row into a new draft after a
+      // remote delete used to recreate the booking and feed the save-error loop.
+      if (!day || !appointmentId) return false;
+      return this.dropMissingAppointmentRows(appointmentId, [day], fallbackTime);
     },
 
     async handleRealtimeAppointmentChange(event) {
@@ -4457,6 +4503,11 @@ export default {
       const payload = event.appointment || {};
       // Never hydrate an unexpanded realtime stub into the schedule table.
       if (event.action !== 'deleted' && payload.stub) return;
+      // A just-deleted id must not reappear from a late create/update event or
+      // a stale tab still broadcasting the pre-delete snapshot.
+      if (event.action !== 'deleted' && appointmentId && this.isRecentlyDeletedAppointment(appointmentId)) {
+        return;
+      }
 
       const payloadDayNum = Number(payload.day_num || 0);
       let day = payloadDayNum
@@ -8771,7 +8822,10 @@ export default {
         this.draftRevision = Number(draft.version || 0);
         this.days.forEach(day => {
           day.id ||= this._idCounter++;
-          (day.rows || []).forEach(row => {
+          day.rows = (day.rows || []).filter(row => {
+            if (row.appointmentId && this.isRecentlyDeletedAppointment(row.appointmentId)) {
+              return false;
+            }
             row._rowId ||= `row-${this._rowCounter++}`;
             if (row.appointmentId) {
               row.lockVersion = Math.max(1, Number(row.lockVersion) || 1);
@@ -8780,6 +8834,7 @@ export default {
             row.services = Array.isArray(row.services) && row.services.length
               ? row.services
               : this.createEmptyAppointmentRow().services;
+            return true;
           });
         });
         return true;
@@ -9069,7 +9124,10 @@ export default {
         if (!base) continue;
         try {
           const { data } = await axios.get(`/api/appointments/${row.appointmentId}`);
-          if (!data?.appointment?.id) continue;
+          if (!data?.appointment?.id) {
+            this.dropMissingAppointmentRows(row.appointmentId, scheduledDays, row.time || '');
+            continue;
+          }
           const day = scheduledDays.find(item => (item.rows || []).includes(row));
           const rowIndex = day ? day.rows.indexOf(row) : -1;
           if (rowIndex < 0) continue;
@@ -9089,7 +9147,11 @@ export default {
           const snapshot = { ...row, ...Object.fromEntries(Object.keys(localEdits).map(key => [key, server[key]])) };
           row._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, snapshot, rowIndex);
           recoveredRows.add(row);
-        } catch {
+        } catch (error) {
+          if (this.isAppointmentMissingError(error) || Number(error?.response?.status) === 404) {
+            this.dropMissingAppointmentRows(row.appointmentId, scheduledDays, row.time || '');
+            continue;
+          }
           // دسترسی یا شبکه؛ همان خطای معمول به کاربر نشان داده می‌شود.
         }
       }
@@ -9161,7 +9223,9 @@ export default {
           let skippedFailedRows = false;
           const failedRowFingerprints = new WeakMap();
           const month = scheduledMonth;
-          this._saveErrorDialogShown = false;
+          const payload = [];
+          const payloadRows = [];
+          const payloadFingerprints = [];
 
           try {
             const isCurrentMonthTarget = this.months[this.currentMonth] === scheduledMonth && this.days === scheduledDays;
@@ -9185,13 +9249,13 @@ export default {
             // ثبت در ساعتی که قبلاً نوبت دارد فقط با تأیید کاربر.
             await this.confirmOccupiedSlots(scheduledDays, month);
 
-            const payload = [];
-            const payloadRows = [];
-            const payloadFingerprints = [];
-
             scheduledDays.forEach(day => {
               day.rows.forEach((row, rowIndex) => {
                 if (!this.rowNeedsServerWrite(row)) return;
+                if (row.appointmentId && this.isRecentlyDeletedAppointment(row.appointmentId)) {
+                  this.dropMissingAppointmentRows(row.appointmentId, scheduledDays, row.time || '');
+                  return;
+                }
                 const currentRowFingerprint = this.appointmentRowStateFingerprint(day, row, rowIndex);
                 // Existing rows which have not changed are not part of this
                 // request. This prevents an edit/new appointment from being
@@ -9418,7 +9482,20 @@ this.calculateFinalAmount(row)
                   occupiedRejections.push({ row: payloadRows[index], data: result.reason.response.data });
                   return;
                 }
-                if (Number(result.reason?.response?.status) === 409 && payloadRows[index]?.appointmentId && !this._conflictRecoveryUsed) {
+                if (this.isAppointmentMissingError(result.reason) && payloadRows[index]?.appointmentId) {
+                  this.dropMissingAppointmentRows(
+                    payloadRows[index].appointmentId,
+                    scheduledDays,
+                    payloadRows[index].time || ''
+                  );
+                  return;
+                }
+                if (
+                  Number(result.reason?.response?.status) === 409
+                  && payloadRows[index]?.appointmentId
+                  && !this.isAppointmentMissingError(result.reason)
+                  && !this._conflictRecoveryUsed
+                ) {
                   versionConflicts.push({
                     row: payloadRows[index],
                     fingerprint: payloadFingerprints[index],
@@ -9512,6 +9589,8 @@ this.calculateFinalAmount(row)
             if (firstError) throw firstError;
             saveSucceeded = true;
             this.saveRetryCount = 0;
+            this._saveErrorDialogShown = false;
+            this._saveErrorDialogKey = '';
 
             if (!skippedFailedRows && !this.hasDirtyRowsInDays(scheduledDays)) {
               this.monthDaysCache[month] = scheduledDays;
@@ -9526,6 +9605,11 @@ this.calculateFinalAmount(row)
               this.clearPendingDraft(month);
             } else if (!skippedFailedRows && !isCurrentMonthTarget && !this.hasDirtyRowsInDays(scheduledDays)) {
               this.clearPendingDraft(month);
+            } else if (isCurrentMonthTarget && !this.hasDirtyRowsInDays(scheduledDays)) {
+              // Missing-appointment rows were dropped; mark the view clean so
+              // autosave does not keep retrying and toasting.
+              this.lastPersistedScheduleFingerprint = this.scheduleFingerprint(scheduledDays);
+              this.clearPendingDraft(month);
             }
 
           } catch (e) {
@@ -9535,6 +9619,30 @@ this.calculateFinalAmount(row)
             if (e.isAuthExpired || [401, 419].includes(e.response?.status)) {
               authExpired = true;
               return;
+            }
+
+            if (this.isAppointmentMissingError(e)) {
+              const missingId = Number(
+                e?.response?.data?.appointment_id
+                || payloadRows.find(row => row?.appointmentId)?.appointmentId
+                || 0
+              );
+              if (missingId) {
+                this.dropMissingAppointmentRows(missingId, scheduledDays);
+              } else {
+                // Drop every payload id that may have been deleted cross-device.
+                payloadRows.forEach(row => {
+                  if (row?.appointmentId) this.dropMissingAppointmentRows(row.appointmentId, scheduledDays, row.time || '');
+                });
+              }
+              if (!this.hasDirtyRowsInDays(scheduledDays)) {
+                saveSucceeded = true;
+                this._saveErrorDialogShown = false;
+                this._saveErrorDialogKey = '';
+                this.lastPersistedScheduleFingerprint = this.scheduleFingerprint(scheduledDays);
+                this.clearPendingDraft(month);
+                return;
+              }
             }
 
             // Invalidate cached representations on any save failure so returning
@@ -9547,12 +9655,16 @@ this.calculateFinalAmount(row)
             // مزاحمت کاربر دوباره تلاش می‌کنیم؛ نسخهٔ محلی نیز تا موفقیت حذف نمی‌شود.
             retryScheduled = this.retrySave(e, { month, days: scheduledDays });
             if (!retryScheduled) {
-              this._saveErrorDialogShown = true;
-              Swal.fire({
-                icon: "error",
-                title: "ذخیره نوبت‌ها انجام نشد",
-                text: this.saveErrorMessage(e)
-              });
+              const errorKey = `${Number(e?.response?.status || 0)}:${this.saveErrorMessage(e)}`;
+              if (!this._saveErrorDialogShown || this._saveErrorDialogKey !== errorKey) {
+                this._saveErrorDialogShown = true;
+                this._saveErrorDialogKey = errorKey;
+                Swal.fire({
+                  icon: "error",
+                  title: "ذخیره نوبت‌ها انجام نشد",
+                  text: this.saveErrorMessage(e)
+                });
+              }
             }
 
           } finally {
@@ -13246,11 +13358,13 @@ this.calculateFinalAmount(row)
         this.closePatientProfileModal();
       }
 
-      if (row.appointmentId) {
+      const deletedAppointmentId = Number(row.appointmentId || 0);
+      if (deletedAppointmentId) {
         try {
-          await axios.delete(`/api/appointments/${row.appointmentId}`, {
+          await axios.delete(`/api/appointments/${deletedAppointmentId}`, {
             data: { lock_version: Math.max(1, Number(row.lockVersion) || 1), refund_to_wallet: refundToWallet }
           });
+          this.rememberDeletedAppointment(deletedAppointmentId);
           const deletedMonth = this.months[this.currentMonth];
           if (deletedMonth) {
             delete this.monthAppointmentsCache[deletedMonth];
@@ -13274,7 +13388,9 @@ this.calculateFinalAmount(row)
         if (otherEmptySlot) {
           day.rows.splice(index, 1);
         } else {
-          day.rows.splice(index, 1, { ...this.createEmptyAppointmentRow(), time: row.time });
+          const emptyRow = { ...this.createEmptyAppointmentRow(), time: row.time };
+          emptyRow._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, emptyRow, index);
+          day.rows.splice(index, 1, emptyRow);
         }
       } else {
         day.rows.splice(index, 1);
@@ -13283,7 +13399,13 @@ this.calculateFinalAmount(row)
         this.activeServicePopup = null;
         this.activeServicePopupAppointmentId = null;
       }
-      this.saveData();
+      // Local delete already hit the DELETE endpoint. Mark the schedule clean so
+      // autosave does not POST the removed id and toast «ذخیره نوبت‌ها انجام نشد».
+      this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+      this.clearPendingDraft(this.months[this.currentMonth]);
+      if (this.hasDirtyRowsInDays(this.days)) {
+        this.saveData();
+      }
     },
 
     /**
