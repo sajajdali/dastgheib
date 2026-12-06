@@ -140,9 +140,14 @@
             </td>
 
             <td>
-              <select v-model="row.status" :class="statusClass(row.status)">
+              <select v-model="row.status" :class="['bill-status-select', statusClass(row.status)]">
                 <option value="">انتخاب</option>
-                <option v-for="item in statusOptions" :key="item" :value="item">{{ item }}</option>
+                <option
+                  v-for="item in statusOptions"
+                  :key="item"
+                  :value="item"
+                  :class="statusClass(item)"
+                >{{ item }}</option>
               </select>
             </td>
 
@@ -173,9 +178,16 @@
                 class="bill-row-delete"
                 :disabled="saving"
                 title="حذف ردیف"
+                aria-label="حذف ردیف"
                 @click="deleteRow(row, index)"
               >
-                حذف
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4h8v2" />
+                  <path d="M6 6l1 15h10l1-15" />
+                  <path d="M10 11v6" />
+                  <path d="M14 11v6" />
+                </svg>
               </button>
             </td>
 
@@ -968,16 +980,26 @@ export default {
 }
 
 .bill-row-delete{
-  height:30px;
+  width:32px;
+  height:32px;
+  display:grid;
+  place-items:center;
   border:0;
   border-radius:8px;
   background:#fee2e2;
   color:#b91c1c;
-  padding:0 10px;
-  font-size:11px;
-  font-weight:800;
-  font-family:inherit;
+  padding:0;
   cursor:pointer;
+}
+
+.bill-row-delete svg{
+  width:15px;
+  height:15px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2;
+  stroke-linecap:round;
+  stroke-linejoin:round;
 }
 
 .bill-row-delete:disabled{
@@ -1145,19 +1167,37 @@ export default {
   text-align:center;
 }
 
-.status-paid{
+.bill-status-select.status-paid{
   background:#dff5e1;
   color:#157a2f;
 }
 
-.status-unpaid{
+.bill-status-select.status-unpaid{
   background:#ffe2e2;
   color:#c62828;
 }
 
-.status-pending{
+.bill-status-select.status-pending{
   background:#fff5cf;
   color:#b38300;
+}
+
+/* Keep each option's own color while the dropdown is open (do not inherit select face). */
+.bill-status-select option{
+  background:#fff !important;
+  color:#0f172a !important;
+}
+.bill-status-select option.status-paid{
+  background:#dff5e1 !important;
+  color:#157a2f !important;
+}
+.bill-status-select option.status-unpaid{
+  background:#ffe2e2 !important;
+  color:#c62828 !important;
+}
+.bill-status-select option.status-pending{
+  background:#fff5cf !important;
+  color:#b38300 !important;
 }
 
 .row-controller{
@@ -1208,9 +1248,13 @@ body.dark .add-option,#app.dark .add-option{border-color:#334155;color:#60a5fa}
 body.dark .bill-photo-modal section,#app.dark .bill-photo-modal section{background:#172033;color:#e2e8f0}
 body.dark .bill-photo-modal button,#app.dark .bill-photo-modal button{background:#1e293b;color:#94a3b8}
 body.dark .row-controller input,#app.dark .row-controller input{background:#1e293b;border-color:#334155;color:#e2e8f0}
-body.dark .status-paid,#app.dark .status-paid{background:#052e16;color:#4ade80}
-body.dark .status-unpaid,#app.dark .status-unpaid{background:#450a0a;color:#fca5a5}
-body.dark .status-pending,#app.dark .status-pending{background:#422006;color:#fbbf24}
+body.dark .bill-status-select.status-paid,#app.dark .bill-status-select.status-paid{background:#052e16;color:#4ade80}
+body.dark .bill-status-select.status-unpaid,#app.dark .bill-status-select.status-unpaid{background:#450a0a;color:#fca5a5}
+body.dark .bill-status-select.status-pending,#app.dark .bill-status-select.status-pending{background:#422006;color:#fbbf24}
+body.dark .bill-status-select option,#app.dark .bill-status-select option{background:#1e293b;color:#e2e8f0}
+body.dark .bill-status-select option.status-paid,#app.dark .bill-status-select option.status-paid{background:#052e16;color:#4ade80}
+body.dark .bill-status-select option.status-unpaid,#app.dark .bill-status-select option.status-unpaid{background:#450a0a;color:#fca5a5}
+body.dark .bill-status-select option.status-pending,#app.dark .bill-status-select option.status-pending{background:#422006;color:#fbbf24}
 body.dark .bills-save-btn,#app.dark .bills-save-btn{background:#15803d;color:#fff}
 body.dark .bill-row-delete,#app.dark .bill-row-delete{background:#450a0a;color:#fca5a5}
 body.dark .bills-error,#app.dark .bills-error{color:#fca5a5}

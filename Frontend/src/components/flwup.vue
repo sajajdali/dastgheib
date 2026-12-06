@@ -125,18 +125,11 @@
         </div>
       </div>
 
-      <!-- Campaign Grid -->
-      <draggable
-        v-model="visibleCampaigns"
-        item-key="id"
-        class="campaign-grid"
-        animation="200"
-        ghost-class="sortable-ghost"
-      >
-
-        <template #item="{ element: campaign }">
-
+      <!-- Campaign Grid (pin keeps quick access; drag-reorder removed) -->
+      <div class="campaign-grid">
           <div
+            v-for="campaign in visibleCampaigns"
+            :key="campaign.id"
             class="campaign-card"
             :class="{ danger: !showArchived && hasTodayFollowups(campaign), archived: isCampaignArchived(campaign) }"
           >
@@ -346,10 +339,7 @@
             </div>
 
           </div>
-
-        </template>
-
-      </draggable>
+      </div>
     </div>
 
     <!-- Create Campaign Modal -->
@@ -1866,7 +1856,6 @@ import moment from "moment-jalaali";
 import Swal from "sweetalert2";
 import DatePicker from 'vue3-persian-datetime-picker'
 import JalaliDateInput from './JalaliDateInput.vue'
-import draggable from "vuedraggable";
 import { avatarInitial, avatarUrl, findResourceByName } from '@/utils/avatar';
 import { sectionLeafLabel, dateInInclusiveRange } from '@/utils/sectionLeafLabel';
 import { columnAccess, FOLLOWUP_COLUMNS } from '@/utils/access';
@@ -2027,7 +2016,6 @@ export default {
   components: {
   DatePicker,
   JalaliDateInput,
-  draggable
 },
 
   data() {
@@ -2291,18 +2279,12 @@ export default {
       return this.campaigns.filter(campaign => !this.isGeneralFollowupCampaign(campaign));
     },
     archivedCampaigns() { return this.regularCampaigns.filter(c => this.isCampaignArchived(c)); },
-    visibleCampaigns: {
-      get() {
-        return this.campaigns
-          .filter(c => !this.isGeneralFollowupCampaign(c))
-          .filter(c => this.showArchived ? this.isCampaignArchived(c) : !this.isCampaignArchived(c))
-          .slice()
-          .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
-      },
-      set(value) {
-        const hidden = this.campaigns.filter(c => this.isGeneralFollowupCampaign(c) || (this.showArchived ? !this.isCampaignArchived(c) : this.isCampaignArchived(c)));
-        this.campaigns = [...value, ...hidden];
-      },
+    visibleCampaigns() {
+      return this.campaigns
+        .filter(c => !this.isGeneralFollowupCampaign(c))
+        .filter(c => this.showArchived ? this.isCampaignArchived(c) : !this.isCampaignArchived(c))
+        .slice()
+        .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
     },
     missedFollowups() {
       if (Array.isArray(this.followupAlerts?.missed) && this.followupAlerts.missed.length) {

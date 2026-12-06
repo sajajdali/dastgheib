@@ -423,24 +423,38 @@ export default {
       const now = Date.now();
       if (now - (this.lastDingAt || 0) < 1200) return;
       this.lastDingAt = now;
+      const ring = (ctx) => {
+        try {
+          const start = ctx.currentTime + 0.01;
+          [[1318.5, 0.2, 0.9], [2637, 0.06, 0.5], [1975.5, 0.05, 0.7]].forEach(([frequency, volume, length]) => {
+            const oscillator = ctx.createOscillator();
+            const gain = ctx.createGain();
+            oscillator.type = "sine";
+            oscillator.frequency.setValueAtTime(frequency, start);
+            gain.gain.setValueAtTime(0.0001, start);
+            gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
+            oscillator.connect(gain).connect(ctx.destination);
+            oscillator.start(start);
+            oscillator.stop(start + length + 0.05);
+          });
+        } catch {
+          // مرورگر اجازهٔ پخش نداد؛ نادیده.
+        }
+      };
       try {
         const ctx = this.audioContext();
-        if (!ctx || ctx.state !== "running") return;
-        const start = ctx.currentTime + 0.01;
-        [[1318.5, 0.2, 0.9], [2637, 0.06, 0.5], [1975.5, 0.05, 0.7]].forEach(([frequency, volume, length]) => {
-          const oscillator = ctx.createOscillator();
-          const gain = ctx.createGain();
-          oscillator.type = "sine";
-          oscillator.frequency.setValueAtTime(frequency, start);
-          gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.exponentialRampToValueAtTime(volume, start + 0.012);
-          gain.gain.exponentialRampToValueAtTime(0.0001, start + length);
-          oscillator.connect(gain).connect(ctx.destination);
-          oscillator.start(start);
-          oscillator.stop(start + length + 0.05);
-        });
+        if (!ctx) return;
+        // AudioContext اغلب تا gesture معلق است؛ resume را منتظر می‌مانیم تا دینگ قطع نشود.
+        if (ctx.state === "running") {
+          ring(ctx);
+          return;
+        }
+        ctx.resume().then(() => {
+          if (ctx.state === "running") ring(ctx);
+        }).catch(() => {});
       } catch {
-        // مرورگر اجازهٔ پخش نداد؛ نادیده.
+        // نادیده
       }
     },
     pingLauncher() {
@@ -915,7 +929,7 @@ export default {
 .gc-unread-divider::before, .gc-unread-divider::after { content: ""; flex: 1; height: 1px; background: currentColor; opacity: .35; }
 .gc-unread-divider span { padding: 3px 12px; border-radius: 999px; background: rgba(109, 40, 217, .1); }
 .gc--dark .gc-unread-divider span { background: rgba(183, 156, 255, .14); }
-.gc-badge { position: absolute; top: -6px; left: -6px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 999px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 900; line-height: 1; box-shadow: 0 4px 10px rgba(239, 68, 68, .35); }
+.gc-badge { position: absolute; z-index: 2; top: auto; left: auto; right: -4px; bottom: -4px; min-width: 22px; height: 22px; padding: 0 6px; display: grid; place-items: center; border: 2px solid #fff; border-radius: 999px; background: #ef4444; color: #fff; font-size: 11px; font-weight: 900; line-height: 1; box-shadow: 0 4px 10px rgba(239, 68, 68, .35); pointer-events: none; }
 
 /* پنجره */
 .gc-window { position: fixed; bottom: max(92px, calc(env(safe-area-inset-bottom) + 72px)); right: max(22px, env(safe-area-inset-right)); z-index: 2147483004; width: min(420px, calc(100vw - 44px)); height: min(640px, calc(100dvh - 125px)); min-height: 340px; display: flex; flex-direction: column; overflow: hidden; border-radius: 24px; background: var(--gc-bg); color: var(--gc-ink); box-shadow: 0 30px 80px rgba(16, 34, 70, .26), 0 0 0 1px rgba(20, 45, 90, .06); }
