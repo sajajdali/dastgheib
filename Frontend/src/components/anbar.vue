@@ -280,7 +280,12 @@
           <span>برای تعریف خدمت باید ابتدا با دکمه «+» یک زیر‌بخش ایجاد کرده و همان زیر‌بخش را انتخاب کنید.</span>
         </div>
 
-        <div v-else class="table-wrap">
+        <div v-else class="table-scroll-shell">
+        <div
+          ref="inventoryTableWrap"
+          class="table-wrap"
+          @scroll="onInventoryTableScroll"
+        >
           <table aria-label="فهرست خدمات">
             <colgroup>
               <col class="name-col">
@@ -435,6 +440,16 @@
               </tr>
             </tbody>
           </table>
+        </div>
+        <div
+          v-show="inventoryTableNeedsHScroll"
+          ref="inventoryTableHScroll"
+          class="table-hscroll-bar"
+          aria-hidden="true"
+          @scroll="onInventoryHScrollBarScroll"
+        >
+          <div class="table-hscroll-spacer" :style="{ width: `${inventoryTableScrollWidth}px` }"></div>
+        </div>
         </div>
       </section>
 
@@ -1157,6 +1172,10 @@ export default {
       staff: [],
       users: [],
       inventoryView: "table",
+      inventoryTableScrollWidth: 0,
+      inventoryTableNeedsHScroll: false,
+      _inventoryScrollLock: false,
+      _inventoryTableResizeObserver: null,
       activeRootKey: "",
       activeSubKey: "",
       activeSectionKey: "",
@@ -1648,9 +1667,22 @@ export default {
           if (row.stock !== normalizedStock) row.stock = normalizedStock
         })
         this.queueSave()
+        this.scheduleInventoryTableScrollMetrics()
       },
       deep: true
-    }
+    },
+
+    displayedRows() {
+      this.scheduleInventoryTableScrollMetrics()
+    },
+
+    inventoryView(view) {
+      if (view === 'table') this.scheduleInventoryTableScrollMetrics()
+    },
+
+    activeSectionKey() {
+      this.scheduleInventoryTableScrollMetrics()
+    },
   },
 
   mounted() {
@@ -1659,14 +1691,80 @@ export default {
       localStorage.removeItem('inventory-open-service-tags')
       this.inventoryView = 'service-tags'
     }
+    this._onInventoryTableWindowResize = () => this.updateInventoryTableScrollMetrics()
+    window.addEventListener('resize', this._onInventoryTableWindowResize)
+    this.bindInventoryTableScrollObserver()
     this.fetchData()
   },
 
   beforeUnmount() {
     clearTimeout(this.treeHoverTimer)
+    clearTimeout(this._inventoryTableMetricsTimer)
+    window.removeEventListener('resize', this._onInventoryTableWindowResize)
+    this._inventoryTableResizeObserver?.disconnect?.()
+    this._inventoryTableResizeObserver = null
   },
 
   methods: {
+    scheduleInventoryTableScrollMetrics() {
+      clearTimeout(this._inventoryTableMetricsTimer)
+      this._inventoryTableMetricsTimer = setTimeout(() => {
+        this.$nextTick(() => {
+          this.bindInventoryTableScrollObserver()
+          this.updateInventoryTableScrollMetrics()
+        })
+      }, 40)
+    },
+
+    bindInventoryTableScrollObserver() {
+      const wrap = this.$refs.inventoryTableWrap
+      if (!wrap || typeof ResizeObserver !== 'function') return
+      if (this._inventoryTableResizeObserver) {
+        this._inventoryTableResizeObserver.disconnect()
+      } else {
+        this._inventoryTableResizeObserver = new ResizeObserver(() => this.updateInventoryTableScrollMetrics())
+      }
+      this._inventoryTableResizeObserver.observe(wrap)
+      const table = wrap.querySelector('table')
+      if (table) this._inventoryTableResizeObserver.observe(table)
+    },
+
+    updateInventoryTableScrollMetrics() {
+      const wrap = this.$refs.inventoryTableWrap
+      if (!wrap || this.inventoryView !== 'table') {
+        this.inventoryTableScrollWidth = 0
+        this.inventoryTableNeedsHScroll = false
+        return
+      }
+      const width = Math.ceil(wrap.scrollWidth || 0)
+      this.inventoryTableScrollWidth = width
+      this.inventoryTableNeedsHScroll = width > Math.ceil(wrap.clientWidth || 0) + 1
+      const bar = this.$refs.inventoryTableHScroll
+      if (bar && !this._inventoryScrollLock) {
+        this._inventoryScrollLock = true
+        bar.scrollLeft = wrap.scrollLeft
+        requestAnimationFrame(() => { this._inventoryScrollLock = false })
+      }
+    },
+
+    onInventoryTableScroll(event) {
+      if (this._inventoryScrollLock) return
+      const bar = this.$refs.inventoryTableHScroll
+      if (!bar) return
+      this._inventoryScrollLock = true
+      bar.scrollLeft = event.target.scrollLeft
+      requestAnimationFrame(() => { this._inventoryScrollLock = false })
+    },
+
+    onInventoryHScrollBarScroll(event) {
+      if (this._inventoryScrollLock) return
+      const wrap = this.$refs.inventoryTableWrap
+      if (!wrap) return
+      this._inventoryScrollLock = true
+      wrap.scrollLeft = event.target.scrollLeft
+      requestAnimationFrame(() => { this._inventoryScrollLock = false })
+    },
+
     can(permission) {
       return (this.permissions || []).includes(permission);
     },
@@ -2144,6 +2242,7 @@ export default {
           this.hasUnsavedChanges = false
           this.saveState = "saved"
         }
+        this.scheduleInventoryTableScrollMetrics()
       }
       return loaded
     },
@@ -4448,11 +4547,60 @@ tbody tr.row-flash td {
   line-height: 1.9;
 }
 
+.table-scroll-shell {
+  position: relative;
+  min-width: 0;
+}
+
 .table-wrap {
   overflow-x: auto;
   border: 1px solid #e7edf5;
   border-radius: 8px;
   background: #fff;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.table-wrap::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+/* Sticky dual scrollbar: always reachable while browsing long inventories. */
+.table-hscroll-bar {
+  position: sticky;
+  bottom: 8px;
+  z-index: 6;
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 14px;
+  margin-top: -1px;
+  border: 1px solid #e7edf5;
+  border-radius: 0 0 8px 8px;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 -6px 16px rgba(15, 23, 42, .06);
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 #e2e8f0;
+}
+
+.table-hscroll-bar::-webkit-scrollbar {
+  height: 12px;
+}
+
+.table-hscroll-bar::-webkit-scrollbar-track {
+  background: #e2e8f0;
+  border-radius: 999px;
+}
+
+.table-hscroll-bar::-webkit-scrollbar-thumb {
+  background: #94a3b8;
+  border-radius: 999px;
+}
+
+.table-hscroll-spacer {
+  height: 1px;
+  pointer-events: none;
 }
 
 table {
@@ -5582,6 +5730,11 @@ tr.selected.stock-low-row td {
   .table-section .table-wrap {
     overflow: visible;
     border: 0;
+    scrollbar-width: auto;
+  }
+
+  .table-section .table-hscroll-bar {
+    display: none !important;
   }
 
   .table-section .table-wrap table,
