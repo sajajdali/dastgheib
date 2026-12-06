@@ -275,10 +275,10 @@
         :enabled-features="tenantEnabledFeatures"
         :appointment-result="pendingFollowupAppointmentResult"
         :open-followup-request="pendingFollowupOpenRequest"
+        :open-service-followups-request="pendingOpenServiceFollowupsRequest"
         @open-appointments-timeline="openAppointmentsTimeline"
-        @open-service-followups="changePage('ServiceFollowups')"
+        @open-appointment="openAppointmentInTable"
       />
-      <ServiceFollowups v-if="currentPage === 'ServiceFollowups'" @back-to-followups="changePage('Peygiri')" @open-appointment="openAppointmentInTable" />
 
       <Notif
         v-if="legacyLeadsEnabled && currentPage === 'Notif'"
@@ -487,7 +487,6 @@ import Anbar from "./components/anbar.vue";
 import AutomaticSmsScenarios from "./components/AutomaticSmsScenarios.vue";
 
 import FlwUp from "./components/flwup.vue";
-import ServiceFollowups from "./components/ServiceFollowups.vue";
 
 import Gozaresh from "./components/gozaresh.vue";
 import ActivityLogs from "./components/ActivityLogs.vue";
@@ -575,7 +574,6 @@ export default {
     AutomaticSmsScenarios,
 
     FlwUp,
-    ServiceFollowups,
 
     Gozaresh,
     ActivityLogs,
@@ -634,6 +632,7 @@ export default {
       ,pendingAssistantReport: null
       ,pendingFollowupAppointmentResult: null
       ,pendingFollowupOpenRequest: null
+      ,pendingOpenServiceFollowupsRequest: null
       ,authNoticeOpen: false
       ,profileSaving: false
       ,profilePasswordVisible: false
@@ -683,6 +682,7 @@ export default {
     window.addEventListener("app:subscription-expired", this.handleSubscriptionExpired);
     window.addEventListener("app:open-appointments-timeline", this.handleOpenAppointmentsTimelineEvent);
     window.addEventListener("app:clinic-branding", this.handleClinicBranding);
+    window.addEventListener("storage", this.handleLinkedPatientFileStorage);
     this.syncDocumentBranding();
     if (this.surveyToken || this.patientFileToken) {
       this.authLoading = false;
@@ -721,6 +721,7 @@ export default {
     window.removeEventListener("app:subscription-expired", this.handleSubscriptionExpired);
     window.removeEventListener("app:open-appointments-timeline", this.handleOpenAppointmentsTimelineEvent);
     window.removeEventListener("app:clinic-branding", this.handleClinicBranding);
+    window.removeEventListener("storage", this.handleLinkedPatientFileStorage);
     window.removeEventListener("popstate", this.handleBrowserBack);
     window.removeEventListener("beforeunload", this.handleBeforeUnload);
     window.removeEventListener("online", this.handleBrowserOnline);
@@ -1214,6 +1215,7 @@ export default {
         await this.loadAttendanceStatus();
         this.restoreLastClinicPage();
         this.consumePatientProfileIntent();
+        this.consumeCreatePatientFileIntent();
         this.consumeBeautyRecordIntent();
         this.consumeFollowupAppointmentIntent();
       } catch (error) {
@@ -1251,6 +1253,11 @@ export default {
       this.currentPage = null;
       window.__intentionalLogout = false;
       this.loadAttendanceStatus();
+      this.restoreLastClinicPage();
+      this.consumePatientProfileIntent();
+      this.consumeCreatePatientFileIntent();
+      this.consumeBeautyRecordIntent();
+      this.consumeFollowupAppointmentIntent();
     },
 
     async maybeForceClinicSetupRestart() {
@@ -1489,6 +1496,30 @@ export default {
       window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
     },
 
+    consumeCreatePatientFileIntent() {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('createPatientFile') !== '1') return;
+      if (!this.user?.permissions?.includes('patients.create') && !this.user?.permissions?.includes('patients.view')) return;
+
+      const appointmentId = Number(url.searchParams.get('appointment_id') || 0) || null;
+      this.pendingPatientProfileRequest = {
+        create: true,
+        appointmentId,
+        first_name: String(url.searchParams.get('first_name') || '').trim(),
+        last_name: String(url.searchParams.get('last_name') || '').trim(),
+        gender: String(url.searchParams.get('gender') || '').trim(),
+        phone: String(url.searchParams.get('phone') || '').trim(),
+        source: String(url.searchParams.get('source') || '').trim(),
+        requestedAt: Date.now(),
+      };
+      this.currentPage = 'Parvande';
+
+      ['createPatientFile', 'appointment_id', 'first_name', 'last_name', 'gender', 'phone', 'source'].forEach((key) => {
+        url.searchParams.delete(key);
+      });
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    },
+
     consumeBeautyRecordIntent() {
       const url = new URL(window.location.href);
       if (url.searchParams.get('openBeautyRecord') !== '1') return;
@@ -1686,9 +1717,10 @@ export default {
         });
         return;
       }
-      const pages = { appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'ServiceFollowups', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
+      const pages = { appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
       if (page === 'reports' || page === 'report_builder') this.reportInitialView = page === 'report_builder' ? 'builder' : 'reports';
       if (page === 'report_builder' && report) this.pendingAssistantReport = { ...report, requestedAt: Date.now() };
+      if (page === 'service_followups') this.pendingOpenServiceFollowupsRequest = { requestedAt: Date.now() };
       if (pages[page]) this.changePage(pages[page]).then(() => {
         if (page === 'appointments' && search && this.currentPage === 'Vaghtdahi') {
           this.pendingAppointmentViewRequest = { view: 'table', search, date: date || '', requestedAt: Date.now() };
@@ -1704,6 +1736,11 @@ export default {
         menuValue = 'Setting';
       }
       if (menuValue === "Notif") {
+        menuValue = "Peygiri";
+      }
+      // پیگیری نوبت‌ها دیگر صفحهٔ جدا نیست؛ زیر همان نوار ابزار پیگیری باز می‌شود.
+      if (menuValue === "ServiceFollowups") {
+        this.pendingOpenServiceFollowupsRequest = { requestedAt: Date.now() };
         menuValue = "Peygiri";
       }
       const featureMap = {
@@ -1777,10 +1814,30 @@ export default {
     },
 
     rememberCreatedPatientFile(payload) {
-      this.pendingLinkedPatientFile = {
+      const linked = {
         ...(payload || {}),
         requestedAt: Date.now()
       };
+      this.pendingLinkedPatientFile = linked;
+      try {
+        localStorage.setItem('dastgheib:linked-patient-file', JSON.stringify(linked));
+      } catch (error) {
+        console.warn('ثبت پیوند پرونده جدید برای تب نوبت‌دهی انجام نشد.', error);
+      }
+    },
+
+    handleLinkedPatientFileStorage(event) {
+      if (event.key !== 'dastgheib:linked-patient-file' || !event.newValue) return;
+      try {
+        const linked = JSON.parse(event.newValue);
+        if (!linked?.appointmentId || !linked?.patient) return;
+        this.pendingLinkedPatientFile = {
+          ...linked,
+          requestedAt: linked.requestedAt || Date.now(),
+        };
+      } catch (error) {
+        console.warn('خواندن پیوند پرونده از تب دیگر انجام نشد.', error);
+      }
     },
 
     openIncomingCallPatient(call) {

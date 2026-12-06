@@ -55,8 +55,8 @@
           </span>
           <template v-if="!patientFileNumberLocked">
             <small v-if="fileNumberAvailability === 'checking'" class="file-number-availability-note">در حال بررسی…</small>
-            <small v-else-if="fileNumberAvailability === 'available'" class="file-number-availability-note">شماره پرونده آزاد است</small>
             <small v-else-if="fileNumberAvailability === 'taken'" class="file-number-availability-note">این شماره پرونده قبلاً ثبت شده است</small>
+            <small v-else class="file-number-availability-note">{{ lastRegisteredFileNumberHint }}</small>
           </template>
         </div>
 
@@ -2024,6 +2024,14 @@ export default {
   },
 
   computed: {
+    lastRegisteredFileNumberHint() {
+      const max = Number(this.fileNumberSequenceMeta?.normal_max || 0)
+      if (!Number.isFinite(max) || max <= 0) {
+        return 'هنوز شماره پرونده‌ای ثبت نشده'
+      }
+      return `آخرین شماره پرونده ثبت‌شده: ${max.toLocaleString('fa-IR')}`
+    },
+
     canViewPatientPhone() {
       return this.permissions.includes("patients.view_phone");
     },

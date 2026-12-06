@@ -1030,7 +1030,7 @@
                 <div
                   class="amount-finance-cell"
                   :class="{
-                    'shows-debt': appointmentDisplayedDebtAmount(row) > 0,
+                    'shows-debt': appointmentAmountIsUnpaid(row),
                     'is-paid': appointmentPaymentIsSettled(row)
                   }"
                 >
@@ -1041,7 +1041,7 @@
                       disabled
                       class="auto-amount-input"
                       :class="{
-                        'debt-amount-input': appointmentDisplayedDebtAmount(row) > 0,
+                        'debt-amount-input': appointmentAmountIsUnpaid(row),
                         'paid-amount-input': appointmentPaymentIsSettled(row)
                       }"
                     />
@@ -5441,15 +5441,19 @@ export default {
       if (!row.appointmentId) await this.persistDirectAppointment(row);
       const { first_name, last_name } = this.splitAppointmentPatientName(row.lastname);
       const phone = String(row.phone || '').trim();
-      this.$emit('open-patient-profile', {
-        create: true,
-        appointmentId: row.appointmentId || null,
-        first_name,
-        last_name,
-        gender: row.gender || '',
-        phone: /[•*]/.test(phone) ? '' : phone,
-        source: String(row.source || '').trim(),
-      });
+      const url = new URL(window.location.href);
+      url.search = '';
+      url.hash = '';
+      url.searchParams.set('createPatientFile', '1');
+      if (row.appointmentId) url.searchParams.set('appointment_id', String(row.appointmentId));
+      if (first_name) url.searchParams.set('first_name', first_name);
+      if (last_name) url.searchParams.set('last_name', last_name);
+      if (row.gender) url.searchParams.set('gender', String(row.gender));
+      const cleanPhone = /[•*]/.test(phone) ? '' : phone;
+      if (cleanPhone) url.searchParams.set('phone', cleanPhone);
+      const source = String(row.source || '').trim();
+      if (source) url.searchParams.set('source', source);
+      window.open(url.toString(), '_blank', 'noopener,noreferrer');
     },
 
     applyLinkedPatientFile(request) {
@@ -10180,6 +10184,12 @@ this.calculateFinalAmount(row)
       return this.appointmentPaidAmount(row) > 0;
     },
 
+    appointmentAmountIsUnpaid(row) {
+      if (this.appointmentPaymentIsSettled(row)) return false;
+      if (this.appointmentDisplayedDebtAmount(row) > 0) return true;
+      return this.moneyToNumber(row?.amount) > 0 && this.appointmentPaidAmount(row) <= 0;
+    },
+
     appointmentPaidAmount(row) {
       return Math.max(0, this.recordedPaymentAmount(row) + this.moneyToNumber(row?.walletApplied));
     },
@@ -14610,7 +14620,7 @@ smsColor(val) {
 }
 
 .amount-finance-cell{display:flex;align-items:center;justify-content:center;gap:6px}.amount-finance-cell .auto-amount-input{min-width:0;flex:1}.finance-chat-trigger{position:relative;width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;padding:0;border:1px solid #bfdbfe;border-radius:50%;background:#eff6ff;color:#2563eb;box-shadow:0 5px 13px rgba(37,99,235,.13);transition:.16s}.finance-chat-trigger:hover{background:#dbeafe;transform:translateY(-1px)}.finance-chat-trigger svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.finance-chat-trigger>span{position:absolute;top:-6px;left:-5px;width:18px;height:18px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#dc2626;color:#fff;font-size:11px;font-weight:1000;animation:debtorPulse 1.8s infinite}.finance-chat-trigger.danger{border-color:#fca5a5;background:#fee2e2;color:#dc2626;box-shadow:0 5px 15px rgba(220,38,38,.2)}.finance-chat-trigger.credit,.finance-chat-trigger.paid{border-color:#86efac;background:#dcfce7;color:#15803d;box-shadow:0 5px 15px rgba(22,163,74,.18)}
-.amount-column-display{min-width:0;flex:1;display:grid;gap:3px}.amount-finance-cell .amount-column-display .auto-amount-input{width:100%;min-width:0}.amount-finance-cell.shows-debt{align-items:flex-start}.debt-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.paid-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important;opacity:1!important}.main-schedule-table .auto-amount-input:disabled{opacity:1!important}.amount-finance-cell.is-paid .auto-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important;opacity:1!important}.amount-finance-cell.shows-debt .auto-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.main-schedule-table tr.search-result-row .paid-amount-input,.main-schedule-table tr.search-highlight-row .paid-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important}.main-schedule-table tr.search-result-row .debt-amount-input,.main-schedule-table tr.search-highlight-row .debt-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important}.appointment-debt-reason{display:block;overflow:hidden;padding:2px 5px;border-radius:5px;background:#fee2e2;color:#991b1b;font-size:8px;line-height:1.5;text-align:right;text-overflow:ellipsis;white-space:nowrap}.appointment-debt-reason b{margin-left:3px;color:#dc2626}.financial-debt-description textarea{min-height:76px;box-sizing:border-box;padding:10px 12px;border:1px solid #fecaca;border-radius:11px;background:#fffafa;font-family:inherit;line-height:1.8;resize:vertical}
+.amount-column-display{min-width:0;flex:1;display:grid;gap:3px}.amount-finance-cell .amount-column-display .auto-amount-input{width:100%;min-width:0}.amount-finance-cell.shows-debt{align-items:flex-start}.debt-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.main-schedule-table td.amount-col .auto-amount-input.debt-amount-input,.main-schedule-table tr.search-result-row td.amount-col .auto-amount-input.debt-amount-input,.main-schedule-table tr.search-highlight-row td.amount-col .auto-amount-input.debt-amount-input,.main-schedule-table tr.debtor-row td.amount-col .auto-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.paid-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important;opacity:1!important}.main-schedule-table .auto-amount-input:disabled{opacity:1!important}.amount-finance-cell.is-paid .auto-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important;font-weight:1000!important;opacity:1!important}.amount-finance-cell.shows-debt .auto-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important;font-weight:1000!important;opacity:1!important}.main-schedule-table tr.search-result-row .paid-amount-input,.main-schedule-table tr.search-highlight-row .paid-amount-input{color:#15803d!important;-webkit-text-fill-color:#15803d!important;background:#f0fdf4!important;border-color:#86efac!important}.main-schedule-table tr.search-result-row .debt-amount-input,.main-schedule-table tr.search-highlight-row .debt-amount-input{color:#b91c1c!important;-webkit-text-fill-color:#b91c1c!important;background:#fff1f2!important;border-color:#fca5a5!important}.appointment-debt-reason{display:block;overflow:hidden;padding:2px 5px;border-radius:5px;background:#fee2e2;color:#991b1b;font-size:8px;line-height:1.5;text-align:right;text-overflow:ellipsis;white-space:nowrap}.appointment-debt-reason b{margin-left:3px;color:#dc2626}.financial-debt-description textarea{min-height:76px;box-sizing:border-box;padding:10px 12px;border:1px solid #fecaca;border-radius:11px;background:#fffafa;font-family:inherit;line-height:1.8;resize:vertical}
 .financial-panel-overlay{position:fixed;inset:0;z-index:1000003;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.financial-panel{width:min(620px,96vw);max-height:92vh;overflow:auto;box-sizing:border-box;padding:20px;border:1px solid rgba(255,255,255,.75);border-radius:23px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34);direction:rtl}.financial-panel>header,.financial-panel-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.financial-panel-head{min-width:0;display:flex;align-items:center;gap:12px}.financial-panel-head .patient-avatar{flex:0 0 auto}.financial-panel h3{margin:0;color:#0f172a;font-size:20px;font-weight:1000;line-height:1.35}.financial-panel header button{width:36px;height:36px;border:0;border-radius:11px;background:#f1f5f9;color:#64748b;font-size:23px}.financial-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}.financial-summary article{display:grid;gap:4px;padding:13px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.financial-summary article.debt,.financial-summary article.session-debt{border-color:#fecaca;background:#fff7f7}.financial-summary article.deposit{border-color:#bbf7d0;background:#f0fdf4}.financial-summary article.paid{border-color:#bfdbfe;background:#eff6ff}.financial-summary article.deposit:last-child{grid-column:1/-1}.financial-summary span{color:#64748b;font-size:10px;font-weight:900}.financial-summary strong{font-size:20px}.financial-summary .debt strong,.financial-summary .session-debt strong{color:#dc2626}.financial-summary article.session-debt.is-pending-visit{border-color:#e2e8f0;background:#f8fafc}.financial-summary .session-debt.is-pending-visit strong{color:#475569}.financial-summary .deposit strong{color:#15803d}.financial-summary .paid strong{color:#2563eb}.financial-summary small{color:#94a3b8;font-size:9px}.financial-panel>label,.financial-payment-grid label,.financial-check-grid label{display:grid;gap:7px;margin-top:11px;color:#334155;font-size:12px;font-weight:900}.financial-panel input,.financial-panel select{height:43px;box-sizing:border-box;padding:0 12px;border:1px solid #cbd5e1;border-radius:11px;background:#fff;text-align:right;font-family:inherit}.financial-panel>label small{color:#64748b;font-size:9px;font-weight:600}.financial-payment-grid,.financial-check-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10px;margin-top:6px}.financial-advanced-toggle{width:100%;height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:13px;padding:0 12px;border:1px solid #dbeafe;border-radius:12px;background:#f8fbff;color:#2563eb;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.financial-advanced-toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.financial-advanced-toggle span{margin-left:auto}.financial-advanced-toggle b{padding:4px 8px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:9px}.financial-advanced-toggle.active{border-color:#93c5fd;background:#eff6ff}.financial-check-grid{padding:10px;margin-top:8px;border:1px dashed #bfdbfe;border-radius:13px;background:#f8fbff}.financial-patient-warning{margin-top:12px;padding:10px;border:1px solid #fde68a;border-radius:10px;background:#fffbeb;color:#92400e;font-size:10px;font-weight:900}.financial-panel>footer{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}.financial-panel>footer button{height:40px;padding:0 16px;border-radius:11px;font-family:inherit;font-size:11px;font-weight:900}.financial-cancel{border:1px solid #e2e8f0;background:#f8fafc;color:#64748b}.financial-save{border:1px solid #2563eb;background:#2563eb;color:#fff;box-shadow:var(--ui-action-shadow)}@media(max-width:520px){.financial-summary,.financial-payment-grid,.financial-check-grid{grid-template-columns:1fr}.financial-summary article.deposit:last-child{grid-column:auto}}
 .finance-chat-trigger.has-financial-balance{width:auto;min-width:76px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 9px;border-radius:10px}.finance-chat-trigger.has-financial-balance svg{width:15px;height:15px}.finance-chat-trigger>em{font-size:10px;font-style:normal;font-weight:1000;white-space:nowrap}.financial-wallet-settle{width:100%;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;margin:0 0 14px;padding:12px 14px;border:1px solid #86efac;border-radius:14px;background:linear-gradient(135deg,#f0fdf4,#dcfce7);color:#166534;font-family:inherit;text-align:right;cursor:pointer;transition:.18s ease}.financial-wallet-settle:hover{border-color:#22c55e;transform:translateY(-1px);box-shadow:0 8px 20px rgba(34,197,94,.14)}.financial-wallet-settle span{font-size:12px;font-weight:1000}.financial-wallet-settle strong{font-size:14px}.financial-wallet-settle small{grid-column:1/-1;color:#15803d;font-size:9px}.financial-wallet-settle:disabled{opacity:.55;cursor:wait;transform:none}
 
@@ -15048,10 +15058,18 @@ smsColor(val) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
   gap: 3px;
   padding: 18px 10px 8px;
   text-align: center;
+}
+
+.timeline-card-body {
+  justify-content: flex-start;
+}
+
+.timeline-card-empty {
+  justify-content: center;
+  padding: 10px;
 }
 
 .timeline-card-body strong {
@@ -15881,7 +15899,7 @@ smsColor(val) {
 }
 
 .time-page.table-view-active {
-  --table-shell-bottom-gap: 78px;
+  --table-shell-bottom-gap: 118px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
@@ -19174,7 +19192,7 @@ td.st-arrived select {
 @media(max-width:600px){
   .section-filter-menu{position:fixed;top:70px;right:12px;left:12px;width:auto;max-height:calc(100vh - 90px)}
   .fixed-bottom-bar{right:8px;bottom:8px;left:8px;transform:none;display:grid;grid-template-columns:auto 38px minmax(0,1fr) 38px;gap:6px;width:auto;max-width:none;padding:7px;border-radius:18px}
-  .time-page.table-view-active{height:100dvh;max-height:100dvh;--table-shell-bottom-gap:84px}
+  .time-page.table-view-active{height:100dvh;max-height:100dvh;--table-shell-bottom-gap:128px}
   .table-view-active .table-container::-webkit-scrollbar{width:11px;height:13px}
   .schedule-year-picker{padding:0 6px}.schedule-year-picker svg{display:none}.schedule-year-picker select{width:52px;font-size:10px}
   .month-action-btn{width:38px!important;min-width:38px!important;height:38px!important;padding:0!important}
