@@ -879,6 +879,64 @@
               </div>
               <div v-if="v.statusCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه وضعیت مشتری‌ها</strong><small>وضعیت نوبت‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
+
+            <div :draggable="true" @dragstart="v.dh.workdone" @dragover="v.dv.workdone" @drop="v.dp.workdone" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.workdone) + ';order:' + (v.o.workdone)" data-screen-label="وضعیت انجام کار">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
+                <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت انجام کار</span>
+                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <button type="button" :disabled="v.workdoneCalculating" @click="calculateCustomerOverview('workdone')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت انجام کار" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <input type="checkbox" :checked="v.ck.workdone" @change="v.hide.workdone" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
+              </div>
+              <div v-if="v.overviewReady" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+                <div style="position:relative;width:160px;height:160px;flex-shrink:0">
+                  <svg width="160" height="160" viewBox="0 0 120 120">
+                    <g transform="rotate(-90 60 60)">
+                      <circle v-for="(seg, segI) in v.wdSegs" :key="'wd-seg-'+segI" cx="60" cy="60" r="54" fill="none" :stroke="seg.c" stroke-width="12" :stroke-dasharray="seg.da" :stroke-dashoffset="seg.of"></circle>
+                    </g>
+                  </svg>
+                  <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center">
+                    <span style="font-size:19px;font-weight:800">{{ v.wdTotal }}</span>
+                    <span style="font-size:10.5px;color:#94a3b8">کل انجام‌کار</span>
+                  </div>
+                </div>
+                <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:7px">
+                  <template v-for="(r, rI) in v.wdLegend" :key="rI">
+                    <div style="display:flex;align-items:center;gap:8px;font-size:12px">
+                      <span :style="'width:10px;height:10px;border-radius:50%;background:' + (r.c) + ';flex-shrink:0'"></span>
+                      <span style="flex:1;color:#334155;font-weight:600">{{ r.n }}</span>
+                      <span style="font-weight:800;color:#0f172a">{{ r.cnt }}</span>
+                      <span style="width:40px;text-align:left;color:#94a3b8">{{ r.p }}</span>
+                    </div>
+                  </template>
+                </div>
+              </div>
+              <div v-else-if="!v.workdoneCalculating" class="report-widget-empty">برای ایجاد گزارش، دکمه محاسبه را بزنید</div>
+              <div v-if="v.workdoneCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه وضعیت انجام کار</strong><small>ستون انجام کار نوبت‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
+            </div>
+
+            <div :draggable="true" @dragstart="v.dh.topcust" @dragover="v.dv.topcust" @drop="v.dp.topcust" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.topcust) + ';order:' + (v.o.topcust)" data-screen-label="برترین مشتریان">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
+                <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">برترین مشتریان</span>
+                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <button type="button" :disabled="v.topcustCalculating" @click="calculateCustomerOverview('topcust')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش برترین مشتریان" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <input type="checkbox" :checked="v.ck.topcust" @change="v.hide.topcust" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
+              </div>
+              <div v-if="v.overviewReady && v.topCustomerRows.length" class="report-card-scroll top-customers-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px">
+                <article v-for="row in v.topCustomerRows" :key="row.key" class="top-customer-row" :aria-label="'رتبه ' + row.rankLabel + '، ' + row.name">
+                  <span class="top-customer-rank" :title="'رتبه ' + row.rankLabel">{{ row.rankLabel }}</span>
+                  <PatientAvatar :patient="row.patient" :src="row.avatar" :level="row.level" :size="36" :alt="row.name" />
+                  <div class="top-customer-details">
+                    <span class="top-customer-name">{{ row.name }}</span>
+                    <span class="top-customer-paid">{{ row.paidLabel }}</span>
+                  </div>
+                </article>
+              </div>
+              <div v-else-if="v.overviewReady" class="report-widget-empty">در این بازه پرداخت ثبت‌شده‌ای برای رتبه‌بندی نیست</div>
+              <div v-else-if="!v.topcustCalculating" class="report-widget-empty">برای ایجاد گزارش، دکمه محاسبه را بزنید</div>
+              <div v-if="v.topcustCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه برترین مشتریان</strong><small>پرداختی هر مشتری در بازه انتخابی جمع می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
+            </div>
   
           </div>
         </div>
@@ -1042,12 +1100,13 @@
 <script>
 import axios from 'axios'
 import DatePicker from 'vue3-persian-datetime-picker'
+import PatientAvatar from './PatientAvatar.vue'
 import { subscribeReportWidgetProgress } from '../services/presence'
-import { appointmentStatusChartColor } from '../utils/appointmentStatusColors'
+import { appointmentDoneChartColor, appointmentStatusChartColor } from '../utils/appointmentStatusColors'
 
 export default {
   name: 'ClinicReport',
-  components: { DatePicker },
+  components: { DatePicker, PatientAvatar },
   emits: ['open-builder', 'open-bills'],
   props: {
     canOpenBuilder: { type: Boolean, default: true },
@@ -1055,7 +1114,7 @@ export default {
     capacityDefault: { type: Number, default: 2500 },
   },
   data() {
-    const KEYS = ['ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status'];
+    const KEYS = ['ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'];
     const faDigits = '۰۱۲۳۴۵۶۷۸۹';
     const toEnglish = value => String(value).replace(/[۰-۹]/g, digit => String(faDigits.indexOf(digit)));
     const currentParts = Object.fromEntries(
@@ -1073,8 +1132,8 @@ export default {
     const currentMonthLastDayText = String(currentMonthLastDay).padStart(2, '0');
     return {
       isDarkUi: false,
-      KEYS: ['ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status'],
-      NAMES: {ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها'},
+      KEYS: ['ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'],
+      NAMES: {ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
       s: {
       tab:'r', filterOpen:false, mngOpen:false,
       filters:{}, bdFrom:'', bdTo:'', hidden:{}, order:KEYS.slice(), ddOpen:null, ddQ:'',
@@ -1186,6 +1245,14 @@ export default {
 
     // dashboards visibility / order / drag
     if (S.order.indexOf('bills') === -1) S.order.splice(S.order.indexOf('cancel') + 1, 0, 'bills');
+    if (S.order.indexOf('workdone') === -1) {
+      const statusAt = S.order.indexOf('status');
+      S.order.splice(statusAt === -1 ? S.order.length : statusAt + 1, 0, 'workdone');
+    }
+    if (S.order.indexOf('topcust') === -1) {
+      const workAt = S.order.indexOf('workdone');
+      S.order.splice(workAt === -1 ? S.order.length : workAt + 1, 0, 'topcust');
+    }
     const o = {}, dsp = {}, ck = {}, hide = {}, dh = {}, dv = {}, dp = {};
     this.KEYS.forEach(key => {
       o[key] = S.order.indexOf(key);
@@ -1203,8 +1270,9 @@ export default {
     const sm = {sp:'auto', vs:'clamp(13px,1.15vw,16px)', ts:'12px'}, lg = {sp:'span 2', vs:'clamp(16px,1.6vw,22px)', ts:'13.5px'};
     const dashboardSnapshot = this.dashboardSnapshot;
     // هنگام محاسبهٔ مجدد، نتیجهٔ قبلی تا رسیدن نتیجهٔ تازه نمایش داده می‌شود و باکس‌های دیگر خالی نمی‌شوند.
+    // schema 5: وضعیت انجام کار + برترین مشتریان داخل customer_overview.
     const dashboardReady = (dashboardSnapshot?.status === 'completed' || (['queued','processing'].includes(dashboardSnapshot?.status) && !!S.reportSummary))
-      && Number((dashboardSnapshot?.result || S.reportSummary)?.schema_version || 0) >= 4;
+      && Number((dashboardSnapshot?.result || S.reportSummary)?.schema_version || 0) >= 5;
     const actualRevenue = dashboardReady ? Number(S.reportSummary?.kpis?.recognized_revenue || 0) / 1000000 : null;
     const actualRevenueText = actualRevenue === null ? '—' : toman(S.reportSummary?.kpis?.recognized_revenue || 0);
     const reportMoney = value => toman(Number(value || 0) * 1000000);
@@ -1683,6 +1751,44 @@ export default {
       p: dashboardReady ? pc(Math.round(s.v / stT * 100)) : '—',
     }));
 
+    // work done («انجام کار») — always the four project statuses, colored like booking/daily-report KPIs
+    const workStatusDefaults = ['انجام شد', 'انجام نشد', 'ترمیم', 'مشاوره'];
+    const workStatusCounts = Object.fromEntries(
+      (dashboardReady ? (customerOverview.work_statuses || []) : [])
+        .map(row => [String(row.name || '').trim(), Number(row.count || 0)])
+    );
+    const WD = workStatusDefaults.map(name => ({
+      n: name,
+      v: dashboardReady ? Number(workStatusCounts[name] || 0) : 0,
+      c: appointmentDoneChartColor(name),
+    }));
+    const wdT = WD.reduce((a, s) => a + s.v, 0);
+    const wdSegs = segs(WD.map(s => (wdT ? s.v / wdT : 0))).map((seg, i) => ({ ...seg, c: WD[i].c }));
+    const wdLegend = WD.map(s => ({
+      n: s.n,
+      c: s.c,
+      cnt: dashboardReady ? fa(s.v) : '—',
+      p: dashboardReady ? (wdT ? pc(Math.round(s.v / wdT * 100)) : pc(0)) : '—',
+    }));
+
+    // top customers by paid amount in the selected range (full ranking, scrollable)
+    const topCustomerRows = dashboardReady
+      ? (customerOverview.top_customers || []).map((row, index) => ({
+          key: String(row.id || `${row.name || 'c'}-${index}`),
+          // API rank (1…n) is authoritative; fall back to list position if an older snapshot lacks it.
+          rankLabel: fa(Number(row.rank || index + 1)),
+          name: row.name || 'بدون نام',
+          paidLabel: toman(Number(row.paid || 0)),
+          level: ['problematic', 'blue', 'silver', 'gold'].includes(row.customer_level) ? row.customer_level : 'silver',
+          avatar: row.avatar_url || '',
+          patient: {
+            first_name: row.first_name || String(row.name || '').trim().charAt(0) || '?',
+            avatar_url: row.avatar_url || '',
+            customer_level: row.customer_level || 'silver',
+          },
+        }))
+      : [];
+
     const tabSt = a => 'border:none;border-radius:999px;padding:8px 22px;font-size:13px;cursor:pointer;font-weight:' + (a?'800':'600') + ';background:' + (a?(dark?'#1a1c22':'#ffffff'):'transparent') + ';color:' + (a?(dark?'#4f8cff':'#1d4ed8'):(dark?'#9aa0a6':'#64748b')) + ';box-shadow:' + (a?(dark?'0 1px 4px rgba(0,0,0,0.35)':'0 1px 4px rgba(15,23,42,0.1)'):'none');
 
     return {
@@ -1817,11 +1923,16 @@ export default {
       noNewP:dashboardReady&&nT?pc(Math.round(nNew/nT*100)):'—',noOldP:dashboardReady&&nT?pc(Math.round(nOld/nT*100)):'—',
       stSegs,
       stLegend,stTotal:dashboardReady?fa(stT):'—',overviewReady:dashboardReady,
+      wdSegs,
+      wdLegend,wdTotal:dashboardReady?fa(wdT):'—',
+      topCustomerRows,
       overviewBusy:this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status),
       capacityCalculating:this.overviewLoadingSource==='capacity' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
       genderCalculating:this.overviewLoadingSource==='gender' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
       newOldCalculating:this.overviewLoadingSource==='newold' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
       statusCalculating:this.overviewLoadingSource==='status' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
+      workdoneCalculating:this.overviewLoadingSource==='workdone' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
+      topcustCalculating:this.overviewLoadingSource==='topcust' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
       overviewCompletedAt:dashboardReady?this.formatSnapshotDate(dashboardSnapshot?.completed_at):''
     };
     }
@@ -2901,6 +3012,7 @@ input,button,select{font-family:'Vazirmatn',sans-serif}
 .top-services-more:focus-visible{outline:1px solid #60a5fa;outline-offset:3px;border-radius:3px}
 .top-services-more-arrow{font-size:11px;line-height:1;transition:transform .15s ease}
 .report-card-scroll{max-height:310px;overflow-y:auto;overscroll-behavior:auto;scrollbar-gutter:stable;padding-left:5px}.report-card-scroll-wide{overflow-x:auto}.report-list-stack,.top-services-scroll,.campaign-performance-scroll,.cac-campaign-scroll{display:flex;flex-direction:column;gap:10px}.city-statistics-scroll{padding-bottom:3px}.report-card-scroll::-webkit-scrollbar{width:6px;height:6px}.report-card-scroll::-webkit-scrollbar-track{background:#f1f5f9;border-radius:999px}.report-card-scroll::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:999px}.report-card-scroll::-webkit-scrollbar-thumb:hover{background:#94a3b8}
+.top-customers-scroll{max-height:340px}.top-customer-row{display:grid;grid-template-columns:34px 36px minmax(0,1fr);align-items:center;gap:10px;min-width:0;padding:9px 12px;border-radius:12px;background:#f8fafc}.top-customer-rank{display:inline-grid;place-items:center;min-width:28px;height:28px;padding:0 6px;border-radius:999px;background:#e2e8f0;color:#334155;font-size:12px;font-weight:900;text-align:center;font-variant-numeric:tabular-nums;line-height:1}.top-customer-details{min-width:0;display:flex;align-items:center;justify-content:space-between;gap:10px}.top-customer-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12.5px;font-weight:700;color:#0f172a}.top-customer-paid{flex:0 0 auto;color:#1d4ed8;font-size:12px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}
 .top-services-loading-track>div{width:42%;animation:top-services-loading-slide 1.15s ease-in-out infinite}
 @keyframes top-services-loading-slide{0%{transform:translateX(145%)}50%{transform:translateX(0)}100%{transform:translateX(-145%)}}
 ::-webkit-scrollbar{width:6px;height:6px}
@@ -3259,6 +3371,23 @@ html #app.dark .nsr .report-card-scroll::-webkit-scrollbar-track {
 html body.dark .nsr .report-card-scroll::-webkit-scrollbar-thumb,
 html #app.dark .nsr .report-card-scroll::-webkit-scrollbar-thumb {
   background: #3a3f4a !important;
+}
+html body.dark .nsr .top-customer-row,
+html #app.dark .nsr .top-customer-row {
+  background: #22252d !important;
+}
+html body.dark .nsr .top-customer-rank,
+html #app.dark .nsr .top-customer-rank {
+  background: #3a3f4a !important;
+  color: #e8eaed !important;
+}
+html body.dark .nsr .top-customer-name,
+html #app.dark .nsr .top-customer-name {
+  color: #f1f3f4 !important;
+}
+html body.dark .nsr .top-customer-paid,
+html #app.dark .nsr .top-customer-paid {
+  color: #93c5fd !important;
 }
 
 /* سطح‌های گرادیانی و نیمه‌شفاف سفید (هزینه جذب هر مشتری، باتری گنجایش، راهنمای نقشه) و خانه‌های ورودی */

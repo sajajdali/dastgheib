@@ -99,7 +99,7 @@ class ClinicReportService
         if ($progress) $progress(95, 'نهایی‌سازی شاخص‌های گزارش');
 
         return [
-            'schema_version' => 4,
+            'schema_version' => 5,
             'filters' => $filters,
             'kpis' => [
                 'recognized_revenue' => round($revenue),
@@ -1496,9 +1496,43 @@ class ClinicReportService
         }
         $visitors = [];
         $statuses = [];
+        $workOrder = ['انجام شد', 'انجام نشد', 'ترمیم', 'مشاوره'];
+        $workStatuses = array_fill_keys($workOrder, 0);
+        $paidByCustomer = [];
+        // پرداخت واقعی نوبت‌های «انجام شد» برای رتبهٔ برترین مشتریان لازم است.
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
         foreach ($this->appointments($filters)->addSelect('gender')->lazyById(500) as $appointment) {
             $status = trim((string) $appointment->status) ?: 'بدون وضعیت';
             $statuses[$status] = ($statuses[$status] ?? 0) + 1;
+            $done = trim((string) $appointment->done);
+            if (array_key_exists($done, $workStatuses)) {
+                $workStatuses[$done]++;
+            }
+            $paid = $this->incomeValue($appointment);
+            if ($paid > 0) {
+                $paidKey = $appointment->file_number
+                    ? 'f:'.(string) $appointment->file_number
+                    : ($appointment->phone ? 'p:'.(string) $appointment->phone : null);
+                if ($paidKey) {
+                    $paidByCustomer[$paidKey] ??= [
+                        'paid' => 0.0,
+                        'name' => $this->patientName($appointment),
+                        'file_number' => trim((string) ($appointment->file_number ?? '')),
+                        'phone' => trim((string) ($appointment->phone ?? '')),
+                    ];
+                    $paidByCustomer[$paidKey]['paid'] += $paid;
+                    $name = $this->patientName($appointment);
+                    if ($name !== 'بدون نام') {
+                        $paidByCustomer[$paidKey]['name'] = $name;
+                    }
+                    if ($paidByCustomer[$paidKey]['file_number'] === '' && trim((string) ($appointment->file_number ?? '')) !== '') {
+                        $paidByCustomer[$paidKey]['file_number'] = trim((string) $appointment->file_number);
+                    }
+                    if ($paidByCustomer[$paidKey]['phone'] === '' && trim((string) ($appointment->phone ?? '')) !== '') {
+                        $paidByCustomer[$paidKey]['phone'] = trim((string) $appointment->phone);
+                    }
+                }
+            }
             $patientKey = $this->reportPatientKey($appointment);
             $visited = $this->isCompleted($appointment) || trim((string) $appointment->done) === 'مشاوره' || $status === 'آمد';
             if ($patientKey === '' || ! $visited) continue;
@@ -1549,7 +1583,104 @@ class ClinicReportService
             ],
             'customers' => ['new' => $new, 'old' => $old, 'total' => $new + $old],
             'statuses' => collect($statuses)->map(fn (int $count, string $name) => ['name'=>$name, 'count'=>$count])->values()->all(),
+            'work_statuses' => collect($workOrder)
+                ->map(fn (string $name) => ['name' => $name, 'count' => (int) $workStatuses[$name]])
+                ->values()
+                ->all(),
+            'top_customers' => $this->topCustomersByPaid($paidByCustomer),
         ];
+    }
+
+    /**
+     * رتبهٔ مشتریان بر اساس مجموع مبلغ پرداختی (درآمد دریافت‌شده برای نوبت‌های «انجام شد») در بازه.
+     *
+     * @param  array<string, array{paid:float,name:string,file_number:string,phone:string}>  $paidByCustomer
+     * @return list<array{id:?int,name:string,paid:float,customer_level:string,avatar_url:?string,first_name:string,rank:int}>
+     */
+    private function topCustomersByPaid(array $paidByCustomer): array
+    {
+        if ($paidByCustomer === []) {
+            return [];
+        }
+
+        $matchedKeys = [];
+        $rows = [];
+        $fileNumbers = collect($paidByCustomer)->pluck('file_number')->filter()->unique()->values();
+        $phones = collect($paidByCustomer)->pluck('phone')->filter()->unique()->values();
+
+        if ($fileNumbers->isNotEmpty() || $phones->isNotEmpty()) {
+            Patient::query()
+                ->select(['id', 'file_number', 'phone', 'first_name', 'last_name', 'customer_level', 'profile_photo_path', 'profile_thumbnail_path'])
+                ->where(function (Builder $query) use ($fileNumbers, $phones) {
+                    if ($fileNumbers->isNotEmpty()) {
+                        $query->whereIn('file_number', $fileNumbers->all());
+                    }
+                    if ($phones->isNotEmpty()) {
+                        $method = $fileNumbers->isNotEmpty() ? 'orWhereIn' : 'whereIn';
+                        $query->{$method}('phone', $phones->all());
+                    }
+                })
+                ->orderBy('id')
+                ->chunkById(100, function (Collection $patients) use (&$rows, &$matchedKeys, $paidByCustomer) {
+                    foreach ($patients as $patient) {
+                        $keys = collect([
+                            $patient->file_number ? 'f:'.(string) $patient->file_number : null,
+                            $patient->phone ? 'p:'.(string) $patient->phone : null,
+                        ])->filter(fn ($key) => $key && array_key_exists($key, $paidByCustomer) && ! array_key_exists($key, $matchedKeys));
+                        if ($keys->isEmpty()) {
+                            continue;
+                        }
+                        $paid = round($keys->sum(fn ($key) => (float) $paidByCustomer[$key]['paid']));
+                        if ($paid <= 0) {
+                            continue;
+                        }
+                        $fallbackName = (string) ($paidByCustomer[$keys->first()]['name'] ?? 'بدون نام');
+                        $patientName = trim((string) (($patient->first_name ?? '').' '.($patient->last_name ?? '')));
+                        $level = in_array($patient->customer_level, ['silver', 'blue', 'gold', 'problematic'], true)
+                            ? $patient->customer_level
+                            : 'silver';
+                        $rows[] = [
+                            'id' => (int) $patient->id,
+                            'name' => $patientName !== '' ? $patientName : $fallbackName,
+                            'paid' => $paid,
+                            'customer_level' => $level,
+                            'avatar_url' => $patient->avatar_url,
+                            'first_name' => trim((string) ($patient->first_name ?? '')) ?: mb_substr($fallbackName, 0, 1),
+                        ];
+                        $keys->each(function ($key) use (&$matchedKeys) {
+                            $matchedKeys[$key] = true;
+                        });
+                    }
+                });
+        }
+
+        foreach ($paidByCustomer as $key => $customer) {
+            if (array_key_exists($key, $matchedKeys)) {
+                continue;
+            }
+            $paid = round((float) $customer['paid']);
+            if ($paid <= 0) {
+                continue;
+            }
+            $name = trim((string) ($customer['name'] ?? '')) ?: 'بدون نام';
+            $rows[] = [
+                'id' => null,
+                'name' => $name,
+                'paid' => $paid,
+                'customer_level' => 'silver',
+                'avatar_url' => null,
+                'first_name' => mb_substr($name, 0, 1),
+            ];
+        }
+
+        usort($rows, fn (array $a, array $b) => $b['paid'] <=> $a['paid'] ?: strcmp($a['name'], $b['name']));
+
+        // رتبه از ۱ تا آخر فهرست، بر اساس مبلغ پرداختی نزولی.
+        return array_values(array_map(
+            fn (array $row, int $index) => [...$row, 'rank' => $index + 1],
+            $rows,
+            array_keys($rows)
+        ));
     }
     /** answered_on میلادی ذخیره می‌شود؛ مثل گزارش رضایت‌مندی، تاریخ پاسخ به شمسی تبدیل و با بازه مقایسه می‌شود. */
     private function satisfaction(array $filters): Collection

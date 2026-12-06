@@ -193,4 +193,22 @@ class ClinicReportPaidAppointmentTest extends TestCase
         $this->assertEqualsWithDelta(10000000.0, $shares['زهره کاظمی'], 0.01);
         $this->assertEqualsWithDelta(5000000.0, $shares['پریا رحمانی'], 0.01);
     }
+
+    public function test_top_customers_rank_by_paid_amount_highest_first(): void
+    {
+        // Without patient identifiers the enrichment path skips the patients table
+        // and still ranks unmatched appointment aggregates by paid amount.
+        $rows = $this->invokeReport('topCustomersByPaid', [
+            'x:ali' => ['paid' => 1500000.0, 'name' => 'علی', 'file_number' => '', 'phone' => ''],
+            'x:sara' => ['paid' => 4200000.5, 'name' => 'سارا', 'file_number' => '', 'phone' => ''],
+            'x:mina' => ['paid' => 800000.0, 'name' => 'مینا', 'file_number' => '', 'phone' => ''],
+            'x:zero' => ['paid' => 0.0, 'name' => 'صفر', 'file_number' => '', 'phone' => ''],
+        ]);
+
+        $this->assertSame(['سارا', 'علی', 'مینا'], array_column($rows, 'name'));
+        $this->assertSame([4200001.0, 1500000.0, 800000.0], array_column($rows, 'paid'));
+        $this->assertSame([1, 2, 3], array_column($rows, 'rank'));
+        $this->assertSame('silver', $rows[0]['customer_level']);
+        $this->assertNull($rows[0]['id']);
+    }
 }

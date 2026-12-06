@@ -69,3 +69,17 @@ export function appointmentStatusCssClass(status) {
   const key = normalizeAppointmentStatusName(status);
   return APPOINTMENT_STATUS_CSS_CLASS[key] || '';
 }
+
+/** Hex colors for the «انجام کار» column — same palette as daily-report / booking done KPIs. */
+export const APPOINTMENT_DONE_COLORS = Object.freeze({
+  'انجام شد': '#c8e6c9',
+  'انجام نشد': '#ffcdd2',
+  'ترمیم': '#e1bee7',
+  'انتقال': '#bbdefb',
+  'مشاوره': '#eeeeee',
+});
+
+export function appointmentDoneChartColor(done) {
+  const key = String(done || '').trim();
+  return APPOINTMENT_DONE_COLORS[key] || APPOINTMENT_STATUS_DEFAULT_COLOR;
+}

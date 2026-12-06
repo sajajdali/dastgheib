@@ -4,10 +4,34 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>نرم افزار مدیریت فرمان سلاک طب</title>
-    <script type="module" crossorigin src="/assets/index-DcVIdZyM.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-DHJVZBse.css">
+    <style>
+      /* حالت شب از همان لحظهٔ اول (قبل از بارگذاری برنامه) تا صفحهٔ سفید دیده نشود */
+      html.dark-boot, html.dark-boot body { background: #121417; color: #e8eaed; }
+      /* Hide Vite Vue DevTools floating inspector / anchor badge in local UI */
+      #__vue-devtools-container__,
+      .vue-devtools__anchor,
+      .vue-devtools-frame,
+      [data-v-inspector-container],
+      button[data-v-inspector],
+      .vite-plugin-vue-inspector-container {
+        display: none !important;
+        visibility: hidden !important;
+        pointer-events: none !important;
+      }
+    </style>
+    <script>
+      try { if (localStorage.getItem('darkMode') === 'true') document.documentElement.classList.add('dark-boot'); } catch (e) {}
+    </script>
+    <script type="module" crossorigin src="/assets/index-yfD1H3_P.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-Bc9P-6i0.css">
   </head>
   <body>
-    <div id="app"></div>
+    <script>
+      try { if (localStorage.getItem('darkMode') === 'true') document.body.classList.add('dark'); } catch (e) {}
+    </script>
+    <!-- Mount host only — App.vue owns the real #app shell. Nesting two #app
+         nodes made #app{padding:20px} stick on the outer host while
+         booking-page-active only cleared the inner one (left/right gutters). -->
+    <div id="app-mount"></div>
   </body>
 </html>
