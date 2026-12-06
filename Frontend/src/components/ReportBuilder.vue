@@ -9,7 +9,7 @@
 
       <div v-if="filtersOpen && canCreateReports" class="rb-body">
         <div class="rb-scope-row">
-          <label class="rb-scope-label" for="report-scope">جست‌وجو در</label>
+          <label class="rb-scope-label" for="report-scope">منبع گزارش</label>
           <select id="report-scope" v-model="reportScope" class="rb-input rb-select rb-scope-select" @change="onFiltersMutated">
             <option v-for="source in reportSources" :key="source.id" :value="source.id">{{ source.label }}</option>
           </select>
@@ -1738,8 +1738,10 @@ export default {
 .rb-builder-card { padding: 20px 26px 22px; }
 .rb-builder-head { display: flex; align-items: center; gap: 18px; margin-bottom: 16px; }
 .rb-report-range-picker { max-width: 430px; background: #F9FCFB; border-color: #CFE3DD; }
-.rb-reporthead-tools { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.rb-reporthead-tools .rb-report-range-picker { min-width: min(100%, 280px); width: auto; }
+.rb-reporthead-tools { margin-inline-start: auto; display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; flex: 1 1 auto; min-width: 0; justify-content: flex-end; }
+.rb-reporthead-tools .rb-report-range-picker { min-width: 220px; width: auto; flex: 0 1 280px; }
+.rb-reporthead-tools .rb-btn { flex: 0 0 auto; white-space: nowrap; }
+.rb-reporthead { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: nowrap; }
 .rb-scope-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px 0 12px; border-bottom: 1px solid #EDF1F4; }
 .rb-card--rel { scroll-margin-top: 96px; }
 .rb-assistant-banner { display: flex; align-items: center; gap: 12px; margin: -4px 0 16px; padding: 12px 14px; border: 1px solid #CFE3DD; border-radius: 14px; background: linear-gradient(120deg, #EEF7F4, #F2F7FF); }
@@ -1878,7 +1880,7 @@ export default {
 .rb-presetx { color: #B6C0C9; font-size: 12px; }
 .rb-presetx:hover { color: #C0392B; }
 
-.rb-reporthead { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; flex-wrap: wrap; }
+
 .rb-tablewrap { max-height: min(520px, 58vh); overflow: auto; overscroll-behavior: contain;
   scrollbar-gutter: stable; border: 1px solid #EDF1F4; border-radius: 14px; }
 .rb-table { width: 100%; border-collapse: collapse; font-size: 12.5px; white-space: nowrap; }
