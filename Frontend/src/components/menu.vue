@@ -181,7 +181,7 @@ export default {
       return { online: 'آنلاین', offline: 'اینترنت قطع', server: 'سرور قطع', checking: 'بررسی…' }[this.connectionStatus] || 'نامشخص'
     },
     connectionHint() {
-      return { online: 'ذخیره فعال است', offline: 'چیزی ذخیره نمی‌شود', server: 'ذخیره ممکن نیست', checking: 'لحظه‌ای صبر کنید' }[this.connectionStatus] || ''
+      return { online: 'ذخیره فعال است', offline: 'عدم بارگذاری اطلاعات', server: 'ذخیره ممکن نیست', checking: 'لحظه‌ای صبر کنید' }[this.connectionStatus] || ''
     },
     isClinicManager() {
       const allowed = ['مدیر کل', 'مدیر سیستم', 'super admin', 'super-admin']
@@ -440,6 +440,8 @@ export default {
               title: payload.title || item.name || '',
               date: payload.date || item.starts_on || '',
               campaignStatus: payload.campaignStatus || (item.active ? 'active' : 'archived'),
+              isGeneralFollowup: Boolean(payload.isGeneralFollowup || item.note === '__system_general_followups__'),
+              lead_stats: item.lead_stats || payload.lead_stats || null,
               rows: Array.isArray(payload.rows) ? payload.rows : []
             }
           })
@@ -476,12 +478,20 @@ export default {
     isActiveFollowupCampaign(campaign) {
       return String(campaign?.campaignStatus || 'active').trim().toLowerCase() === 'active'
     },
+    campaignLeadStats(campaign) {
+      return campaign?.lead_stats && typeof campaign.lead_stats === 'object' ? campaign.lead_stats : null
+    },
     countTodayFollowups() {
       const jalaliToday = this.jalaliToday()
       const gregorianToday = this.gregorianToday()
       let count = 0
       this.followupCampaigns.forEach(campaign => {
         if (!this.isActiveFollowupCampaign(campaign)) return
+        const stats = this.campaignLeadStats(campaign)
+        if (stats && Number.isFinite(Number(stats.today))) {
+          count += Number(stats.today)
+          return
+        }
         ;(Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
           if (!this.isPendingFollowup(row)) return
           const followUpDate = this.normalizeFollowupDate(row.followUpDate)
@@ -490,6 +500,52 @@ export default {
         })
       })
       return count
+    },
+    countMissedFollowups() {
+      let count = 0
+      const gregorianToday = this.gregorianToday()
+      this.followupCampaigns.forEach(campaign => {
+        if (!this.isActiveFollowupCampaign(campaign)) return
+        const stats = this.campaignLeadStats(campaign)
+        if (stats && Number.isFinite(Number(stats.missed))) {
+          count += Number(stats.missed)
+          return
+        }
+        ;(Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
+          if (!this.isPendingFollowup(row) || row?.appointmentRegistered) return
+          const followUpDate = this.normalizeFollowupDate(row.followUpDate)
+          if (followUpDate && followUpDate < gregorianToday) count += 1
+        })
+      })
+      return count
+    },
+    countGeneralFollowups() {
+      const campaign = this.followupCampaigns.find(item => item?.isGeneralFollowup)
+      if (!campaign || !this.isActiveFollowupCampaign(campaign)) return 0
+      const stats = this.campaignLeadStats(campaign)
+      if (stats && Number.isFinite(Number(stats.total))) return Number(stats.total)
+      return Array.isArray(campaign.rows) ? campaign.rows.length : 0
+    },
+    async countServiceFollowupsAttention() {
+      if (!this.featureEnabled('service_followups')) return 0
+      try {
+        const response = await fetch(`${API}/service-followups`, {
+          headers: { Accept: 'application/json' },
+          credentials: 'same-origin'
+        })
+        if (!response.ok) return 0
+        const data = await response.json()
+        const rows = Array.isArray(data) ? data : []
+        const pending = new Set(['pending', 'called'])
+        const today = this.gregorianToday()
+        return rows.filter(row => {
+          if (!pending.has(String(row?.status || '').trim())) return false
+          const due = this.normalizeFollowupDate(row?.due_date)
+          return Boolean(due && due <= today)
+        }).length
+      } catch {
+        return 0
+      }
     },
     countDelayedInterestFollowups() {
       const thresholdMs = 10 * 60 * 1000
@@ -1064,12 +1120,15 @@ export default {
       await this.loadFollowupCampaigns()
       const delayedInterestFollowups = this.countDelayedInterestFollowups()
       const uncalledCampaignLeadWarnings = this.countUncalledCampaignLeadWarnings()
-      // نشانِ پیگیری فقط تعداد پیگیری‌های واقعیِ سررسید امروز است؛
-      // هشدارهای دیگر صرفاً در اعلان کلی محاسبه می‌شوند.
-      // پیگیری‌های زیبایار هم در هشدارهای سررسیدِ پیگیری دیده شوند.
-      // با این کار کاربر از همان نشانِ بالای «پیگیری» متوجه نوبت زیبایی امروز می‌شود.
+      // نشانِ پیگیری: امروز + عدم پیگیری + پیگیری نوبت‌های اقدام‌پذیر + زیبایار امروز.
+      // شمارندهٔ دکمهٔ «پیگیری کلی» حجم کل جدول است؛ سهم اقدام‌پذیرش در today/missed می‌آید.
       const beautyTodayCount = await this.countTodayBeautyPatients()
-      this.notificationCounts.Peygiri = this.countTodayFollowups() + beautyTodayCount
+      const missedFollowups = this.countMissedFollowups()
+      const serviceFollowups = await this.countServiceFollowupsAttention()
+      this.notificationCounts.Peygiri = this.countTodayFollowups()
+        + missedFollowups
+        + serviceFollowups
+        + beautyTodayCount
       this.notificationCounts.Ticket = await this.countTodayTickets()
       this.inventoryZeroCount = this.countInventoryZeroNotifications()
       this.inventoryLowStockCount = await this.countLowStockItems()

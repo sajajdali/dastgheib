@@ -1,10 +1,17 @@
 <template>
-  <div class="fu" dir="rtl">
+  <div class="fu" :class="{ 'is-embedded': embedded }" dir="rtl">
     <div class="fu-wrap">
       <!-- header -->
       <header class="fu-head">
         <div class="fu-head-text">
-          <button type="button" class="fu-back-btn" title="بازگشت به صفحه پیگیری" aria-label="بازگشت به صفحه پیگیری" @click="emit('back-to-followups')">
+          <button
+            v-if="!embedded"
+            type="button"
+            class="fu-back-btn"
+            title="بازگشت به صفحه پیگیری"
+            aria-label="بازگشت به صفحه پیگیری"
+            @click="emit('back-to-followups')"
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
             <span>بازگشت</span>
           </button>
@@ -152,7 +159,7 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted, nextTick } from 'vue'
+import { ref, computed, reactive, onMounted, nextTick, watch } from 'vue'
 import axios from 'axios'
 
 /* ---------- تقویم شمسی ---------- */
@@ -164,6 +171,10 @@ const PENDING = ['در انتظار','تماس گرفته شد']
 const SERVICES = ['ژل لب','بوتاکس مصپورت','لیزر صورت','مزوتراپی مو','هایفوتراپی','پاکسازی پوست','تزریق چربی']
 const NAMES = ['سارا کریمی','مریم موسوی','نگار احمدی','فرهاد رضایی','الهام صادقی','حسین نوری','پریسا کاظمی','محمد شریفی','لیلا بهرامی','رضا موحد','آیدا فراهانی','سپیده رستمی']
 
+defineProps({
+  embedded: { type: Boolean, default: false },
+})
+
 const jalaliParts = (value = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-u-ca-persian', { year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(value))
   const pick = (type) => Number(parts.find(part => part.type === type)?.value || 0)
@@ -172,7 +183,7 @@ const jalaliParts = (value = new Date()) => {
 const TODAY = jalaliParts()
 
 const fa = (n) => String(n).replace(/\d/g, (x) => '۰۱۲۳۴۵۶۷۸۹'[x])
-const emit = defineEmits(['back-to-followups', 'open-appointment'])
+const emit = defineEmits(['back-to-followups', 'open-appointment', 'attention-count'])
 // «نوبت ۱۸ آبان ۱۴۰۵ · ۱۴:۳۰» — روزی که خدمت انجام شده و این پیگیری از آن آمده است.
 function appointmentLabel(appointment) {
   const [y, m, d] = String(appointment?.date || '').split('-').map(Number)
@@ -246,6 +257,19 @@ const days = computed(() => {
 })
 
 const overdueTotal = computed(() => days.value.reduce((s, d) => s + d.overdue, 0))
+// شمارندهٔ دکمه‌/نشان: معوق + سررسید امروز (اقدام‌پذیر).
+const attentionCount = computed(() => {
+  let count = 0
+  Object.keys(cache).forEach((k) => {
+    const [y, m, d] = k.split('-').map(Number)
+    if (!y || !m || !d) return
+    const dueTodayOrPast = isPast(y, m, d) || (y === TODAY.y && m === TODAY.m && d === TODAY.d)
+    if (!dueTodayOrPast) return
+    count += (cache[k] || []).filter((i) => PENDING.includes(i.status)).length
+  })
+  return count
+})
+watch(attentionCount, (value) => emit('attention-count', value), { immediate: true })
 const dayList = computed(() => dayItems(year.value, month.value, selectedDay.value))
 const pendingList = computed(() => dayList.value.filter((i) => PENDING.includes(i.status)))
 const doneList = computed(() => dayList.value.filter((i) => !PENDING.includes(i.status)))
@@ -359,8 +383,14 @@ onMounted(async () => {
   min-height: 100vh;
   padding: 40px 32px 72px;
 }
+.fu.is-embedded {
+  min-height: 0;
+  padding: 8px 4px 20px;
+  background: transparent;
+}
 .fu *, .fu *::before, .fu *::after { box-sizing: border-box; }
 .fu-wrap { max-width: 1080px; margin: 0 auto; display: flex; flex-direction: column; gap: 24px; }
+.fu.is-embedded .fu-wrap { max-width: none; gap: 16px; }
 
 /* header */
 .fu-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
