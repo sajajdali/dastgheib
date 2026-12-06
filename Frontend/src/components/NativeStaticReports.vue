@@ -735,7 +735,7 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">گنجایش مجموعه</span>
-                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <small v-if="v.capacityCompletedAt" class="report-calculated-at">محاسبه: {{ v.capacityCompletedAt }}</small>
                 <button type="button" :disabled="v.capacityCalculating" @click="calculateCustomerOverview('capacity')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش گنجایش مجموعه" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
                 <input type="checkbox" :checked="v.ck.cap" @change="v.hide.cap" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
@@ -770,7 +770,7 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">ترکیب جنسیتی مراجعین</span>
-                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <small v-if="v.genderCompletedAt" class="report-calculated-at">محاسبه: {{ v.genderCompletedAt }}</small>
                 <button type="button" :disabled="v.genderCalculating" @click="calculateCustomerOverview('gender')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش ترکیب جنسیتی" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
                 <input type="checkbox" :checked="v.ck.gender" @change="v.hide.gender" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
@@ -814,7 +814,7 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">مشتریان جدید و قدیم</span>
-                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <small v-if="v.newoldCompletedAt" class="report-calculated-at">محاسبه: {{ v.newoldCompletedAt }}</small>
                 <button type="button" :disabled="v.newOldCalculating" @click="calculateCustomerOverview('newold')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش مشتریان جدید و قدیم" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
                 <input type="checkbox" :checked="v.ck.newold" @change="v.hide.newold" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
@@ -850,7 +850,7 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت مشتری‌ها</span>
-                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <small v-if="v.statusCompletedAt" class="report-calculated-at">محاسبه: {{ v.statusCompletedAt }}</small>
                 <button type="button" :disabled="v.statusCalculating" @click="calculateCustomerOverview('status')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت مشتری‌ها" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
                 <input type="checkbox" :checked="v.ck.status" @change="v.hide.status" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
@@ -884,11 +884,11 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت انجام کار</span>
-                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <small v-if="v.workdoneCompletedAt" class="report-calculated-at">محاسبه: {{ v.workdoneCompletedAt }}</small>
                 <button type="button" :disabled="v.workdoneCalculating" @click="calculateCustomerOverview('workdone')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت انجام کار" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
                 <input type="checkbox" :checked="v.ck.workdone" @change="v.hide.workdone" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
-              <div v-if="v.overviewReady" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
+              <div v-if="v.workdoneReady" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="position:relative;width:160px;height:160px;flex-shrink:0">
                   <svg width="160" height="160" viewBox="0 0 120 120">
                     <g transform="rotate(-90 60 60)">
@@ -919,11 +919,11 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">برترین مشتریان</span>
-                <small v-if="v.overviewCompletedAt" class="report-calculated-at">محاسبه: {{ v.overviewCompletedAt }}</small>
+                <small v-if="v.topcustCompletedAt" class="report-calculated-at">محاسبه: {{ v.topcustCompletedAt }}</small>
                 <button type="button" :disabled="v.topcustCalculating" @click="calculateCustomerOverview('topcust')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش برترین مشتریان" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
                 <input type="checkbox" :checked="v.ck.topcust" @change="v.hide.topcust" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
-              <div v-if="v.overviewReady && v.topCustomerRows.length" class="report-card-scroll top-customers-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px">
+              <div v-if="v.topcustReady && v.topCustomerRows.length" class="report-card-scroll top-customers-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px">
                 <article v-for="row in v.topCustomerRows" :key="row.key" class="top-customer-row" :aria-label="'رتبه ' + row.rankLabel + '، ' + row.name">
                   <span class="top-customer-rank" :title="'رتبه ' + row.rankLabel">{{ row.rankLabel }}</span>
                   <PatientAvatar :patient="row.patient" :src="row.avatar" :level="row.level" :size="36" :alt="row.name" />
@@ -933,7 +933,7 @@
                   </div>
                 </article>
               </div>
-              <div v-else-if="v.overviewReady" class="report-widget-empty">در این بازه پرداخت ثبت‌شده‌ای برای رتبه‌بندی نیست</div>
+              <div v-else-if="v.topcustReady" class="report-widget-empty">در این بازه پرداخت ثبت‌شده‌ای برای رتبه‌بندی نیست</div>
               <div v-else-if="!v.topcustCalculating" class="report-widget-empty">برای ایجاد گزارش، دکمه محاسبه را بزنید</div>
               <div v-if="v.topcustCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه برترین مشتریان</strong><small>پرداختی هر مشتری در بازه انتخابی جمع می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
@@ -1162,6 +1162,7 @@ export default {
       ,staffAppointmentsSnapshot: null, staffAppointmentsLoading: false
       ,satisfactionSnapshot: null, satisfactionLoading: false
       ,overviewLoadingSource: null
+      ,overviewPartSnapshots: {}
       ,brokenAvatars: {}
     };
   },
@@ -1708,58 +1709,88 @@ export default {
         rateTitle:`${fa(row.completed || 0)} نوبت انجام‌شده از ${fa(row.appointments || 0)} نوبت مشاور`};
     });
 
+    // Overview boxes can come from dashboard-summary OR their own customer-overview-{part} snapshot.
+    // Prefer the independent part only when it is at least as fresh as the bundled dashboard result.
+    const overviewParts = this.overviewPartSnapshots || {};
+    const overviewPartReady = (part) => {
+      const snap = overviewParts[part];
+      if (snap?.status !== 'completed' || !snap?.result) return false;
+      if (!dashboardReady || !dashboardSnapshot?.completed_at || !snap.completed_at) return true;
+      return new Date(snap.completed_at).getTime() >= new Date(dashboardSnapshot.completed_at).getTime();
+    };
+    const overviewPartStamp = (part) => overviewPartReady(part)
+      ? overviewParts[part]?.completed_at
+      : (dashboardReady ? dashboardSnapshot?.completed_at : null);
+    const overviewBusyPart = (part) => this.overviewLoadingSource === part || ['queued', 'processing'].includes(overviewParts[part]?.status);
+    const customerOverview = dashboardReady ? (S.reportSummary?.customer_overview || {}) : {};
+
     // capacity
     const normalizedCapacity = String(S.cap ?? '').replace(/[۰-۹]/g,d=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(d)).replace(/[٬,\s]/g,'');
     const capN = Math.max(1, parseFloat(normalizedCapacity) || 2500);
-    const filled = dashboardReady ? Math.max(0, Number(actualRevenue || 0)) : 0;
-    const capF = dashboardReady ? Math.min(1, filled / capN) : 0;
+    const capacityReady = overviewPartReady('capacity') || dashboardReady;
+    const capacityRevenueMillions = overviewPartReady('capacity')
+      ? Math.max(0, Number(overviewParts.capacity.result?.recognized_revenue || 0) / 1000000)
+      : Math.max(0, Number(actualRevenue || 0));
+    const filled = capacityReady ? capacityRevenueMillions : 0;
+    const capF = capacityReady ? Math.min(1, filled / capN) : 0;
 
     // gender
-    const customerOverview = dashboardReady ? (S.reportSummary?.customer_overview || {}) : {};
-    const genderData = customerOverview.gender || {};
-    const femaleCount = dashboardReady ? Number(genderData.female || 0) : 0;
-    const maleCount = dashboardReady ? Number(genderData.male || 0) : 0;
+    const genderReady = overviewPartReady('gender') || dashboardReady;
+    const genderData = overviewPartReady('gender')
+      ? (overviewParts.gender.result?.gender || {})
+      : (customerOverview.gender || {});
+    const femaleCount = genderReady ? Number(genderData.female || 0) : 0;
+    const maleCount = genderReady ? Number(genderData.male || 0) : 0;
     const gTot = femaleCount + maleCount;
     const fP = gTot ? femaleCount / gTot : 0;
     const mP = gTot ? maleCount / gTot : 0;
-    const unknownGenderCount = dashboardReady ? Number(genderData.unknown || 0) : 0;
-    const gF = {p:dashboardReady?pc(Math.round(fP*100)):'—',cnt:dashboardReady?fa(femaleCount):'—',y:String(Math.round(200*(1-fP)))};
-    const gM = {p:dashboardReady?pc(Math.round(mP*100)):'—',cnt:dashboardReady?fa(maleCount):'—',y:String(Math.round(200*(1-mP)))};
+    const unknownGenderCount = genderReady ? Number(genderData.unknown || 0) : 0;
+    const gF = {p:genderReady?pc(Math.round(fP*100)):'—',cnt:genderReady?fa(femaleCount):'—',y:String(Math.round(200*(1-fP)))};
+    const gM = {p:genderReady?pc(Math.round(mP*100)):'—',cnt:genderReady?fa(maleCount):'—',y:String(Math.round(200*(1-mP)))};
 
     // new/old
-    const customerFrequency = customerOverview.customers || {};
-    const nNew = dashboardReady ? Number(customerFrequency.new || 0) : 0;
-    const nOld = dashboardReady ? Number(customerFrequency.old || 0) : 0;
+    const newoldReady = overviewPartReady('newold') || dashboardReady;
+    const customerFrequency = overviewPartReady('newold')
+      ? (overviewParts.newold.result?.customers || {})
+      : (customerOverview.customers || {});
+    const nNew = newoldReady ? Number(customerFrequency.new || 0) : 0;
+    const nOld = newoldReady ? Number(customerFrequency.old || 0) : 0;
     const nT = nNew + nOld;
     const [ns1, ns2] = segs(nT ? [nNew/nT, nOld/nT] : [0,0]);
 
     // status — color by stable status name/key (same source as booking table + Timeline), never by array index
-    const ST = (dashboardReady ? (customerOverview.statuses || []) : [])
+    const statusReady = overviewPartReady('status') || dashboardReady;
+    const ST = (statusReady
+      ? (overviewPartReady('status') ? (overviewParts.status.result?.statuses || []) : (customerOverview.statuses || []))
+      : [])
       .slice(0, 6)
       .map(row => ({
         n: row.name,
         v: Number(row.count || 0),
         c: appointmentStatusChartColor(row.name),
       }));
-    while (dashboardReady && ST.length < 6) ST.push({ n: '—', v: 0, c: appointmentStatusChartColor('') });
+    while (statusReady && ST.length < 6) ST.push({ n: '—', v: 0, c: appointmentStatusChartColor('') });
     const stT = ST.reduce((a, s) => a + s.v, 0);
     const stSegs = segs(ST.map(s => (stT ? s.v / stT : 0))).map((seg, i) => ({ ...seg, c: ST[i].c }));
     const stLegend = ST.filter(s => s.v > 0).map(s => ({
       n: s.n,
       c: s.c,
-      cnt: dashboardReady ? fa(s.v) : '—',
-      p: dashboardReady ? pc(Math.round(s.v / stT * 100)) : '—',
+      cnt: statusReady ? fa(s.v) : '—',
+      p: statusReady ? pc(Math.round(s.v / stT * 100)) : '—',
     }));
 
     // work done («انجام کار») — always the four project statuses, colored like booking/daily-report KPIs
+    const workdoneReady = overviewPartReady('workdone') || dashboardReady;
     const workStatusDefaults = ['انجام شد', 'انجام نشد', 'ترمیم', 'مشاوره'];
     const workStatusCounts = Object.fromEntries(
-      (dashboardReady ? (customerOverview.work_statuses || []) : [])
+      (workdoneReady
+        ? (overviewPartReady('workdone') ? (overviewParts.workdone.result?.work_statuses || []) : (customerOverview.work_statuses || []))
+        : [])
         .map(row => [String(row.name || '').trim(), Number(row.count || 0)])
     );
     const WD = workStatusDefaults.map(name => ({
       n: name,
-      v: dashboardReady ? Number(workStatusCounts[name] || 0) : 0,
+      v: workdoneReady ? Number(workStatusCounts[name] || 0) : 0,
       c: appointmentDoneChartColor(name),
     }));
     const wdT = WD.reduce((a, s) => a + s.v, 0);
@@ -1767,13 +1798,16 @@ export default {
     const wdLegend = WD.map(s => ({
       n: s.n,
       c: s.c,
-      cnt: dashboardReady ? fa(s.v) : '—',
-      p: dashboardReady ? (wdT ? pc(Math.round(s.v / wdT * 100)) : pc(0)) : '—',
+      cnt: workdoneReady ? fa(s.v) : '—',
+      p: workdoneReady ? (wdT ? pc(Math.round(s.v / wdT * 100)) : pc(0)) : '—',
     }));
 
     // top customers by paid amount in the selected range (full ranking, scrollable)
-    const topCustomerRows = dashboardReady
-      ? (customerOverview.top_customers || []).map((row, index) => ({
+    const topcustReady = overviewPartReady('topcust') || dashboardReady;
+    const topCustomerSource = topcustReady
+      ? (overviewPartReady('topcust') ? (overviewParts.topcust.result?.top_customers || []) : (customerOverview.top_customers || []))
+      : [];
+    const topCustomerRows = topCustomerSource.map((row, index) => ({
           key: String(row.id || `${row.name || 'c'}-${index}`),
           // API rank (1…n) is authoritative; fall back to list position if an older snapshot lacks it.
           rankLabel: fa(Number(row.rank || index + 1)),
@@ -1786,8 +1820,7 @@ export default {
             avatar_url: row.avatar_url || '',
             customer_level: row.customer_level || 'silver',
           },
-        }))
-      : [];
+        }));
 
     const tabSt = a => 'border:none;border-radius:999px;padding:8px 22px;font-size:13px;cursor:pointer;font-weight:' + (a?'800':'600') + ';background:' + (a?(dark?'#1a1c22':'#ffffff'):'transparent') + ';color:' + (a?(dark?'#4f8cff':'#1d4ed8'):(dark?'#9aa0a6':'#64748b')) + ';box-shadow:' + (a?(dark?'0 1px 4px rgba(0,0,0,0.35)':'0 1px 4px rgba(15,23,42,0.1)'):'none');
 
@@ -1820,8 +1853,7 @@ export default {
       kpiDetail: this.kpiDetail,
       closeKpiDetail: () => { this.kpiDetailOpen = false; },
       kpiReady: !!dashboardReady,
-      // وقتی یکی از باکس‌های مشتریان (گنجایش، جنسیت، ...) محاسبه را شروع کرده، فقط همان باکس لودینگ می‌گیرد.
-      kpiCalculating: !this.overviewLoadingSource && ['queued','processing'].includes(dashboardSnapshot?.status),
+      kpiCalculating: ['queued','processing'].includes(dashboardSnapshot?.status),
       kpiProgress: Number(dashboardSnapshot?.progress || 0),
       kpiStage: dashboardSnapshot?.stage || '',
       kpiCompletedAt: this.formatSnapshotDate(dashboardSnapshot?.completed_at),
@@ -1915,25 +1947,31 @@ export default {
       campaignPerformanceCalculating: this.campaignPerformanceLoading,
       campaignPerformanceCompletedAt: this.formatSnapshotDate(this.campaignPerformanceSnapshot?.completed_at),
       // capacity
-      capDa:arc(capF),capW:Math.round(capF*100)+'%',capPct:dashboardReady?pc(Math.round(capF*100)):'—',capFilled:dashboardReady?mm(filled):'—',
-      capRemain:dashboardReady?mm(Math.max(0,capN-filled)):'—',capV:capN.toLocaleString('fa-IR'),onCap:e=>this.set({cap:e.target.value}),saveCap:()=>this.saveMonthlyCapacity(),
-      // gender / newold / status
-      gF, gM, gUnknown:dashboardReady&&unknownGenderCount?fa(unknownGenderCount):'',
-      ns1,ns2,noTotal:dashboardReady?fa(nT):'—',noNew:dashboardReady?fa(nNew):'—',noOld:dashboardReady?fa(nOld):'—',
-      noNewP:dashboardReady&&nT?pc(Math.round(nNew/nT*100)):'—',noOldP:dashboardReady&&nT?pc(Math.round(nOld/nT*100)):'—',
+      capDa:arc(capF),capW:Math.round(capF*100)+'%',capPct:capacityReady?pc(Math.round(capF*100)):'—',capFilled:capacityReady?mm(filled):'—',
+      capRemain:capacityReady?mm(Math.max(0,capN-filled)):'—',capV:capN.toLocaleString('fa-IR'),onCap:e=>this.set({cap:e.target.value}),saveCap:()=>this.saveMonthlyCapacity(),
+      // gender / newold / status — each box has its own ready/timestamp after independent refresh
+      gF, gM, gUnknown:genderReady&&unknownGenderCount?fa(unknownGenderCount):'',
+      ns1,ns2,noTotal:newoldReady?fa(nT):'—',noNew:newoldReady?fa(nNew):'—',noOld:newoldReady?fa(nOld):'—',
+      noNewP:newoldReady&&nT?pc(Math.round(nNew/nT*100)):'—',noOldP:newoldReady&&nT?pc(Math.round(nOld/nT*100)):'—',
       stSegs,
-      stLegend,stTotal:dashboardReady?fa(stT):'—',overviewReady:dashboardReady,
+      stLegend,stTotal:statusReady?fa(stT):'—',overviewReady:dashboardReady,
+      workdoneReady, topcustReady,
       wdSegs,
-      wdLegend,wdTotal:dashboardReady?fa(wdT):'—',
+      wdLegend,wdTotal:workdoneReady?fa(wdT):'—',
       topCustomerRows,
       overviewBusy:this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status),
-      capacityCalculating:this.overviewLoadingSource==='capacity' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
-      genderCalculating:this.overviewLoadingSource==='gender' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
-      newOldCalculating:this.overviewLoadingSource==='newold' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
-      statusCalculating:this.overviewLoadingSource==='status' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
-      workdoneCalculating:this.overviewLoadingSource==='workdone' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
-      topcustCalculating:this.overviewLoadingSource==='topcust' && (this.dashboardLoading || ['queued','processing'].includes(dashboardSnapshot?.status)),
-      overviewCompletedAt:dashboardReady?this.formatSnapshotDate(dashboardSnapshot?.completed_at):''
+      capacityCalculating:overviewBusyPart('capacity'),
+      genderCalculating:overviewBusyPart('gender'),
+      newOldCalculating:overviewBusyPart('newold'),
+      statusCalculating:overviewBusyPart('status'),
+      workdoneCalculating:overviewBusyPart('workdone'),
+      topcustCalculating:overviewBusyPart('topcust'),
+      capacityCompletedAt:this.formatSnapshotDate(overviewPartStamp('capacity')),
+      genderCompletedAt:this.formatSnapshotDate(overviewPartStamp('gender')),
+      newoldCompletedAt:this.formatSnapshotDate(overviewPartStamp('newold')),
+      statusCompletedAt:this.formatSnapshotDate(overviewPartStamp('status')),
+      workdoneCompletedAt:this.formatSnapshotDate(overviewPartStamp('workdone')),
+      topcustCompletedAt:this.formatSnapshotDate(overviewPartStamp('topcust')),
     };
     }
   },
@@ -1944,6 +1982,7 @@ export default {
     const appEl = document.getElementById('app');
     if (appEl) this._darkMo.observe(appEl, { attributes: true, attributeFilter: ['class'] });
     this.loadDashboardSnapshot();
+    this.loadOverviewPartSnapshots();
     this.loadCustomerSegmentSnapshot();
     this.loadStaffRoster();
     this.loadStaffIncomeSnapshot();
@@ -2075,10 +2114,13 @@ export default {
       this.topServicesSnapshot = null;
       this.staffAppointmentsSnapshot = null;
       this.satisfactionSnapshot = null;
+      this.overviewPartSnapshots = {};
+      this.overviewLoadingSource = null;
       this.brokenAvatars = {};
       this.set({from:`${year}/${String(month).padStart(2,'0')}/01`,to:`${year}/${String(month).padStart(2,'0')}/${lastDay}`,cancellationReport:null,cancellationLoading:false,expenseReport:null,expenseLoading:false,expenseError:'',reportSummary:null,reportLoading:false,reportError:''});
       await this.loadDashboardSnapshot();
       if (!['completed','queued','processing'].includes(this.dashboardSnapshot?.status)) await this.calculateDashboardSummary();
+      this.loadOverviewPartSnapshots();
       this.loadCustomerSegmentSnapshot();
       this.loadStaffIncomeSnapshot();
       this.loadAdvertisingRoiSnapshot();
@@ -2136,9 +2178,12 @@ export default {
       this.topServicesSnapshot = null;
       this.staffAppointmentsSnapshot = null;
       this.satisfactionSnapshot = null;
+      this.overviewPartSnapshots = {};
+      this.overviewLoadingSource = null;
       this.brokenAvatars = {};
       this.set({reportSummary:null, reportLoading:false, reportError:''});
       this.loadDashboardSnapshot();
+      this.loadOverviewPartSnapshots();
       this.loadCustomerSegmentSnapshot();
       this.loadStaffIncomeSnapshot();
       this.loadAdvertisingRoiSnapshot();
@@ -2191,11 +2236,14 @@ export default {
       this.topServicesSnapshot = null;
       this.staffAppointmentsSnapshot = null;
       this.satisfactionSnapshot = null;
+      this.overviewPartSnapshots = {};
+      this.overviewLoadingSource = null;
       this.brokenAvatars = {};
       this.set({[key]: value, cancellationReport: null, cancellationLoading: false, expenseReport: null, expenseLoading: false, expenseError: '', reportSummary: null, reportLoading: false, reportError: ''});
       clearTimeout(this._cancellationTimer);
       this._cancellationTimer = setTimeout(() => {
         this.loadDashboardSnapshot();
+        this.loadOverviewPartSnapshots();
         this.loadCustomerSegmentSnapshot();
         this.loadStaffIncomeSnapshot();
         this.loadAdvertisingRoiSnapshot();
@@ -2331,7 +2379,6 @@ export default {
           this.watchDashboardSnapshot(this.dashboardSnapshot.id);
           this.dashboardPollingTimer = setTimeout(() => this.loadDashboardSnapshot(), 10000);
         } else {
-          this.overviewLoadingSource = null;
           this.stopDashboardRealtime();
         }
       } catch (error) {
@@ -2342,11 +2389,62 @@ export default {
         if (requestId === this._dashboardRequestId) this.dashboardLoading = false;
       }
     },
+    async loadOverviewPartSnapshots() {
+      const parts = ['capacity', 'gender', 'newold', 'status', 'workdone', 'topcust'];
+      const requestId = (this._overviewPartsRequestId || 0) + 1;
+      this._overviewPartsRequestId = requestId;
+      const next = {...(this.overviewPartSnapshots || {})};
+      await Promise.all(parts.map(async (part) => {
+        try {
+          const { data } = await axios.get('/api/reports/widgets/customer-overview', {
+            params: { from: this.s.from, to: this.s.to, part },
+          });
+          if (requestId !== this._overviewPartsRequestId) return;
+          if (data.snapshot) next[part] = data.snapshot;
+          else delete next[part];
+        } catch (error) {
+          console.warn(`Overview part ${part} could not be loaded.`, error);
+        }
+      }));
+      if (requestId !== this._overviewPartsRequestId) return;
+      this.overviewPartSnapshots = next;
+    },
     async calculateCustomerOverview(source) {
-      if (this.dashboardLoading || ['queued','processing'].includes(this.dashboardSnapshot?.status)) return;
+      const parts = ['capacity', 'gender', 'newold', 'status', 'workdone', 'topcust'];
+      if (!parts.includes(source)) return;
+      if (['queued', 'processing'].includes(this.overviewPartSnapshots?.[source]?.status)) return;
       this.overviewLoadingSource = source;
-      await this.calculateDashboardSummary();
-      if (!['queued','processing'].includes(this.dashboardSnapshot?.status)) this.overviewLoadingSource = null;
+      this.overviewPartSnapshots = {
+        ...this.overviewPartSnapshots,
+        [source]: {
+          ...(this.overviewPartSnapshots?.[source] || {}),
+          status: 'processing',
+          progress: 0,
+          stage: 'در حال محاسبه…',
+          error: null,
+        },
+      };
+      try {
+        const { data } = await axios.post('/api/reports/widgets/customer-overview/calculate', {
+          from: this.s.from,
+          to: this.s.to,
+          part: source,
+        });
+        this.overviewPartSnapshots = {
+          ...this.overviewPartSnapshots,
+          [source]: data.snapshot,
+        };
+      } catch (error) {
+        this.overviewPartSnapshots = {
+          ...this.overviewPartSnapshots,
+          [source]: {
+            status: 'failed',
+            error: error.response?.data?.message || 'محاسبه این گزارش انجام نشد.',
+          },
+        };
+      } finally {
+        if (this.overviewLoadingSource === source) this.overviewLoadingSource = null;
+      }
     },
     async calculateDashboardSummary() {
       if (['queued','processing'].includes(this.dashboardSnapshot?.status)) return;
@@ -2361,7 +2459,6 @@ export default {
         // سرور نتیجهٔ کامل را همین‌جا برمی‌گرداند؛ تا ۱۰ ثانیه منتظر بررسی دوره‌ای نمی‌مانیم.
         if (data.snapshot?.status === 'completed' && data.snapshot?.result) {
           this.set({reportSummary:data.snapshot.result, reportError:''});
-          this.overviewLoadingSource = null;
         } else {
           this.set({reportSummary:null, reportError:''});
           this.watchDashboardSnapshot(data.snapshot?.id);
@@ -2384,7 +2481,6 @@ export default {
         if (snapshot.status === 'completed') this.set({reportSummary:snapshot.result, reportError:''});
         if (snapshot.status === 'failed') this.set({reportSummary:null, reportError:snapshot.error || 'محاسبه شاخص‌ها ناموفق بود.'});
         if (['completed','failed'].includes(snapshot.status)) {
-          this.overviewLoadingSource = null;
           clearTimeout(this.dashboardPollingTimer);
           this.stopDashboardRealtime();
         }

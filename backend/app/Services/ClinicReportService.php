@@ -1479,20 +1479,77 @@ class ClinicReportService
         return ['new' => $new, 'old' => $old];
     }
 
-    private function customerOverview(array $filters): array
+    /**
+     * محاسبهٔ مستقل یک باکس از مجموعهٔ overview (گنجایش، جنسیت، جدید/قدیم، وضعیت، انجام کار، برترین مشتریان).
+     * هر part فقط دادهٔ همان باکس را برمی‌گرداند تا رفرش یکی بقیه را عوض نکند.
+     *
+     * @return array<string, mixed>
+     */
+    public function customerOverviewPartReport(array $filters, string $part): array
+    {
+        $part = trim($part);
+        if ($part === 'capacity') {
+            return $this->capacityOverviewReport($filters);
+        }
+
+        $allowed = ['gender', 'newold', 'status', 'workdone', 'topcust'];
+        if (! in_array($part, $allowed, true)) {
+            throw new \InvalidArgumentException('invalid_overview_part');
+        }
+
+        $overview = $this->customerOverview($filters, [$part]);
+
+        return match ($part) {
+            'gender' => ['gender' => $overview['gender']],
+            'newold' => ['customers' => $overview['customers']],
+            'status' => ['statuses' => $overview['statuses']],
+            'workdone' => ['work_statuses' => $overview['work_statuses']],
+            'topcust' => ['top_customers' => $overview['top_customers']],
+        };
+    }
+
+    /** درآمد واقعی بازه فقط برای باکس گنجایش — بدون محاسبهٔ کامل dashboard-summary. */
+    public function capacityOverviewReport(array $filters): array
+    {
+        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
+        $revenue = 0.0;
+        foreach ($this->appointments($filters)->lazyById(500) as $appointment) {
+            if ($this->isRevenueRecognized($appointment)) {
+                $revenue += $this->incomeValue($appointment);
+            }
+        }
+
+        return [
+            'recognized_revenue' => round($revenue),
+            'capacity' => $this->capacity($revenue),
+        ];
+    }
+
+    /**
+     * @param  list<string>|null  $parts  null = همه؛ در غیر این صورت فقط بخش‌های خواسته‌شده
+     */
+    private function customerOverview(array $filters, ?array $parts = null): array
     {
         // جنسیت و جدید/قدیم برای مشتریانی است که در همین بازه مراجعه کرده‌اند (آمد، مشاوره یا انجام کار).
         // مشتری قدیم = حداقل یک نوبت قبلی با خدمت و پرداخت ثبت‌شده؛ در غیر این صورت جدید.
-        $resolver = app(CustomerTypeResolver::class);
+        $wantAll = $parts === null;
+        $needVisitors = $wantAll || array_intersect($parts, ['gender', 'newold']) !== [];
+        $needStatus = $wantAll || in_array('status', $parts, true);
+        $needWork = $wantAll || in_array('workdone', $parts, true);
+        $needTop = $wantAll || in_array('topcust', $parts, true);
+
+        $resolver = $needVisitors ? app(CustomerTypeResolver::class) : null;
         $genderOf = fn ($value) => match (trim((string) $value)) {
             'خانم', 'زن', 'female', 'Female' => 'female',
             'آقا', 'مرد', 'male', 'Male' => 'male',
             default => 'unknown',
         };
         $patientGender = [];
-        foreach (Patient::query()->whereNotNull('gender')->get(['file_number', 'phone', 'gender']) as $patient) {
-            if (trim((string) $patient->file_number) !== '') $patientGender['file:'.trim((string) $patient->file_number)] = $patient->gender;
-            if ($this->campaignPhone($patient->phone) !== '') $patientGender['phone:'.$this->campaignPhone($patient->phone)] = $patient->gender;
+        if ($needVisitors) {
+            foreach (Patient::query()->whereNotNull('gender')->get(['file_number', 'phone', 'gender']) as $patient) {
+                if (trim((string) $patient->file_number) !== '') $patientGender['file:'.trim((string) $patient->file_number)] = $patient->gender;
+                if ($this->campaignPhone($patient->phone) !== '') $patientGender['phone:'.$this->campaignPhone($patient->phone)] = $patient->gender;
+            }
         }
         $visitors = [];
         $statuses = [];
@@ -1500,38 +1557,51 @@ class ClinicReportService
         $workStatuses = array_fill_keys($workOrder, 0);
         $paidByCustomer = [];
         // پرداخت واقعی نوبت‌های «انجام شد» برای رتبهٔ برترین مشتریان لازم است.
-        $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
-        foreach ($this->appointments($filters)->addSelect('gender')->lazyById(500) as $appointment) {
+        if ($needTop) {
+            $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
+        }
+        $query = $this->appointments($filters);
+        if ($needVisitors) {
+            $query = $query->addSelect('gender');
+        }
+        foreach ($query->lazyById(500) as $appointment) {
             $status = trim((string) $appointment->status) ?: 'بدون وضعیت';
-            $statuses[$status] = ($statuses[$status] ?? 0) + 1;
+            if ($needStatus) {
+                $statuses[$status] = ($statuses[$status] ?? 0) + 1;
+            }
             $done = trim((string) $appointment->done);
-            if (array_key_exists($done, $workStatuses)) {
+            if ($needWork && array_key_exists($done, $workStatuses)) {
                 $workStatuses[$done]++;
             }
-            $paid = $this->incomeValue($appointment);
-            if ($paid > 0) {
-                $paidKey = $appointment->file_number
-                    ? 'f:'.(string) $appointment->file_number
-                    : ($appointment->phone ? 'p:'.(string) $appointment->phone : null);
-                if ($paidKey) {
-                    $paidByCustomer[$paidKey] ??= [
-                        'paid' => 0.0,
-                        'name' => $this->patientName($appointment),
-                        'file_number' => trim((string) ($appointment->file_number ?? '')),
-                        'phone' => trim((string) ($appointment->phone ?? '')),
-                    ];
-                    $paidByCustomer[$paidKey]['paid'] += $paid;
-                    $name = $this->patientName($appointment);
-                    if ($name !== 'بدون نام') {
-                        $paidByCustomer[$paidKey]['name'] = $name;
-                    }
-                    if ($paidByCustomer[$paidKey]['file_number'] === '' && trim((string) ($appointment->file_number ?? '')) !== '') {
-                        $paidByCustomer[$paidKey]['file_number'] = trim((string) $appointment->file_number);
-                    }
-                    if ($paidByCustomer[$paidKey]['phone'] === '' && trim((string) ($appointment->phone ?? '')) !== '') {
-                        $paidByCustomer[$paidKey]['phone'] = trim((string) $appointment->phone);
+            if ($needTop) {
+                $paid = $this->incomeValue($appointment);
+                if ($paid > 0) {
+                    $paidKey = $appointment->file_number
+                        ? 'f:'.(string) $appointment->file_number
+                        : ($appointment->phone ? 'p:'.(string) $appointment->phone : null);
+                    if ($paidKey) {
+                        $paidByCustomer[$paidKey] ??= [
+                            'paid' => 0.0,
+                            'name' => $this->patientName($appointment),
+                            'file_number' => trim((string) ($appointment->file_number ?? '')),
+                            'phone' => trim((string) ($appointment->phone ?? '')),
+                        ];
+                        $paidByCustomer[$paidKey]['paid'] += $paid;
+                        $name = $this->patientName($appointment);
+                        if ($name !== 'بدون نام') {
+                            $paidByCustomer[$paidKey]['name'] = $name;
+                        }
+                        if ($paidByCustomer[$paidKey]['file_number'] === '' && trim((string) ($appointment->file_number ?? '')) !== '') {
+                            $paidByCustomer[$paidKey]['file_number'] = trim((string) $appointment->file_number);
+                        }
+                        if ($paidByCustomer[$paidKey]['phone'] === '' && trim((string) ($appointment->phone ?? '')) !== '') {
+                            $paidByCustomer[$paidKey]['phone'] = trim((string) $appointment->phone);
+                        }
                     }
                 }
+            }
+            if (! $needVisitors) {
+                continue;
             }
             $patientKey = $this->reportPatientKey($appointment);
             $visited = $this->isCompleted($appointment) || trim((string) $appointment->done) === 'مشاوره' || $status === 'آمد';
@@ -1558,22 +1628,26 @@ class ClinicReportService
             $gender = $genderOf($appointment->gender ?: ($patientGender[$patientKey] ?? null));
             if ($gender !== 'unknown') $visitors[$patientKey]['gender'] = $gender;
         }
-        foreach ($visitors as &$visitor) {
-            $visitor['new'] = $resolver->isNewCustomer(
-                $visitor['file_number'] ?? null,
-                $visitor['phone'] ?? null,
-                isset($visitor['appointment_id']) ? (int) $visitor['appointment_id'] : null,
-                $visitor['month'] ?? null,
-                isset($visitor['day_num']) ? (int) $visitor['day_num'] : null,
-            );
-            unset($visitor['earliest'], $visitor['file_number'], $visitor['phone'], $visitor['appointment_id'], $visitor['month'], $visitor['day_num']);
+        if ($needVisitors) {
+            foreach ($visitors as &$visitor) {
+                $visitor['new'] = $resolver->isNewCustomer(
+                    $visitor['file_number'] ?? null,
+                    $visitor['phone'] ?? null,
+                    isset($visitor['appointment_id']) ? (int) $visitor['appointment_id'] : null,
+                    $visitor['month'] ?? null,
+                    isset($visitor['day_num']) ? (int) $visitor['day_num'] : null,
+                );
+                unset($visitor['earliest'], $visitor['file_number'], $visitor['phone'], $visitor['appointment_id'], $visitor['month'], $visitor['day_num']);
+            }
+            unset($visitor);
         }
-        unset($visitor);
-        arsort($statuses);
+        if ($needStatus) {
+            arsort($statuses);
+        }
 
         $new = count(array_filter($visitors, fn (array $visitor) => $visitor['new']));
         $old = count($visitors) - $new;
-        $genders = array_count_values(array_column($visitors, 'gender'));
+        $genders = $needVisitors ? array_count_values(array_column($visitors, 'gender')) : [];
 
         return [
             'gender' => [
@@ -1587,7 +1661,7 @@ class ClinicReportService
                 ->map(fn (string $name) => ['name' => $name, 'count' => (int) $workStatuses[$name]])
                 ->values()
                 ->all(),
-            'top_customers' => $this->topCustomersByPaid($paidByCustomer),
+            'top_customers' => $needTop ? $this->topCustomersByPaid($paidByCustomer) : [],
         ];
     }
 

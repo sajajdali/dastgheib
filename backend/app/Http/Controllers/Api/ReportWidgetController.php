@@ -17,6 +17,9 @@ class ReportWidgetController extends Controller
 {
     private const CUSTOMER_SEGMENTS = 'customer-segments';
     private const DASHBOARD_SUMMARY = 'dashboard-summary';
+    /** Prefixed keys: customer-overview-{part} for independent box refresh. */
+    private const CUSTOMER_OVERVIEW_PREFIX = 'customer-overview-';
+    private const CUSTOMER_OVERVIEW_PARTS = ['capacity', 'gender', 'newold', 'status', 'workdone', 'topcust'];
     private const STAFF_INCOME = 'staff-income';
     private const ADVERTISING_ROI = 'advertising-roi';
     private const LOYALTY = 'loyalty';
@@ -359,6 +362,52 @@ class ReportWidgetController extends Controller
         GenerateDashboardSummaryWidget::dispatchSync($snapshot->id);
 
         return response()->json(['snapshot' => $this->data($snapshot->fresh())]);
+    }
+
+    public function customerOverview(Request $request, ClinicReportService $reports): JsonResponse
+    {
+        $part = $this->overviewPart($request);
+        $filters = $reports->normalizeFilters($request->only(['from', 'to']));
+        $snapshot = $this->find(self::CUSTOMER_OVERVIEW_PREFIX.$part, $filters);
+
+        return response()->json(['snapshot' => $snapshot ? $this->data($snapshot) : null, 'part' => $part]);
+    }
+
+    public function calculateCustomerOverview(Request $request, ClinicReportService $reports): JsonResponse
+    {
+        $part = $this->overviewPart($request);
+        $filters = $reports->normalizeFilters($request->only(['from', 'to']));
+        $snapshot = $this->prepare(self::CUSTOMER_OVERVIEW_PREFIX.$part, $filters, $request);
+        $labels = [
+            'capacity' => 'گنجایش مجموعه',
+            'gender' => 'ترکیب جنسیتی',
+            'newold' => 'مشتریان جدید و قدیم',
+            'status' => 'وضعیت مشتری‌ها',
+            'workdone' => 'وضعیت انجام کار',
+            'topcust' => 'برترین مشتریان',
+        ];
+        $snapshot->update([
+            'filters' => $filters,
+            'result' => $reports->customerOverviewPartReport($filters, $part),
+            'status' => 'completed',
+            'progress' => 100,
+            'stage' => ($labels[$part] ?? 'گزارش').' آماده است',
+            'error' => null,
+            'completed_at' => now(),
+            'requested_by' => $request->user()?->id,
+        ]);
+
+        return response()->json(['snapshot' => $this->data($snapshot->fresh()), 'part' => $part]);
+    }
+
+    private function overviewPart(Request $request): string
+    {
+        $part = trim((string) $request->input('part', $request->query('part', '')));
+        if (! in_array($part, self::CUSTOMER_OVERVIEW_PARTS, true)) {
+            abort(422, 'بخش گزارش نامعتبر است.');
+        }
+
+        return $part;
     }
 
     public function customerSegments(Request $request, ClinicReportService $reports): JsonResponse

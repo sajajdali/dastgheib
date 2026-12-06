@@ -211,4 +211,10 @@ class ClinicReportPaidAppointmentTest extends TestCase
         $this->assertSame('silver', $rows[0]['customer_level']);
         $this->assertNull($rows[0]['id']);
     }
+
+    public function test_customer_overview_part_report_rejects_unknown_part(): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        $this->invokeReport('customerOverviewPartReport', ['from' => '1405/01/01', 'to' => '1405/01/31'], 'nope');
+    }
 }

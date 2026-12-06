@@ -282,6 +282,8 @@ Route::get('/reports/widgets/customer-segments', [ReportWidgetController::class,
 Route::post('/reports/widgets/customer-segments/calculate', [ReportWidgetController::class, 'calculateCustomerSegments'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/dashboard-summary', [ReportWidgetController::class, 'dashboardSummary'])->middleware('permission:reports.dashboard.view');
 Route::post('/reports/widgets/dashboard-summary/calculate', [ReportWidgetController::class, 'calculateDashboardSummary'])->middleware('permission:reports.dashboard.view');
+Route::get('/reports/widgets/customer-overview', [ReportWidgetController::class, 'customerOverview'])->middleware('permission:reports.dashboard.view');
+Route::post('/reports/widgets/customer-overview/calculate', [ReportWidgetController::class, 'calculateCustomerOverview'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/staff-income/roster', [ReportWidgetController::class, 'staffIncomeRoster'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/staff-income', [ReportWidgetController::class, 'staffIncome'])->middleware('permission:reports.dashboard.view');
 Route::post('/reports/widgets/staff-income/calculate', [ReportWidgetController::class, 'calculateStaffIncome'])->middleware('permission:reports.dashboard.view');
