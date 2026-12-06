@@ -351,7 +351,11 @@
                     v-model="selectedSources"
                   />
 
-                  <span class="source-option-content"><span v-if="src.icon" class="source-icon">{{ src.icon }}</span><span>{{ src.name }}</span></span>
+                  <span class="source-option-content">
+                    <img v-if="src.icon_image_url" class="source-icon-image" :src="src.icon_image_url" alt="" />
+                    <span v-else class="source-icon">{{ src.icon || defaultSourceIconForName(src.name) }}</span>
+                    <span>{{ src.name }}</span>
+                  </span>
                 </label>
               </div>
             </th>
@@ -872,24 +876,39 @@
               </td>
 
               <td v-lock-controls="!colEditable('source', row, day)" v-if="colVisible('source')"
-                class="wide-col"
+                class="wide-col source-cell"
+                :class="{ 'source-cell--icon': sourceCellHasIcon(row.source) }"
                 :style="{ width: columnWidths.source + 'px' }"
               >
-
-                <select v-model="row.source" @change="onSourceChanged(row)">
-
-                  <option value=""></option>
-
-                  <option
-                    v-for="src in sourceOptions"
-                    :key="src.id"
-                    :value="src.name"
+                <div class="tabular-source-control" :title="row.source || 'نحوه آشنایی'">
+                  <span
+                    v-if="sourceVisual(row.source).image"
+                    class="tabular-source-glyph"
+                    aria-hidden="true"
                   >
-                    {{ src.icon ? `${src.icon} ${src.name}` : src.name }}
-                  </option>
-
-                </select>
-
+                    <img :src="sourceVisual(row.source).image" alt="" />
+                  </span>
+                  <span
+                    v-else-if="sourceVisual(row.source).glyph"
+                    class="tabular-source-glyph"
+                    aria-hidden="true"
+                  >{{ sourceVisual(row.source).glyph }}</span>
+                  <select
+                    v-model="row.source"
+                    class="tabular-source-select"
+                    :aria-label="row.source || 'نحوه آشنایی'"
+                    @change="onSourceChanged(row)"
+                  >
+                    <option value=""></option>
+                    <option
+                      v-for="src in sourceOptions"
+                      :key="src.id"
+                      :value="src.name"
+                    >
+                      {{ sourceOptionLabel(src) }}
+                    </option>
+                  </select>
+                </div>
               </td>
 
               <td v-lock-controls="!colEditable('description', row, day)" v-if="colVisible('description')"
@@ -1585,7 +1604,7 @@
                   :value="activeTimelineDraft.source"
                 >{{ activeTimelineDraft.source }}</option>
                 <option v-for="src in sourceOptions" :key="src.id" :value="src.name">
-                  {{ src.icon ? `${src.icon} ${src.name}` : src.name }}
+                  {{ sourceOptionLabel(src) }}
                 </option>
               </select>
             </label>
@@ -5659,12 +5678,55 @@ export default {
       };
     },
 
-    advertisingSourceIcon(label) {
-      const key = String(label || "").trim().toLocaleLowerCase("fa-IR");
+    normalizeSourceLabel(label) {
+      return String(label || "")
+        .trim()
+        .replace(/\u200c/g, "")
+        .toLocaleLowerCase("fa-IR");
+    },
+
+    defaultSourceIconForName(label) {
+      const key = this.normalizeSourceLabel(label);
+      if (!key) return "";
+      if (/(اینستاگرام|اینستا|instagram|insta)/.test(key)) return "📷";
+      if (/(وب\s*سایت|وبسایت|website|\bsite\b)/.test(key)) return "🌐";
+      if (/(^معرف$|معرفی|\breferral\b)/.test(key)) return "🤝";
+      if (/(تماس\s*مستقیم|تماس مستقیم|تماس|تلفن|direct\s*call|phone|call)/.test(key)) return "☎️";
+      return "📣";
+    },
+
+    enrichSourceChannel(channel) {
+      if (!channel || typeof channel !== "object") return channel;
+      const icon = String(channel.icon || "").trim() || this.defaultSourceIconForName(channel.name);
+      return { ...channel, icon };
+    },
+
+    sourceOptionLabel(src) {
+      const icon = String(src?.icon || "").trim() || this.defaultSourceIconForName(src?.name);
+      const name = String(src?.name || "").trim();
+      return icon ? `${icon} ${name}` : name;
+    },
+
+    sourceVisual(label) {
+      const name = String(label || "").trim();
+      if (!name) return { glyph: "", image: "" };
+      const key = this.normalizeSourceLabel(name);
       const match = (this.sourceOptions || []).find(src =>
-        String(src?.name || "").trim().toLocaleLowerCase("fa-IR") === key
+        this.normalizeSourceLabel(src?.name) === key
       );
-      return String(match?.icon || "").trim() || "📣";
+      const image = String(match?.icon_image_url || "").trim();
+      const glyph = String(match?.icon || "").trim() || this.defaultSourceIconForName(name);
+      return { glyph, image };
+    },
+
+    sourceCellHasIcon(label) {
+      const visual = this.sourceVisual(label);
+      return Boolean(visual.image || visual.glyph);
+    },
+
+    advertisingSourceIcon(label) {
+      const visual = this.sourceVisual(label);
+      return visual.glyph || "📣";
     },
 
     dailyReportCommissionBucket() {
@@ -8346,10 +8408,9 @@ export default {
     },
 
     async fetchChannels() {
-      const res =
-        await axios.get("/api/channels");
-
-      this.sourceOptions = res.data;
+      const res = await axios.get("/api/channels");
+      const rows = Array.isArray(res.data) ? res.data : [];
+      this.sourceOptions = rows.map(channel => this.enrichSourceChannel(channel));
     },
 
     async fetchPaymentConfig() {
@@ -18473,6 +18534,63 @@ body.dark .monthly-financial-item em{color:#7b818b}
   min-width: 0;
 }
 
+.source-cell {
+  vertical-align: middle;
+}
+.tabular-source-control {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 32px;
+}
+.tabular-source-glyph {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  font-size: 18px;
+  line-height: 1;
+}
+.tabular-source-glyph img,
+.source-icon-image {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.source-option-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.source-icon {
+  font-size: 14px;
+  line-height: 1;
+}
+.tabular-source-select {
+  width: 100%;
+  min-height: 32px;
+  text-align: center;
+}
+.source-cell--icon .tabular-source-select {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+  caret-color: transparent;
+}
+.source-cell--icon .tabular-source-select option {
+  color: #0f172a;
+  -webkit-text-fill-color: #0f172a;
+}
+html body.dark .source-cell--icon .tabular-source-select option,
+html #app.dark .source-cell--icon .tabular-source-select option {
+  color: #e8eaed;
+  -webkit-text-fill-color: #e8eaed;
+}
+
 .daily-source-icon {
   flex: 0 0 auto;
   width: 22px;
@@ -20649,6 +20767,18 @@ html #app.dark .service-popup-footer {
   background: #1a1c22 !important;
   border-top-color: #2c3038 !important;
   box-shadow: 0 -6px 14px rgba(0, 0, 0, 0.35) !important;
+}
+html body.dark .service-popup .service-item,
+html #app.dark .service-popup .service-item {
+  background: #121417 !important;
+  border-color: #3a3f4a !important;
+  box-shadow: none !important;
+  color: #e8eaed !important;
+}
+html body.dark .service-popup .service-item.service-item-finalized,
+html #app.dark .service-popup .service-item.service-item-finalized {
+  background: #0f2419 !important;
+  border-color: #166534 !important;
 }
 html body.dark .service-popup-meta .service-item-toolbar,
 html #app.dark .service-popup-meta .service-item-toolbar {

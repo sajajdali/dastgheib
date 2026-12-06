@@ -67,7 +67,6 @@
                 {{ field.label }}
                 <em v-if="field.required" class="pf-req-mark">*</em>
               </span>
-              <small v-if="!field.required" class="pf-optional">اختیاری</small>
             </label>
 
             <div
@@ -590,12 +589,6 @@ export default {
   font-size: 13.5px;
   font-weight: 600;
   color: #243530;
-}
-
-.pf-optional {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #8c9692;
 }
 
 .pf-input {

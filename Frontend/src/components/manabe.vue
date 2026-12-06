@@ -427,7 +427,7 @@ export default {
     channelRows: [{
       name: '', icon: '', exclude_doctor_commission: false, exclude_staff_commission: false, exclude_referral_reward: false
     }],
-    channelIconOptions: ['📱','📷','🌐','🔍','📣','👥','💬','✉️','☎️','🎯','⭐','🤝','📍','🎬','▶️','🟢'],
+    channelIconOptions: ['📷','🌐','🤝','☎️','📱','🔍','📣','👥','💬','✉️','🎯','⭐','📍','🎬','▶️','🟢'],
     users: [],
     roles: [],
     inventorySections: [],
