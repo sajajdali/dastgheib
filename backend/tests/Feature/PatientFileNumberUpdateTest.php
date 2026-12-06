@@ -31,6 +31,7 @@ class PatientFileNumberUpdateTest extends TestCase
             $table->string('phone')->nullable()->unique();
             $table->string('second_phone')->nullable();
             $table->string('file_number')->nullable()->unique();
+            $table->string('customer_level')->nullable();
             $table->softDeletes();
             $table->timestamps();
         });
@@ -120,5 +121,77 @@ class PatientFileNumberUpdateTest extends TestCase
             'file_number' => '100',
         ]))->getData(true)['file_number_exists']);
         $this->assertSame('101', app(PatientController::class)->nextFileNumber()->getData(true)['file_number']);
+    }
+
+    public function test_huge_manual_file_number_does_not_jump_sequence(): void
+    {
+        Patient::create(['first_name' => 'عادی', 'phone' => '09120000001', 'file_number' => '1000']);
+        Patient::create(['first_name' => 'پرت', 'phone' => '09120000002', 'file_number' => '9990000']);
+
+        $response = app(PatientController::class)->nextFileNumber()->getData(true);
+
+        $this->assertSame('1001', $response['file_number']);
+        $this->assertSame('1001', $response['sequence_next']);
+        $this->assertSame(1000, $response['normal_max']);
+        $this->assertGreaterThanOrEqual(10000, (int) $response['suspicious_threshold']);
+        $this->assertSame(
+            '1001',
+            AppSetting::getByKey(\App\Services\PatientFileService::FILE_NUMBER_SEQUENCE_KEY)
+        );
+    }
+
+    public function test_manual_in_band_number_advances_sequence_without_allocating_on_peek(): void
+    {
+        $files = app(\App\Services\PatientFileService::class);
+        Patient::create(['first_name' => 'عادی', 'phone' => '09120000001', 'file_number' => '100']);
+        $files->repairFileNumberSequence();
+
+        $peekBefore = app(PatientController::class)->nextFileNumber()->getData(true)['file_number'];
+        $this->assertSame('101', $peekBefore);
+
+        $patient = $files->createPatientWithFileNumber([
+            'first_name' => 'دستی',
+            'phone' => '09120000003',
+        ], '105');
+
+        $this->assertSame('105', $patient->file_number);
+        $this->assertSame('106', app(PatientController::class)->nextFileNumber()->getData(true)['file_number']);
+        // Peek must not consume the sequence.
+        $this->assertSame('106', app(PatientController::class)->nextFileNumber()->getData(true)['file_number']);
+    }
+
+    public function test_outlier_manual_create_leaves_sequence_unchanged(): void
+    {
+        $files = app(\App\Services\PatientFileService::class);
+        Patient::create(['first_name' => 'عادی', 'phone' => '09120000001', 'file_number' => '1000']);
+        $files->repairFileNumberSequence();
+        $this->assertSame('1001', $files->peekNextFileNumberValue());
+
+        $files->createPatientWithFileNumber([
+            'first_name' => 'پرت',
+            'phone' => '09120000009',
+        ], '9990000');
+
+        $this->assertSame('1001', $files->peekNextFileNumberValue());
+        $this->assertSame('1001', app(PatientController::class)->nextFileNumber()->getData(true)['file_number']);
+    }
+
+    public function test_repair_endpoint_resets_polluted_sequence(): void
+    {
+        Patient::create(['first_name' => 'عادی', 'phone' => '09120000001', 'file_number' => '1000']);
+        Patient::create(['first_name' => 'پرت', 'phone' => '09120000002', 'file_number' => '9990000']);
+        AppSetting::updateOrCreate(
+            ['key' => \App\Services\PatientFileService::FILE_NUMBER_SEQUENCE_KEY],
+            ['value' => '9990001']
+        );
+
+        $response = app(PatientController::class)->repairFileNumberSequence()->getData(true);
+
+        $this->assertSame('1001', $response['sequence_next']);
+        $this->assertSame(1000, $response['normal_max']);
+        $this->assertSame(
+            '1001',
+            AppSetting::getByKey(\App\Services\PatientFileService::FILE_NUMBER_SEQUENCE_KEY)
+        );
     }
 }

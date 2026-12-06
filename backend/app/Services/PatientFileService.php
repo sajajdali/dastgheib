@@ -417,21 +417,197 @@ class PatientFileService
         return $expression;
     }
 
-    public function nextFileNumberValue(): string
+    public const FILE_NUMBER_SEQUENCE_KEY = 'patient_file_number_next';
+
+    /** Gap used to treat a file_number as an outlier relative to the normal band / sequence. */
+    public const FILE_NUMBER_OUTLIER_GAP = 10000;
+
+    public function parseFileNumberInt(?string $fileNumber): int
     {
-        $lastFileNumber = Patient::withTrashed()
+        $digits = preg_replace('/\D+/', '', $this->normalizeDigits((string) $fileNumber)) ?? '';
+        if ($digits === '') {
+            return 0;
+        }
+        if (strlen($digits) > 12) {
+            return PHP_INT_MAX;
+        }
+
+        return (int) $digits;
+    }
+
+    public function fileNumberTaken(string $fileNumber): bool
+    {
+        return Patient::withTrashed()->where('file_number', $fileNumber)->exists();
+    }
+
+    /**
+     * Highest file_number in the contiguous/normal band (skips huge manual outliers).
+     */
+    public function normalBandMaxFileNumber(): int
+    {
+        $numbers = Patient::withTrashed()
             ->whereNotNull('file_number')
             ->where('file_number', '!=', '')
-            ->selectRaw('MAX(CAST(file_number AS UNSIGNED)) AS last_number')
-            ->value('last_number');
+            ->pluck('file_number')
+            ->map(fn ($value) => $this->parseFileNumberInt($value))
+            ->filter(fn ($value) => $value > 0 && $value < PHP_INT_MAX)
+            ->unique()
+            ->sort()
+            ->values();
 
-        $candidate = max(1, ((int) $lastFileNumber) + 1);
+        if ($numbers->isEmpty()) {
+            return 0;
+        }
 
-        while (Patient::withTrashed()->where('file_number', (string) $candidate)->exists()) {
+        $maxNormal = (int) $numbers->first();
+        foreach ($numbers as $number) {
+            $number = (int) $number;
+            if ($number <= $maxNormal) {
+                continue;
+            }
+            if (($number - $maxNormal) > self::FILE_NUMBER_OUTLIER_GAP) {
+                continue;
+            }
+            $maxNormal = $number;
+        }
+
+        return $maxNormal;
+    }
+
+    public function suspiciousFileNumberThreshold(?int $reference = null): int
+    {
+        $reference = max(1, $reference ?? $this->normalBandMaxFileNumber(), $this->peekSequenceNext() - 1);
+
+        return max($reference + self::FILE_NUMBER_OUTLIER_GAP, $reference * 10);
+    }
+
+    public function isSuspiciouslyLargeFileNumber(string $fileNumber, ?int $reference = null): bool
+    {
+        $number = $this->parseFileNumberInt($fileNumber);
+
+        return $number > 0 && $number > $this->suspiciousFileNumberThreshold($reference);
+    }
+
+    /**
+     * Backfill / repair the dedicated sequence from the normal-band max.
+     */
+    public function repairFileNumberSequence(): int
+    {
+        return (int) DB::transaction(function () {
+            $next = max(1, $this->normalBandMaxFileNumber() + 1);
+            while ($this->fileNumberTaken((string) $next)) {
+                $next++;
+            }
+
+            AppSetting::updateOrCreate(
+                ['key' => self::FILE_NUMBER_SEQUENCE_KEY],
+                ['value' => (string) $next]
+            );
+
+            return $next;
+        });
+    }
+
+    public function ensureFileNumberSequenceInitialized(bool $forUpdate = false): void
+    {
+        $query = AppSetting::query()->where('key', self::FILE_NUMBER_SEQUENCE_KEY);
+        $existing = $forUpdate ? (clone $query)->lockForUpdate()->first() : $query->first();
+
+        if (! $existing || ! is_numeric($existing->value) || (int) $existing->value <= 0) {
+            $this->repairFileNumberSequence();
+
+            return;
+        }
+
+        $stored = (int) $existing->value;
+        $normalMax = $this->normalBandMaxFileNumber();
+        // Old MAX()+1 pollution: sequence sits far above the normal band because of an outlier.
+        if ($stored > $normalMax + self::FILE_NUMBER_OUTLIER_GAP + 1) {
+            $this->repairFileNumberSequence();
+        }
+    }
+
+    public function peekSequenceNext(): int
+    {
+        $this->ensureFileNumberSequenceInitialized();
+        $candidate = max(1, (int) AppSetting::getByKey(self::FILE_NUMBER_SEQUENCE_KEY, '1'));
+        while ($this->fileNumberTaken((string) $candidate)) {
             $candidate++;
         }
 
-        return (string) $candidate;
+        return $candidate;
+    }
+
+    public function peekNextFileNumberValue(): string
+    {
+        return (string) $this->peekSequenceNext();
+    }
+
+    /**
+     * Allocate the next sequence value (advances the counter). Used when creating a patient
+     * without a manual file_number — not for the GET preview endpoint.
+     */
+    public function nextFileNumberValue(): string
+    {
+        return (string) DB::transaction(function () {
+            $this->ensureFileNumberSequenceInitialized(true);
+            $setting = AppSetting::query()
+                ->where('key', self::FILE_NUMBER_SEQUENCE_KEY)
+                ->lockForUpdate()
+                ->first();
+
+            $candidate = max(1, (int) ($setting?->value ?? 1));
+            while ($this->fileNumberTaken((string) $candidate)) {
+                $candidate++;
+            }
+
+            AppSetting::updateOrCreate(
+                ['key' => self::FILE_NUMBER_SEQUENCE_KEY],
+                ['value' => (string) ($candidate + 1)]
+            );
+
+            return $candidate;
+        });
+    }
+
+    /**
+     * Advance the sequence past a manually chosen number when it is inside the normal band.
+     * Oversized outliers must not jump the counter.
+     */
+    public function noteAllocatedFileNumber(string $fileNumber): void
+    {
+        $number = $this->parseFileNumberInt($fileNumber);
+        if ($number <= 0 || $number >= PHP_INT_MAX) {
+            return;
+        }
+
+        DB::transaction(function () use ($number) {
+            $this->ensureFileNumberSequenceInitialized(true);
+            $setting = AppSetting::query()
+                ->where('key', self::FILE_NUMBER_SEQUENCE_KEY)
+                ->lockForUpdate()
+                ->first();
+            $currentNext = max(1, (int) ($setting?->value ?? 1));
+            $reference = max(1, $currentNext - 1, $this->normalBandMaxFileNumber());
+
+            if ($number > $this->suspiciousFileNumberThreshold($reference)) {
+                return;
+            }
+
+            if ($number < $currentNext) {
+                return;
+            }
+
+            $next = $number + 1;
+            while ($this->fileNumberTaken((string) $next)) {
+                $next++;
+            }
+
+            AppSetting::updateOrCreate(
+                ['key' => self::FILE_NUMBER_SEQUENCE_KEY],
+                ['value' => (string) $next]
+            );
+        });
     }
 
     public function isFileNumberUniqueCollision(QueryException $exception): bool
@@ -460,12 +636,18 @@ class PatientFileService
         $data['customer_level'] = $data['customer_level'] ?? 'silver';
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
-            $data['file_number'] = $requestedFileNumber !== ''
-                ? $requestedFileNumber
-                : $this->nextFileNumberValue();
+            $allocatedFromSequence = $requestedFileNumber === '';
+            $data['file_number'] = $allocatedFromSequence
+                ? $this->nextFileNumberValue()
+                : $requestedFileNumber;
 
             try {
-                return DB::transaction(fn () => Patient::create($data));
+                $patient = DB::transaction(fn () => Patient::create($data));
+                if (! $allocatedFromSequence) {
+                    $this->noteAllocatedFileNumber((string) $patient->file_number);
+                }
+
+                return $patient;
             } catch (QueryException $exception) {
                 $fileNumberCollision = $this->isFileNumberUniqueCollision($exception);
                 if ($fileNumberCollision && $requestedFileNumber !== '') {

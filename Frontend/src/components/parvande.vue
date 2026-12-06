@@ -1845,6 +1845,12 @@ export default {
         source: ''
       },
 
+      fileNumberSequenceMeta: {
+        sequence_next: null,
+        normal_max: 0,
+        suspicious_threshold: null,
+      },
+
       search: {
         q: '',
         file_number: '',
@@ -5007,6 +5013,12 @@ export default {
         return
       }
 
+      const editedFileNumber = String(this.editPatient.file_number || '').trim()
+      if (editedFileNumber !== this.originalEditFileNumber) {
+        const confirmed = await this.confirmIfOversizedFileNumber(editedFileNumber)
+        if (!confirmed) return
+      }
+
       try {
         const res = await fetch(
           `/api/patients/${this.editPatient.id}`,
@@ -5127,6 +5139,65 @@ export default {
       return value
     },
 
+    parseFileNumberDigits(value) {
+      const digits = String(value || '')
+        .replace(/[۰-۹]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(d))
+        .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
+        .replace(/\D+/g, '')
+      if (!digits) return 0
+      if (digits.length > 12) return Number.MAX_SAFE_INTEGER
+      return Number(digits)
+    },
+
+    async ensureFileNumberSequenceMeta() {
+      if (this.fileNumberSequenceMeta?.suspicious_threshold != null) return this.fileNumberSequenceMeta
+      try {
+        const res = await fetch('/api/patients/next-file-number')
+        const data = await res.json()
+        this.applyFileNumberSequenceMeta(data)
+      } catch (e) {
+        console.error(e)
+      }
+      return this.fileNumberSequenceMeta
+    },
+
+    applyFileNumberSequenceMeta(data = {}) {
+      const sequenceNext = data.sequence_next ?? data.file_number ?? null
+      const normalMax = Number(data.normal_max || 0)
+      const threshold = data.suspicious_threshold != null
+        ? Number(data.suspicious_threshold)
+        : Math.max(normalMax + 10000, Math.max(normalMax, 1) * 10)
+      this.fileNumberSequenceMeta = {
+        sequence_next: sequenceNext,
+        normal_max: normalMax,
+        suspicious_threshold: threshold,
+      }
+      return this.fileNumberSequenceMeta
+    },
+
+    async confirmIfOversizedFileNumber(fileNumber) {
+      const value = String(fileNumber || '').trim()
+      const number = this.parseFileNumberDigits(value)
+      if (!number) return true
+      const meta = await this.ensureFileNumberSequenceMeta()
+      const threshold = Number(meta?.suspicious_threshold || 0)
+      if (!threshold || number <= threshold) return true
+
+      const sequenceLabel = meta?.sequence_next || '—'
+      const result = await Swal.fire({
+        icon: 'warning',
+        title: 'شماره پرونده خیلی بزرگ است',
+        html: `شمارهٔ <b dir="ltr">${value}</b> خیلی بزرگ‌تر از دنبالهٔ فعلی (حدود ${sequenceLabel}) است.`
+          + '<br/>شماره‌های خیلی بزرگ در شماره‌گذاری خودکار لحاظ نمی‌شوند، اما ممکن است اشتباه تایپی باشد.'
+          + '<br/>آیا همین شماره ثبت شود؟',
+        showCancelButton: true,
+        focusCancel: true,
+        confirmButtonText: 'بله، همین شماره',
+        cancelButtonText: 'اصلاح شماره',
+      })
+      return Boolean(result.isConfirmed)
+    },
+
     async submitForm() {
       const requiredFields = { ...this.patientRequiredFields, file_number: true }
       const missingFields = Object.entries(requiredFields)
@@ -5155,6 +5226,9 @@ export default {
           Swal.fire({ icon: 'error', title: 'شماره موبایل تکراری', text: 'این شماره موبایل قبلاً ثبت شده است', timer: 3000, showConfirmButton: false })
           return
         }
+
+        const confirmed = await this.confirmIfOversizedFileNumber(this.form.file_number)
+        if (!confirmed) return
 
         const res = await fetch('/api/patients', {
           method: 'POST',
@@ -5204,6 +5278,7 @@ export default {
       try{
         const res = await fetch('/api/patients/next-file-number')
         const data = await res.json()
+        this.applyFileNumberSequenceMeta(data)
         this.form.file_number = data.file_number || ''
       }catch(e){ console.error(e) }
     },

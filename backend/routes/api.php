@@ -204,6 +204,7 @@ Route::delete('/patients/{patient}/wallet/transactions/{transaction}', [PatientC
 
 // بیماران
 Route::get('/patients/next-file-number', [PatientController::class, 'nextFileNumber'])->middleware('permission:patients.create');
+Route::post('/patients/repair-file-number-sequence', [PatientController::class, 'repairFileNumberSequence'])->middleware('permission:patients.update');
 Route::get('/patients/check-duplicate', [PatientController::class, 'checkDuplicate'])->middleware('permission:patients.create');
 Route::post('/patients', [PatientController::class, 'store'])->middleware('permission:patients.create');
 Route::get('/patients/find-by-phone/{phone}', [PatientController::class, 'findByPhone']);

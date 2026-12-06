@@ -35,8 +35,27 @@ class PatientController extends Controller
 
     public function nextFileNumber()
     {
+        $files = $this->patientFiles();
+        $next = $files->peekNextFileNumberValue();
+
         return response()->json([
-            'file_number' => $this->nextFileNumberValue()
+            'file_number' => $next,
+            'sequence_next' => $next,
+            'normal_max' => $files->normalBandMaxFileNumber(),
+            'suspicious_threshold' => $files->suspiciousFileNumberThreshold(),
+        ]);
+    }
+
+    public function repairFileNumberSequence()
+    {
+        $next = $this->patientFiles()->repairFileNumberSequence();
+
+        return response()->json([
+            'message' => 'شمارهٔ بعدی پرونده از دنبالهٔ عادی بازسازی شد.',
+            'file_number' => (string) $next,
+            'sequence_next' => (string) $next,
+            'normal_max' => $this->patientFiles()->normalBandMaxFileNumber(),
+            'suspicious_threshold' => $this->patientFiles()->suspiciousFileNumberThreshold(),
         ]);
     }
 
@@ -367,6 +386,9 @@ class PatientController extends Controller
                     DB::table('services')->where('file_number', $oldFileNumber)->update(['file_number' => $newFileNumber]);
                 }
             });
+            if ($fileNumberChanged) {
+                $this->patientFiles()->noteAllocatedFileNumber($newFileNumber);
+            }
         } catch (QueryException $exception) {
             if ($fileNumberChanged && $this->isFileNumberUniqueCollision($exception)) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
