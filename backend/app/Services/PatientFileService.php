@@ -97,19 +97,19 @@ class PatientFileService
         return $options ?: self::DEFAULT_EDUCATION_OPTIONS;
     }
 
+    public const LANDING_FIELD_VISIBILITY_KEY = 'patient_file_landing_fields';
+
     /**
-     * Live patient-file field definitions derived from «تنظیمات داخلی ← پرونده».
+     * Catalog of patient self-fill (SMS landing) fields.
      * `file_number` is excluded because the backend allocates it automatically.
      *
      * @return array<int, array<string, mixed>>
      */
-    public function landingFields(): array
+    public function landingFieldCatalog(): array
     {
-        $profileFields = $this->profileFields();
-        $requiredFields = $this->requiredFields();
         $educationOptions = $this->educationOptions();
 
-        $catalog = [
+        return [
             ['key' => 'first_name', 'label' => 'نام', 'type' => 'text', 'max_length' => 255, 'placeholder' => 'نام خود را وارد کنید'],
             ['key' => 'last_name', 'label' => 'نام خانوادگی', 'type' => 'text', 'max_length' => 255, 'placeholder' => 'نام خانوادگی خود را وارد کنید'],
             ['key' => 'phone', 'label' => 'شماره تماس', 'type' => 'tel', 'max_length' => 11, 'inputmode' => 'tel', 'placeholder' => 'مثلاً 09123456789'],
@@ -130,11 +130,63 @@ class PatientFileService
             ['key' => 'medical_history', 'label' => 'سوابق پزشکی', 'type' => 'textarea', 'placeholder' => 'بیماری‌ها، حساسیت‌ها یا داروهای مصرفی'],
             ['key' => 'address', 'label' => 'آدرس محل سکونت', 'type' => 'textarea', 'toggleable' => true, 'placeholder' => 'آدرس کامل محل سکونت'],
         ];
+    }
+
+    /**
+     * Per-field visibility on the SMS patient self-fill page. Missing keys default to enabled.
+     *
+     * @return array<string, bool>
+     */
+    public function landingFieldVisibility(): array
+    {
+        $defaults = [];
+        foreach ($this->landingFieldCatalog() as $field) {
+            $defaults[$field['key']] = true;
+        }
+
+        if (! Schema::hasTable('app_settings')) {
+            return $defaults;
+        }
+
+        $raw = AppSetting::getByKey(self::LANDING_FIELD_VISIBILITY_KEY);
+        $decoded = is_string($raw) ? json_decode($raw, true) : $raw;
+        if (is_string($decoded)) {
+            $decoded = json_decode($decoded, true);
+        }
+        if (! is_array($decoded)) {
+            return $defaults;
+        }
+
+        $stored = [];
+        foreach ($decoded as $key => $value) {
+            if (! is_string($key) || ! array_key_exists($key, $defaults)) {
+                continue;
+            }
+            $stored[$key] = (bool) $value;
+        }
+
+        return array_merge($defaults, $stored);
+    }
+
+    /**
+     * Live patient-file field definitions for the SMS self-fill page.
+     * Honors پرونده profile toggles plus patient_file_landing_fields visibility.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    public function landingFields(): array
+    {
+        $profileFields = $this->profileFields();
+        $requiredFields = $this->requiredFields();
+        $visibility = $this->landingFieldVisibility();
 
         $enabled = [];
-        foreach ($catalog as $field) {
+        foreach ($this->landingFieldCatalog() as $field) {
             $isToggleable = (bool) ($field['toggleable'] ?? false);
             if ($isToggleable && empty($profileFields[$field['key']])) {
+                continue;
+            }
+            if (empty($visibility[$field['key']])) {
                 continue;
             }
 

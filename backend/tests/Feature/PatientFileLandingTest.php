@@ -220,6 +220,34 @@ class PatientFileLandingTest extends TestCase
         $this->assertSame(1, PatientFileInvitation::count());
     }
 
+    public function test_show_hides_fields_disabled_for_patient_landing(): void
+    {
+        AppSetting::create([
+            'key' => 'patient_file_landing_fields',
+            'value' => json_encode(['financial_status' => false, 'medical_history' => false]),
+        ]);
+
+        $appointment = Appointment::create([
+            'lastname' => 'آرمین کاظمی',
+            'phone' => '09123334455',
+        ]);
+        PatientFileInvitation::create([
+            'token' => 'HIDEFLD1',
+            'appointment_id' => $appointment->id,
+            'expires_at' => now()->addDays(30),
+        ]);
+
+        $payload = app(PatientFileLandingController::class)
+            ->show(Request::create('/api/public/patient-file/HIDEFLD1', 'GET'), 'HIDEFLD1')
+            ->getData(true);
+        $fieldsByKey = collect($payload['fields'])->keyBy('key');
+
+        $this->assertFalse($fieldsByKey->has('financial_status'));
+        $this->assertFalse($fieldsByKey->has('medical_history'));
+        $this->assertTrue($fieldsByKey->has('first_name'));
+        $this->assertTrue($fieldsByKey->has('phone'));
+    }
+
     public function test_show_reflects_live_settings_and_branding(): void
     {
         AppSetting::create([

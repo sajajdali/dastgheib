@@ -115,6 +115,18 @@
                 <label><input type="checkbox" v-model="profileFields.weight" /> <span>وزن</span></label>
               </div>
             </div>
+            <details class="landing-fields-settings">
+              <summary>
+                <strong>فرم پیامکی بیمار</strong>
+                <small>کدام فیلدها در لینک تکمیل پرونده برای بیمار دیده شوند</small>
+              </summary>
+              <div class="landing-fields-grid">
+                <label v-for="field in landingFieldOptions" :key="field.key">
+                  <input type="checkbox" v-model="patientFileLandingFields[field.key]" />
+                  <span>{{ field.label }}</span>
+                </label>
+              </div>
+            </details>
             <section class="education-options-settings">
               <header>
                 <span><strong>گزینه‌های تحصیلات</strong><small>این موارد در فرم تشکیل و ویرایش پرونده قابل انتخاب هستند.</small></span>
@@ -1321,6 +1333,8 @@ const handleAppointmentFileNumberLockChange = async event => {
 const patientFieldOptions = [
   ['first_name','نام'],['last_name','نام خانوادگی'],['phone','شماره تماس'],['file_number','شماره پرونده'],['gender','جنسیت'],['birth_date','تاریخ تولد'],['area','محدوده سکونت'],['city','شهر'],['financial_status','وضعیت مالی'],['national_id','کد ملی'],['foreign_national_code','کد اتباع'],['father_name','نام پدر'],['marital_status','وضعیت تأهل'],['marriage_date','تاریخ ازدواج'],['education','تحصیلات'],['weight','وزن'],['second_phone','شماره تماس دوم'],['patient_history','تیپ شخصیتی'],['medical_history','سوابق پزشکی'],['address','آدرس']
 ].map(([key,label]) => ({ key,label }));
+const landingFieldOptions = patientFieldOptions.filter(field => field.key !== 'file_number');
+const patientFileLandingFields = ref(Object.fromEntries(landingFieldOptions.map(field => [field.key, true])));
 const profileToggleFieldKeys = new Set(Object.keys(profileFields.value));
 const alwaysVisiblePatientFieldKeys = new Set(
   patientFieldOptions.map(field => field.key).filter(key => !profileToggleFieldKeys.has(key))
@@ -2075,6 +2089,14 @@ const fetchSettings = async () => {
     followupConsultantPhoneRestricted.value = Boolean(data.followup_consultant_phone_restricted);
     appointmentFileNumberLocked.value = data.appointment_file_number_locked !== false;
     if (data.patient_required_fields) patientRequiredFields.value = { ...patientRequiredFields.value, ...data.patient_required_fields };
+    if (data.patient_file_landing_fields && typeof data.patient_file_landing_fields === 'object') {
+      patientFileLandingFields.value = {
+        ...Object.fromEntries(landingFieldOptions.map(field => [field.key, true])),
+        ...Object.fromEntries(
+          Object.entries(data.patient_file_landing_fields).map(([key, value]) => [key, Boolean(value)])
+        ),
+      };
+    }
     syncRequiredFieldsWithProfile();
     if (data.customer_levels) customerLevels.value = { ...customerLevels.value, ...data.customer_levels };
     customerLevels.value = customerLevelPayload();
@@ -2214,6 +2236,9 @@ const saveInternalSettings = async (showMessage = true) => {
       followup_consultant_phone_restricted: followupConsultantPhoneRestricted.value,
       appointment_file_number_locked: appointmentFileNumberLocked.value,
       patient_required_fields: patientRequiredFieldsPayload(),
+      patient_file_landing_fields: Object.fromEntries(
+        landingFieldOptions.map(field => [field.key, patientFileLandingFields.value[field.key] !== false])
+      ),
       customer_levels: customerLevelPayload(),
       appointment_columns: appointmentColumns.value,
       birthday_sms_automation: {
@@ -2543,6 +2568,17 @@ textarea{ min-height:120px; resize:none; }
 .compact-checks label{ display:flex; flex-direction:row-reverse; align-items:center; gap:5px; background:#f8fbff; padding:7px 10px; border-radius:12px; font-size:13px; width:fit-content; white-space:nowrap; }
 .compact-checks span{ white-space:nowrap; }
 .compact-checks .profile-optional-fields { flex:1 1 100%; width:100%; display:grid; gap:9px; padding:12px; border:1px solid #e2e8f0; border-radius:15px; background:#fff; }
+.compact-checks .landing-fields-settings { flex:1 1 100%; width:100%; margin-top:2px; border:1px solid #e8edf4; border-radius:12px; background:#fbfcfe; }
+.landing-fields-settings > summary { list-style:none; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 10px; padding:9px 11px; cursor:pointer; color:#475569; }
+.landing-fields-settings > summary::-webkit-details-marker { display:none; }
+.landing-fields-settings > summary strong { font-size:12px; font-weight:800; }
+.landing-fields-settings > summary small { color:#94a3b8; font-size:10px; }
+.landing-fields-settings[open] > summary { border-bottom:1px solid #eef2f7; }
+.landing-fields-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:5px; padding:8px 10px 10px; }
+.compact-checks .landing-fields-grid label { width:auto; min-width:0; flex-direction:row; justify-content:flex-start; padding:6px 8px; border:1px solid #edf2f7; border-radius:8px; background:#fff; color:#64748b; font-size:10px; cursor:pointer; }
+.landing-fields-grid label:has(input:checked) { border-color:#bbf7d0; background:#f0fdf4; color:#166534; }
+.landing-fields-grid input { flex:0 0 auto; width:13px; height:13px; accent-color:#16a34a; }
+@media (max-width:800px){ .landing-fields-grid{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .profile-setting-group-title { color:#334155; font-size:11px; font-weight:900; }
 .profile-optional-fields-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px; }
 .compact-checks .profile-optional-fields-grid label { width:auto; min-width:0; flex-direction:row; justify-content:flex-start; padding:8px 9px; border:1px solid #edf2f7; border-radius:10px; background:#f8fafc; color:#475569; font-size:11px; cursor:pointer; }
@@ -3427,6 +3463,8 @@ html #app.dark .settings-page .green-input:focus {
 html body.dark .settings-page .compact-checks label,
 html body.dark .settings-page .compact-checks .profile-optional-fields,
 html body.dark .settings-page .compact-checks .profile-optional-fields-grid label,
+html body.dark .settings-page .compact-checks .landing-fields-settings,
+html body.dark .settings-page .compact-checks .landing-fields-grid label,
 html body.dark .settings-page .compact-checks .lead-phone-privacy-setting,
 html body.dark .settings-page .compact-checks .file-number-lock-setting,
 html body.dark .settings-page .user-role-picker label,
@@ -3448,6 +3486,8 @@ html body.dark .settings-page .level-period-cancel,
 html #app.dark .settings-page .compact-checks label,
 html #app.dark .settings-page .compact-checks .profile-optional-fields,
 html #app.dark .settings-page .compact-checks .profile-optional-fields-grid label,
+html #app.dark .settings-page .compact-checks .landing-fields-settings,
+html #app.dark .settings-page .compact-checks .landing-fields-grid label,
 html #app.dark .settings-page .compact-checks .lead-phone-privacy-setting,
 html #app.dark .settings-page .compact-checks .file-number-lock-setting,
 html #app.dark .settings-page .user-role-picker label,

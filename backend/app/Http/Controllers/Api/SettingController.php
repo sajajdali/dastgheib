@@ -257,6 +257,7 @@ class SettingController extends Controller
             'profile_fields' => $profileFieldsData, 
             'education_options' => $this->educationOptions(),
             'patient_required_fields' => json_decode((string) AppSetting::getByKey('patient_required_fields', '{}'), true) ?: [],
+            'patient_file_landing_fields' => app(\App\Services\PatientFileService::class)->landingFieldVisibility(),
             'followup_consultant_phone_restricted' => AppSetting::getByKey('followup_consultant_phone_restricted', '0') === '1',
             'appointment_file_number_locked' => AppSetting::getByKey('appointment_file_number_locked', '1') !== '0',
             
@@ -419,7 +420,7 @@ class SettingController extends Controller
         $drop = [];
         foreach ([
             'birthday_sms' => ['birthday_sms_automation'],
-            'profile' => ['education_options', 'profile_fields', 'patient_required_fields', 'followup_consultant_phone_restricted', 'appointment_file_number_locked'],
+            'profile' => ['education_options', 'profile_fields', 'patient_required_fields', 'patient_file_landing_fields', 'followup_consultant_phone_restricted', 'appointment_file_number_locked'],
             'customer_levels' => ['customer_levels'],
             'appointment_columns' => ['appointment_columns'],
             'schedule' => ['clinic_schedule'],
@@ -664,6 +665,25 @@ class SettingController extends Controller
         AppSetting::updateOrCreate(['key' => 'patient_required_fields'], [
             'value' => json_encode($request->input('patient_required_fields', []), JSON_UNESCAPED_UNICODE),
         ]);
+        if ($request->has('patient_file_landing_fields')) {
+            $landingFields = $request->input('patient_file_landing_fields', []);
+            if (is_array($landingFields)) {
+                $allowed = array_fill_keys(
+                    array_column(app(\App\Services\PatientFileService::class)->landingFieldCatalog(), 'key'),
+                    true
+                );
+                $normalized = [];
+                foreach ($allowed as $key => $_) {
+                    $normalized[$key] = array_key_exists($key, $landingFields)
+                        ? (bool) $landingFields[$key]
+                        : true;
+                }
+                AppSetting::updateOrCreate(
+                    ['key' => \App\Services\PatientFileService::LANDING_FIELD_VISIBILITY_KEY],
+                    ['value' => json_encode($normalized, JSON_UNESCAPED_UNICODE)]
+                );
+            }
+        }
         if ($educationOptions !== null) {
             AppSetting::updateOrCreate(['key' => 'education_options'], [
                 'value' => $educationOptions->toJson(JSON_UNESCAPED_UNICODE),
