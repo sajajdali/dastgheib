@@ -1407,12 +1407,34 @@
           <p>خدمات، بخش‌ها و پرداخت‌های همین نوبت حفظ می‌شوند.</p>
           <p v-if="timelineTransferError" class="timeline-validation-alert" role="alert">{{ timelineTransferError }}</p>
         </div>
-        <div v-else-if="activeTimelineDraft" v-lock-controls="timelineDraftReadonly" class="timeline-modal-body">
+        <div v-else-if="activeTimelineDraft" v-lock-controls="timelineDraftReadonly" class="timeline-modal-body timeline-modal-body--wizard">
           <div v-if="timelineDraftReadonly" class="past-readonly-notice">{{ activeTimelineDay && isDayReadonly(activeTimelineDay) ? 'این نوبت مربوط به روزهای گذشته است و نقش شما فقط اجازهٔ مشاهدهٔ آن را دارد.' : 'نقش شما فقط اجازهٔ مشاهدهٔ این نوبت را دارد.' }}</div>
           <div v-if="timelineValidationSummary" class="timeline-validation-alert" role="alert">
             {{ timelineValidationSummary }}
           </div>
 
+          <nav class="timeline-wizard-steps" aria-label="مراحل ثبت نوبت">
+            <button
+              v-for="step in timelineWizardSteps"
+              :key="step.id"
+              type="button"
+              class="timeline-wizard-step"
+              :class="{
+                active: timelineWizardStep === step.id,
+                done: timelineWizardStep > step.id,
+              }"
+              :aria-current="timelineWizardStep === step.id ? 'step' : null"
+              @click="setTimelineWizardStep(step.id)"
+            >
+              <span class="timeline-wizard-step-index">{{ step.id.toLocaleString('fa-IR') }}</span>
+              <span class="timeline-wizard-step-copy">
+                <strong>{{ step.title }}</strong>
+                <small>{{ step.hint }}</small>
+              </span>
+            </button>
+          </nav>
+
+          <div v-show="timelineWizardStep === 1" class="timeline-wizard-panel" data-wizard-step="1">
           <div class="timeline-form-grid compact">
             <label v-lock-controls="!timelineColEditable('time')" :class="{ 'timeline-field-error': timelineValidationErrors.time }">
               ساعت نوبت
@@ -1568,8 +1590,9 @@
               </select>
             </label>
           </div>
+          </div>
 
-
+          <div v-show="timelineWizardStep === 2" class="timeline-wizard-panel" data-wizard-step="2">
           <section v-if="colVisible('services')" v-lock-controls="!timelineColEditable('services')" class="timeline-service-panel">
             <div class="service-popup-header">
               <div class="service-popup-title">
@@ -1725,7 +1748,10 @@
               </article>
             </div>
           </section>
+          <div v-else class="timeline-wizard-empty">ستون خدمات در تنظیمات جدول مخفی است؛ می‌توانید این مرحله را رد کنید.</div>
+          </div>
 
+          <div v-show="timelineWizardStep === 3" class="timeline-wizard-panel" data-wizard-step="3">
           <div v-if="false" class="timeline-form-grid compact">
             <label>
               مبلغ
@@ -1761,12 +1787,15 @@
           </div>
 
           <!-- توضیحات همان ستون «توضیحات» جدول نوبت‌ها است. -->
-          <label v-if="colVisible('description')" v-lock-controls="!timelineColEditable('description')" class="timeline-wide-field timeline-description-field">
-            توضیحات
-            <textarea v-model="activeTimelineDraft.description" rows="2" placeholder="توضیحات این نوبت (در ستون توضیحات جدول هم نمایش داده می‌شود)"></textarea>
+          <label v-if="colVisible('description')" v-lock-controls="!timelineColEditable('description')" class="timeline-wide-field timeline-description-field timeline-wizard-description">
+            توضیحات نوبت
+            <textarea v-model="activeTimelineDraft.description" rows="8" placeholder="توضیحات این نوبت (در ستون توضیحات جدول هم نمایش داده می‌شود)"></textarea>
           </label>
+          <div v-else class="timeline-wizard-empty">ستون توضیحات در تنظیمات جدول مخفی است؛ می‌توانید این مرحله را رد کنید.</div>
+          </div>
 
-          <section v-lock-controls="!timelineColEditable('appointment_sms')" class="timeline-sms-options timeline-sms-options--compact">
+          <div v-show="timelineWizardStep === 4" class="timeline-wizard-panel" data-wizard-step="4">
+          <section v-lock-controls="!timelineColEditable('appointment_sms')" class="timeline-sms-options timeline-sms-options--wizard">
             <label :class="{ active: activeTimelineDraft.sendAppointmentSms, disabled: activeTimelineDraft.waitingForSlot }">
               <input v-model="activeTimelineDraft.sendAppointmentSms" type="checkbox" :disabled="activeTimelineDraft.waitingForSlot">
               <span><b>پیامک وقت‌دهی</b><small>{{ activeTimelineDraft.waitingForSlot ? 'برای وضعیت در انتظار وقت غیرفعال است' : 'در انتظار ارسال قرار بگیرد' }}</small></span>
@@ -1776,13 +1805,46 @@
               <span><b>پیامک اطلاعات</b><small>در انتظار ارسال قرار بگیرد</small></span>
             </label>
           </section>
+          <p class="timeline-wizard-final-hint">با «ثبت نوبت» همان قواعد فعلی اعتبارسنجی اعمال می‌شود؛ اطلاعات مراحل قبلی حفظ شده‌اند.</p>
+          </div>
         </div>
 
-        <footer class="timeline-modal-footer">
+        <footer class="timeline-modal-footer" :class="{ 'timeline-modal-footer--wizard': !timelineTransferMode }">
           <button data-keep-enabled type="button" class="timeline-modal-cancel" @click="closeTimelineModal()">انصراف</button>
-          <button v-if="!timelineDraftReadonly || timelineTransferMode" type="button" class="timeline-modal-save" :disabled="timelineSaving" @click="saveTimelineModal">
-            {{ timelineSaving ? 'در حال ذخیره…' : (timelineTransferMode ? 'تأیید انتقال نوبت' : 'ثبت نوبت') }}
-          </button>
+          <template v-if="timelineTransferMode">
+            <button type="button" class="timeline-modal-save" :disabled="timelineSaving" @click="saveTimelineModal">
+              {{ timelineSaving ? 'در حال ذخیره…' : 'تأیید انتقال نوبت' }}
+            </button>
+          </template>
+          <template v-else>
+            <button
+              v-if="timelineWizardStep > 1"
+              data-keep-enabled
+              type="button"
+              class="timeline-modal-nav"
+              @click="goTimelineWizardPrev"
+            >قبلی</button>
+            <button
+              v-if="!timelineDraftReadonly && timelineWizardStep < 4"
+              data-keep-enabled
+              type="button"
+              class="timeline-modal-skip"
+              @click="skipTimelineWizardStep"
+            >رد کردن مرحله</button>
+            <button
+              v-if="!timelineDraftReadonly && timelineWizardStep < 4"
+              type="button"
+              class="timeline-modal-nav timeline-modal-nav--primary"
+              @click="goTimelineWizardNext"
+            >بعدی</button>
+            <button
+              v-if="!timelineDraftReadonly && timelineWizardStep === 4"
+              type="button"
+              class="timeline-modal-save"
+              :disabled="timelineSaving"
+              @click="saveTimelineModal"
+            >{{ timelineSaving ? 'در حال ذخیره…' : 'ثبت نوبت' }}</button>
+          </template>
         </footer>
       </section>
     </div>
@@ -3098,6 +3160,7 @@ export default {
       highlightedRowId: null,
       highlightedRowTimer: null,
       timelineModalOpen: false,
+      timelineWizardStep: 1,
       activeTimelineDay: null,
       activeTimelineRow: null,
       activeTimelineDraft: null,
@@ -3734,6 +3797,15 @@ export default {
       return this.isEmptyAppointmentRow(this.activeTimelineDraft)
         ? "ثبت نوبت"
         : `ویرایش نوبت ${this.activeTimelineDraft.lastname || ""}`.trim();
+    },
+
+    timelineWizardSteps() {
+      return [
+        { id: 1, title: 'اطلاعات اولیه', hint: 'مراجعه‌کننده و نوبت' },
+        { id: 2, title: 'بخش و زیربخش', hint: 'خدمات و سلسله‌مراتب' },
+        { id: 3, title: 'توضیحات نوبت', hint: 'یادداشت آزاد' },
+        { id: 4, title: 'پیامک و ثبت', hint: 'ارسال و تأیید نهایی' },
+      ];
     },
 
     timelineValidationSummary() {
@@ -5960,6 +6032,7 @@ export default {
       this.activeTimelineDraft = null;
       this.activeTimelineFollowup = null;
       this.activeTimelineCreatedInModal = false;
+      this.timelineWizardStep = 1;
       this.timelineValidationErrors = {};
       this.timelinePhoneSearchOpen = false;
       this.timelinePhoneSearchResults = [];
@@ -6065,6 +6138,7 @@ export default {
         }
       }
       this.timelineModalOpen = false;
+      this.timelineWizardStep = 1;
       this.activeTimelineDay = null;
       this.activeTimelineRow = null;
       this.activeTimelineDraft = null;
@@ -6074,6 +6148,39 @@ export default {
       this.timelineValidationErrors = {};
       this.timelinePhoneSearchOpen = false;
       this.timelinePhoneSearchResults = [];
+    },
+
+    setTimelineWizardStep(step) {
+      const next = Math.max(1, Math.min(4, Number(step) || 1));
+      this.timelineWizardStep = next;
+      this.timelinePatientSearchOpen = false;
+      this.timelinePhoneSearchOpen = false;
+    },
+
+    goTimelineWizardPrev() {
+      if (this.timelineWizardStep <= 1) return;
+      this.setTimelineWizardStep(this.timelineWizardStep - 1);
+    },
+
+    goTimelineWizardNext() {
+      if (this.timelineWizardStep >= 4) return;
+      this.setTimelineWizardStep(this.timelineWizardStep + 1);
+    },
+
+    skipTimelineWizardStep() {
+      // رد کردن فقط جلو می‌رود؛ دادهٔ واردشده روی پیش‌نویس می‌ماند و اعتبارسنجی فقط در ثبت نهایی است.
+      this.goTimelineWizardNext();
+    },
+
+    focusTimelineWizardOnErrors() {
+      const errors = this.timelineValidationErrors || {};
+      if (errors.time || errors.lastname || errors.phone) {
+        this.setTimelineWizardStep(1);
+        return;
+      }
+      if (errors.serviceTypes) {
+        this.setTimelineWizardStep(2);
+      }
     },
 
     raiseTimelineTimePicker(pickerVm = null) {
@@ -6146,10 +6253,15 @@ export default {
       this.calculateRowAmount(this.activeTimelineDraft);
     },
 
-    /** Enter on name/phone/file acts like the ثبت نوبت footer button. */
+    /** Enter on name/phone/file: next wizard step, or submit on the final step. */
     submitTimelineModalOnEnter() {
       if (this.timelineSaving) return;
       if (this.timelineDraftReadonly && !this.timelineTransferMode) return;
+      if (this.timelineTransferMode) return this.saveTimelineModal();
+      if (this.timelineWizardStep < 4) {
+        this.goTimelineWizardNext();
+        return;
+      }
       return this.saveTimelineModal();
     },
 
@@ -6167,6 +6279,7 @@ export default {
       }
       const draft = this.activeTimelineDraft;
       if (!this.validateTimelineDraft(draft)) {
+        this.focusTimelineWizardOnErrors();
         await Swal.fire({ icon:'warning', title:'اطلاعات نوبت کامل نیست', text:this.timelineValidationSummary || 'لطفا فیلدهای اجباری را کامل کنید.' });
         return;
       }
@@ -14880,6 +14993,140 @@ smsColor(val) {
   background: #fff;
 }
 
+.timeline-modal-body--wizard {
+  align-content: start;
+}
+
+.timeline-wizard-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 4px;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #f8fafc;
+}
+
+.timeline-wizard-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: #64748b;
+  text-align: right;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.timeline-wizard-step:hover {
+  background: #fff;
+  border-color: #dbeafe;
+}
+
+.timeline-wizard-step.active {
+  background: #fff;
+  border-color: #93c5fd;
+  color: #0f172a;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, .08);
+}
+
+.timeline-wizard-step.done {
+  color: #1d4ed8;
+}
+
+.timeline-wizard-step-index {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #e2e8f0;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 1000;
+}
+
+.timeline-wizard-step.active .timeline-wizard-step-index,
+.timeline-wizard-step.done .timeline-wizard-step-index {
+  background: #2563eb;
+  color: #fff;
+}
+
+.timeline-wizard-step-copy {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.timeline-wizard-step-copy strong {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 1000;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-wizard-step-copy small {
+  overflow: hidden;
+  color: #94a3b8;
+  font-size: 10px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-wizard-step.active .timeline-wizard-step-copy small {
+  color: #64748b;
+}
+
+.timeline-wizard-panel {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.timeline-wizard-description textarea {
+  min-height: 180px;
+}
+
+.timeline-wizard-empty {
+  padding: 28px 18px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.8;
+}
+
+.timeline-sms-options--wizard {
+  grid-template-columns: 1fr;
+}
+
+.timeline-sms-options--wizard > label {
+  padding: 16px 18px;
+}
+
+.timeline-sms-options--wizard small {
+  display: block !important;
+}
+
+.timeline-wizard-final-hint {
+  margin: 0;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.8;
+}
+
 .timeline-modal-body::-webkit-scrollbar { width: 12px; }
 .timeline-modal-body::-webkit-scrollbar-track { border-radius: 999px; background: #e8eef7; }
 .timeline-modal-body::-webkit-scrollbar-thumb { border: 3px solid #e8eef7; border-radius: 999px; background: #60a5fa; }
@@ -15272,6 +15519,10 @@ smsColor(val) {
   background: #f8fafc;
 }
 
+.timeline-modal-footer--wizard {
+  flex-wrap: wrap;
+}
+
 .timeline-modal-footer button {
   min-width: 110px;
   height: 40px;
@@ -15287,6 +15538,22 @@ smsColor(val) {
   color: #334155;
 }
 
+.timeline-modal-nav {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.timeline-modal-nav--primary {
+  background: #0f172a;
+  color: #fff;
+}
+
+.timeline-modal-skip {
+  background: #fff;
+  color: #475569;
+  border: 1px solid #cbd5e1 !important;
+}
+
 .timeline-modal-save {
   background: #2563eb;
   color: #fff;
@@ -15300,6 +15567,23 @@ smsColor(val) {
   .appointment-view-switch button {
     min-width: 0;
     flex: 1;
+  }
+
+  .timeline-wizard-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .timeline-wizard-step-copy small {
+    display: none;
+  }
+
+  .timeline-modal-footer--wizard {
+    justify-content: stretch;
+  }
+
+  .timeline-modal-footer--wizard button {
+    flex: 1 1 calc(50% - 9px);
+    min-width: 0;
   }
 
   .timeline-day-row {
@@ -20496,6 +20780,57 @@ html #app.dark .timeline-modal-date {
   background: #1e3a5f !important;
   border-color: #3b82f6 !important;
   color: #93c5fd !important;
+}
+html body.dark .timeline-wizard-steps,
+html #app.dark .timeline-wizard-steps {
+  background: #121417 !important;
+  border-color: #2c3038 !important;
+}
+html body.dark .timeline-wizard-step,
+html #app.dark .timeline-wizard-step {
+  color: #9aa0a6 !important;
+}
+html body.dark .timeline-wizard-step:hover,
+html body.dark .timeline-wizard-step.active,
+html #app.dark .timeline-wizard-step:hover,
+html #app.dark .timeline-wizard-step.active {
+  background: #1a1c22 !important;
+  border-color: #3a3f4a !important;
+  color: #e8eaed !important;
+}
+html body.dark .timeline-wizard-step-index,
+html #app.dark .timeline-wizard-step-index {
+  background: #2c3038 !important;
+  color: #cbd5e1 !important;
+}
+html body.dark .timeline-wizard-step.active .timeline-wizard-step-index,
+html body.dark .timeline-wizard-step.done .timeline-wizard-step-index,
+html #app.dark .timeline-wizard-step.active .timeline-wizard-step-index,
+html #app.dark .timeline-wizard-step.done .timeline-wizard-step-index {
+  background: #2563eb !important;
+  color: #fff !important;
+}
+html body.dark .timeline-wizard-empty,
+html #app.dark .timeline-wizard-empty {
+  background: #121417 !important;
+  border-color: #3a3f4a !important;
+  color: #9aa0a6 !important;
+}
+html body.dark .timeline-modal-nav,
+html #app.dark .timeline-modal-nav {
+  background: #2c3038 !important;
+  color: #e8eaed !important;
+}
+html body.dark .timeline-modal-nav--primary,
+html #app.dark .timeline-modal-nav--primary {
+  background: #4f8cff !important;
+  color: #0b1220 !important;
+}
+html body.dark .timeline-modal-skip,
+html #app.dark .timeline-modal-skip {
+  background: #1a1c22 !important;
+  border-color: #3a3f4a !important;
+  color: #cbd5e1 !important;
 }
 html body.dark .timeline-modal,
 html #app.dark .timeline-modal {
