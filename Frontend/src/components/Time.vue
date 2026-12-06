@@ -1332,6 +1332,13 @@
               @click.stop="openTimelineAppointmentModal(day, row)"
             >
               <div class="timeline-time-chip">{{ timelineTimeLabel(row) }}</div>
+              <span
+                v-if="timelineBookingServiceColorMark(row)"
+                class="timeline-card-service-mark"
+                :style="{ '--service-mark-color': timelineBookingServiceColorMark(row) }"
+                :title="timelineBookingServiceColorMarkLabel(row)"
+                aria-hidden="true"
+              ></span>
               <span v-if="normalizeCustomerLevel(row.customerLevel) === 'gold'" class="timeline-card-crown" aria-label="مشتری طلایی">♛</span>
               <button
                 v-if="!isEmptyAppointmentRow(row) && can.has('appointments.delete')"
@@ -1602,7 +1609,7 @@
                 <option
                   v-if="activeTimelineDraft.source && !sourceOptions.some(src => src.name === activeTimelineDraft.source)"
                   :value="activeTimelineDraft.source"
-                >{{ activeTimelineDraft.source }}</option>
+                >{{ sourceOptionLabel({ name: activeTimelineDraft.source }) }}</option>
                 <option v-for="src in sourceOptions" :key="src.id" :value="src.name">
                   {{ sourceOptionLabel(src) }}
                 </option>
@@ -12917,9 +12924,8 @@ this.calculateFinalAmount(row)
       )?.section_id || "";
     },
 
-    serviceSectionTimeColor(sectionId) {
-      const defaultColor = '#417df4';
-      if (!sectionId) return defaultColor;
+    configuredServiceSectionColor(sectionId) {
+      if (!sectionId) return '';
       sectionId = String(sectionId);
       const visited = new Set();
 
@@ -12932,7 +12938,27 @@ this.calculateFinalAmount(row)
         sectionId = String(section.parent_id || section.parentId || '');
       }
 
-      return defaultColor;
+      return '';
+    },
+
+    serviceSectionTimeColor(sectionId) {
+      return this.configuredServiceSectionColor(sectionId) || '#417df4';
+    },
+
+    timelineBookingFilterSectionId() {
+      return String(this.bookingServiceFilter || this.bookingRootSectionFilter || '').trim();
+    },
+
+    timelineBookingServiceColorMark(row) {
+      const sectionId = this.timelineBookingFilterSectionId();
+      if (!sectionId || !this.bookingFilledRowMatchesFilters(row)) return '';
+      return this.configuredServiceSectionColor(sectionId);
+    },
+
+    timelineBookingServiceColorMarkLabel(row) {
+      const sectionId = this.timelineBookingFilterSectionId();
+      if (!sectionId || !this.timelineBookingServiceColorMark(row)) return '';
+      return this.serviceSectionPathLabel(sectionId) || this.serviceSectionLabel(sectionId);
     },
 
     rowServiceTimeColors(row) {
@@ -15059,7 +15085,7 @@ smsColor(val) {
   text-overflow: ellipsis;
 }
 
-.timeline-card-body>span{min-height:26px}.timeline-card-body>small{min-height:16px}.timeline-avatar-hitbox{position:relative;z-index:4;width:52px;height:46px;display:grid;place-items:center;flex:0 0 46px;cursor:pointer}.timeline-avatar-hitbox .patient-avatar.has-crown::before{display:none!important}.timeline-avatar-hitbox:hover .patient-avatar{transform:scale(1.08)!important;filter:brightness(1.03)}.timeline-card-crown{position:absolute;z-index:8;top:-15px;left:13px;width:28px;height:28px;display:grid;place-items:center;color:#d4a72c;font-size:21px;font-weight:1000;line-height:1;text-shadow:0 1px 0 #fff,0 3px 7px rgba(146,64,14,.28);pointer-events:none}
+.timeline-card-body>span{min-height:26px}.timeline-card-body>small{min-height:16px}.timeline-avatar-hitbox{position:relative;z-index:4;width:52px;height:46px;display:grid;place-items:center;flex:0 0 46px;cursor:pointer}.timeline-avatar-hitbox .patient-avatar.has-crown::before{display:none!important}.timeline-avatar-hitbox:hover .patient-avatar{transform:scale(1.08)!important;filter:brightness(1.03)}.timeline-card-service-mark{position:absolute;z-index:7;top:0;right:0;width:16px;height:16px;pointer-events:none;border-radius:0 11px 0 0;background:linear-gradient(225deg,var(--service-mark-color) 0 52%,transparent 53%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}.timeline-card-crown{position:absolute;z-index:8;top:-15px;left:13px;width:28px;height:28px;display:grid;place-items:center;color:#d4a72c;font-size:21px;font-weight:1000;line-height:1;text-shadow:0 1px 0 #fff,0 3px 7px rgba(146,64,14,.28);pointer-events:none}
 .timeline-add-card{flex:0 0 148px!important;width:148px!important;background:#f3f4f6!important;border:1.5px dashed #d1d5db!important;box-shadow:none!important}.timeline-add-card:hover{border-color:#94a3b8!important;background:#e5e7eb!important;box-shadow:none!important}.timeline-add-card .timeline-time-chip{min-width:68px;background:#e2e8f0!important;color:#64748b!important;font-size:9px}.timeline-add-card .timeline-card-empty span{border-color:#d1d5db;background:#fff;color:#64748b;transition:.18s}.timeline-add-card:hover .timeline-card-empty span{transform:scale(1.06);background:#e2e8f0;color:#334155}.timeline-add-card .timeline-card-empty strong{color:#64748b;font-size:12px}.timeline-add-card:hover .timeline-card-empty strong{color:#334155}
 
 .timeline-card-body small {
