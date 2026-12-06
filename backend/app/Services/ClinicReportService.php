@@ -15,6 +15,8 @@ use App\Models\PatientMedia;
 use App\Models\ResourceAdjustment;
 use App\Models\ResourceEarningLine;
 use App\Models\SatisfactionAnswer;
+use App\Models\SatisfactionInvitation;
+use App\Models\SatisfactionResponse;
 use App\Models\Patient;
 use App\Models\Doctor;
 use App\Models\Staff;
@@ -763,6 +765,154 @@ class ClinicReportService
             'average'=>$average,
             'percentage'=>$responseAverages->isEmpty() ? 0 : round($average / 5 * 100, 1),
         ];
+    }
+
+    /** همان مجموعهٔ شرکت‌کننده‌های کارت رضایت‌مندی در بازهٔ انتخابی. */
+    public function satisfactionParticipants(array $filters): array
+    {
+        $rows = $this->satisfactionResponsesInRange($filters)->map(function (SatisfactionResponse $response) {
+            $scored = $response->answers->whereNotNull('score')->where('question_type', 'rating');
+            $average = $scored->isEmpty() ? null : round((float) $scored->avg('score'), 1);
+            $answeredAt = $response->answered_on ?: $response->created_at;
+            $jalali = $answeredAt ? $this->gregorianToJalaliDate(Carbon::parse($answeredAt)) : null;
+
+            return [
+                'id' => $response->id,
+                'patient_id' => $response->patient_id,
+                'patient' => $this->satisfactionParticipantName($response),
+                'phone' => $this->satisfactionParticipantPhone($response),
+                'file_number' => $this->satisfactionParticipantFileNumber($response),
+                'answered_on' => $jalali,
+                'average_score' => $average,
+                'percentage' => $average === null ? null : round($average / 5 * 100, 1),
+            ];
+        })->values();
+
+        return [
+            'rows' => $rows,
+            'total' => $rows->count(),
+        ];
+    }
+
+    public function satisfactionParticipantDetail(int $responseId, array $filters): ?array
+    {
+        $response = SatisfactionResponse::query()
+            ->with([
+                'answers:id,satisfaction_response_id,question_key,question_label,question_type,option_key,answer_value,score',
+                'appointment:id,month,day_num,lastname,phone,file_number,doctor,completed_at',
+                'patient:id,first_name,last_name,phone,file_number',
+            ])
+            ->find($responseId);
+
+        if (! $response || ! $this->satisfactionResponseInRange($response, $filters)) {
+            return null;
+        }
+
+        $invitation = $response->appointment_id
+            ? SatisfactionInvitation::query()->where('appointment_id', $response->appointment_id)->first()
+            : null;
+        $snapshot = $invitation?->form_snapshot ?? [];
+        $questions = collect($snapshot['questions'] ?? [])->keyBy('id');
+        $defaultLabels = ['excellent' => 'عالی', 'good' => 'خوب', 'average' => 'متوسط', 'bad' => 'بد', 'weak' => 'ضعیف'];
+
+        $answers = $response->answers->map(function ($answer) use ($questions, $defaultLabels) {
+            $question = $questions->get($answer->question_key, []);
+            $option = collect($question['options'] ?? [])->firstWhere('value', $answer->option_key);
+            $display = $answer->question_type === 'rating'
+                ? ($option['label'] ?? $answer->answer_value ?? $defaultLabels[$answer->option_key] ?? '—')
+                : ($answer->answer_value ?: '—');
+
+            return [
+                'id' => $answer->id,
+                'question_key' => $answer->question_key,
+                'question' => $answer->question_label,
+                'type' => $answer->question_type,
+                'option_key' => $answer->option_key,
+                'answer' => $display,
+                'score' => $answer->score,
+            ];
+        })->values();
+
+        $scored = $response->answers->whereNotNull('score')->where('question_type', 'rating');
+        $average = $scored->isEmpty() ? null : round((float) $scored->avg('score'), 1);
+        $answeredAt = $response->answered_on ?: $response->created_at;
+
+        return [
+            'id' => $response->id,
+            'patient_id' => $response->patient_id,
+            'patient' => $this->satisfactionParticipantName($response),
+            'phone' => $this->satisfactionParticipantPhone($response),
+            'file_number' => $this->satisfactionParticipantFileNumber($response),
+            'answered_on' => $answeredAt ? $this->gregorianToJalaliDate(Carbon::parse($answeredAt)) : null,
+            'submitted_at' => $invitation?->answered_at?->toIso8601String()
+                ?? $response->created_at?->toIso8601String(),
+            'form_number' => $invitation?->id ?? $response->id,
+            'appointment_id' => $response->appointment_id,
+            'appointment' => $response->appointment,
+            'average_score' => $average,
+            'percentage' => $average === null ? null : round($average / 5 * 100, 1),
+            'answers' => $answers,
+        ];
+    }
+
+    private function satisfactionResponsesInRange(array $filters): Collection
+    {
+        return SatisfactionResponse::query()
+            ->with([
+                'answers:id,satisfaction_response_id,question_key,question_label,question_type,option_key,answer_value,score',
+                'appointment:id,month,day_num,lastname,phone,file_number,doctor,completed_at',
+                'patient:id,first_name,last_name,phone,file_number',
+            ])
+            ->latest('id')
+            ->get()
+            ->filter(fn (SatisfactionResponse $response) => $this->satisfactionResponseInRange($response, $filters))
+            ->filter(function (SatisfactionResponse $response) {
+                return $response->answers
+                    ->where('question_type', 'rating')
+                    ->whereNotNull('score')
+                    ->isNotEmpty();
+            })
+            ->values();
+    }
+
+    private function satisfactionResponseInRange(SatisfactionResponse $response, array $filters): bool
+    {
+        $date = $response->answered_on ?: $response->created_at;
+        if (! $date) {
+            return false;
+        }
+        $jalali = $this->gregorianToJalaliDate(Carbon::parse($date));
+
+        return $jalali >= $filters['from'] && $jalali <= $filters['to'];
+    }
+
+    private function satisfactionParticipantName(SatisfactionResponse $response): string
+    {
+        $patient = $response->patient;
+        if ($patient) {
+            $name = trim(trim((string) ($patient->first_name ?? '')).' '.trim((string) ($patient->last_name ?? '')));
+            if ($name !== '') {
+                return $name;
+            }
+        }
+
+        $appointmentName = trim((string) ($response->appointment?->lastname ?? ''));
+
+        return $appointmentName !== '' ? $appointmentName : 'بدون نام';
+    }
+
+    private function satisfactionParticipantPhone(SatisfactionResponse $response): string
+    {
+        $phone = trim((string) ($response->patient?->phone ?? $response->appointment?->phone ?? ''));
+
+        return $phone !== '' ? $phone : '—';
+    }
+
+    private function satisfactionParticipantFileNumber(SatisfactionResponse $response): string
+    {
+        $file = trim((string) ($response->patient?->file_number ?? $response->appointment?->file_number ?? ''));
+
+        return $file !== '' ? $file : '—';
     }
 
     private function gregorianToJalaliDate($date): string

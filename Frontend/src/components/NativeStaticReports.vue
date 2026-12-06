@@ -138,7 +138,6 @@
                 <button v-else type="button" :disabled="v.ctCalculating" @click="calculateCustomerSegments" title="محاسبه گزارش" aria-label="محاسبه گزارش دسته‌بندی مشتریان" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.ctype" @change="v.hide.ctype" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.ctCalculating" class="staff-income-loading" aria-live="polite">
                 <div class="staff-income-loading-card">
@@ -190,7 +189,6 @@
                 <button :style="v.l3st" @click="v.onL3">۳ ماه</button>
                 <button :style="v.l6st" @click="v.onL6">۶ ماه</button>
                 <button type="button" :disabled="v.loyaltyCalculating" @click="calculateLoyalty" :title="v.loyaltyReady ? 'محاسبه مجدد' : 'محاسبه وفاداری'" aria-label="محاسبه مشتریان وفادار" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.loyal" @change="v.hide.loyal" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;gap:12px">
                 <div style="flex:1;text-align:center;background:#f8fafc;border-radius:12px;padding:12px">
@@ -227,7 +225,6 @@
                 <button type="button" :disabled="v.cnLoading" @click="calculateCancellationRate" :title="v.cnReady ? 'محاسبه مجدد' : 'محاسبه نرخ کنسلی'" aria-label="محاسبه نرخ کنسلی" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.cancel" @change="v.hide.cancel" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="position:relative;width:150px;height:150px;flex-shrink:0">
@@ -267,7 +264,6 @@
                 <small v-if="v.billCompletedAt" class="report-calculated-at">محاسبه: {{ v.billCompletedAt }}</small>
                 <button type="button" class="report-open-module-button" title="باز کردن مدیریت فاکتورها" aria-label="باز کردن مدیریت فاکتورها" @click="$emit('open-bills')">مدیریت فاکتورها <span aria-hidden="true">←</span></button>
                 <button type="button" :disabled="s.expenseLoading" @click="calculateExpenses" :title="v.billReady ? 'محاسبه مجدد سایر هزینه‌ها' : 'محاسبه سایر هزینه‌ها'" aria-label="محاسبه سایر هزینه‌ها" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.bills" @change="v.hide.bills" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div class="report-card-scroll report-list-stack">
                 <p v-if="s.expenseError" role="alert" style="font-size:12px;color:#b91c1c;overflow-wrap:anywhere">{{ s.expenseError }}</p>
@@ -305,7 +301,6 @@
                 <button type="button" :disabled="v.staffIncomeCalculating" @click="calculateStaffIncome" :title="v.staffIncomeReady ? 'محاسبه مجدد' : 'محاسبه درآمد پرسنل'" aria-label="محاسبه درآمد پرسنل و پله‌های تارگت" class="report-refresh-button">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.staffinc" @change="v.hide.staffinc" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <template v-for="(op, opI) in v.staffChips" :key="opI">
@@ -356,12 +351,20 @@
                 <button type="button" :disabled="v.qcLoading" @click="calculateSatisfaction" :title="v.qcReady ? 'رفرش گزارش رضایت‌مندی' : 'ایجاد گزارش رضایت‌مندی'" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.qc" @change="v.hide.qc" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="!v.qcLoading" class="satisfaction-report-content">
                 <div v-if="v.qcReady" class="satisfaction-report-summary">
                   <div><strong>{{ v.qcPct }}</strong><span>رضایت کلی</span></div>
-                  <div><strong>{{ v.qcResponses }}</strong><span>شرکت‌کننده</span></div>
+                  <button
+                    type="button"
+                    class="satisfaction-participants-trigger"
+                    :disabled="!v.qcParticipantsClickable"
+                    :title="v.qcParticipantsClickable ? 'مشاهده فهرست شرکت‌کنندگان' : ''"
+                    @click="v.openSatisfactionParticipants"
+                  >
+                    <strong>{{ v.qcResponses }}</strong>
+                    <span>شرکت‌کننده</span>
+                  </button>
                 </div>
                 <div v-if="v.qcReady && v.qcQuestions.length" class="satisfaction-report-questions">
                   <div v-for="question in v.qcQuestions" :key="question.key" class="satisfaction-report-row" :title="question.title">
@@ -390,7 +393,6 @@
                 <button type="button" :disabled="v.adChannelsCalculating" @click="calculateAdvertisingChannels" :title="v.adChannelsReady ? 'محاسبه مجدد آمار کانال‌ها' : 'ایجاد آمار کانال‌ها'" aria-label="ایجاد آمار کانال‌های تبلیغاتی" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.adch" @change="v.hide.adch" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div class="report-card-scroll report-card-scroll-wide"><div style="min-width:720px;display:flex;flex-direction:column;gap:10px">
               <div style="display:grid;grid-template-columns:140px 85px 115px 115px 80px 1fr;gap:10px;align-items:center;font-size:11.5px;color:#94a3b8;font-weight:700;padding:0 4px">
@@ -419,7 +421,6 @@
                 <button type="button" :disabled="v.doctorPerformanceCalculating" @click="calculateDoctorPerformance" :title="v.doctorPerformanceReady ? 'محاسبه مجدد عملکرد پزشکان' : 'ایجاد گزارش عملکرد پزشکان'" aria-label="ایجاد گزارش عملکرد پزشکان" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.docs" @change="v.hide.docs" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div class="report-card-scroll report-card-scroll-wide"><div style="min-width:800px;display:flex;flex-direction:column;gap:10px">
               <div style="display:grid;grid-template-columns:130px 90px 80px 80px 90px 70px 70px 1fr;gap:10px;align-items:center;font-size:11.5px;color:#94a3b8;font-weight:700;padding:0 4px">
@@ -454,7 +455,6 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
                 <span style="font-size:11.5px;color:#94a3b8">{{ v.phTotal }}</span>
-                <input type="checkbox" :checked="v.ck.photo" @change="v.hide.photo" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.phRows.length" class="report-card-scroll report-list-stack">
                 <template v-for="(r, rI) in v.phRows" :key="rI">
@@ -477,7 +477,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">آمار بر اساس شهر</span>
                 <small v-if="v.cityCompletedAt" class="report-calculated-at">محاسبه: {{ v.cityCompletedAt }}</small>
                 <button type="button" :disabled="v.cityCalculating" @click="calculateCityStatistics" class="report-refresh-button" title="ایجاد یا محاسبه مجدد آمار شهرها" aria-label="ایجاد یا محاسبه مجدد آمار شهرها"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.city" @change="v.hide.city" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.cityCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آمار شهرها</strong><small>نوبت‌های انجام‌شده و پرداختی‌های این بازه بررسی می‌شوند</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               <div v-else-if="!v.cityReady || !v.cityRows.length" class="report-widget-empty">{{ v.cityReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
@@ -518,7 +517,6 @@
                 <span style="background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:3px 12px;font-size:11.5px;font-weight:800">میانگین سن: {{ v.avgAge }}</span>
                 <small v-if="v.ageCompletedAt" class="report-calculated-at">محاسبه: {{ v.ageCompletedAt }}</small>
                 <button type="button" :disabled="v.ageCalculating" @click="calculateAgeStatistics" :title="v.ageReady ? 'محاسبه مجدد آمار سنی' : 'ایجاد آمار سنی'" aria-label="ایجاد یا محاسبه مجدد آمار سنی" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.age" @change="v.hide.age" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.ageCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آمار سنی</strong><small>اطلاعات مراجعین و پرداختی‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               <div v-else-if="!v.ageReady || !v.ageRows.length" class="report-widget-empty">{{ v.ageReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
@@ -542,7 +540,6 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">درآمد و سود بخش‌ها</span>
-                <input type="checkbox" :checked="v.ck.sect" @change="v.hide.sect" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.sectRows.length" class="report-card-scroll report-list-stack">
                 <template v-for="(r, rI) in v.sectRows" :key="rI">
@@ -573,7 +570,6 @@
                 <button type="button" :disabled="v.topServicesCalculating" @click="calculateTopServices" :title="v.topServicesReady ? 'رفرش گزارش' : 'ایجاد گزارش'" aria-label="ایجاد یا رفرش گزارش پردرآمدترین و پرسودترین خدمات" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.topsvc" @change="v.hide.topsvc" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.topServicesError" class="report-widget-empty" style="color:#b91c1c;border-color:#fecaca;background:#fff7f7">{{ v.topServicesError }}</div>
               <div v-else-if="!v.topServicesCalculating && !v.svcRows.length" class="report-widget-empty">{{ v.topServicesReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
@@ -613,7 +609,6 @@
                 <button type="button" :disabled="v.cacCalculating" @click="calculateCustomerAcquisition" :title="v.cacReady ? 'محاسبه مجدد هزینه جذب' : 'ایجاد گزارش هزینه جذب'" aria-label="ایجاد گزارش هزینه جذب مشتری" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.cac" @change="v.hide.cac" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="background:linear-gradient(135deg,#f8fafc,#eff6ff);border-radius:14px;padding:18px;text-align:center;display:flex;flex-direction:column;gap:4px">
                 <span class="rpt-money" style="font-size:clamp(16px,1.5vw,21px);font-weight:800;color:#1d4ed8">{{ v.cacPer }}</span>
@@ -647,7 +642,6 @@
                 <button type="button" :disabled="v.campaignPerformanceCalculating" @click="calculateCampaignPerformance" :title="v.campaignPerformanceReady ? 'محاسبه مجدد بازدهی کمپین‌ها' : 'ایجاد گزارش بازدهی کمپین‌ها'" aria-label="ایجاد گزارش بازدهی کمپین‌ها" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.campperf" @change="v.hide.campperf" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.cpRows.length" class="report-card-scroll campaign-performance-scroll">
                 <template v-for="(r, rI) in v.cpRows" :key="rI">
@@ -668,7 +662,6 @@
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">کمپین‌ها بر اساس درجه تمایل</span>
-                <input type="checkbox" :checked="v.ck.campdes" @change="v.hide.campdes" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;align-items:flex-end;gap:26px;height:190px;padding:0 10px">
                 <template v-for="(r, rI) in v.cdRows" :key="rI">
@@ -698,7 +691,6 @@
                 <button type="button" :disabled="v.staffAppointmentsCalculating" @click="calculateStaffAppointments" :title="v.staffAppointmentsReady ? 'رفرش گزارش وقت‌دهی پرسنل' : 'ایجاد گزارش وقت‌دهی پرسنل'" aria-label="ایجاد یا رفرش گزارش وقت‌دهی پرسنل" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
-                <input type="checkbox" :checked="v.ck.staffapt" @change="v.hide.staffapt" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div class="report-card-scroll report-card-scroll-wide"><div style="min-width:760px;display:flex;flex-direction:column;gap:10px">
                 <div style="display:grid;grid-template-columns:150px 100px 90px 90px 110px 90px 1fr;gap:10px;align-items:center;font-size:11.5px;color:#94a3b8;font-weight:700;padding:0 4px">
@@ -737,7 +729,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">گنجایش مجموعه</span>
                 <small v-if="v.capacityCompletedAt" class="report-calculated-at">محاسبه: {{ v.capacityCompletedAt }}</small>
                 <button type="button" :disabled="v.capacityCalculating" @click="calculateCustomerOverview('capacity')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش گنجایش مجموعه" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.cap" @change="v.hide.cap" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="display:flex;align-items:center;flex-shrink:0;direction:ltr">
@@ -772,7 +763,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">ترکیب جنسیتی مراجعین</span>
                 <small v-if="v.genderCompletedAt" class="report-calculated-at">محاسبه: {{ v.genderCompletedAt }}</small>
                 <button type="button" :disabled="v.genderCalculating" @click="calculateCustomerOverview('gender')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش ترکیب جنسیتی" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.gender" @change="v.hide.gender" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;justify-content:space-around;align-items:flex-end;gap:16px">
                 <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
@@ -816,7 +806,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">مشتریان جدید و قدیم</span>
                 <small v-if="v.newoldCompletedAt" class="report-calculated-at">محاسبه: {{ v.newoldCompletedAt }}</small>
                 <button type="button" :disabled="v.newOldCalculating" @click="calculateCustomerOverview('newold')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش مشتریان جدید و قدیم" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.newold" @change="v.hide.newold" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="position:relative;width:150px;height:150px;flex-shrink:0">
@@ -852,7 +841,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت مشتری‌ها</span>
                 <small v-if="v.statusCompletedAt" class="report-calculated-at">محاسبه: {{ v.statusCompletedAt }}</small>
                 <button type="button" :disabled="v.statusCalculating" @click="calculateCustomerOverview('status')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت مشتری‌ها" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.status" @change="v.hide.status" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="position:relative;width:160px;height:160px;flex-shrink:0">
@@ -886,7 +874,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت انجام کار</span>
                 <small v-if="v.workdoneCompletedAt" class="report-calculated-at">محاسبه: {{ v.workdoneCompletedAt }}</small>
                 <button type="button" :disabled="v.workdoneCalculating" @click="calculateCustomerOverview('workdone')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت انجام کار" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.workdone" @change="v.hide.workdone" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.workdoneReady" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="position:relative;width:160px;height:160px;flex-shrink:0">
@@ -921,7 +908,6 @@
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">برترین مشتریان</span>
                 <small v-if="v.topcustCompletedAt" class="report-calculated-at">محاسبه: {{ v.topcustCompletedAt }}</small>
                 <button type="button" :disabled="v.topcustCalculating" @click="calculateCustomerOverview('topcust')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش برترین مشتریان" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
-                <input type="checkbox" :checked="v.ck.topcust" @change="v.hide.topcust" style="width:16px;height:16px;accent-color:#2563eb;cursor:pointer">
               </div>
               <div v-if="v.topcustReady && v.topCustomerRows.length" class="report-card-scroll top-customers-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px">
                 <article v-for="row in v.topCustomerRows" :key="row.key" class="top-customer-row" :aria-label="'رتبه ' + row.rankLabel + '، ' + row.name">
@@ -1005,6 +991,63 @@
                 </div>
               </div>
               <div v-if="v.kpiDetail.loading" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال آماده‌سازی جزئیات</strong><small>اطلاعات بازه انتخابی در حال بارگذاری است</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
+            </div>
+          </div>
+        </template>
+
+        <template v-if="v.satisfactionParticipantsOpen">
+          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @click="v.closeSatisfactionParticipants" data-screen-label="شرکت‌کنندگان رضایت‌مندی">
+            <div dir="rtl" class="other-expenses-modal__panel satisfaction-participants-modal" style="background:#ffffff;border-radius:20px;max-width:760px;width:100%;max-height:85vh;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 64px rgba(15,23,42,0.3)" @click="v.stopProp">
+              <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
+                <div style="min-width:0;display:flex;flex-direction:column;gap:4px">
+                  <button
+                    v-if="v.satisfactionParticipantView === 'detail'"
+                    type="button"
+                    class="satisfaction-participants-back"
+                    @click="v.backSatisfactionParticipants"
+                  >بازگشت به فهرست</button>
+                  <span style="font-size:16px;font-weight:800;color:#0f172a">{{ v.satisfactionParticipantsTitle }}</span>
+                  <small v-if="v.satisfactionParticipantView === 'detail' && v.satisfactionParticipantDetailMeta" style="color:#64748b;font-size:11px">{{ v.satisfactionParticipantDetailMeta }}</small>
+                </div>
+                <button type="button" @click="v.closeSatisfactionParticipants" style="background:#f1f5f9;border:none;border-radius:10px;width:32px;height:32px;font-size:15px;color:#64748b;cursor:pointer;flex-shrink:0" aria-label="بستن">✕</button>
+              </div>
+
+              <template v-if="v.satisfactionParticipantView === 'list'">
+                <p v-if="v.satisfactionParticipantsError" role="alert" style="font-size:12px;color:#b91c1c;overflow-wrap:anywhere">{{ v.satisfactionParticipantsError }}</p>
+                <p v-else-if="!v.satisfactionParticipantsLoading && !v.satisfactionParticipantRows.length" style="font-size:12px;color:#64748b">شرکت‌کننده‌ای در این بازه ثبت نشده است.</p>
+                <div v-else-if="v.satisfactionParticipantRows.length" class="report-list-stack satisfaction-participant-list" style="max-height:56vh;overflow:auto">
+                  <button
+                    v-for="row in v.satisfactionParticipantRows"
+                    :key="row.id"
+                    type="button"
+                    class="satisfaction-participant-row"
+                    @click="v.openSatisfactionParticipantDetail(row)"
+                  >
+                    <span class="satisfaction-participant-name" :title="row.patient">{{ row.patient }}</span>
+                    <span class="satisfaction-participant-meta">
+                      <em>{{ row.answered_on_label }}</em>
+                      <em v-if="row.file_number && row.file_number !== '—'">پرونده {{ row.file_number }}</em>
+                      <em v-if="row.phone && row.phone !== '—'" dir="ltr">{{ row.phone }}</em>
+                    </span>
+                    <strong v-if="row.average_score != null">{{ row.average_score_label }}</strong>
+                    <span class="satisfaction-participant-chevron" aria-hidden="true">◂</span>
+                  </button>
+                </div>
+                <div v-if="v.satisfactionParticipantsLoading" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال دریافت شرکت‌کنندگان</strong><small>فهرست پاسخ‌های بازه انتخابی بارگذاری می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
+              </template>
+
+              <template v-else>
+                <p v-if="v.satisfactionParticipantDetailError" role="alert" style="font-size:12px;color:#b91c1c;overflow-wrap:anywhere">{{ v.satisfactionParticipantDetailError }}</p>
+                <p v-else-if="!v.satisfactionParticipantDetailLoading && !v.satisfactionParticipantAnswers.length" style="font-size:12px;color:#64748b">پاسخی برای این شرکت‌کننده ثبت نشده است.</p>
+                <div v-else-if="v.satisfactionParticipantAnswers.length" class="report-list-stack satisfaction-answer-list" style="max-height:56vh;overflow:auto">
+                  <article v-for="answer in v.satisfactionParticipantAnswers" :key="answer.id" class="satisfaction-answer-row">
+                    <span>{{ answer.question }}</span>
+                    <strong>{{ answer.answer || 'بدون پاسخ' }}</strong>
+                    <small v-if="answer.score != null">{{ Number(answer.score).toLocaleString('fa-IR') }} از ۵</small>
+                  </article>
+                </div>
+                <div v-if="v.satisfactionParticipantDetailLoading" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال دریافت پاسخ‌ها</strong><small>جزئیات نظرسنجی این شرکت‌کننده بارگذاری می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
+              </template>
             </div>
           </div>
         </template>
@@ -1161,6 +1204,14 @@ export default {
       ,topServicesSnapshot: null, topServicesLoading: false
       ,staffAppointmentsSnapshot: null, staffAppointmentsLoading: false
       ,satisfactionSnapshot: null, satisfactionLoading: false
+      ,satisfactionParticipantsOpen: false
+      ,satisfactionParticipantView: 'list'
+      ,satisfactionParticipantsLoading: false
+      ,satisfactionParticipantsError: ''
+      ,satisfactionParticipantRows: []
+      ,satisfactionParticipantDetailLoading: false
+      ,satisfactionParticipantDetailError: ''
+      ,satisfactionParticipantDetail: null
       ,overviewLoadingSource: null
       ,overviewPartSnapshots: {}
       ,brokenAvatars: {}
@@ -1918,6 +1969,23 @@ export default {
       // qc
       qcPct: satisfactionReady ? pc(Number(satisfactionResult.percentage || 0)) : '—',
       qcResponses:satisfactionReady ? fa(Number(satisfactionResult.responses_count || 0)) : '—',
+      qcParticipantsClickable: satisfactionReady && Number(satisfactionResult.responses_count || 0) > 0,
+      openSatisfactionParticipants: () => this.openSatisfactionParticipants(),
+      closeSatisfactionParticipants: () => this.closeSatisfactionParticipants(),
+      backSatisfactionParticipants: () => this.backSatisfactionParticipants(),
+      openSatisfactionParticipantDetail: (row) => this.openSatisfactionParticipantDetail(row),
+      satisfactionParticipantsOpen: this.satisfactionParticipantsOpen,
+      satisfactionParticipantView: this.satisfactionParticipantView,
+      satisfactionParticipantsLoading: this.satisfactionParticipantsLoading,
+      satisfactionParticipantsError: this.satisfactionParticipantsError,
+      satisfactionParticipantRows: this.satisfactionParticipantRows,
+      satisfactionParticipantDetailLoading: this.satisfactionParticipantDetailLoading,
+      satisfactionParticipantDetailError: this.satisfactionParticipantDetailError,
+      satisfactionParticipantAnswers: this.satisfactionParticipantDetail?.answers || [],
+      satisfactionParticipantsTitle: this.satisfactionParticipantView === 'detail'
+        ? (this.satisfactionParticipantDetail?.patient || this.satisfactionParticipantDetail?.name || 'پاسخ‌های نظرسنجی')
+        : 'شرکت‌کنندگان رضایت‌مندی',
+      satisfactionParticipantDetailMeta: this.formatSatisfactionParticipantMeta(this.satisfactionParticipantDetail),
       qcQuestions,
       qcReady:satisfactionReady,
       qcLoading:this.satisfactionLoading,
@@ -2114,6 +2182,7 @@ export default {
       this.topServicesSnapshot = null;
       this.staffAppointmentsSnapshot = null;
       this.satisfactionSnapshot = null;
+      this.closeSatisfactionParticipants();
       this.overviewPartSnapshots = {};
       this.overviewLoadingSource = null;
       this.brokenAvatars = {};
@@ -2178,6 +2247,7 @@ export default {
       this.topServicesSnapshot = null;
       this.staffAppointmentsSnapshot = null;
       this.satisfactionSnapshot = null;
+      this.closeSatisfactionParticipants();
       this.overviewPartSnapshots = {};
       this.overviewLoadingSource = null;
       this.brokenAvatars = {};
@@ -2236,6 +2306,7 @@ export default {
       this.topServicesSnapshot = null;
       this.staffAppointmentsSnapshot = null;
       this.satisfactionSnapshot = null;
+      this.closeSatisfactionParticipants();
       this.overviewPartSnapshots = {};
       this.overviewLoadingSource = null;
       this.brokenAvatars = {};
@@ -2986,6 +3057,116 @@ export default {
       catch(error){if(requestId===this._satisfactionRequestId)this.satisfactionSnapshot={status:'failed',error:error.response?.data?.message||'محاسبه گزارش رضایت‌مندی انجام نشد.'}}
       finally{if(requestId===this._satisfactionRequestId)this.satisfactionLoading=false}
     },
+    formatSatisfactionDate(value) {
+      if (!value) return '—';
+      const text = String(value).trim();
+      if (/^1[34]\d{2}-\d{2}-\d{2}/.test(text)) {
+        return text.slice(0, 10).replace(/-/g, '/');
+      }
+      const date = new Date(text);
+      if (!Number.isNaN(date.getTime())) {
+        return date.toLocaleDateString('fa-IR');
+      }
+      return text;
+    },
+    formatSatisfactionParticipantMeta(detail) {
+      if (!detail) return '';
+      const parts = [];
+      if (detail.answered_on) parts.push(`تاریخ پاسخ: ${this.formatSatisfactionDate(detail.answered_on)}`);
+      if (detail.average_score != null) parts.push(`میانگین ${Number(detail.average_score).toLocaleString('fa-IR')} از ۵`);
+      if (detail.file_number && detail.file_number !== '—') parts.push(`پرونده ${detail.file_number}`);
+      return parts.join(' · ');
+    },
+    mapSatisfactionParticipantRows(rows) {
+      return (rows || []).map(row => ({
+        ...row,
+        answered_on_label: this.formatSatisfactionDate(row.answered_on),
+        average_score_label: row.average_score == null
+          ? ''
+          : `${Number(row.average_score).toLocaleString('fa-IR')} از ۵`,
+      }));
+    },
+    async openSatisfactionParticipants() {
+      const count = Number(this.satisfactionSnapshot?.result?.responses_count || 0);
+      if (!count || this.satisfactionSnapshot?.status !== 'completed') return;
+      this.kpiDetailOpen = false;
+      this.otherExpensesDetailOpen = false;
+      this.satisfactionParticipantsOpen = true;
+      this.satisfactionParticipantView = 'list';
+      this.satisfactionParticipantDetail = null;
+      this.satisfactionParticipantDetailError = '';
+      this.satisfactionParticipantsError = '';
+      this.satisfactionParticipantsLoading = true;
+      this.satisfactionParticipantRows = [];
+      const requestId = (this._satisfactionParticipantsRequestId || 0) + 1;
+      this._satisfactionParticipantsRequestId = requestId;
+      try {
+        const { data } = await axios.get('/api/reports/widgets/satisfaction/responses', {
+          params: { from: this.s.from, to: this.s.to },
+        });
+        if (requestId !== this._satisfactionParticipantsRequestId) return;
+        this.satisfactionParticipantRows = this.mapSatisfactionParticipantRows(data?.rows || []);
+        this.satisfactionParticipantsError = '';
+      } catch (error) {
+        if (requestId !== this._satisfactionParticipantsRequestId) return;
+        this.satisfactionParticipantRows = [];
+        this.satisfactionParticipantsError = error.response?.data?.message || 'دریافت فهرست شرکت‌کنندگان انجام نشد.';
+      } finally {
+        if (requestId === this._satisfactionParticipantsRequestId) {
+          this.satisfactionParticipantsLoading = false;
+        }
+      }
+    },
+    closeSatisfactionParticipants() {
+      this.satisfactionParticipantsOpen = false;
+      this.satisfactionParticipantView = 'list';
+      this.satisfactionParticipantDetail = null;
+      this.satisfactionParticipantDetailError = '';
+      this.satisfactionParticipantsError = '';
+      this._satisfactionParticipantsRequestId = (this._satisfactionParticipantsRequestId || 0) + 1;
+      this._satisfactionParticipantDetailRequestId = (this._satisfactionParticipantDetailRequestId || 0) + 1;
+    },
+    backSatisfactionParticipants() {
+      this.satisfactionParticipantView = 'list';
+      this.satisfactionParticipantDetail = null;
+      this.satisfactionParticipantDetailError = '';
+      this._satisfactionParticipantDetailRequestId = (this._satisfactionParticipantDetailRequestId || 0) + 1;
+    },
+    async openSatisfactionParticipantDetail(row) {
+      if (!row?.id) return;
+      this.satisfactionParticipantView = 'detail';
+      this.satisfactionParticipantDetail = {
+        id: row.id,
+        patient: row.patient,
+        answered_on: row.answered_on,
+        average_score: row.average_score,
+        file_number: row.file_number,
+        phone: row.phone,
+        answers: [],
+      };
+      this.satisfactionParticipantDetailError = '';
+      this.satisfactionParticipantDetailLoading = true;
+      const requestId = (this._satisfactionParticipantDetailRequestId || 0) + 1;
+      this._satisfactionParticipantDetailRequestId = requestId;
+      try {
+        const { data } = await axios.get(`/api/reports/widgets/satisfaction/responses/${row.id}`, {
+          params: { from: this.s.from, to: this.s.to },
+        });
+        if (requestId !== this._satisfactionParticipantDetailRequestId) return;
+        this.satisfactionParticipantDetail = {
+          ...data,
+          answers: Array.isArray(data?.answers) ? data.answers : [],
+        };
+        this.satisfactionParticipantDetailError = '';
+      } catch (error) {
+        if (requestId !== this._satisfactionParticipantDetailRequestId) return;
+        this.satisfactionParticipantDetailError = error.response?.data?.message || 'دریافت پاسخ‌های این شرکت‌کننده انجام نشد.';
+      } finally {
+        if (requestId === this._satisfactionParticipantDetailRequestId) {
+          this.satisfactionParticipantDetailLoading = false;
+        }
+      }
+    },
     async calculateAgeStatistics() {
       if (this.ageStatisticsLoading) return;
       this.ageStatisticsLoading=true;
@@ -3097,7 +3278,10 @@ a:hover{color:#1d4ed8}
 input,button,select{font-family:'Vazirmatn',sans-serif}
 .report-date-input{width:130px!important;height:38px!important;border:1px solid #e2e8f0!important;border-radius:10px!important;padding:8px 12px!important;background:#f8fafc!important;color:#0f172a!important;font-size:13px!important;text-align:center!important;outline:none!important;cursor:pointer!important;box-shadow:none!important}.report-date-input:focus{border-color:#60a5fa!important;box-shadow:0 0 0 3px rgba(37,99,235,.1)!important}
 .report-refresh-button{width:34px;height:34px;min-width:34px;padding:0;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1d4ed8;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 7px rgba(37,99,235,.13);transition:background .16s,border-color .16s,transform .16s,box-shadow .16s}.report-refresh-button:hover:not(:disabled){background:#dbeafe;border-color:#60a5fa;box-shadow:0 4px 10px rgba(37,99,235,.18);transform:translateY(-1px)}.report-refresh-button:disabled{cursor:wait;opacity:.65}.report-refresh-button--labeled{width:auto;min-width:34px;padding:0 10px;font-size:10.5px;font-weight:900;white-space:nowrap}.report-calculated-at{color:#64748b;font-size:10px;white-space:nowrap}
-.satisfaction-report-content{display:grid;gap:12px}.satisfaction-report-summary{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.satisfaction-report-summary div{display:grid;gap:2px;padding:10px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;text-align:center}.satisfaction-report-summary strong{color:#15803d;font-size:17px}.satisfaction-report-summary span{color:#94a3b8;font-size:9.5px}.satisfaction-report-questions{display:flex;flex-direction:column;gap:7px;max-height:280px;overflow-y:auto;overscroll-behavior:auto;scrollbar-gutter:stable;padding-left:3px}.satisfaction-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;color:#334155;font-size:11.5px}.satisfaction-report-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#0f172a;line-height:1.7}.satisfaction-report-row b{flex:0 0 auto;color:#15803d;font-size:12px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}.satisfaction-report-empty{padding:18px;border:1px dashed #cbd5e1;border-radius:12px;color:#94a3b8;font-size:11px;text-align:center}
+.satisfaction-report-content{display:grid;gap:12px}.satisfaction-report-summary{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}.satisfaction-report-summary div,.satisfaction-participants-trigger{display:grid;gap:2px;padding:10px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;text-align:center;font:inherit;color:inherit}.satisfaction-participants-trigger{width:100%;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s}.satisfaction-participants-trigger:hover:not(:disabled){border-color:#86efac;background:#f0fdf4;box-shadow:0 0 0 3px rgba(34,197,94,.08)}.satisfaction-participants-trigger:disabled{cursor:default;opacity:1}.satisfaction-report-summary strong,.satisfaction-participants-trigger strong{color:#15803d;font-size:17px}.satisfaction-report-summary span,.satisfaction-participants-trigger span{color:#94a3b8;font-size:9.5px}.satisfaction-report-questions{display:flex;flex-direction:column;gap:7px;max-height:280px;overflow-y:auto;overscroll-behavior:auto;scrollbar-gutter:stable;padding-left:3px}.satisfaction-report-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;min-width:0;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;color:#334155;font-size:11.5px}.satisfaction-report-row>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;color:#0f172a;line-height:1.7}.satisfaction-report-row b{flex:0 0 auto;color:#15803d;font-size:12px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums}.satisfaction-report-empty{padding:18px;border:1px dashed #cbd5e1;border-radius:12px;color:#94a3b8;font-size:11px;text-align:center}
+.satisfaction-participants-back{align-self:flex-start;appearance:none;border:0;background:transparent;padding:0;margin:0 0 2px;color:#2563eb;font:inherit;font-size:11px;font-weight:800;cursor:pointer}.satisfaction-participants-back:hover{color:#1d4ed8;text-decoration:underline;text-underline-offset:3px}
+.satisfaction-participant-list{gap:8px}.satisfaction-participant-row{width:100%;appearance:none;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;padding:12px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto 14px;grid-template-rows:auto auto;gap:4px 10px;align-items:center;cursor:pointer;text-align:right;font:inherit;color:inherit}.satisfaction-participant-row:hover{border-color:#93c5fd;background:#eff6ff}.satisfaction-participant-name{grid-column:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:800;color:#0f172a}.satisfaction-participant-meta{grid-column:1;display:flex;flex-wrap:wrap;gap:6px 10px;min-width:0}.satisfaction-participant-meta em{font-style:normal;font-size:10.5px;font-weight:600;color:#64748b}.satisfaction-participant-row>strong{grid-column:2;grid-row:1 / span 2;color:#15803d;font-size:12px;font-weight:800;white-space:nowrap}.satisfaction-participant-chevron{grid-column:3;grid-row:1 / span 2;color:#94a3b8;font-size:12px;line-height:1}
+.satisfaction-answer-list{gap:8px}.satisfaction-answer-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 14px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}.satisfaction-answer-row>span{grid-column:1;min-width:0;font-size:12px;font-weight:700;color:#0f172a;overflow-wrap:anywhere}.satisfaction-answer-row>strong{grid-column:1;font-size:12.5px;font-weight:800;color:#15803d}.satisfaction-answer-row>small{grid-column:2;grid-row:1 / span 2;color:#64748b;font-size:11px;font-weight:700;white-space:nowrap}
 .report-widget-empty{min-height:82px;display:grid;place-items:center;padding:14px;border:1px dashed #bfdbfe;border-radius:12px;background:#f8fbff;color:#64748b;font-size:11px;font-weight:800;text-align:center;line-height:1.8}
 .report-avatar-initial{background:#e2e8f0;color:#475569}
 .report-open-module-button{appearance:none;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc;color:#334155;padding:0 10px;height:34px;font:inherit;font-size:11px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}.report-open-module-button:hover{background:#eff6ff;border-color:#93c5fd;color:#1d4ed8}.expense-invoice{min-width:0;border-radius:10px;background:#f8fafc;overflow:hidden}.expense-invoice__primary{width:100%;appearance:none;border:0;background:transparent;padding:9px 12px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,auto) minmax(64px,88px) 14px;align-items:center;gap:8px;cursor:pointer;text-align:right;font:inherit;color:inherit}.expense-invoice__name{min-width:0;font-size:12.5px;font-weight:700;color:#334155;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.expense-invoice__no{min-width:0;font-size:10.5px;font-weight:700;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}.expense-invoice__chevron{color:#94a3b8;font-size:11px;line-height:1}.expense-invoice__details{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;padding:0 12px 10px;border-top:1px solid #e2e8f0}.expense-invoice__details>span{min-width:0;display:grid;gap:1px;font-size:11px;font-weight:700;color:#0f172a;overflow-wrap:anywhere}.expense-invoice__details em{font-style:normal;font-size:9.5px;font-weight:600;color:#94a3b8}.expense-money{min-width:0;max-width:145px;text-align:left;font-weight:800;color:#0f172a;white-space:normal;overflow-wrap:anywhere;line-height:1.5}.expense-summary-list{display:flex;flex-direction:column;gap:7px;min-width:0}.expense-summary-row{min-width:0;min-height:42px;border-radius:10px;padding:8px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}.expense-summary-value{min-width:0;max-width:100%;font-size:clamp(11px,1.05vw,15px);font-weight:800;line-height:1.4;white-space:nowrap;text-align:left;direction:rtl;font-variant-numeric:tabular-nums}
@@ -3354,18 +3538,34 @@ html #app.dark .nsr .kpi-detail-cell {
 html body.dark .nsr .expense-invoice,
 html body.dark .nsr .cac-campaign-row,
 html body.dark .nsr .satisfaction-report-summary div,
+html body.dark .nsr .satisfaction-participants-trigger,
 html body.dark .nsr .satisfaction-report-row,
+html body.dark .nsr .satisfaction-participant-row,
+html body.dark .nsr .satisfaction-answer-row,
 html body.dark .nsr .report-widget-empty,
 html body.dark .nsr .report-avatar-initial,
 html #app.dark .nsr .expense-invoice,
 html #app.dark .nsr .cac-campaign-row,
 html #app.dark .nsr .satisfaction-report-summary div,
+html #app.dark .nsr .satisfaction-participants-trigger,
 html #app.dark .nsr .satisfaction-report-row,
+html #app.dark .nsr .satisfaction-participant-row,
+html #app.dark .nsr .satisfaction-answer-row,
 html #app.dark .nsr .report-widget-empty,
 html #app.dark .nsr .report-avatar-initial {
   background: #22252d !important;
   border-color: #2c3038 !important;
   color: #e8eaed !important;
+}
+html body.dark .nsr .satisfaction-participant-name,
+html body.dark .nsr .satisfaction-answer-row > span,
+html #app.dark .nsr .satisfaction-participant-name,
+html #app.dark .nsr .satisfaction-answer-row > span {
+  color: #f1f3f4 !important;
+}
+html body.dark .nsr .satisfaction-participant-meta em,
+html #app.dark .nsr .satisfaction-participant-meta em {
+  color: #9aa0a6 !important;
 }
 html body.dark .nsr .report-refresh-button,
 html body.dark .nsr .report-open-module-button,

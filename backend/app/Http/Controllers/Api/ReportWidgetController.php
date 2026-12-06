@@ -60,6 +60,22 @@ class ReportWidgetController extends Controller
         return response()->json(['snapshot'=>$this->data($snapshot->fresh())]);
     }
 
+    public function satisfactionParticipants(Request $request, ClinicReportService $reports): JsonResponse
+    {
+        $filters = $reports->normalizeFilters($request->only(['from', 'to']));
+
+        return response()->json($reports->satisfactionParticipants($filters));
+    }
+
+    public function satisfactionParticipant(Request $request, int $response, ClinicReportService $reports): JsonResponse
+    {
+        $filters = $reports->normalizeFilters($request->only(['from', 'to']));
+        $detail = $reports->satisfactionParticipantDetail($response, $filters);
+        abort_unless($detail, 404, 'پاسخ این شرکت‌کننده در بازهٔ انتخابی پیدا نشد.');
+
+        return response()->json($detail);
+    }
+
     public function staffAppointments(Request $request, ClinicReportService $reports): JsonResponse
     {
         $filters = $reports->normalizeFilters($request->only(['from', 'to']));

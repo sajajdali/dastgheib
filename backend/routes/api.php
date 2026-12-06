@@ -316,6 +316,8 @@ Route::get('/reports/widgets/staff-appointments', [ReportWidgetController::class
 Route::post('/reports/widgets/staff-appointments/calculate', [ReportWidgetController::class, 'calculateStaffAppointments'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/satisfaction', [ReportWidgetController::class, 'satisfaction'])->middleware('permission:reports.dashboard.view');
 Route::post('/reports/widgets/satisfaction/calculate', [ReportWidgetController::class, 'calculateSatisfaction'])->middleware('permission:reports.dashboard.view');
+Route::get('/reports/widgets/satisfaction/responses', [ReportWidgetController::class, 'satisfactionParticipants'])->middleware('permission:reports.dashboard.view');
+Route::get('/reports/widgets/satisfaction/responses/{response}', [ReportWidgetController::class, 'satisfactionParticipant'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/drilldown/{metric}', [ClinicReportController::class, 'drilldown'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/export', [ClinicReportController::class, 'export'])->middleware('permission:reports.export');
 Route::get('/expenses/{expense}/attachment', [ExpenseController::class, 'attachment'])->middleware('permission:bills.view');
