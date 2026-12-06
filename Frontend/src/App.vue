@@ -3522,7 +3522,7 @@ body.dark select.st-arrived,
 #app.dark .main-schedule-table td.st-arrived,
 #app.dark .main-schedule-table td.st-arrived select,
 #app.dark .st-arrived,
-#app.dark select.st-arrived { background-color:#14532d !important; color:#bbf7d0 !important; }
+#app.dark select.st-arrived { background-color:#14532d !important; color:#86efac !important; }
 body.dark .main-schedule-table td.dn-yes,
 body.dark .main-schedule-table td.dn-yes select,
 body.dark .dn-yes,

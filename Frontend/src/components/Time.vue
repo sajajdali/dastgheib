@@ -96,8 +96,8 @@
         <button v-if="canUseTableView" type="button" role="tab" title="نمایش جدولی" aria-label="نمایش جدولی" :aria-selected="appointmentView === 'table'" :class="{ active: appointmentView === 'table' }" @click="switchAppointmentView('table')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg></button>
         <button v-if="canUseTimelineView" type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
       </div>
-      <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" :title="bookingFiltersOpen ? 'بستن فیلترها' : 'نمایش فیلترها'" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
-        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg><span>فیلترها</span><i>⌄</i>
+      <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" title="فیلترها" aria-label="فیلترها" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
+        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg>
       </button>
       <div v-if="bookingFiltersOpen" class="booking-timeline-filters table-booking-filters" aria-label="فیلتر جدولی وقت‌دهی خدمات">
         <label><select v-model="draftBookingRootSectionFilter" aria-label="بخش" @change="onDraftBookingRootSectionChanged"><option value="">بخش</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
@@ -852,6 +852,7 @@
               </td>
 
               <td v-lock-controls="!colEditable('status', row, day)" v-if="colVisible('status')"
+                :class="statusColor(row.status)"
                 :style="{ width: columnWidths.status + 'px' }"
               >
                 <select
@@ -945,13 +946,12 @@
 
                 <button
                   class="service-mini-btn"
-                  :class="{ 'service-active': hasService(row), 'has-service-summary': serviceButtonLabels(row).length > 0 }"
+                  :class="{ 'service-active': hasService(row) }"
                   :title="serviceButtonTitle(row)"
                   :aria-label="serviceButtonTitle(row)"
                   data-keep-enabled @click.stop="toggleServicePopup(row._rowId)"
                 >
-                  <span v-if="!serviceButtonLabels(row).length" class="service-mini-icon">✦</span>
-                  <span class="service-mini-summary">{{ serviceButtonLabels(row).join('، ') || 'خدمات' }}</span>
+                  <span class="service-mini-icon" aria-hidden="true">✦</span>
                 </button>
 
               </td>
@@ -1208,8 +1208,8 @@
         <button v-if="canUseTableView" type="button" role="tab" title="نمایش جدولی" aria-label="نمایش جدولی" :aria-selected="appointmentView === 'table'" :class="{ active: appointmentView === 'table' }" @click="switchAppointmentView('table')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4z"/><path d="M4 10h16M9 5v14M15 5v14"/></svg></button>
         <button v-if="canUseTimelineView" type="button" role="tab" title="نمایش تایم‌لاین" aria-label="نمایش تایم‌لاین" :aria-selected="appointmentView === 'timeline'" :class="{ active: appointmentView === 'timeline' }" @click="switchAppointmentView('timeline')"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v5l3 2"/></svg></button>
       </div>
-      <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" :title="bookingFiltersOpen ? 'بستن فیلترها' : 'نمایش فیلترها'" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
-        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg><span>فیلترها</span><i>⌄</i>
+      <button type="button" class="booking-filters-toggle" :class="{ active: bookingFiltersOpen, 'has-filter': bookingTimelineFilterActive || timelineSlotFilter !== 'all' }" title="فیلترها" aria-label="فیلترها" :aria-expanded="bookingFiltersOpen" @click.stop="bookingFiltersOpen = !bookingFiltersOpen">
+        <svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg>
       </button>
       <div v-if="bookingFiltersOpen" class="booking-timeline-filters" aria-label="فیلتر وقت‌دهی خدمات">
         <label><select v-model="draftBookingRootSectionFilter" aria-label="بخش" :disabled="timelineScheduleLoading" @change="onDraftBookingRootSectionChanged"><option value="">بخش</option><option v-for="section in enabledBookingRootSectionOptions" :key="section.id" :value="String(section.id)">{{ section.label }}</option></select></label>
@@ -14434,8 +14434,8 @@ smsColor(val) {
 }
 
 .booking-timeline-filters { display:flex; align-items:end; gap:7px; padding:6px 8px; border:1px solid #dbe5f1; border-radius:11px; background:#fff; box-shadow:0 3px 12px rgba(15,23,42,.05); }
-.booking-filters-toggle{height:32px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid #dbe5f1;border-radius:9px;background:#fff;color:#475569;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer;box-shadow:0 3px 10px rgba(15,23,42,.05);transition:.18s}.booking-filters-toggle:hover,.booking-filters-toggle.active{border-color:#93c5fd;background:#eff6ff;color:#1d4ed8}.booking-filters-toggle i{font-style:normal;font-size:16px;line-height:1;transition:transform .2s ease}.booking-filters-toggle.active i{transform:rotate(180deg)}
-.booking-filters-toggle.has-filter:not(.active){border-color:#86efac;background:#f0fdf4;color:#15803d}.booking-filters-toggle.has-filter:not(.active)::before{content:'';width:6px;height:6px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.12)}
+.booking-filters-toggle{width:34px;height:32px;display:inline-grid;place-items:center;padding:0;border:0;border-radius:9px;background:transparent;color:#64748b;font-family:inherit;cursor:pointer;box-shadow:none;transition:color .18s ease,background .18s ease}.booking-filters-toggle:hover,.booking-filters-toggle.active{background:rgba(15,23,42,.04);color:#0f172a}.booking-filters-toggle i,.booking-filters-toggle>span{display:none}
+.booking-filters-toggle.has-filter:not(.active){color:#334155}.booking-filters-toggle.has-filter:not(.active)::before{content:'';position:absolute;top:6px;left:7px;width:5px;height:5px;border-radius:50%;background:#64748b;box-shadow:0 0 0 2px rgba(15,23,42,.06)}.booking-filters-toggle{position:relative}
 .booking-timeline-filters label { display:grid; gap:3px; color:#64748b; font-size:9px; font-weight:800; }
 .booking-timeline-filters select { width:155px; min-height:31px; padding:4px 8px; border:1px solid #dbe5f1; border-radius:8px; background:#f8fafc; color:#334155; font-family:inherit; font-size:10px; }
 .booking-filter-apply,.booking-filter-clear { min-height:31px; padding:0 11px; border-radius:8px; font-family:inherit; font-size:9px; font-weight:900; cursor:pointer; white-space:nowrap; }
@@ -16484,35 +16484,49 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   position: relative;
 }
 
+/* Column header filters: soft gray/black dots — delicate, not funnel icons. */
 .filter-btn {
-  background: transparent !important;
-  border: none !important;
-  box-shadow: none !important;
-  cursor: pointer;
-  font-size: 12px;
+  width: 7px !important;
+  height: 7px !important;
+  min-width: 7px !important;
   padding: 0 !important;
-  min-width: 0 !important;
-  height: auto !important;
-  color: #64748b;
-  display: inline-grid;
-  place-items: center;
+  border: 0 !important;
+  border-radius: 50% !important;
+  background: #94a3b8 !important;
+  box-shadow: none !important;
+  opacity: .45;
+  color: transparent !important;
+  cursor: pointer;
+  display: inline-grid !important;
+  place-items: center !important;
+  transition: opacity .15s ease, background-color .15s ease, box-shadow .15s ease;
+}
+.filter-btn:hover {
+  opacity: .75;
+  background: #64748b !important;
 }
 .filter-btn .filter-icon,
-.filter-icon-wrap .filter-icon,
-.booking-filters-toggle .filter-icon {
-  width: 14px;
-  height: 14px;
-  display: block;
-  fill: currentColor;
+.filter-btn .filter-icon-wrap,
+.filter-btn b,
+.filter-icon-wrap .filter-icon {
+  display: none !important;
 }
 .filter-btn.active,
 .filtered-header .filter-btn {
-  color: #16a34a !important;
+  width: 8px !important;
+  height: 8px !important;
+  min-width: 8px !important;
+  background: #334155 !important;
+  opacity: .8;
+  color: transparent !important;
+  box-shadow: 0 0 0 3px rgba(15, 23, 42, .08) !important;
 }
 .booking-filters-toggle .filter-icon {
   width: 15px;
   height: 15px;
   flex: 0 0 15px;
+  display: block;
+  fill: currentColor;
 }
 
 .filter-dropdown {
@@ -17059,56 +17073,39 @@ td.row-action-col {
 }
 
 .service-mini-btn {
-  width: auto;
-  min-width: 70px;
-  height: 30px;
-  gap: 5px;
-  padding: 0 10px;
-  border: 1px solid #bfdbfe;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #eff6ff, #dbeafe);
-  color: #1d4ed8;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #64748b;
   cursor: pointer;
   font-family: inherit;
-  font-size: 11px;
-  font-weight: 900;
+  font-size: 14px;
+  font-weight: 700;
   line-height: 1;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: 0.2s;
+  display: inline-grid;
+  place-items: center;
+  transition: color 0.15s ease, background-color 0.15s ease;
 }
 
 .service-mini-btn:hover {
-  border-color: #60a5fa;
-  background: linear-gradient(135deg, #2563eb, #1d4ed8);
-  color: #fff;
-  transform: translateY(-1px);
-  box-shadow: 0 6px 14px rgba(37,99,235,.22);
+  background: rgba(15, 23, 42, 0.05);
+  color: #0f172a;
+  transform: none;
+  box-shadow: none;
 }
 
 .service-mini-btn.service-active {
-  border-color: #86efac;
-  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
-  color: #15803d;
-}
-
-.service-mini-btn.has-service-summary {
-  width: auto;
-  max-width: calc(100% - 8px);
-  height: auto;
-  min-height: 28px;
-  margin: 3px 4px;
-  padding: 4px 8px;
-  line-height: 1.4;
+  background: transparent;
+  color: #334155;
 }
 
 .service-mini-summary {
-  overflow-wrap: anywhere;
-  white-space: normal;
-  font-size: 10px;
-  font-weight: 800;
+  display: none;
 }
 
 .service-mini-icon{font-size:13px;line-height:1}.add-service-line-btn:disabled{opacity:.42;cursor:not-allowed;transform:none!important}.service-prerequisite{display:flex;align-items:flex-start;gap:11px;margin:8px 0 12px;padding:12px 14px;border:1px solid #bfdbfe;border-radius:12px;background:linear-gradient(135deg,#eff6ff,#f8fbff);text-align:right;direction:rtl}.service-prerequisite>span{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:9px;background:#2563eb;color:#fff;font-size:13px;font-weight:1000;box-shadow:0 5px 12px rgba(37,99,235,.2)}.service-prerequisite div{display:grid;gap:4px}.service-prerequisite strong{color:#1e3a8a;font-size:12px}.service-prerequisite p{margin:0;color:#475569;font-size:11px;line-height:1.8}.service-main-row select:disabled{background:#f1f5f9!important;color:#94a3b8!important;cursor:not-allowed}.service-multiselect.multiselect--disabled{opacity:.58;background:#f8fafc}
@@ -17846,31 +17843,20 @@ td.st-waiting-slot {
   padding:0;
   border:0;
   border-radius:9px;
-  background:linear-gradient(145deg,#eff6ff,#e0ecff);
-  color:#2563eb;
+  background:transparent;
+  color:#64748b;
   cursor:pointer;
-  box-shadow:inset 0 0 0 1px rgba(59,130,246,.12);
-  transition:transform .25s ease,background .25s ease,color .25s ease,box-shadow .25s ease;
+  box-shadow:none;
+  transition:color .2s ease,background .2s ease;
 }
 
-.monthly-financial-toggle::after{
-  content:"";
-  position:absolute;
-  left:5px;
-  bottom:5px;
-  width:6px;
-  height:6px;
-  border:2px solid #fff;
-  border-radius:50%;
-  background:#10b981;
-  box-shadow:0 1px 4px rgba(16,185,129,.35);
-}
+.monthly-financial-toggle::after{display:none}
 
-.monthly-financial-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:transform .4s cubic-bezier(.22,1,.36,1)}
-.monthly-financial-toggle:hover{transform:translateY(-1px);background:linear-gradient(145deg,#dbeafe,#e0e7ff);color:#1d4ed8;box-shadow:inset 0 0 0 1px rgba(37,99,235,.16),0 5px 12px rgba(37,99,235,.13)}
-.monthly-financial-toggle:focus-visible{outline:3px solid rgba(59,130,246,.2);outline-offset:2px}
-.monthly-financial-summary.is-open .monthly-financial-toggle{background:#2563eb;color:#fff;box-shadow:0 5px 14px rgba(37,99,235,.22)}
-.monthly-financial-summary.is-open .monthly-financial-toggle svg{transform:scale(.92) rotate(-6deg)}
+.monthly-financial-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:color .2s ease}
+.monthly-financial-toggle:hover{background:rgba(15,23,42,.04);color:#0f172a;transform:none;box-shadow:none}
+.monthly-financial-toggle:focus-visible{outline:2px solid rgba(15,23,42,.18);outline-offset:2px}
+.monthly-financial-summary.is-open .monthly-financial-toggle{background:transparent;color:#0f172a;box-shadow:none}
+.monthly-financial-summary.is-open .monthly-financial-toggle svg{transform:none}
 
 .monthly-financial-content{
   max-width:0;
@@ -17928,10 +17914,10 @@ td.st-waiting-slot {
 /* خلاصهٔ مالی ماه در حالت شب */
 body.dark .monthly-financial-summary{border-color:#2c3038;background:rgba(26,28,34,.94);box-shadow:0 2px 8px rgba(0,0,0,.3)}
 body.dark .monthly-financial-summary.is-open{border-color:#3a3f4a;background:#1a1c22;box-shadow:0 9px 24px rgba(0,0,0,.4)}
-body.dark .monthly-financial-toggle{background:linear-gradient(145deg,#1e2a3f,#1c2638);color:#7fb0ff;box-shadow:inset 0 0 0 1px rgba(79,140,255,.22)}
-body.dark .monthly-financial-toggle:hover{background:linear-gradient(145deg,#23324b,#21304a);color:#a5c8ff}
-body.dark .monthly-financial-toggle::after{border-color:#1a1c22}
-body.dark .monthly-financial-summary.is-open .monthly-financial-toggle{background:#2563eb;color:#fff;box-shadow:0 5px 14px rgba(37,99,235,.35)}
+body.dark .monthly-financial-toggle{background:transparent;color:#9aa0a6;box-shadow:none}
+body.dark .monthly-financial-toggle:hover{background:rgba(255,255,255,.04);color:#e8eaed}
+body.dark .monthly-financial-toggle::after{display:none}
+body.dark .monthly-financial-summary.is-open .monthly-financial-toggle{background:transparent;color:#e8eaed;box-shadow:none}
 body.dark .monthly-financial-period{background:#22252d;color:#9aa0a6}
 body.dark .monthly-financial-item{color:#e8eaed}
 body.dark .monthly-financial-item + .monthly-financial-item{border-right-color:#2c3038}
@@ -18900,10 +18886,10 @@ td.st-arrived select {
 }
 /* Service-section filter lives in the column header */
 .service-section-header-filter{position:relative;overflow:visible!important}
-.service-section-filter-dot{width:12px!important;height:12px!important;min-width:12px!important;flex:0 0 12px!important;display:grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:50%!important;background:#111827!important;color:#fff!important;box-shadow:none!important;font-size:0!important;cursor:pointer;transition:.16s ease}
-.service-section-filter-dot:hover{background:#2563eb!important;box-shadow:none!important}
-.service-section-filter-dot.active{width:18px!important;height:18px!important;min-width:18px!important;flex-basis:18px!important;background:#2563eb!important;box-shadow:none!important;font-size:9px!important}
-.service-section-filter-dot>span{display:grid;place-items:center;width:100%;height:100%;color:#fff;font-size:9px;font-weight:1000;line-height:1}
+.service-section-filter-dot{width:7px!important;height:7px!important;min-width:7px!important;flex:0 0 7px!important;display:grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:50%!important;background:#94a3b8!important;color:transparent!important;box-shadow:none!important;opacity:.45;font-size:0!important;cursor:pointer;transition:.16s ease}
+.service-section-filter-dot:hover{background:#64748b!important;opacity:.75;box-shadow:none!important}
+.service-section-filter-dot.active{width:8px!important;height:8px!important;min-width:8px!important;flex-basis:8px!important;background:#334155!important;opacity:.8;box-shadow:0 0 0 3px rgba(15,23,42,.08)!important;font-size:0!important}
+.service-section-filter-dot>span{display:none}
 .service-section-header-menu{top:calc(100% + 12px)!important;right:0!important;z-index:6000!important;width:min(310px,calc(100vw - 24px))!important;text-align:right!important}
 .service-type-col:has(.service-section-header-menu){z-index:5900!important;overflow:visible!important}
 @media(max-width:600px){.service-section-header-menu{position:fixed!important;top:70px!important;right:12px!important;left:12px!important;width:auto!important}}
@@ -18916,7 +18902,7 @@ td.st-arrived select {
 .top-actions .icon-add-day-btn::before,.timeline-actions .icon-add-day-btn::before{content:none!important}
 .appointment-timeline .timeline-card.is-empty,.appointment-timeline .timeline-add-card.is-empty{border-color:#cbd5e1!important;background:#e5e7eb!important;color:#64748b!important;box-shadow:none!important}
 .appointment-timeline .timeline-card.is-empty .timeline-card-empty span,.appointment-timeline .timeline-add-card.is-empty .timeline-card-empty span,.appointment-timeline .timeline-card-empty span{border:0!important;border-radius:0!important;background:transparent!important;color:#64748b!important;width:auto!important;height:auto!important;box-shadow:none!important}
-.filter-btn{color:#111827!important}
+.filter-btn{color:transparent!important}
 .time-profile-overlay{position:fixed;inset:0;z-index:1000004;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.55);backdrop-filter:blur(5px);direction:rtl}.time-profile-modal{width:min(860px,96vw);max-height:88vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.72);border-radius:22px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.34)}.time-profile-modal>header{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:16px 18px;border-bottom:1px solid #e2e8f0;background:#f8fafc}.time-profile-head{min-width:0;display:flex;align-items:center;gap:12px}.time-profile-head div{min-width:0}.time-profile-head small{color:#2563eb;font-size:10px;font-weight:1000}.time-profile-head h3{margin:3px 0;color:#0f172a;font-size:20px}.time-profile-head p{margin:0;color:#64748b;font-size:11px;font-weight:800}.time-profile-modal>header>button{width:36px;height:36px;border:0;border-radius:11px;background:#e2e8f0;color:#475569;font-size:22px;cursor:pointer}.time-profile-loading,.time-profile-error,.time-profile-empty{min-height:170px;display:grid;place-items:center;gap:8px;color:#64748b;font-size:13px;font-weight:900}.time-profile-error{color:#b91c1c}.time-profile-body{display:grid;gap:14px;padding:16px 18px;overflow:auto}.time-profile-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.time-profile-stats article{padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.time-profile-stats article.danger{border-color:#fecaca;background:#fff7f7}.time-profile-stats span,.time-profile-notes span{display:block;margin-bottom:5px;color:#64748b;font-size:10px;font-weight:1000}.time-profile-stats strong{color:#0f172a;font-size:16px}.time-profile-stats .danger strong{color:#dc2626}.time-profile-notes{display:grid;grid-template-columns:1fr 1fr;gap:10px}.time-profile-notes article{padding:12px;border:1px solid #e2e8f0;border-radius:14px;background:#fff}.time-profile-notes p{margin:0;color:#334155;font-size:12px;line-height:1.9;white-space:pre-wrap}.time-profile-history{display:grid;gap:10px}.time-profile-history>div:first-child{display:flex;align-items:center;justify-content:space-between}.time-profile-history h4{margin:0;color:#0f172a;font-size:15px}.time-profile-history>div:first-child span{color:#64748b;font-size:11px;font-weight:900}.time-profile-history table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden;border:1px solid #e2e8f0;border-radius:14px;font-size:11px}.time-profile-history th,.time-profile-history td{padding:9px 10px;border-bottom:1px solid #e2e8f0;text-align:center}.time-profile-history th{background:#f8fafc;color:#475569;font-weight:1000}.time-profile-history td{color:#334155}.time-profile-history tr:last-child td{border-bottom:0}.time-profile-more{height:38px;justify-self:center;padding:0 18px;border:1px solid #bfdbfe;border-radius:11px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:11px;font-weight:1000;cursor:pointer}.time-profile-more:disabled{opacity:.6;cursor:wait}@media(max-width:700px){.time-profile-stats,.time-profile-notes{grid-template-columns:1fr}.time-profile-history{overflow:auto}.time-profile-history table{min-width:640px}}
 .time-profile-modal{width:min(1040px,96vw)}
 .time-profile-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:9px}.time-profile-section-head h4{margin:0;color:#0f172a;font-size:15px}.time-profile-section-head span{color:#64748b;font-size:10px;font-weight:800}.time-profile-details{padding:14px;border:1px solid #e2e8f0;border-radius:15px;background:#fff}.time-profile-details-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.time-profile-details-grid article{min-width:0;padding:9px 10px;border:1px solid #edf2f7;border-radius:10px;background:#f8fafc}.time-profile-details-grid span{display:block;margin-bottom:4px;color:#64748b;font-size:9px;font-weight:900}.time-profile-details-grid strong{display:block;overflow:hidden;color:#334155;font-size:11px;font-weight:900;line-height:1.7;text-overflow:ellipsis;white-space:nowrap}.time-profile-details-grid article:has(span:first-child:last-child){display:none}.time-profile-media{padding:14px;border:1px solid #e2e8f0;border-radius:15px;background:#fff}.time-profile-photo-list{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}.time-profile-photo-list a{display:block;aspect-ratio:1;overflow:hidden;border:1px solid #e2e8f0;border-radius:10px;background:#f1f5f9}.time-profile-photo-list img,.time-profile-photo-list .loading-image{width:100%;height:100%;object-fit:cover;transition:transform .18s ease}.time-profile-photo-list .loading-image{object-fit:unset;display:grid}.time-profile-photo-list a:hover img,.time-profile-photo-list a:hover .loading-image img{transform:scale(1.06)}@media(max-width:700px){.time-profile-details-grid{grid-template-columns:1fr 1fr}.time-profile-photo-list{grid-template-columns:repeat(3,minmax(0,1fr))}.time-profile-details-grid strong{white-space:normal}.time-profile-modal{width:min(100%,96vw)}}
@@ -19043,8 +19029,8 @@ td.st-arrived select {
   box-shadow:inset 0 0 0 1px #86efac,0 4px 12px rgba(22,163,74,.16)!important;
 }
 .time-page .main-schedule-table thead th.filtered-header .header-with-filter>span:first-child{color:#166534!important;font-weight:1000!important}
-.time-page .main-schedule-table thead th.filtered-header .filter-btn{min-width:0!important;height:auto!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:0!important;background:transparent!important;color:#16a34a!important;box-shadow:none!important}
-.time-page .main-schedule-table thead th.filtered-header .service-section-filter-dot{border-radius:50%!important;background:#16a34a!important}
+.time-page .main-schedule-table thead th.filtered-header .filter-btn{width:8px!important;height:8px!important;min-width:8px!important;display:inline-grid!important;place-items:center!important;padding:0!important;border:0!important;border-radius:50%!important;background:#334155!important;color:transparent!important;opacity:.8;box-shadow:0 0 0 3px rgba(15,23,42,.08)!important}
+.time-page .main-schedule-table thead th.filtered-header .service-section-filter-dot{border-radius:50%!important;background:#334155!important;opacity:.8}
 .amount-filter-modal{width:min(560px,94vw);overflow:hidden;border-radius:20px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.38);direction:rtl}.amount-filter-modal>header{display:flex;align-items:flex-start;justify-content:space-between;padding:19px 22px;border-bottom:1px solid #e2e8f0;background:linear-gradient(135deg,#ecfdf5,#f8fafc)}.amount-filter-modal header small{color:#15803d;font-size:10px;font-weight:900}.amount-filter-modal h3{margin:4px 0 0;color:#0f172a;font-size:19px}.amount-filter-modal header button{width:35px;height:35px;border:0;border-radius:10px;background:#fff;color:#64748b;font-size:24px;cursor:pointer}.amount-filter-body{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:20px}.amount-filter-body>label:not(.amount-card-only){display:grid;gap:7px;color:#334155;font-size:11px;font-weight:900}.amount-filter-body input[type=text]{height:43px;padding:0 11px;border:1px solid #cbd5e1;border-radius:10px;font-family:inherit;text-align:right}.amount-card-only{grid-column:1/-1;display:flex;align-items:center;gap:9px;padding:11px;border:1px solid #bbf7d0;border-radius:11px;background:#f0fdf4;color:#166534;font-size:11px;font-weight:900}.amount-card-only input{width:17px;height:17px;accent-color:#16a34a}.amount-filter-body p{grid-column:1/-1;margin:0;color:#64748b;font-size:10px}.amount-filter-modal>footer{display:flex;justify-content:flex-end;gap:9px;padding:13px 18px;border-top:1px solid #e2e8f0;background:#f8fafc}.amount-filter-modal footer button{height:39px;padding:0 15px;border:0;border-radius:10px;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}@media(max-width:520px){.amount-filter-body{grid-template-columns:1fr}.amount-card-only,.amount-filter-body p{grid-column:auto}}
 .amount-filter-input{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;overflow:hidden;border:1px solid #cbd5e1;border-radius:10px;background:#fff}.amount-filter-body .amount-filter-input input[type=text]{min-width:0;border:0;border-radius:0;outline:0;direction:ltr;text-align:left}.amount-filter-input b{align-self:stretch;display:grid;place-items:center;padding:0 11px;border-right:1px solid #e2e8f0;background:#f8fafc;color:#64748b;font-size:10px;white-space:nowrap}
 .time-empty-filter-head>span{display:grid;gap:1px}.time-empty-filter-head small{color:#94a3b8;font-size:7px;font-weight:700;line-height:1.2}.filtered-header .time-empty-filter-head small{color:#15803d!important}.time-filter-body input[type=time]{height:43px;padding:0 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-family:Tahoma,sans-serif;direction:ltr}.time-filter-body p{grid-column:1/-1;line-height:1.9}
@@ -19474,8 +19460,12 @@ body.dark .st-given,
 #app.dark .st-given { background-color: #1e3a5f !important; color: #bfdbfe !important; }
 body.dark .main-schedule-table td.st-arrived,
 body.dark .st-arrived,
+body.dark select.st-arrived,
 #app.dark .main-schedule-table td.st-arrived,
-#app.dark .st-arrived { background-color: #14532d !important; color: #bbf7d0 !important; }
+#app.dark .st-arrived,
+#app.dark select.st-arrived,
+body.dark .sms-sent,
+#app.dark .sms-sent { background-color: #14532d !important; color: #86efac !important; }
 body.dark .main-schedule-table td.st-noans,
 body.dark .st-noans,
 body.dark .sms-wait,
@@ -19486,8 +19476,6 @@ body.dark .main-schedule-table td.st-follow,
 body.dark .st-follow,
 #app.dark .main-schedule-table td.st-follow,
 #app.dark .st-follow { background-color: #1e3a5f !important; color: #bfdbfe !important; }
-body.dark .sms-sent,
-#app.dark .sms-sent { background-color: #14532d !important; color: #bbf7d0 !important; }
 
 /* مودال‌ها و پنل‌های پرتکرار */
 body.dark .financial-panel,
@@ -19899,8 +19887,12 @@ html #app.dark .main-schedule-table td.st-given,
 html #app.dark .st-given { background-color: #1e3a5f !important; color: #bfdbfe !important; }
 html body.dark .main-schedule-table td.st-arrived,
 html body.dark .st-arrived,
+html body.dark select.st-arrived,
 html #app.dark .main-schedule-table td.st-arrived,
-html #app.dark .st-arrived { background-color: #14532d !important; color: #bbf7d0 !important; }
+html #app.dark .st-arrived,
+html #app.dark select.st-arrived,
+html body.dark .sms-sent,
+html #app.dark .sms-sent { background-color: #14532d !important; color: #86efac !important; }
 html body.dark .main-schedule-table td.st-noans,
 html body.dark .st-noans,
 html body.dark .sms-wait,
@@ -19911,8 +19903,6 @@ html body.dark .main-schedule-table td.st-follow,
 html body.dark .st-follow,
 html #app.dark .main-schedule-table td.st-follow,
 html #app.dark .st-follow { background-color: #1e3a5f !important; color: #bfdbfe !important; }
-html body.dark .sms-sent,
-html #app.dark .sms-sent { background-color: #14532d !important; color: #86efac !important; }
 html body.dark .debt-amount-input,
 html #app.dark .debt-amount-input {
   background: #3a1d1d !important;
@@ -20598,25 +20588,25 @@ html #app.dark .timeline-service-section-options label.active {
 }
 html body.dark .service-mini-btn,
 html #app.dark .service-mini-btn {
-  background: linear-gradient(135deg,#1e3a5f,#1a2230) !important;
-  border-color: #3b82f6 !important;
-  color: #93c5fd !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: #9aa0a6 !important;
   box-shadow: none !important;
 }
 html body.dark .service-mini-btn:hover,
 html #app.dark .service-mini-btn:hover {
-  background: linear-gradient(135deg,#2563eb,#1d4ed8) !important;
-  color: #fff !important;
+  background: rgba(255,255,255,.05) !important;
+  color: #e8eaed !important;
 }
 html body.dark .service-mini-btn.service-active,
 html #app.dark .service-mini-btn.service-active {
-  background: linear-gradient(135deg,#14352a,#1a2e24) !important;
-  border-color: #3d6b5f !important;
-  color: #86efac !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: #e8eaed !important;
 }
 html body.dark .service-mini-summary,
 html #app.dark .service-mini-summary {
-  color: inherit !important;
+  display: none !important;
 }
 
 /* month bar / table scroller */
@@ -20703,9 +20693,11 @@ html #app.dark .main-schedule-table td.st-arrived select,
 html #app.dark td.st-arrived,
 html #app.dark td.st-arrived select,
 html #app.dark .st-arrived,
-html #app.dark select.st-arrived {
+html #app.dark select.st-arrived,
+html body.dark .sms-sent,
+html #app.dark .sms-sent {
   background-color: #14532d !important;
-  color: #bbf7d0 !important;
+  color: #86efac !important;
 }
 html body.dark .main-schedule-table td.dn-yes,
 html body.dark .main-schedule-table td.dn-yes select,
@@ -21054,14 +21046,14 @@ html #app.dark .monthly-financial-item + .monthly-financial-item {
 }
 html body.dark .monthly-financial-toggle,
 html #app.dark .monthly-financial-toggle {
-  background: #2a2f3a !important;
-  color: #93c5fd !important;
-  box-shadow: inset 0 0 0 1px #3a3f4a !important;
+  background: transparent !important;
+  color: #9aa0a6 !important;
+  box-shadow: none !important;
 }
 html body.dark .monthly-financial-summary.is-open .monthly-financial-toggle,
 html #app.dark .monthly-financial-summary.is-open .monthly-financial-toggle {
-  background: #4f8cff !important;
-  color: #fff !important;
+  background: transparent !important;
+  color: #e8eaed !important;
   box-shadow: none !important;
 }
 </style>
