@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\Api\PatientController;
+use App\Http\Controllers\Api\PatientPrescriptionController;
 use App\Http\Controllers\Api\PatientFileLandingController;
 use App\Http\Controllers\Api\PatientMediaController;
 use App\Http\Controllers\Api\PatientPhotoSettingsController;
@@ -388,6 +389,11 @@ Route::get('/appointment-notes/unread-count', [AppointmentNoteController::class,
 Route::get('/appointment-notes', [AppointmentNoteController::class, 'index'])->middleware('permission:appointments.notes.view');
 Route::post('/appointment-notes', [AppointmentNoteController::class, 'store'])->middleware('permission:appointments.notes.write');
 Route::delete('/appointment-notes/{message}', [AppointmentNoteController::class, 'destroy'])->middleware('permission:appointments.notes.write');
+
+Route::get('/patient-prescriptions', [PatientPrescriptionController::class, 'index'])->middleware('permission:patients.profile.prescriptions.view');
+Route::post('/patient-prescriptions', [PatientPrescriptionController::class, 'store'])->middleware('permission:patients.profile.prescriptions.edit');
+Route::patch('/patient-prescriptions/{prescription}', [PatientPrescriptionController::class, 'update'])->middleware('permission:patients.profile.prescriptions.edit');
+Route::delete('/patient-prescriptions/{prescription}', [PatientPrescriptionController::class, 'destroy'])->middleware('permission:patients.profile.prescriptions.edit');
 
 // انبار
 Route::get('/inventory', [InventoryController::class, 'index'])->middleware('permission:inventory.view|appointments.view');

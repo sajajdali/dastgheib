@@ -1989,7 +1989,7 @@
     </div>
 
     <div v-if="doctorNoteModalOpen" class="doctor-note-overlay" @click.self="closeDoctorNoteModal">
-      <section class="doctor-note-modal" role="dialog" aria-modal="true" aria-labelledby="doctor-note-title" @click.stop>
+      <section class="doctor-note-modal" :class="{ 'is-prescription-tab': doctorNoteModalTab === 'prescription' }" role="dialog" aria-modal="true" aria-labelledby="doctor-note-title" @click.stop>
         <header class="doctor-note-modal-header">
           <div class="doctor-note-patient-head">
             <PatientAvatar
@@ -2000,55 +2000,84 @@
             />
             <div>
             <span class="doctor-note-eyebrow">گفت‌وگوی داخلی تیم</span>
-            <h3 id="doctor-note-title">یادداشت‌های نوبت</h3>
+            <h3 id="doctor-note-title">{{ doctorNoteModalTab === 'prescription' ? 'نسخهٔ الکترونیک' : 'یادداشت‌های نوبت' }}</h3>
             <p>{{ activeDoctorNoteRow?.lastname || 'مراجعه‌کننده' }} <span v-if="activeDoctorNoteRow?.fileNumber">— پرونده {{ activeDoctorNoteRow.fileNumber }}</span></p>
             </div>
           </div>
           <button data-keep-enabled type="button" class="doctor-note-close" title="بستن" @click="closeDoctorNoteModal">×</button>
         </header>
 
-        <div ref="doctorNoteChat" class="doctor-note-chat">
-          <div v-if="doctorNoteLoading" class="doctor-note-chat-empty">در حال دریافت گفت‌وگو...</div>
-          <div v-else-if="!doctorNoteMessages.length" class="doctor-note-chat-empty">
-            <b>هنوز پیامی ثبت نشده است</b>
-            <span>اولین یادداشت متنی یا صوتی این نوبت را ارسال کنید.</span>
-          </div>
-          <article v-for="message in doctorNoteMessages" :key="message.id" class="doctor-note-message" :class="{ own: message.can_delete }">
-            <span class="doctor-note-author-avatar">
-              <img v-if="message.author?.avatar_url" :src="message.author.avatar_url" alt="">
-              <b v-else>{{ (message.author?.name || 'ک').charAt(0) }}</b>
-            </span>
-            <div class="doctor-note-bubble">
-              <header>
-                <strong>{{ message.author?.name || 'کاربر' }}</strong>
-                <span class="doctor-note-message-meta">
-                  <time>{{ formatDoctorNoteTime(message.created_at) }}</time>
-                  <button v-if="message.can_delete && canWriteDoctorNotes" type="button" class="doctor-note-delete" :disabled="doctorNoteDeletingId === message.id" title="حذف پیام" @click="deleteDoctorNoteMessage(message)">🗑</button>
-                </span>
-              </header>
-              <p v-if="message.message_type === 'text'">{{ message.message }}</p>
-              <audio v-else-if="message.message_type === 'audio'" :src="message.audio_url" controls preload="metadata"></audio>
-              <a v-else-if="message.message_type === 'image'" class="doctor-note-image-link" :href="message.image_url" target="_blank" rel="noopener">
-                <img :src="message.image_url" alt="تصویر نسخه یا پیوست پزشک">
-                <span v-if="message.message">{{ message.message }}</span>
-              </a>
-            </div>
-          </article>
-        </div>
+        <nav v-if="canViewPrescriptions" class="doctor-note-tabs" aria-label="بخش‌های گفت‌وگوی نوبت">
+          <button
+            type="button"
+            data-keep-enabled
+            class="doctor-note-tab"
+            :class="{ active: doctorNoteModalTab === 'notes' }"
+            @click="doctorNoteModalTab = 'notes'"
+          >گفت‌وگو</button>
+          <button
+            type="button"
+            data-keep-enabled
+            class="doctor-note-tab"
+            :class="{ active: doctorNoteModalTab === 'prescription' }"
+            @click="doctorNoteModalTab = 'prescription'"
+          >نسخهٔ الکترونیک</button>
+        </nav>
 
-        <footer v-if="canWriteDoctorNotes" class="doctor-note-composer">
-          <textarea ref="doctorNoteEditor" v-model="doctorNoteDraft" maxlength="20000" rows="2" placeholder="پیام بنویسید؛ Enter ارسال، Shift + Enter خط جدید" aria-label="پیام نوت پزشک" @keydown="handleDoctorNoteKeydown"></textarea>
-          <label class="doctor-note-image-upload" :class="{ disabled: doctorNoteSending }" title="آپلود عکس نسخه">
-            <input type="file" accept="image/*" :disabled="doctorNoteSending" @change="uploadDoctorNoteImage">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m8 14 2.5-3 2.5 3 2-2 3 4H6z"/><circle cx="16" cy="9" r="1.5"/></svg>
-          </label>
-          <button type="button" class="doctor-note-record" :class="{ recording: doctorNoteRecording }" :disabled="doctorNoteSending" @click="toggleDoctorNoteRecording">
-            {{ doctorNoteRecording ? `■ توقف ${formatRecordingTime(doctorNoteRecordingSeconds)}` : '🎙 ضبط ویس' }}
-          </button>
-          <button type="button" class="doctor-note-send" :disabled="doctorNoteSending || !doctorNoteDraft.trim()" @click="saveDoctorNote">
-            {{ doctorNoteSending ? 'در حال ارسال...' : 'ارسال' }}
-          </button>
-        </footer>
+        <template v-if="doctorNoteModalTab === 'notes'">
+          <div ref="doctorNoteChat" class="doctor-note-chat">
+            <div v-if="doctorNoteLoading" class="doctor-note-chat-empty">در حال دریافت گفت‌وگو...</div>
+            <div v-else-if="!doctorNoteMessages.length" class="doctor-note-chat-empty">
+              <b>هنوز پیامی ثبت نشده است</b>
+              <span>اولین یادداشت متنی یا صوتی این نوبت را ارسال کنید.</span>
+            </div>
+            <article v-for="message in doctorNoteMessages" :key="message.id" class="doctor-note-message" :class="{ own: message.can_delete }">
+              <span class="doctor-note-author-avatar">
+                <img v-if="message.author?.avatar_url" :src="message.author.avatar_url" alt="">
+                <b v-else>{{ (message.author?.name || 'ک').charAt(0) }}</b>
+              </span>
+              <div class="doctor-note-bubble">
+                <header>
+                  <strong>{{ message.author?.name || 'کاربر' }}</strong>
+                  <span class="doctor-note-message-meta">
+                    <time>{{ formatDoctorNoteTime(message.created_at) }}</time>
+                    <button v-if="message.can_delete && canWriteDoctorNotes" type="button" class="doctor-note-delete" :disabled="doctorNoteDeletingId === message.id" title="حذف پیام" @click="deleteDoctorNoteMessage(message)">🗑</button>
+                  </span>
+                </header>
+                <p v-if="message.message_type === 'text'">{{ message.message }}</p>
+                <audio v-else-if="message.message_type === 'audio'" :src="message.audio_url" controls preload="metadata"></audio>
+                <a v-else-if="message.message_type === 'image'" class="doctor-note-image-link" :href="message.image_url" target="_blank" rel="noopener">
+                  <img :src="message.image_url" alt="تصویر نسخه یا پیوست پزشک">
+                  <span v-if="message.message">{{ message.message }}</span>
+                </a>
+              </div>
+            </article>
+          </div>
+
+          <footer v-if="canWriteDoctorNotes" class="doctor-note-composer">
+            <textarea ref="doctorNoteEditor" v-model="doctorNoteDraft" maxlength="20000" rows="2" placeholder="پیام بنویسید؛ Enter ارسال، Shift + Enter خط جدید" aria-label="پیام نوت پزشک" @keydown="handleDoctorNoteKeydown"></textarea>
+            <label class="doctor-note-image-upload" :class="{ disabled: doctorNoteSending }" title="آپلود عکس نسخه">
+              <input type="file" accept="image/*" :disabled="doctorNoteSending" @change="uploadDoctorNoteImage">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4z"/><path d="m8 14 2.5-3 2.5 3 2-2 3 4H6z"/><circle cx="16" cy="9" r="1.5"/></svg>
+            </label>
+            <button type="button" class="doctor-note-record" :class="{ recording: doctorNoteRecording }" :disabled="doctorNoteSending" @click="toggleDoctorNoteRecording">
+              {{ doctorNoteRecording ? `■ توقف ${formatRecordingTime(doctorNoteRecordingSeconds)}` : '🎙 ضبط ویس' }}
+            </button>
+            <button type="button" class="doctor-note-send" :disabled="doctorNoteSending || !doctorNoteDraft.trim()" @click="saveDoctorNote">
+              {{ doctorNoteSending ? 'در حال ارسال...' : 'ارسال' }}
+            </button>
+          </footer>
+        </template>
+
+        <div v-else class="doctor-note-prescription-pane">
+          <ElectronicPrescription
+            :patient-id="activeDoctorNoteRow?.patientId"
+            :appointment-id="activeDoctorNoteRow?.appointmentId || activeDoctorNoteRow?.id"
+            :file-number="activeDoctorNoteRow?.fileNumber || ''"
+            :phone="activeDoctorNoteRow?.phone || ''"
+            :permissions="permissions"
+          />
+        </div>
       </section>
     </div>
 
@@ -3070,6 +3099,7 @@ import "vue-multiselect/dist/vue-multiselect.css";
 import PatientAvatar from './PatientAvatar.vue';
 import BufferedInput from './BufferedInput.vue';
 import LoadingImage from './LoadingImage.vue';
+import ElectronicPrescription from './ElectronicPrescription.vue';
 import { subscribeAppointmentChanges, subscribeAppointmentNoteChanges } from '../services/presence';
 import { isBookingDayCapacityFull as bookingDayCapacityFull } from '../utils/bookingDayCapacity';
 import { appointmentPhotosRequired as appointmentNeedsPhotos } from '../utils/appointmentPhotosRequired';
@@ -3115,7 +3145,8 @@ export default {
     JalaliDateInput,
     Multiselect,
     PatientAvatar,
-    LoadingImage
+    LoadingImage,
+    ElectronicPrescription,
   },
 
   data() {
@@ -3271,6 +3302,7 @@ export default {
       showServiceSectionFilter: false,
       categoryFilterLoading: false,
       doctorNoteModalOpen: false,
+      doctorNoteModalTab: 'notes',
       activeDoctorNoteRow: null,
       doctorNoteDraft: "",
       doctorNoteMessages: [],
@@ -3727,6 +3759,13 @@ export default {
 
     canWriteDoctorNotes() {
       return this.can.has('appointments.notes.write');
+    },
+
+    canViewPrescriptions() {
+      return this.can.has('patients.profile.prescriptions.view')
+        || this.can.has('patients.profile.prescriptions.edit')
+        || this.canWriteDoctorNotes
+        || this.canViewDoctorNotes;
     },
 
     canViewPatientPhone() {
@@ -11155,6 +11194,7 @@ this.calculateFinalAmount(row)
       this.activeDoctorNoteRow = row;
       this.doctorNoteDraft = "";
       this.doctorNoteMessages = [];
+      this.doctorNoteModalTab = 'notes';
       this.doctorNoteModalOpen = true;
       await this.loadDoctorNoteMessages();
       this.$nextTick(() => this.$refs.doctorNoteEditor?.focus());
@@ -11178,6 +11218,7 @@ this.calculateFinalAmount(row)
 
     resetDoctorNoteModal() {
       this.doctorNoteModalOpen = false;
+      this.doctorNoteModalTab = 'notes';
       this.stopDoctorNoteRecorder(true);
       this.activeDoctorNoteRow = null;
       this.doctorNoteDraft = "";
@@ -16903,6 +16944,7 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
 .doctor-note-trigger.unread-note{border-color:#dc2626!important;background:#fee2e2!important;color:#b91c1c!important;box-shadow:0 0 0 3px rgba(220,38,38,.18),0 0 18px rgba(220,38,38,.3)!important;animation:doctorNoteUnreadPulse 1s ease-in-out infinite}.doctor-note-trigger.unread-note .doctor-note-check{background:#dc2626}.doctor-note-trigger.seen-note{border-color:#86efac;background:#dcfce7;color:#15803d}@keyframes doctorNoteUnreadPulse{0%,100%{transform:scale(1);box-shadow:0 0 0 2px rgba(220,38,38,.14),0 0 8px rgba(220,38,38,.18)}50%{transform:scale(1.12);box-shadow:0 0 0 6px rgba(220,38,38,.08),0 0 22px rgba(220,38,38,.48)}}
 .doctor-note-alert{position:absolute;top:-6px;left:-6px;width:13px;height:13px;border:2px solid #fff;border-radius:50%;background:#dc2626;box-shadow:0 0 0 2px rgba(220,38,38,.25);animation:doctorNoteAlertBlink 1s ease-in-out infinite}@keyframes doctorNoteAlertBlink{50%{opacity:.25;transform:scale(.7)}}@media(prefers-reduced-motion:reduce){.doctor-note-trigger.unread-note,.doctor-note-alert,.doctor-note-trigger.unread-note::after{animation:none}}
 .doctor-note-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:24px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.doctor-note-modal{width:min(900px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.7);border-radius:24px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.35);direction:rtl}.doctor-note-modal-header{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px 17px;background:linear-gradient(135deg,#eff6ff,#f0fdf4);border-bottom:1px solid #e2e8f0}.doctor-note-modal-header h3{margin:3px 0 5px;color:#0f172a;font-size:22px}.doctor-note-modal-header p{margin:0;color:#64748b;font-size:13px}.doctor-note-eyebrow{color:#2563eb;font-size:11px;font-weight:900}.doctor-note-close{width:36px;height:36px;border:0;border-radius:50%;background:rgba(255,255,255,.8);color:#475569;font-size:25px;cursor:pointer}.doctor-note-toolbar{display:flex;gap:7px;flex-wrap:wrap;padding:12px 22px;border-bottom:1px solid #e2e8f0;background:#fff}.doctor-note-toolbar button{padding:7px 11px;border:1px solid #dbeafe;border-radius:8px;background:#f8fbff;color:#334155;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer}.doctor-note-toolbar button:hover{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.doctor-note-editor{width:auto;min-height:360px;margin:18px 22px;padding:18px;border:1px solid #cbd5e1;border-radius:15px;background:#fbfdff;color:#0f172a;font-family:inherit;font-size:15px;line-height:2.1;resize:vertical;outline:none}.doctor-note-editor:focus{border-color:#3b82f6;box-shadow:0 0 0 4px rgba(59,130,246,.12);background:#fff}.doctor-note-footer{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:15px 22px;border-top:1px solid #e2e8f0;background:#f8fafc}.doctor-note-meta{display:flex;flex-direction:column;color:#475569;font-size:12px}.doctor-note-meta small{color:#94a3b8}.doctor-note-actions{display:flex;gap:8px}.doctor-note-actions button{padding:10px 15px;border:0;border-radius:9px;font-family:inherit;font-weight:900;cursor:pointer}.doctor-note-save{background:#2563eb;color:#fff}.doctor-note-cancel{background:#e2e8f0;color:#334155}.doctor-note-clear{background:#fee2e2;color:#b91c1c}@media(max-width:700px){.doctor-note-overlay{padding:8px}.doctor-note-modal{max-height:97vh;border-radius:16px}.doctor-note-editor{min-height:280px;margin:12px}.doctor-note-footer{align-items:stretch;flex-direction:column}.doctor-note-actions{justify-content:stretch}.doctor-note-actions button{flex:1}}
+.doctor-note-tabs{display:flex;gap:8px;padding:0 22px 12px;background:linear-gradient(135deg,#eff6ff,#f0fdf4);border-bottom:1px solid #e2e8f0}.doctor-note-tab{border:1px solid #cbd5e1;background:#fff;color:#475569;border-radius:999px;padding:8px 14px;font:inherit;font-weight:800;cursor:pointer}.doctor-note-tab.active{background:#0f766e;border-color:#0f766e;color:#fff}.doctor-note-modal.is-prescription-tab{width:min(980px,96vw)}.doctor-note-prescription-pane{min-height:320px;max-height:62vh;overflow:auto;padding:16px 22px 22px;background:#fff}
 .doctor-note-patient-head{display:flex;align-items:center;gap:13px}.doctor-note-chat{min-height:270px;max-height:48vh;display:flex;flex-direction:column;gap:13px;padding:18px 22px;overflow:auto;background:linear-gradient(rgba(248,250,252,.94),rgba(241,245,249,.94)),radial-gradient(circle at 20% 20%,#dbeafe 0,transparent 35%)}.doctor-note-chat-empty{min-height:220px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;color:#94a3b8}.doctor-note-chat-empty b{color:#475569}.doctor-note-message{display:flex;align-items:flex-end;gap:9px;max-width:78%;align-self:flex-start;direction:rtl}.doctor-note-author-avatar{width:36px;height:36px;flex:0 0 36px;display:grid;place-items:center;overflow:hidden;border:2px solid #fff;border-radius:50%;background:#dbeafe;color:#1d4ed8;box-shadow:0 3px 10px rgba(15,23,42,.14)}.doctor-note-author-avatar img{width:100%;height:100%;object-fit:cover}.doctor-note-bubble{min-width:170px;padding:10px 13px;border:1px solid #dbeafe;border-radius:16px 16px 5px 16px;background:#fff;box-shadow:0 5px 15px rgba(15,23,42,.07)}.doctor-note-bubble header{display:flex;align-items:center;justify-content:space-between;gap:15px;margin-bottom:5px}.doctor-note-bubble header strong{color:#1d4ed8;font-size:11px}.doctor-note-bubble time{color:#94a3b8;font-size:9px}.doctor-note-bubble p{margin:0;color:#1e293b;font-size:13px;line-height:1.9;white-space:pre-wrap}.doctor-note-bubble audio{width:min(320px,55vw);height:38px}.doctor-note-image-link{display:grid;gap:7px;color:#1d4ed8;text-decoration:none}.doctor-note-image-link img{width:min(260px,58vw);max-height:260px;display:block;border-radius:12px;object-fit:cover;background:#e2e8f0}.doctor-note-image-link span{color:#334155;font-size:12px;font-weight:800;line-height:1.8}.doctor-note-composer{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;align-items:end;gap:9px;padding:13px 18px;border-top:1px solid #e2e8f0;background:#fff}.doctor-note-composer textarea{min-height:54px;max-height:130px;padding:10px 12px;border:1px solid #cbd5e1;border-radius:13px;font-family:inherit;resize:vertical;outline:none}.doctor-note-composer textarea:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.12)}.doctor-note-composer button,.doctor-note-image-upload{height:42px;display:inline-grid;place-items:center;padding:0 14px;border:0;border-radius:11px;font-family:inherit;font-weight:900;cursor:pointer}.doctor-note-image-upload{width:44px;padding:0;background:#eff6ff;color:#1d4ed8}.doctor-note-image-upload input{display:none}.doctor-note-image-upload svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.doctor-note-image-upload.disabled{opacity:.5;cursor:not-allowed}.doctor-note-record{background:#f1f5f9;color:#475569}.doctor-note-record.recording{background:#fee2e2;color:#dc2626;animation:doctorVoicePulse 1.2s infinite}.doctor-note-send{background:#2563eb;color:#fff}.doctor-note-composer button:disabled{opacity:.5;cursor:not-allowed}@keyframes doctorVoicePulse{50%{box-shadow:0 0 0 6px rgba(239,68,68,.12)}}@media(max-width:700px){.doctor-note-message{max-width:92%}.doctor-note-composer{grid-template-columns:1fr auto auto}.doctor-note-composer textarea{grid-column:1/-1}.doctor-note-patient-head .patient-avatar{--avatar-size:48px!important}}
 .doctor-note-message.own{align-self:flex-end}.doctor-note-message.own .doctor-note-bubble{border-color:#bfdbfe;background:#eff6ff;border-radius:16px 16px 16px 5px}.doctor-note-message-meta{display:flex;align-items:center;gap:7px}.doctor-note-delete{width:25px;height:25px;display:grid;place-items:center;padding:0!important;border:0;border-radius:7px;background:transparent;color:#94a3b8;font-size:12px;cursor:pointer}.doctor-note-delete:hover{background:#fee2e2;color:#dc2626}.doctor-note-delete:disabled{opacity:.45;cursor:wait}
 .section-filter{position:relative}.section-filter-toggle{height:38px;display:flex;align-items:center;gap:8px;padding:0 13px;border:1px solid #cbd5e1;border-radius:9px;background:#fff;color:#334155;font-family:inherit;font-weight:800;cursor:pointer}.section-filter-toggle.active{color:#1d4ed8;border-color:#60a5fa;background:#eff6ff}.section-filter-toggle span{display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#2563eb;color:#fff;font-size:11px}.section-filter-menu{position:absolute;right:0;top:44px;z-index:1000;width:250px;max-height:330px;overflow:auto;padding:10px;background:#fff;border:1px solid #dbeafe;border-radius:12px;box-shadow:0 14px 35px rgba(15,23,42,.18)}.section-filter-title{padding:4px 5px 9px;font-size:12px;font-weight:900;color:#334155;border-bottom:1px solid #eef2f7;margin-bottom:5px}.section-filter-menu label{display:flex;align-items:center;gap:8px;padding:8px 6px;border-radius:7px;cursor:pointer;font-size:13px}.section-filter-menu label:hover{background:#f8fafc}.section-filter-menu input{width:16px;height:16px;accent-color:#2563eb}.section-filter-empty{padding:14px 6px;color:#94a3b8;font-size:12px}.section-filter-clear{width:100%;margin-top:6px;padding:8px;border:0;border-radius:7px;background:#fee2e2;color:#b91c1c;font-family:inherit;font-weight:800;cursor:pointer}

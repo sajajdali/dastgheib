@@ -35,6 +35,7 @@ class Patient extends Model
         'marriage_date',
         'education',
         'weight',
+        'height',
         'second_phone',
         'address',
         'source',
@@ -45,6 +46,7 @@ class Patient extends Model
 
     protected $casts = [
         'weight' => 'float',
+        'height' => 'float',
     ];
 
     public function walletTransactions()

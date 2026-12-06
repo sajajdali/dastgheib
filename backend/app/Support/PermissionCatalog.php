@@ -183,11 +183,19 @@ class PermissionCatalog
         if ($has->has('patients.view')) {
             $add(['patients.search', 'patients.open', 'patients.wallet.view',
                 'patients.profile.photos.view', 'patients.profile.photos.edit',
+                'patients.profile.prescriptions.view', 'patients.profile.prescriptions.edit',
                 'patients.profile.summary', 'patients.profile.auto_reports',
                 'patients.profile.services', 'patients.profile.satisfaction',
                 'voip.incoming.view', 'voip.incoming.all']);
             if ($has->has('beauty.view')) $add(['patients.profile.beauty']);
             if ($has->has('followups.view')) $add(['patients.profile.followups.view', 'patients.profile.followups.edit']);
+        }
+
+        if ($has->has('appointments.notes.view')) {
+            $add(['patients.profile.prescriptions.view']);
+        }
+        if ($has->has('appointments.notes.write')) {
+            $add(['patients.profile.prescriptions.view', 'patients.profile.prescriptions.edit']);
         }
 
         if ($has->has('appointments.view')) {

@@ -49,6 +49,7 @@ return [
                         $level('patients.profile.photos', 'عکس‌ها و ابزارهای آن'),
                         $toggle('patients.profile.beauty', 'ورود به پروندهٔ زیبایار'),
                         $level('patients.profile.followups', 'پیگیری‌های مراجعه‌کننده'),
+                        $level('patients.profile.prescriptions', 'نسخهٔ الکترونیک (ویرایش = نوشتن نسخه)'),
                         $toggle('patients.profile.summary', 'گزارش کلی (تعداد مراجعات و مبالغ پرداختی)'),
                         $toggle('patients.profile.auto_reports', 'اطلاعات و گزارش‌های خودکار پرونده'),
                         $toggle('patients.profile.services', 'سوابق خدمات'),

@@ -377,6 +377,20 @@
                   <path d="M8 9h8M8 12h5" />
                 </svg>
               </button>
+              <button
+                v-if="can('patients.profile.prescriptions.view') || can('patients.profile.prescriptions.edit')"
+                type="button"
+                class="profile-prescription-action"
+                title="نسخهٔ الکترونیک"
+                aria-label="نسخهٔ الکترونیک"
+                @click="openPrescriptionModal(activePatientProfile)"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M7 3h7l4 4v14H7z" />
+                  <path d="M14 3v4h4" />
+                  <path d="M10 12h6M10 16h6M10 8h2" />
+                </svg>
+              </button>
             </div>
             <label
               v-if="can('patients.update')"
@@ -963,6 +977,33 @@
         </section>
       </div>
     </div>
+    </Teleport>
+
+    <Teleport to="body">
+      <div
+        v-if="showPrescriptionModal"
+        class="modal-overlay prescription-modal-overlay"
+        @click.self="closePrescriptionModal"
+      >
+        <section class="prescription-modal" role="dialog" aria-modal="true" aria-labelledby="prescription-modal-title" @click.stop>
+          <header class="prescription-modal-header">
+            <div>
+              <span>پرونده مراجعه‌کننده</span>
+              <h3 id="prescription-modal-title">نسخهٔ الکترونیک</h3>
+              <p>{{ activePrescriptionPatient?.first_name }} {{ activePrescriptionPatient?.last_name }}</p>
+            </div>
+            <button type="button" class="close-btn" title="بستن" aria-label="بستن" @click="closePrescriptionModal">×</button>
+          </header>
+          <div class="prescription-modal-body">
+            <ElectronicPrescription
+              :patient-id="activePrescriptionPatient?.id"
+              :file-number="activePrescriptionPatient?.file_number || ''"
+              :phone="activePrescriptionPatient?.phone || ''"
+              :permissions="permissions"
+            />
+          </div>
+        </section>
+      </div>
     </Teleport>
 
     <Teleport to="body">
@@ -1734,6 +1775,7 @@ import iranCitiesData from '@/data/iran-cities.json'
 import { lockControls } from '../utils/lockControls'
 import PatientAvatar from './PatientAvatar.vue'
 import LoadingImage from './LoadingImage.vue'
+import ElectronicPrescription from './ElectronicPrescription.vue'
 
 const normalizePersianText = value => String(value || '')
   .replace(/ي/g, 'ی')
@@ -1769,7 +1811,8 @@ export default {
     JalaliDateInput,
     Multiselect,
     PatientAvatar,
-    LoadingImage
+    LoadingImage,
+    ElectronicPrescription,
   },
 
   props: {
@@ -1943,6 +1986,8 @@ export default {
 
       showWalletModal: false,
       activeWalletPatient: {},
+      showPrescriptionModal: false,
+      activePrescriptionPatient: null,
       walletBalance: 0, 
       walletAmount: null,
       walletTransactions: [],
@@ -2861,6 +2906,17 @@ export default {
       this.walletReferralRewards = [];
       this.showWalletModal = true;
       this.loadWalletTransactions();
+    },
+
+    openPrescriptionModal(patient) {
+      if (!patient?.id) return
+      this.activePrescriptionPatient = patient
+      this.showPrescriptionModal = true
+    },
+
+    closePrescriptionModal() {
+      this.showPrescriptionModal = false
+      this.activePrescriptionPatient = null
     },
 
     walletSourceLabel(source) {
@@ -6336,7 +6392,8 @@ select:focus {
 .profile-wallet-action,
 .profile-beauty-action,
 .profile-followup-action,
-.profile-gallery-action {
+.profile-gallery-action,
+.profile-prescription-action {
   width: 40px;
   min-width: 40px;
   height: 40px;
@@ -6355,7 +6412,8 @@ select:focus {
 .profile-wallet-action svg,
 .profile-beauty-action svg,
 .profile-followup-action svg,
-.profile-gallery-action svg {
+.profile-gallery-action svg,
+.profile-prescription-action svg {
   width: 19px;
   height: 19px;
   fill: none;
@@ -6368,7 +6426,8 @@ select:focus {
 .profile-wallet-action:hover,
 .profile-beauty-action:hover,
 .profile-followup-action:hover,
-.profile-gallery-action:hover {
+.profile-gallery-action:hover,
+.profile-prescription-action:hover {
   border-color: #93c5fd;
   background: #dbeafe;
   transform: translateY(-1px);
@@ -6377,9 +6436,54 @@ select:focus {
 .profile-wallet-action:focus-visible,
 .profile-beauty-action:focus-visible,
 .profile-followup-action:focus-visible,
-.profile-gallery-action:focus-visible {
+.profile-gallery-action:focus-visible,
+.profile-prescription-action:focus-visible {
   outline: 3px solid rgba(37, 99, 235, .2);
   outline-offset: 2px;
+}
+.prescription-modal-overlay {
+  z-index: 1000000;
+}
+.prescription-modal {
+  width: min(980px, 96vw);
+  max-height: 92vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 28px 80px rgba(15, 23, 42, .35);
+  direction: rtl;
+}
+.prescription-modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 22px;
+  background: linear-gradient(135deg, #ecfeff, #eff6ff);
+  border-bottom: 1px solid #e2e8f0;
+}
+.prescription-modal-header span {
+  color: #0f766e;
+  font-size: 11px;
+  font-weight: 900;
+}
+.prescription-modal-header h3 {
+  margin: 4px 0;
+  color: #0f172a;
+  font-size: 22px;
+}
+.prescription-modal-header p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+.prescription-modal-body {
+  min-height: 320px;
+  max-height: calc(92vh - 96px);
+  overflow: auto;
+  padding: 16px 22px 22px;
 }
 
 .profile-photo-large {
@@ -10773,11 +10877,13 @@ html body.dark .patient-page .profile-wallet-action,
 html body.dark .patient-page .profile-beauty-action,
 html body.dark .patient-page .profile-followup-action,
 html body.dark .patient-page .profile-gallery-action,
+html body.dark .patient-page .profile-prescription-action,
 html #app.dark .patient-page .profile-edit-action,
 html #app.dark .patient-page .profile-wallet-action,
 html #app.dark .patient-page .profile-beauty-action,
 html #app.dark .patient-page .profile-followup-action,
-html #app.dark .patient-page .profile-gallery-action {
+html #app.dark .patient-page .profile-gallery-action,
+html #app.dark .patient-page .profile-prescription-action {
   background: #1e3a5f !important;
   border-color: #3b82f6 !important;
   color: #93c5fd !important;
@@ -10787,11 +10893,13 @@ html body.dark .patient-page .profile-wallet-action:hover,
 html body.dark .patient-page .profile-beauty-action:hover,
 html body.dark .patient-page .profile-followup-action:hover,
 html body.dark .patient-page .profile-gallery-action:hover,
+html body.dark .patient-page .profile-prescription-action:hover,
 html #app.dark .patient-page .profile-edit-action:hover,
 html #app.dark .patient-page .profile-wallet-action:hover,
 html #app.dark .patient-page .profile-beauty-action:hover,
 html #app.dark .patient-page .profile-followup-action:hover,
-html #app.dark .patient-page .profile-gallery-action:hover {
+html #app.dark .patient-page .profile-gallery-action:hover,
+html #app.dark .patient-page .profile-prescription-action:hover {
   background: #254a78 !important;
   border-color: #60a5fa !important;
   color: #dbeafe !important;
