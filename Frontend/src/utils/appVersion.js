@@ -254,7 +254,7 @@ export function handleOutdatedResponse(payload) {
   }, 200)
 }
 
-// بعد از رفرش: اگر به build هدف رسیدیم پاک کن؛ اگر بعد از دو بار هنوز قدیمی است، راهنمایی دستی نشان بده.
+// بعد از رفرش: اگر به build هدف رسیدیم (یا از آن جلوتریم) پاک کن؛ اگر بعد از دو بار هنوز قدیمی است، راهنمایی دستی نشان بده.
 function settlePreviousAttempt() {
   const url = new URL(window.location.href)
   if (url.searchParams.has(RELOAD_PARAM)) {
@@ -263,6 +263,7 @@ function settlePreviousAttempt() {
   }
   const attempt = readAttempt()
   if (!attempt) return
+  // Vite محلی اغلب buildTime تازه‌تری از public/version.json دارد؛ این را موفقیت حساب کن تا مودال قفل نشود.
   if (reachedTarget(attempt) || Date.now() - Number(attempt.at || 0) > 10 * 60 * 1000) {
     writeAttempt(null)
     return
@@ -276,6 +277,12 @@ function settlePreviousAttempt() {
   // یک بار دیگر خودکار تلاش کن (مثلاً کش میانی هنوز نسخهٔ قبلی را داده بود).
   window.setTimeout(() => reloadToLatest(attempt), 400)
 }
+
+// اگر تب قبلاً قفل شده و الان بیلد فعلی از هدف جلوتر است، بدون رفرش دوباره قفل را بردار.
+try {
+  const stuck = readAttempt()
+  if (stuck && reachedTarget(stuck)) writeAttempt(null)
+} catch { /* sessionStorage در دسترس نیست */ }
 
 const CHECK_INTERVAL = 60 * 60 * 1000
 const FOCUS_RECHECK = 10 * 60 * 1000

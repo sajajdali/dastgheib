@@ -13,10 +13,20 @@ export function compareVersions(a, b) {
   return 0
 }
 
-// هر build یک زمان ساخت یکتا دارد؛ حتی اگر عدد نسخه عوض نشده باشد، build تازه شناسایی می‌شود.
-export const isNewerBuild = (remote, current) =>
-  Boolean(remote?.version) && (remote.version !== current.version
-    || (Boolean(remote.buildTime) && Boolean(current.buildTime) && remote.buildTime !== current.buildTime))
+/**
+ * آیا «remote» از «current» تازه‌تر است؟ مقایسه جهت‌دار است:
+ * نسخهٔ بالاتر، یا همان نسخه با buildTime جدیدتر. buildTime قدیمی‌تر (مثلاً
+ * version.json عمومی در برابر Vite محلی تازه‌تر) آپدیت حساب نمی‌شود.
+ */
+export const isNewerBuild = (remote, current) => {
+  if (!remote?.version || !isValidVersion(remote.version)) return false
+  const currentVersion = current?.version
+  if (!isValidVersion(currentVersion)) return true
+  const versionCmp = compareVersions(remote.version, currentVersion)
+  if (versionCmp !== 0) return versionCmp > 0
+  if (remote.buildTime && current?.buildTime) return remote.buildTime > current.buildTime
+  return false
+}
 
 /** اجباری فقط وقتی معنی دارد که نسخهٔ منتشرشده خودش به حداقل رسیده باشد؛ وگرنه رفرش هم فایده‌ای ندارد. */
 export function isForcedUpdate(policy, current) {
@@ -25,12 +35,13 @@ export function isForcedUpdate(policy, current) {
   return !isValidVersion(current) || compareVersions(current, policy.min_version) < 0
 }
 
-/** بعد از رفرش: آیا به build هدف رسیدیم؟ */
+/** بعد از رفرش: آیا به build هدف رسیدیم (یا از آن جلوتریم)؟ */
 export function reachedTarget(target, current) {
   if (!target || (!target.version && !target.buildTime)) return true
-  // عدد نسخه باید رسیده باشد و اگر build مشخصی هدف بود، همان build باز شده باشد.
+  // عدد نسخه باید حداقل به هدف رسیده باشد.
   if (isValidVersion(target.version) && compareVersions(current.version, target.version) < 0) return false
-  if (target.buildTime && current.buildTime) return target.buildTime === current.buildTime
+  // همان build یا build جدیدتر (مثلاً Vite محلی بعد از publish عمومی) کافی است.
+  if (target.buildTime && current.buildTime) return current.buildTime >= target.buildTime
   return true
 }
 
