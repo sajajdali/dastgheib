@@ -299,7 +299,7 @@ const visibleItems = computed(() =>
 
 const selectedLabel = computed(() => `${fa(selectedDay.value)} ${monthName.value} ${fa(year.value)}`)
 const selectedCountLabel = computed(() => {
-  if (!dayList.value.length) return 'بدون پیگیری'
+  if (!dayList.value.length) return '-'
   const od = overdueCount(year.value, month.value, selectedDay.value)
   return `${fa(dayList.value.length)} پیگیری${od ? ' • ' + fa(od) + ' عقب‌افتاده' : ''}`
 })
