@@ -312,6 +312,17 @@ return [
             ],
         ],
         [
+            'key' => 'landing',
+            'label' => 'لندینگ‌ساز',
+            'feature' => 'service_landing',
+            'permission' => 'landing.view',
+            'items' => [
+                $toggle('landing.manage', 'ساخت، ویرایش و حذف صفحه'),
+                $toggle('landing.leads', 'پیگیری لندینگ (لیدهای فرم)'),
+                $toggle('landing.report', 'گزارش آمار صفحه'),
+            ],
+        ],
+        [
             'key' => 'leads',
             'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
             'feature' => null,

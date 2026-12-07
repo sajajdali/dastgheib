@@ -14,6 +14,7 @@
             <button type="button" class="followup-action general-followup-action" title="ثبت پیگیری بدون کمپین" aria-label="پیگیری کلی" @click.stop="openGeneralFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>پیگیری کلی</span><b v-if="generalFollowupCount">{{ generalFollowupCount }}</b></button>
             <button v-if="serviceFollowupsEnabled" type="button" class="followup-action period-followups-action" :class="{ active: showPeriodFollowups }" title="دورهٔ پیگیری خدمات" aria-label="دورهٔ پیگیری" @click.stop="togglePeriodFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>دورهٔ پیگیری</span><b v-if="periodFollowupCount">{{ periodFollowupCount }}</b></button>
             <button v-if="serviceFollowupsEnabled" type="button" class="followup-action appointment-followups-action" :class="{ active: showBookingFollowups }" title="پیگیری نوبت‌ها" aria-label="پیگیری نوبت‌ها" @click.stop="toggleBookingFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14l2 2 5-5"/></svg><span>پیگیری نوبت‌ها</span><b v-if="bookingFollowupCount">{{ bookingFollowupCount }}</b></button>
+            <button v-if="landingLeadsEnabled" type="button" class="followup-action landing-leads-action" :class="{ active: showLandingLeads }" title="پیگیری لندینگ" aria-label="پیگیری لندینگ" @click.stop="toggleLandingLeads"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h4"/></svg><span>پیگیری لندینگ</span><b v-if="landingLeadCount">{{ landingLeadCount }}</b></button>
           </div>
         </div>
       </header>
@@ -69,6 +70,10 @@
           @open-appointment="$emit('open-appointment', $event)"
           @attention-count="onPeriodFollowupAttentionCount"
         />
+      </div>
+
+      <div v-if="showLandingLeads" class="service-followups-panel landing-leads-panel" @click.stop>
+        <LandingLeads embedded :can-delete="can('landing.manage')" @count="landingLeadCount = $event" />
       </div>
 
       <div v-if="showBookingFollowups" class="service-followups-panel booking-followups-panel">
@@ -1885,6 +1890,7 @@ import Swal from "sweetalert2";
 import DatePicker from 'vue3-persian-datetime-picker'
 import JalaliDateInput from './JalaliDateInput.vue'
 import ServiceFollowups from './ServiceFollowups.vue'
+import LandingLeads from './landing/LandingLeads.vue'
 import { avatarInitial, avatarUrl, findResourceByName } from '@/utils/avatar';
 import { sectionLeafLabel, dateInInclusiveRange } from '@/utils/sectionLeafLabel';
 import { columnAccess, FOLLOWUP_COLUMNS } from '@/utils/access';
@@ -2047,6 +2053,7 @@ export default {
   DatePicker,
   JalaliDateInput,
   ServiceFollowups,
+  LandingLeads,
 },
 
   data() {
@@ -2084,6 +2091,8 @@ export default {
       showWaitingSlotList: false,
       showPeriodFollowups: false,
       showBookingFollowups: false,
+      showLandingLeads: false,
+      landingLeadCount: 0,
       periodFollowupCount: 0,
       bookingFollowupCount: 0,
       collapsedCampaignIds: {},
@@ -2276,6 +2285,11 @@ export default {
   },
 
   computed: {
+    // «پیگیری لندینگ» فقط وقتی ماژول لندینگ فعال و کاربر مجوز لیدها را دارد.
+    landingLeadsEnabled() {
+      const moduleOn = !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_landing');
+      return moduleOn && this.can('landing.leads');
+    },
     serviceFollowupsEnabled() {
       return !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_followups');
     },
@@ -2627,6 +2641,7 @@ export default {
   },
 
   mounted() {
+    this.loadLandingLeadCount();
     this.loadFollowupPhoneVisibilitySetting();
     this.loadAutoAssignSettings();
     this.loadStaff();
@@ -4343,6 +4358,28 @@ export default {
         this.showWaitingSlotList = false;
         this.showArchived = false;
         this.loadServiceFollowupCounts();
+      }
+    },
+
+    toggleLandingLeads() {
+      if (!this.landingLeadsEnabled) return;
+      this.showLandingLeads = !this.showLandingLeads;
+      if (this.showLandingLeads) {
+        this.showPeriodFollowups = false;
+        this.showBookingFollowups = false;
+        this.showMissedFollowups = false;
+        this.showWaitingSlotList = false;
+        this.showArchived = false;
+      }
+    },
+
+    async loadLandingLeadCount() {
+      if (!this.landingLeadsEnabled) return;
+      try {
+        const { data } = await axios.get('/api/landing-pages/leads', { params: { status: 'new' } });
+        this.landingLeadCount = Number(data.new_count || 0);
+      } catch {
+        this.landingLeadCount = 0;
       }
     },
 
@@ -7674,6 +7711,8 @@ export default {
 .missed-followup-row { display:grid; grid-template-columns:1fr 140px 1fr 120px auto; gap:10px; align-items:center; padding:10px; border-bottom:1px solid #fee2e2; }
 .missed-followup-row button { border:0; border-radius:8px; padding:7px 10px; background:#dc2626; color:#fff; font-family:inherit; cursor:pointer; }
 .service-followups-panel { margin:14px 0 20px; padding:12px; border:1px solid #99f6e4; border-radius:16px; background:#f0fdfa; overflow:hidden; }
+.service-followups-panel.landing-leads-panel { border-color:#bfdbfe; background:#f8fbff; overflow:visible; }
+html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { background:#15171c; border-color:#2c3038; }
 .waiting-slot-panel { margin:14px 0 20px; padding:16px; border:1px solid #fde047; border-radius:16px; background:#fefce8; }
 .waiting-slot-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; margin-bottom:12px; }
 .waiting-slot-panel h3 { margin:0 0 4px; color:#854d0e; }

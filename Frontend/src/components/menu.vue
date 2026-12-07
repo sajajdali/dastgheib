@@ -162,6 +162,7 @@ export default {
         { label: 'حضور غیاب', value: 'HRtimes', feature: 'attendance' },
         { label: 'حقوق و تسویه', value: 'Payroll', feature: null },
         { label: 'وظایف', value: 'StaffTasks', feature: 'staff_tasks' },
+        { label: 'لندینگ', value: 'Landing', feature: 'service_landing' },
         { label: 'پیامک اتوماتیک', value: 'AutomaticSms', feature: null }
       ]
     }

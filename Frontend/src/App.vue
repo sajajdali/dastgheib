@@ -330,6 +330,14 @@
         :can-manage-employee-portal="canManageEmployeePortal"
       />
 
+      <!-- لندینگ‌ساز -->
+      <LandingBuilder
+        v-if="currentPage === 'Landing' && can('landing.view')"
+        :permissions="user.permissions || []"
+        :dark="isDark"
+        @open-store="buyServiceModule"
+      />
+
       <!-- وظایف پرسنل (قالب استاتیک) -->
       <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
@@ -506,6 +514,7 @@ import StorageFullScreen from "./components/StorageFullScreen.vue";
 import ServiceTickets from "./components/ServiceTickets.vue";
 import SatisfactionPublicPage from "./components/SatisfactionPublicPage.vue";
 import PatientFilePublicPage from "./components/PatientFilePublicPage.vue";
+import LandingBuilder from "./components/landing/LandingBuilder.vue";
 import SubscriptionRenewal from "./components/SubscriptionRenewal.vue";
 import ClinicSetupWizard from "./components/ClinicSetupWizard.vue";
 
@@ -593,6 +602,7 @@ export default {
     ServiceTickets,
     SatisfactionPublicPage,
     PatientFilePublicPage,
+    LandingBuilder,
     SubscriptionRenewal,
     ClinicSetupWizard,
 
@@ -1717,7 +1727,7 @@ export default {
         });
         return;
       }
-      const pages = { appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
+      const pages = { landing: 'Landing', appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
       if (page === 'reports' || page === 'report_builder') this.reportInitialView = page === 'report_builder' ? 'builder' : 'reports';
       if (page === 'report_builder' && report) this.pendingAssistantReport = { ...report, requestedAt: Date.now() };
       if (page === 'service_followups') this.pendingOpenServiceFollowupsRequest = { requestedAt: Date.now() };
@@ -1763,6 +1773,7 @@ export default {
         HRtimes: 'attendance',
         Payroll: null,
         StaffTasks: 'staff_tasks',
+        Landing: 'service_landing',
         Store: null,
         Setting: 'settings',
         Satisfaction: 'satisfaction',

@@ -61,6 +61,10 @@ Route::middleware([
             $frontend = public_path('app.html');
             return is_file($frontend) ? response()->file($frontend, ['Cache-Control'=>'no-store, no-cache, must-revalidate, max-age=0']) : view('welcome');
         })->where('token', '[A-Za-z0-9]+');
+        Route::get('/l/{slug}', function () {
+            $frontend = public_path('app.html');
+            return is_file($frontend) ? response()->file($frontend, ['Cache-Control'=>'no-store, no-cache, must-revalidate, max-age=0']) : view('welcome');
+        })->where('slug', '[A-Za-z0-9]{3,16}');
         Route::get('/p/{token}', function () {
             $frontend = public_path('app.html');
             return is_file($frontend) ? response()->file($frontend, ['Cache-Control'=>'no-store, no-cache, must-revalidate, max-age=0']) : view('welcome');

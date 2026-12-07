@@ -53,6 +53,7 @@ export const PAGE_PERMISSIONS = {
   HRtimes: "attendance.view",
   Payroll: "payroll.view",
   StaffTasks: "staff_tasks.view",
+  Landing: "landing.view",
   AutomaticSms: "automatic_sms.view",
   Store: "store.view",
   Setting: "settings.view",

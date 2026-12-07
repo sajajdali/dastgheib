@@ -1,0 +1,11 @@
+html.lp-editor-open #app > .menu,
+html.lp-editor-open .status-indicators,
+html.lp-editor-open .utility-menu-toggle,
+html.lp-editor-open .utility-menu-panel,
+html.lp-editor-open .utility-menu-backdrop,
+html.lp-editor-open .subscription-status-alert,
+html.lp-editor-open .epn,
+html.lp-editor-open .ai-preview-launcher,
+html.lp-editor-open .gc-launcher,
+html.lp-editor-open .vue-devtools__anchor { display: none !important; }
+html.lp-editor-open, html.lp-editor-open body { overflow: hidden; }

@@ -60,6 +60,8 @@ use App\Http\Controllers\Api\SatisfactionDocumentationController;
 use App\Http\Controllers\Api\AiAssistantController;
 use App\Http\Controllers\Api\AiUsageController;
 use App\Http\Controllers\Api\GroupChatController;
+use App\Http\Controllers\Api\LandingPageController;
+use App\Http\Controllers\Api\PublicLandingController;
 
 
 
@@ -76,6 +78,11 @@ Route::get('/public/patient-file/{token}', [PatientFileLandingController::class,
 Route::post('/public/patient-file/{token}', [PatientFileLandingController::class, 'submit'])->where('token', '[A-Za-z0-9]{1,8}')->middleware('throttle:10,1');
 Route::get('/public/satisfaction/integration/swagger', [SatisfactionDocumentationController::class, 'index'])->middleware('throttle:60,1');
 Route::get('/public/satisfaction/integration/openapi.json', [SatisfactionDocumentationController::class, 'spec'])->middleware('throttle:60,1');
+// لندینگ عمومی (لینک کوتاه /l/{slug})
+Route::get('/public/landing/{slug}', [PublicLandingController::class, 'show'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:120,1');
+Route::post('/public/landing/{slug}/track', [PublicLandingController::class, 'track'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:120,1,landing-track');
+Route::post('/public/landing/{slug}/lead', [PublicLandingController::class, 'lead'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:6,1,landing-lead');
+Route::post('/public/landing/{slug}/spin', [PublicLandingController::class, 'spin'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:6,1,landing-spin');
 Route::get('/connectivity', fn () => response()->json(['online' => true]))->middleware('throttle:120,1,connectivity');
 Route::get('/app-version', [\App\Http\Controllers\Api\AppVersionController::class, 'show'])->middleware('throttle:120,1,app-version');
 Route::middleware(['auth', 'tenant.subscription', \App\Http\Middleware\EnforceTenantStorageQuota::class])->group(function () {
@@ -106,6 +113,23 @@ Route::middleware(['tenant.module:group_chat', 'permission:group_chat.view'])->p
     Route::patch('/messages/{message}', [GroupChatController::class, 'update'])->middleware('permission:group_chat.edit');
     Route::delete('/messages/{message}', [GroupChatController::class, 'destroy'])->middleware('permission:group_chat.delete|group_chat.moderate');
     Route::get('/messages/{message}/attachment', [GroupChatController::class, 'attachment']);
+});
+// لندینگ‌ساز
+Route::prefix('landing-pages')->group(function () {
+    Route::get('/', [LandingPageController::class, 'index'])->middleware('permission:landing.view');
+    Route::post('/', [LandingPageController::class, 'store'])->middleware('permission:landing.manage');
+    Route::post('/reorder', [LandingPageController::class, 'reorder'])->middleware('permission:landing.manage');
+    Route::get('/leads', [LandingPageController::class, 'leads'])->middleware('permission:landing.leads');
+    Route::patch('/leads/{landingLead}', [LandingPageController::class, 'updateLead'])->middleware('permission:landing.leads');
+    Route::delete('/leads/{landingLead}', [LandingPageController::class, 'destroyLead'])->middleware('permission:landing.manage');
+    Route::get('/spins', [LandingPageController::class, 'spins'])->middleware('permission:landing.view|landing.leads');
+    Route::patch('/spins/{landingWheelSpin}', [LandingPageController::class, 'redeemSpin'])->middleware('permission:landing.view|landing.leads');
+    Route::get('/{landingPage}', [LandingPageController::class, 'show'])->middleware('permission:landing.view');
+    Route::put('/{landingPage}', [LandingPageController::class, 'update'])->middleware('permission:landing.manage');
+    Route::delete('/{landingPage}', [LandingPageController::class, 'destroy'])->middleware('permission:landing.manage');
+    Route::post('/{landingPage}/duplicate', [LandingPageController::class, 'duplicate'])->middleware('permission:landing.manage');
+    Route::post('/{landingPage}/media', [LandingPageController::class, 'upload'])->middleware('permission:landing.manage');
+    Route::get('/{landingPage}/stats', [LandingPageController::class, 'stats'])->middleware('permission:landing.report');
 });
 Route::get('/storage/status', [StorageQuotaController::class, 'status']);
 Route::get('/storage', [StorageQuotaController::class, 'show'])->middleware('permission:settings.storage.view');

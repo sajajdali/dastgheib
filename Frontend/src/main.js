@@ -1,8 +1,5 @@
 import { createApp } from 'vue'
-import './utils/datePickerCleanup'
-import App from './App.vue'
 import axios from 'axios'
-import './scss/main.scss'
 import { isWriteMethod, isSilentRequest, isOffline, warnConnectionLost, offlineError } from './utils/connectionStatus'
 import { APP_VERSION, APP_VERSION_HEADER, trackWriteStart, trackWriteEnd, handleOutdatedResponse } from './utils/appVersion'
 
@@ -163,4 +160,23 @@ window.fetch = async (input, init = {}) => {
   return response
 }
 
-createApp(App).mount('#app-mount')
+// صفحهٔ عمومی لندینگ (/l/{slug}) فقط کد سبک خودش را بارگذاری می‌کند تا در اینترنت موبایل سریع باز شود؛
+// کل برنامهٔ کلینیک و استایل‌های آن برای بازدیدکنندهٔ پیامک دانلود نمی‌شود.
+const landingSlug = window.location.pathname.match(/^\/l\/([A-Za-z0-9]{3,16})\/?$/)?.[1]
+
+if (landingSlug) {
+  document.documentElement.classList.remove('dark-boot')
+  document.body.classList.remove('dark')
+  document.documentElement.lang = 'fa'
+  document.documentElement.dir = 'rtl'
+  Promise.all([
+    import('./components/landing/LandingPublicPage.vue'),
+    import('./components/landing/public.css'),
+  ]).then(([{ default: LandingPublicPage }]) => {
+    createApp(LandingPublicPage, { slug: landingSlug }).mount('#app-mount')
+  })
+} else {
+  import('./clinicApp.js').then(({ default: App }) => {
+    createApp(App).mount('#app-mount')
+  })
+}

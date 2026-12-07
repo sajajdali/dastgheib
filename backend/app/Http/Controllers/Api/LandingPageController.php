@@ -1,0 +1,513 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\AppSetting;
+use App\Models\CentralModuleSubscription;
+use App\Models\LandingEvent;
+use App\Models\LandingLead;
+use App\Models\LandingMedia;
+use App\Models\LandingPage;
+use App\Models\LandingWheelSpin;
+use App\Services\ModuleSubscriptionService;
+use App\Support\ActivityLogger;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * مدیریت لندینگ‌ها در پنل کلینیک: لیست، ویرایشگر، آپلود رسانه، لیدها، برنده‌های گردونه و گزارش.
+ */
+class LandingPageController extends Controller
+{
+    /** هر واحد خرید ماژول «لندینگ خدمات» اجازهٔ ساخت این تعداد صفحه را می‌دهد. */
+    public const PAGES_PER_UNIT = 4;
+
+    /** سقف حجم (بایت) هر نوع رسانه و کل رسانه‌های یک صفحه تا صفحه برای موبایل سنگین نشود. */
+    public const MAX_BYTES = [
+        'image' => 6 * 1024 * 1024,
+        'video' => 60 * 1024 * 1024,
+        'audio' => 15 * 1024 * 1024,
+    ];
+    public const MAX_PAGE_BYTES = 120 * 1024 * 1024;
+
+    public function __construct(private ModuleSubscriptionService $modules)
+    {
+    }
+
+    public function index(): JsonResponse
+    {
+        $pages = LandingPage::query()
+            ->orderBy('sort_order')->orderByDesc('id')
+            ->get(['id', 'title', 'slug', 'is_active', 'is_suggested', 'settings', 'content', 'updated_at', 'created_at']);
+
+        $ids = $pages->pluck('id');
+        $views = LandingEvent::query()->whereIn('landing_page_id', $ids)->where('type', 'view')
+            ->select('landing_page_id', DB::raw('count(*) as c'))->groupBy('landing_page_id')->pluck('c', 'landing_page_id');
+        $leads = LandingLead::query()->whereIn('landing_page_id', $ids)
+            ->select('landing_page_id', DB::raw('count(*) as c'))->groupBy('landing_page_id')->pluck('c', 'landing_page_id');
+
+        return response()->json([
+            'pages' => $pages->map(fn (LandingPage $page) => [
+                'id' => $page->id,
+                'title' => $page->title,
+                'slug' => $page->slug,
+                'is_active' => $page->is_active,
+                'is_suggested' => $page->is_suggested,
+                'cover' => $this->coverOf($page),
+                'bg_color' => $page->settings['bgColor'] ?? null,
+                'views' => (int) ($views[$page->id] ?? 0),
+                'leads' => (int) ($leads[$page->id] ?? 0),
+                'updated_at' => $page->updated_at?->toIso8601String(),
+            ])->values(),
+            'quota' => $this->quota(),
+        ]);
+    }
+
+    public function show(LandingPage $landingPage): JsonResponse
+    {
+        return response()->json([
+            'page' => $this->present($landingPage),
+            'quota' => $this->quota(),
+            'context' => $this->context(),
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:120'],
+            'content' => ['nullable', 'array'],
+            'settings' => ['nullable', 'array'],
+        ]);
+
+        $quota = $this->quota();
+        if ($quota['limit'] !== null && $quota['used'] >= $quota['limit']) {
+            return response()->json([
+                'message' => "سقف ساخت صفحه ({$quota['limit']} صفحه) پر شده است. برای صفحات بیشتر ماژول را ارتقا دهید.",
+                'code' => 'landing_limit',
+                'quota' => $quota,
+            ], 422);
+        }
+
+        $page = LandingPage::create([
+            'title' => $data['title'],
+            'slug' => LandingPage::generateSlug(),
+            'content' => $this->sanitizeContent($data['content'] ?? ['containers' => []]),
+            'settings' => $this->sanitizeSettings($data['settings'] ?? []),
+            'is_active' => true,
+            'created_by' => $request->user()?->id,
+            'sort_order' => (int) LandingPage::max('sort_order') + 1,
+        ]);
+        ActivityLogger::manual('created', 'لندینگ', $page, [], ['title' => $page->title]);
+
+        return response()->json(['page' => $this->present($page), 'quota' => $this->quota()], 201);
+    }
+
+    public function update(Request $request, LandingPage $landingPage): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => ['sometimes', 'required', 'string', 'max:120'],
+            'content' => ['sometimes', 'array'],
+            'settings' => ['sometimes', 'array'],
+            'is_active' => ['sometimes', 'boolean'],
+            'is_suggested' => ['sometimes', 'boolean'],
+            'updated_at' => ['nullable', 'string'],
+        ]);
+
+        // دو نفر هم‌زمان: اگر نسخهٔ سرور جدیدتر است، ذخیره رد می‌شود تا کار دیگری پاک نشود.
+        if (! empty($data['updated_at']) && array_key_exists('content', $data)
+            && $landingPage->updated_at && $landingPage->updated_at->toIso8601String() !== $data['updated_at']) {
+            return response()->json([
+                'message' => 'این صفحه در این فاصله توسط کاربر دیگری ذخیره شده است. صفحه را دوباره باز کنید.',
+                'code' => 'landing_conflict',
+            ], 409);
+        }
+
+        if (array_key_exists('content', $data)) {
+            $data['content'] = $this->sanitizeContent($data['content']);
+        }
+        if (array_key_exists('settings', $data)) {
+            $data['settings'] = $this->sanitizeSettings($data['settings']);
+        }
+        unset($data['updated_at']);
+
+        $wasActive = $landingPage->is_active;
+        $landingPage->fill($data)->save();
+        if (array_key_exists('is_active', $data) && $wasActive !== $landingPage->is_active) {
+            ActivityLogger::manual('updated', 'لندینگ', $landingPage, ['is_active' => $wasActive], ['is_active' => $landingPage->is_active]);
+        }
+        $this->cleanupOrphanMedia($landingPage);
+
+        return response()->json(['page' => $this->present($landingPage->fresh())]);
+    }
+
+    public function duplicate(Request $request, LandingPage $landingPage): JsonResponse
+    {
+        $quota = $this->quota();
+        if ($quota['limit'] !== null && $quota['used'] >= $quota['limit']) {
+            return response()->json(['message' => 'سقف ساخت صفحه پر شده است.', 'code' => 'landing_limit', 'quota' => $quota], 422);
+        }
+
+        $copy = LandingPage::create([
+            'title' => mb_substr($landingPage->title.' (کپی)', 0, 120),
+            'slug' => LandingPage::generateSlug(),
+            'content' => $landingPage->content,
+            'settings' => $landingPage->settings,
+            'is_active' => false,
+            'created_by' => $request->user()?->id,
+            'sort_order' => (int) LandingPage::max('sort_order') + 1,
+        ]);
+
+        // رسانه‌ها مشترک‌اند؛ مالکیت جدید ثبت می‌شود تا حذف صفحهٔ اصلی فایل‌های کپی را پاک نکند.
+        foreach (LandingMedia::where('landing_page_id', $landingPage->id)->get() as $media) {
+            if (str_contains(json_encode($copy->content, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $media->path)) {
+                LandingMedia::create([...$media->only(['kind', 'path', 'mime', 'size']), 'landing_page_id' => $copy->id]);
+            }
+        }
+
+        return response()->json(['page' => $this->present($copy), 'quota' => $this->quota()], 201);
+    }
+
+    public function destroy(LandingPage $landingPage): JsonResponse
+    {
+        $paths = LandingMedia::where('landing_page_id', $landingPage->id)->pluck('path');
+        $leadPhotos = LandingLead::where('landing_page_id', $landingPage->id)->whereNotNull('photo_path')->pluck('photo_path');
+        ActivityLogger::manual('deleted', 'لندینگ', $landingPage, ['title' => $landingPage->title]);
+        $landingPage->delete();
+
+        foreach ($paths as $path) {
+            if (! LandingMedia::where('path', $path)->exists()) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+        foreach ($leadPhotos as $path) {
+            Storage::disk('public')->delete($path);
+        }
+
+        return response()->json(['ok' => true, 'quota' => $this->quota()]);
+    }
+
+    public function reorder(Request $request): JsonResponse
+    {
+        $ids = $request->validate(['ids' => ['required', 'array'], 'ids.*' => ['integer']])['ids'];
+        foreach (array_values($ids) as $index => $id) {
+            LandingPage::whereKey($id)->update(['sort_order' => $index + 1]);
+        }
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function upload(Request $request, LandingPage $landingPage): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file'],
+            'kind' => ['required', 'in:image,video,audio'],
+        ]);
+        $kind = $request->input('kind');
+        $file = $request->file('file');
+        $mime = (string) $file->getMimeType();
+
+        $allowed = [
+            'image' => ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'],
+            'video' => ['video/mp4', 'video/webm', 'video/quicktime'],
+            'audio' => ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/ogg', 'audio/wav', 'audio/x-wav', 'audio/webm', 'video/webm'],
+        ];
+        if (! in_array($mime, $allowed[$kind], true)) {
+            throw ValidationException::withMessages(['file' => 'فرمت فایل برای این المان مجاز نیست.']);
+        }
+
+        $size = (int) $file->getSize();
+        if ($size > self::MAX_BYTES[$kind]) {
+            $mb = (int) round(self::MAX_BYTES[$kind] / 1024 / 1024);
+            throw ValidationException::withMessages(['file' => "حجم فایل بیشتر از {$mb} مگابایت است. لطفاً فایل سبک‌تری انتخاب کنید."]);
+        }
+
+        $pageBytes = (int) LandingMedia::where('landing_page_id', $landingPage->id)->sum('size');
+        if ($pageBytes + $size > self::MAX_PAGE_BYTES) {
+            throw ValidationException::withMessages(['file' => 'مجموع حجم رسانه‌های این صفحه از ۱۲۰ مگابایت بیشتر می‌شود. چند فایل را حذف یا سبک‌تر کنید تا صفحه سنگین نشود.']);
+        }
+
+        $path = $file->store("landing/{$landingPage->id}", 'public');
+        $media = LandingMedia::create([
+            'landing_page_id' => $landingPage->id,
+            'kind' => $kind,
+            'path' => $path,
+            'mime' => $mime,
+            'size' => $size,
+        ]);
+
+        return response()->json([
+            'url' => $media->url,
+            'path' => $path,
+            'size' => $size,
+            'page_bytes' => $pageBytes + $size,
+            'page_limit_bytes' => self::MAX_PAGE_BYTES,
+        ], 201);
+    }
+
+    public function stats(Request $request, LandingPage $landingPage): JsonResponse
+    {
+        $days = max(1, min(365, (int) $request->query('days', 30)));
+        $from = now()->subDays($days)->startOfDay();
+
+        $base = LandingEvent::query()->where('landing_page_id', $landingPage->id)->where('created_at', '>=', $from);
+        $counts = (clone $base)->select('type', DB::raw('count(*) as total'), DB::raw('count(distinct visitor) as uniq'))
+            ->groupBy('type')->get()->keyBy('type');
+
+        $daily = (clone $base)->where('type', 'view')
+            ->select(DB::raw('date(created_at) as d'), DB::raw('count(*) as c'))
+            ->groupBy('d')->orderBy('d')->pluck('c', 'd');
+
+        $metric = fn (string $type, string $field = 'total') => (int) ($counts[$type]->{$field} ?? 0);
+        $leadQuery = LandingLead::where('landing_page_id', $landingPage->id)->where('created_at', '>=', $from);
+        $leads = (clone $leadQuery)->count();
+        $people = (int) (clone $leadQuery)->distinct()->count('phone'); // هر شخص یک‌بار در نرخ تبدیل
+        $visitors = $metric('view', 'uniq');
+
+        return response()->json([
+            'days' => $days,
+            'metrics' => [
+                'views' => $metric('view'),
+                'visitors' => $visitors,
+                'leads' => $leads,
+                'conversion' => $visitors > 0 ? min(100, round($people * 100 / $visitors, 1)) : 0,
+                'video_plays' => $metric('video_play'),
+                'audio_plays' => $metric('audio_play'),
+                'button_clicks' => $metric('button_click'),
+                'call_clicks' => $metric('call_click'),
+                'social_clicks' => $metric('social_click'),
+                'location_clicks' => $metric('location_click'),
+                'wheel_spins' => $metric('wheel_spin'),
+            ],
+            'daily' => $daily,
+        ]);
+    }
+
+    public function leads(Request $request): JsonResponse
+    {
+        $query = LandingLead::query()
+            ->with('landingPage:id,title,slug,is_active')
+            ->whereHas('landingPage', fn ($q) => $q->where('is_active', true))
+            ->orderByDesc('id');
+
+        if ($request->filled('landing_page_id')) {
+            $query->where('landing_page_id', (int) $request->query('landing_page_id'));
+        }
+        if ($request->filled('status')) {
+            $query->where('status', $request->query('status'));
+        }
+        if ($request->filled('consultant')) {
+            $query->where('consultant', $request->query('consultant'));
+        }
+        if ($request->boolean('with_photo')) {
+            $query->whereNotNull('photo_path');
+        }
+        if ($request->filled('q')) {
+            $term = '%'.trim((string) $request->query('q')).'%';
+            $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('phone', 'like', $term));
+        }
+
+        $leads = $query->limit(500)->get();
+
+        return response()->json([
+            'leads' => $leads,
+            'new_count' => LandingLead::where('status', 'new')
+                ->whereHas('landingPage', fn ($q) => $q->where('is_active', true))->count(),
+            'pages' => LandingPage::orderBy('sort_order')->get(['id', 'title', 'is_active']),
+        ]);
+    }
+
+    public function updateLead(Request $request, LandingLead $landingLead): JsonResponse
+    {
+        $data = $request->validate([
+            'consultant' => ['nullable', 'string', 'max:120'],
+            'status' => ['sometimes', 'in:new,contacted,booked,not_interested'],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'follow_up_date' => ['nullable', 'date'],
+        ]);
+        $landingLead->fill($data)->save();
+
+        return response()->json(['lead' => $landingLead->load('landingPage:id,title,slug,is_active')]);
+    }
+
+    public function destroyLead(LandingLead $landingLead): JsonResponse
+    {
+        if ($landingLead->photo_path) {
+            Storage::disk('public')->delete($landingLead->photo_path);
+        }
+        $landingLead->delete();
+
+        return response()->json(['ok' => true]);
+    }
+
+    public function spins(Request $request): JsonResponse
+    {
+        $query = LandingWheelSpin::query()->with('landingPage:id,title')->orderByDesc('id');
+        if ($request->filled('landing_page_id')) {
+            $query->where('landing_page_id', (int) $request->query('landing_page_id'));
+        }
+        if ($request->filled('q')) {
+            $raw = trim((string) $request->query('q'));
+            $term = '%'.$raw.'%';
+            $query->where(fn ($q) => $q->where('code', strtoupper($raw))->orWhere('name', 'like', $term)->orWhere('phone', 'like', $term)->orWhere('code', 'like', strtoupper($term)));
+        }
+
+        return response()->json(['spins' => $query->limit(500)->get()]);
+    }
+
+    public function redeemSpin(Request $request, LandingWheelSpin $landingWheelSpin): JsonResponse
+    {
+        $redeemed = $request->boolean('redeemed', true);
+        $landingWheelSpin->update(['redeemed_at' => $redeemed ? now() : null]);
+
+        return response()->json(['spin' => $landingWheelSpin]);
+    }
+
+    // ----------------------------------------------------------------- helpers
+
+    private function present(LandingPage $page): array
+    {
+        return [
+            'id' => $page->id,
+            'title' => $page->title,
+            'slug' => $page->slug,
+            'content' => $page->content ?: ['containers' => []],
+            'settings' => $page->settings ?: (object) [],
+            'is_active' => $page->is_active,
+            'is_suggested' => $page->is_suggested,
+            'updated_at' => $page->updated_at?->toIso8601String(),
+            'media_bytes' => (int) LandingMedia::where('landing_page_id', $page->id)->sum('size'),
+            'media_limit_bytes' => self::MAX_PAGE_BYTES,
+        ];
+    }
+
+    /** اطلاعات لازم ویرایشگر: ماژول وقت‌دهی، شمارهٔ مرکز، موقعیت مرکز. */
+    private function context(): array
+    {
+        return [
+            'booking_enabled' => $this->moduleOn('booking'),
+            'clinic_name' => AppSetting::clinicName(),
+            'clinic_phone' => (string) AppSetting::getByKey('clinic_phone', ''),
+            'clinic_latitude' => (string) AppSetting::getByKey('clinic_latitude', ''),
+            'clinic_longitude' => (string) AppSetting::getByKey('clinic_longitude', ''),
+            'clinic_address' => (string) AppSetting::getByKey('clinic_address', ''),
+            'clinic_instagram_url' => (string) AppSetting::getByKey('clinic_instagram_url', ''),
+            'max_bytes' => self::MAX_BYTES,
+        ];
+    }
+
+    public function quota(): array
+    {
+        $used = LandingPage::count();
+        $override = (int) AppSetting::getByKey('landing_page_limit', 0);
+        if ($override > 0) {
+            return ['used' => $used, 'limit' => $override, 'units' => null, 'per_unit' => self::PAGES_PER_UNIT];
+        }
+        if ($this->isLocal()) {
+            return ['used' => $used, 'limit' => null, 'units' => null, 'per_unit' => self::PAGES_PER_UNIT];
+        }
+
+        $units = 0;
+        $tenantId = tenant() ? (string) tenant()->getTenantKey() : null;
+        if ($tenantId) {
+            // هر خرید یک‌بارهٔ ماژول یک واحد است؛ خرید بعدی ردیف قبلی را «منقضی» علامت می‌زند ولی واحدش باقی می‌ماند.
+            $units = CentralModuleSubscription::query()
+                ->where('tenant_id', $tenantId)
+                ->where('module_key', 'service_landing')
+                ->where(fn ($q) => $q
+                    ->where(fn ($oneTime) => $oneTime->where('billing_period', 'one_time')->whereNull('expires_at'))
+                    ->orWhere(fn ($active) => $active->where('status', CentralModuleSubscription::STATUS_ACTIVE)->where('expires_at', '>=', now())))
+                ->count();
+        }
+        if ($units === 0 && $this->moduleOn('service_landing')) {
+            $units = 1; // فعال‌سازی دستی توسط مدیر کل = یک واحد
+        }
+
+        return ['used' => $used, 'limit' => $units * self::PAGES_PER_UNIT, 'units' => $units, 'per_unit' => self::PAGES_PER_UNIT];
+    }
+
+    private function moduleOn(string $key): bool
+    {
+        return $this->isLocal() || $this->modules->tenantHasModule(tenant(), $key);
+    }
+
+    private function isLocal(): bool
+    {
+        return app()->environment('local');
+    }
+
+    private function coverOf(LandingPage $page): ?string
+    {
+        foreach (($page->content['containers'] ?? []) as $container) {
+            foreach (($container['columns'] ?? []) as $column) {
+                foreach ($column as $element) {
+                    if (($element['type'] ?? '') === 'cover' && ! empty($element['props']['slides'][0]['url'])) {
+                        return $element['props']['slides'][0]['url'];
+                    }
+                    if (($element['type'] ?? '') === 'image' && ! empty($element['props']['url'])) {
+                        return $element['props']['url'];
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * محتوای ویرایشگر JSON است و در فرانت فقط با متن (نه HTML) رندر می‌شود؛
+     * اینجا ساختار و اندازه کنترل و لینک‌های خطرناک (javascript:) حذف می‌شوند.
+     */
+    private function sanitizeContent(array $content): array
+    {
+        $json = json_encode($content, JSON_UNESCAPED_UNICODE);
+        if ($json === false || strlen($json) > 1_500_000) {
+            throw ValidationException::withMessages(['content' => 'حجم محتوای صفحه بیش از حد مجاز است.']);
+        }
+
+        $containers = array_values(array_filter($content['containers'] ?? [], 'is_array'));
+        if (count($containers) > 80) {
+            throw ValidationException::withMessages(['content' => 'حداکثر ۸۰ کانتینر در هر صفحه مجاز است.']);
+        }
+
+        array_walk_recursive($containers, function (&$value, $key) {
+            if (is_string($value) && in_array($key, ['href', 'link', 'url', 'src'], true)) {
+                $trimmed = strtolower(preg_replace('/\s+/', '', $value));
+                if (str_starts_with($trimmed, 'javascript:') || str_starts_with($trimmed, 'data:text') || str_starts_with($trimmed, 'vbscript:')) {
+                    $value = '';
+                }
+            }
+        });
+
+        return ['containers' => $containers];
+    }
+
+    private function sanitizeSettings(array $settings): array
+    {
+        $allowed = ['bgColor', 'accent', 'floatingCall', 'callPhone', 'font', 'thankYou', 'autosave', 'description', 'motion', 'textColor'];
+
+        return array_intersect_key($settings, array_flip($allowed));
+    }
+
+    /** فایل‌هایی که دیگر در محتوای صفحه استفاده نمی‌شوند پاک می‌شوند تا فضای کلینیک پر نشود. */
+    private function cleanupOrphanMedia(LandingPage $page): void
+    {
+        $json = json_encode($page->content, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $stale = LandingMedia::where('landing_page_id', $page->id)
+            ->where('created_at', '<', now()->subHours(6))
+            ->get()
+            ->filter(fn (LandingMedia $media) => ! str_contains($json, $media->path));
+
+        foreach ($stale as $media) {
+            $path = $media->path;
+            $media->delete();
+            if (! LandingMedia::where('path', $path)->exists()) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+    }
+}
