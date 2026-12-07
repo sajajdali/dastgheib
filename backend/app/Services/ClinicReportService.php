@@ -82,7 +82,8 @@ class ClinicReportService
         $forecast = $this->forecast($filters, $appointments);
         if ($progress) $progress(55, 'محاسبه تخمین درآمد آینده');
 
-        $salesTimeline = $this->salesTimeline($paidCompleted);
+        $netProfitRaw = $revenue - $expenseTotal - $advertisingTotal - $resourceCosts['doctor_total'] - $resourceCosts['staff_total'] - $materialsTotal;
+        $salesTimeline = $this->salesTimeline($filters, $appointments, $paidCompleted, $materialPrices, $resourceCosts['appointment_costs'], $otherExpenseQuery, $netProfitRaw);
         $campaigns = $this->campaigns($filters, $campaignExpenses);
         $channels = $this->channels($completed, $campaignExpenses);
         if ($progress) $progress(68, 'تحلیل فروش، کمپین‌ها و کانال‌ها');
@@ -101,7 +102,7 @@ class ClinicReportService
         if ($progress) $progress(95, 'نهایی‌سازی شاخص‌های گزارش');
 
         return [
-            'schema_version' => 5,
+            'schema_version' => 6,
             'filters' => $filters,
             'kpis' => [
                 'recognized_revenue' => round($revenue),
@@ -115,7 +116,7 @@ class ClinicReportService
                 'discount_total' => round($discountTotal),
                 'visitors_count' => $visitorCount,
                 // تبلیغات از بودجهٔ کمپین، جدا از «سایر هزینه‌ها»؛ خرید مواد در expenseTotal نیست.
-                'net_profit' => round($revenue - $expenseTotal - $advertisingTotal - $resourceCosts['doctor_total'] - $resourceCosts['staff_total'] - $materialsTotal),
+                'net_profit' => round($netProfitRaw),
                 'forecast_revenue' => round($forecast['value']),
             ],
             'sales_timeline' => $salesTimeline,
@@ -234,7 +235,7 @@ class ClinicReportService
         $doctorByName = $doctors->keyBy(fn (Doctor $doctor) => $this->reportNameKey($doctor->name));
         $stats = $doctors->mapWithKeys(fn (Doctor $doctor) => [(string) $doctor->id => [
             'doctor_id'=>$doctor->id, 'name'=>$doctor->name, 'avatar_url'=>$doctor->avatar_url,
-            'revenue'=>0.0, 'consulted'=>[], 'converted'=>[],
+            'revenue'=>0.0, 'consulted'=>[], 'converted'=>[], 'completed'=>0,
         ]])->all();
         $inventoryPrices = $this->materialPrices();
 
@@ -260,12 +261,18 @@ class ClinicReportService
                     if ($doctor) $stats[(string) $doctor->id]['revenue'] += $amount;
                 }
             }
+
+            if ($this->isCompleted($appointment)) {
+                foreach ($this->appointmentDoctorNames($appointment) as $doctorName) {
+                    $doctor = $doctorByName->get($this->reportNameKey($doctorName));
+                    if ($doctor) $stats[(string) $doctor->id]['completed']++;
+                }
+            }
         }
 
-        $today = (new JalaliMonthWindow)->endingToday(1)['to'];
         $consultedDoctorIds = collect($stats)->filter(fn (array $row) => $row['consulted'] !== [])->keys();
         if ($consultedDoctorIds->isNotEmpty()) {
-            foreach ($this->appointments([...$filters, 'from'=>$filters['from'], 'to'=>$today])->lazyById(500) as $appointment) {
+            foreach ($this->appointments([...$filters, 'from'=>$filters['from'], 'to'=>$filters['to']])->lazyById(500) as $appointment) {
                 if (! $this->isCompleted($appointment)) continue;
                 $patientKey = $this->reportPatientKey($appointment);
                 if ($patientKey === '') continue;
@@ -286,7 +293,7 @@ class ClinicReportService
         return ['doctors' => collect($stats)->map(function (array $row, string $id) use ($payments): array {
             $payment = $payments->get($id, []);
             $consultations = count($row['consulted']);
-            $converted = count($row['converted']);
+            $converted_from_consultation = count($row['converted']);
             return [
                 'doctor_id'=>(int) $row['doctor_id'], 'name'=>$row['name'], 'avatar_url'=>$row['avatar_url'],
                 'revenue'=>round($row['revenue']),
@@ -295,8 +302,10 @@ class ClinicReportService
                 'attendance'=>(int) ($payment['attendance'] ?? 0),
                 'adjustment'=>(int) ($payment['adjustment'] ?? 0),
                 'payment_total'=>(int) ($payment['total'] ?? 0),
-                'consultations'=>$consultations, 'converted'=>$converted,
-                'conversion_rate'=>$consultations > 0 ? round(($converted / $consultations) * 100, 1) : null,
+                'consultations'=>$consultations,
+                'converted'=>(int) $row['completed'],
+                'converted_from_consultation'=>$converted_from_consultation,
+                'conversion_rate'=>$consultations > 0 ? round(($converted_from_consultation / $consultations) * 100, 1) : null,
             ];
         })->sortByDesc('conversion_rate')->values()->all()];
     }
@@ -1293,7 +1302,13 @@ class ClinicReportService
                 'target_reached'=>$resource['type']==='staff' ? $salesBonus > 0 : null,
             ];
         })->values();
-        return ['resources'=>$rows,'doctor_total'=>$rows->where('type','doctor')->sum('total'),'staff_total'=>$rows->where('type','staff')->sum('total')];
+        // هزینهٔ منابعی که به یک نوبت مشخص وصل است (پورسانت‌ها) برای تایم‌لاین روزانهٔ سود.
+        $countedTypes = ['salary', ...ResourceEarningLine::COMMISSION_TYPES, ResourceEarningLine::REFERRAL_TYPE, 'sales_bonus', 'attendance_overtime', 'attendance_shortage', 'attendance_absence'];
+        $appointmentCosts = $lines->flatten(1)
+            ->filter(fn ($line) => $line->appointment_id && in_array($line->earning_type, $countedTypes, true))
+            ->groupBy('appointment_id')
+            ->map(fn ($items) => (float) $items->sum('amount'));
+        return ['resources'=>$rows,'doctor_total'=>$rows->where('type','doctor')->sum('total'),'staff_total'=>$rows->where('type','staff')->sum('total'),'appointment_costs'=>$appointmentCosts];
     }
 
     private function campaigns(array $filters, Collection $expenses): Collection
@@ -2134,7 +2149,69 @@ class ClinicReportService
             ->sum(fn ($service) => $this->serviceMaterialCost($service, $materialPrices));
     }
 
-    private function salesTimeline($completed): Collection { $out=[]; foreach($completed as $row){$date=$this->dateOf($row);$out[$date]??=['date'=>$date,'revenue'=>0,'count'=>0];$out[$date]['revenue']+=$this->incomeValue($row);$out[$date]['count']++;} ksort($out); return collect(array_values($out))->map(fn($row)=>[...$row,'revenue'=>round($row['revenue'])]); }
+    /**
+     * تایم‌لاین روزانهٔ درآمد و سود خالص برای همهٔ روزهای بازه (روز بدون فروش = صفر).
+     * درآمد و مواد و پورسانت نوبت‌ها به روز همان نوبت، «سایر هزینه‌ها» به روز ثبت فاکتور می‌رسد؛
+     * باقی هزینه‌های بدون تاریخ روزانه (حقوق ثابت، حضور، تعدیل، تبلیغات) مساوی بین روزهای بازه پخش می‌شود
+     * تا جمع سود روزها دقیقاً برابر کارت «سود خالص» باشد.
+     */
+    private function salesTimeline(array $filters, $appointments, $completed, array $materialPrices, Collection $appointmentCosts, Builder $otherExpenseQuery, float $netProfit): Collection
+    {
+        $days = $this->daysBetween($filters['from'], $filters['to']);
+        $out = [];
+        foreach ($days as $date) $out[$date] = ['date' => $date, 'revenue' => 0.0, 'profit' => 0.0, 'count' => 0];
+        $known = 0.0;
+        foreach ($completed as $row) {
+            $date = $this->dateOf($row);
+            $out[$date] ??= ['date' => $date, 'revenue' => 0.0, 'profit' => 0.0, 'count' => 0];
+            $income = $this->incomeValue($row);
+            $materials = $this->appointmentMaterialCost($row, $materialPrices);
+            $out[$date]['revenue'] += $income;
+            $out[$date]['profit'] += $income - $materials;
+            $out[$date]['count']++;
+            $known += $income - $materials;
+        }
+        if ($appointmentCosts->isNotEmpty()) {
+            foreach ($appointments as $row) {
+                $cost = (float) $appointmentCosts->get($row->id, 0);
+                if (! $cost) continue;
+                $date = $this->dateOf($row);
+                if (! isset($out[$date])) continue;
+                $out[$date]['profit'] -= $cost;
+                $known -= $cost;
+            }
+        }
+        $expenses = (clone $otherExpenseQuery)->selectRaw('occurred_on, SUM(amount) AS amount')->groupBy('occurred_on')->get();
+        foreach ($expenses as $expense) {
+            $date = $this->normalizeDate(substr((string) $expense->occurred_on, 0, 10));
+            if (! $date || ! isset($out[$date])) continue;
+            $out[$date]['profit'] -= (float) $expense->amount;
+            $known -= (float) $expense->amount;
+        }
+        ksort($out);
+        // باقی‌ماندهٔ هزینه‌ها (بدون تاریخ روزانه) مساوی بین روزها؛ جمع نهایی = سود خالص کارت بالا.
+        $count = max(1, count($out));
+        $share = ($netProfit - $known) / $count;
+        $rows = collect(array_values($out))->map(fn ($row) => [...$row, 'revenue' => round($row['revenue']), 'profit' => round($row['profit'] + $share)]);
+        if ($rows->isNotEmpty()) {
+            $drift = round($netProfit) - $rows->sum('profit');
+            if ($drift) $rows->transform(fn ($row, $index) => $index === $rows->count() - 1 ? [...$row, 'profit' => $row['profit'] + $drift] : $row);
+        }
+        return $rows->values();
+    }
+
+    /** همهٔ روزهای شمسی بازه؛ برای بازه‌های خیلی بلند (بدون فیلتر تاریخ) خالی برمی‌گردد. */
+    private function daysBetween(string $from, string $to): array
+    {
+        $calendar = new JalaliMonthWindow;
+        $start = Carbon::parse($calendar->toGregorian($from));
+        $end = Carbon::parse($calendar->toGregorian($to));
+        if ($end->lt($start) || $start->diffInDays($end) > 731) return [];
+        $days = [];
+        for ($cursor = $start->copy(); $cursor->lte($end); $cursor->addDay()) $days[] = $calendar->date($cursor);
+        return $days;
+    }
+
     private function birthdays(array $filters): Collection { $month=(int)substr($filters['to'],5,2); return Patient::query()->whereNotNull('birth_date')->get()->filter(fn($p)=>preg_match('/(?:-|\/)(\d{1,2})(?:-|\/|$)/',(string)$p->birth_date,$m)&&(int)$m[1]===$month)->map(fn($p)=>['id'=>$p->id,'name'=>trim($p->first_name.' '.$p->last_name),'birth_date'=>$p->birth_date])->values(); }
     private function capacity(float $revenue): array { $limit=max(0,(float)AppSetting::getByKey('report_monthly_capacity',0)); return ['limit'=>round($limit),'revenue'=>round($revenue),'percent'=>$limit?round(min(100,$revenue/$limit*100),1):0]; }
     private function isCompleted($row):bool{return trim((string)$row->done)==='انجام شد';}
