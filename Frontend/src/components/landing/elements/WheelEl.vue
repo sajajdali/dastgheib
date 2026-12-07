@@ -19,11 +19,12 @@
 
     <div v-if="result" class="lp-wheel__result" :class="{ lose: !result.win }">
       <strong>{{ result.already ? 'شما قبلاً شرکت کرده‌اید' : (result.win ? 'تبریک! برنده شدید' : 'این بار پوچ شد') }}</strong>
-      <span v-if="result.prize">جایزه: <b>{{ result.prize }}</b></span>
-      <button v-if="result.code && result.win !== false" type="button" class="lp-wheel__code" @click.stop="copy(result.code)">
+      <span v-if="result.prize && result.win">جایزه: <b>{{ result.prize }}</b></span>
+      <span v-else-if="result.already">نتیجهٔ چرخش قبلی شما پوچ بود.</span>
+      <button v-if="result.code && result.win" type="button" class="lp-wheel__code" @click.stop="copy(result.code)">
         کد: <b dir="ltr">{{ result.code }}</b> <small>{{ copied ? 'کپی شد' : 'کپی' }}</small>
       </button>
-      <small v-if="result.code && result.win !== false">این کد را هنگام مراجعه به پذیرش اعلام کنید.</small>
+      <small v-if="result.code && result.win">این کد را هنگام مراجعه به پذیرش اعلام کنید.</small>
     </div>
     <template v-else>
       <div v-if="asking" class="lp-wheel__form">
@@ -80,7 +81,9 @@ export default {
         this.rotation = base + 360 * 6 + target
         setTimeout(() => {
           this.spinning = false
-          this.result = { ...res, win: res.already ? true : res.win }
+          // فقط وقتی کد نشان داده می‌شود که سرور صراحتاً برنده اعلام کرده باشد
+          const win = res.win === true && !!res.code
+          this.result = { ...res, win, code: win ? res.code : null }
         }, 5100)
       } catch (e) {
         this.spinning = false

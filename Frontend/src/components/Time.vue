@@ -163,11 +163,7 @@
                 <span>نام و نام خانوادگی</span>
                 <button type="button" class="filter-btn" title="فیلتر سطح مشتری" @click.stop="toggleCustomerLevelFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
               </div>
-              <div v-if="showCustomerLevelFilter" class="filter-dropdown" @click.stop>
-                <label v-for="level in customerLevelFilterOptions" :key="level.value">
-                  <input v-model="selectedCustomerLevels" type="checkbox" :value="level.value">{{ level.label }}
-                </label>
-              </div>
+              <TableColumnFilterMenu v-if="showCustomerLevelFilter" v-model="selectedCustomerLevels" :options="customerLevelFilterOptions" title="فیلتر بر اساس سطح مشتری" all-label="همه سطح‌ها" />
               <div
                 class="resize-handle"
                 @mousedown="startResize($event, 'lastname')"
@@ -181,7 +177,7 @@
               :class="{ 'filtered-header': selectedGenders.length > 0 }"
             >
               <div class="header-with-filter"><span>جنسیت</span><button class="filter-btn" @click.stop="toggleGenderFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
-              <div v-if="showGenderFilter" class="filter-dropdown" @click.stop><label v-for="gender in ['زن','مرد']" :key="gender"><input v-model="selectedGenders" type="checkbox" :value="gender">{{ gender }}</label></div>
+              <TableColumnFilterMenu v-if="showGenderFilter" v-model="selectedGenders" :options="genderFilterOptions" title="فیلتر بر اساس جنسیت" all-label="همه" />
               <div
                 class="resize-handle"
                 @mousedown="startResize($event, 'gender')"
@@ -248,73 +244,13 @@
                 @dblclick.stop="autoFitColumn($event, 'status')"
               ></div>
 
-              <div
+              <TableColumnFilterMenu
                 v-if="showStatusFilter"
-                class="filter-dropdown"
-                @click.stop
-              >
-                <label>
-                  <input
-                    type="checkbox"
-                    value="در انتظار وقت"
-                    v-model="selectedStatuses"
-                  />
-                  در انتظار وقت
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="وقت داده شد"
-                    v-model="selectedStatuses"
-                  />
-                  وقت داده شد
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="آمد"
-                    v-model="selectedStatuses"
-                  />
-                  آمد
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="کنسل شد"
-                    v-model="selectedStatuses"
-                  />
-                  کنسل شد
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="پاسخ نداد"
-                    v-model="selectedStatuses"
-                  />
-                  پاسخ نداد
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="پیگیری"
-                    v-model="selectedStatuses"
-                  />
-                  پیگیری
-                </label>
-                <label>
-                  <input
-                    type="checkbox"
-                    value="انتقال داده شده"
-                    v-model="selectedStatuses"
-                  />
-                  انتقال داده شده
-                </label>
-              </div>
+                v-model="selectedStatuses"
+                :options="statusFilterOptions"
+                title="فیلتر بر اساس وضعیت"
+                all-label="همه وضعیت‌ها"
+              />
             </th>
 
             <th v-if="colVisible('source')"
@@ -339,28 +275,19 @@
                 @dblclick.stop="autoFitColumn($event, 'source')"
               ></div>
 
-              <div
+              <TableColumnFilterMenu
                 v-if="showSourceFilter"
-                class="filter-dropdown"
-                @click.stop
+                v-model="selectedSources"
+                :options="sourceFilterOptions"
+                title="فیلتر بر اساس نحوه آشنایی"
+                all-label="همه روش‌ها"
               >
-                <label
-                  v-for="src in sourceOptions"
-                  :key="src.id"
-                >
-                  <input
-                    type="checkbox"
-                    :value="src.name"
-                    v-model="selectedSources"
-                  />
-
-                  <span class="source-option-content">
-                    <img v-if="src.icon_image_url" class="source-icon-image" :src="src.icon_image_url" alt="" />
-                    <span v-else class="source-icon">{{ src.icon || defaultSourceIconForName(src.name) }}</span>
-                    <span>{{ src.name }}</span>
-                  </span>
-                </label>
-              </div>
+                <template #option="{ option }">
+                  <img v-if="option.icon_image_url" class="source-icon-image" :src="option.icon_image_url" alt="" />
+                  <span v-else class="source-icon">{{ option.icon || defaultSourceIconForName(option.label) }}</span>
+                  <span>{{ option.label }}</span>
+                </template>
+              </TableColumnFilterMenu>
             </th>
 
             <th v-if="colVisible('description')"
@@ -398,56 +325,13 @@
                 @dblclick.stop="autoFitColumn($event, 'done')"
               ></div>
 
-              <div
+              <TableColumnFilterMenu
                 v-if="showDoneFilter"
-                class="filter-dropdown"
-                @click.stop
-              >
-                <label>
-                  <input
-                    type="checkbox"
-                    value="انجام شد"
-                    v-model="selectedDone"
-                  />
-                  انجام شد
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="انجام نشد"
-                    v-model="selectedDone"
-                  />
-                  انجام نشد
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="ترمیم"
-                    v-model="selectedDone"
-                  />
-                  ترمیم
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="انتقال"
-                    v-model="selectedDone"
-                  />
-                  انتقال
-                </label>
-
-                <label>
-                  <input
-                    type="checkbox"
-                    value="مشاوره"
-                    v-model="selectedDone"
-                  />
-                  مشاوره
-                </label>
-              </div>
+                v-model="selectedDone"
+                :options="doneFilterOptions"
+                title="فیلتر بر اساس انجام کار"
+                all-label="همه حالت‌ها"
+              />
             </th>
 
             <th v-if="colVisible('services')"
@@ -491,7 +375,7 @@
               :class="{ 'filtered-header': selectedAppointmentSms.length > 0 }"
             >
               <div class="header-with-filter"><span>پیامک وقت دهی</span><button class="filter-btn" @click.stop="toggleAppointmentSmsFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
-              <div v-if="showAppointmentSmsFilter" class="filter-dropdown" @click.stop><label v-for="item in smsFilterOptions" :key="item.value"><input v-model="selectedAppointmentSms" type="checkbox" :value="item.value">{{ item.label }}</label></div>
+              <TableColumnFilterMenu v-if="showAppointmentSmsFilter" v-model="selectedAppointmentSms" :options="smsFilterOptions" title="فیلتر پیامک وقت‌دهی" all-label="همه" />
 
               <div
                 class="resize-handle"
@@ -506,7 +390,7 @@
               :class="{ 'filtered-header': selectedInfoSms.length > 0 }"
             >
               <div class="header-with-filter"><span>پیامک اطلاعات</span><button class="filter-btn" @click.stop="toggleInfoSmsFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
-              <div v-if="showInfoSmsFilter" class="filter-dropdown" @click.stop><label v-for="item in smsFilterOptions" :key="item.value"><input v-model="selectedInfoSms" type="checkbox" :value="item.value">{{ item.label }}</label></div>
+              <TableColumnFilterMenu v-if="showInfoSmsFilter" v-model="selectedInfoSms" :options="smsFilterOptions" title="فیلتر پیامک اطلاعات" all-label="همه" />
 
               <div
                 class="resize-handle"
@@ -535,9 +419,7 @@
               :class="{ 'filtered-header': selectedBeforePhotoStates.length > 0 }"
             >
               <div class="header-with-filter"><span>عکس<br>قبل</span><button type="button" class="filter-btn" title="فیلتر وضعیت عکس قبل" @click.stop="togglePhotoFilter('before')"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
-              <div v-if="showBeforePhotoFilter" class="filter-dropdown photo-filter-dropdown" @click.stop>
-                <label v-for="option in photoStateOptions" :key="option.value"><input v-model="selectedBeforePhotoStates" type="checkbox" :value="option.value"><i :class="`photo-filter-dot ${option.value}`"></i>{{ option.label }}</label>
-              </div>
+              <TableColumnFilterMenu v-if="showBeforePhotoFilter" class="photo-filter-dropdown" v-model="selectedBeforePhotoStates" :options="photoStateOptions" title="فیلتر عکس قبل" all-label="همه" />
             </th>
 
             <th
@@ -546,9 +428,7 @@
               :class="{ 'filtered-header': selectedAfterPhotoStates.length > 0 }"
             >
               <div class="header-with-filter"><span>عکس<br>بعد</span><button type="button" class="filter-btn" title="فیلتر وضعیت عکس بعد" @click.stop="togglePhotoFilter('after')"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button></div>
-              <div v-if="showAfterPhotoFilter" class="filter-dropdown photo-filter-dropdown" @click.stop>
-                <label v-for="option in photoStateOptions" :key="option.value"><input v-model="selectedAfterPhotoStates" type="checkbox" :value="option.value"><i :class="`photo-filter-dot ${option.value}`"></i>{{ option.label }}</label>
-              </div>
+              <TableColumnFilterMenu v-if="showAfterPhotoFilter" class="photo-filter-dropdown" v-model="selectedAfterPhotoStates" :options="photoStateOptions" title="فیلتر عکس بعد" all-label="همه" />
             </th>
 
             <th class="sticky-header row-action-col">
@@ -586,6 +466,37 @@
             >
 
               <div class="day-row-content">
+
+                <div class="day-head-main">
+                  <span class="day-toggle-chevron" :class="{ 'is-collapsed': day.collapsed }" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+                  </span>
+                  <span class="day-cal-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8 14h2M14 14h2M8 17h2"/></svg>
+                  </span>
+                  <span class="day-label">
+                    <b class="day-label-text">{{ day.dateLabel }}</b>
+                    <small v-if="isToday(day)" class="today-badge">امروز</small>
+                    <small v-if="isBookingDayCapacityFull(day)" class="day-capacity-full">تکمیل ظرفیت</small>
+                    <small v-if="appointmentSearchResultCountForDay(day)" class="day-search-result-badge">
+                      {{ appointmentSearchResultCountForDay(day).toLocaleString('fa-IR') }} نتیجه
+                    </small>
+                  </span>
+                  <small v-if="dayBookedCount(day)" class="day-booked-count" :title="`${dayBookedCount(day).toLocaleString('fa-IR')} نوبت ثبت‌شده در این روز`">
+                    {{ dayBookedCount(day).toLocaleString('fa-IR') }} نوبت
+                  </small>
+                </div>
+
+                <div class="day-head-center">
+                  <div
+                    v-if="day.holidayTitle"
+                    class="holiday-event"
+                    :title="day.holidayTitle"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.6-5 2.6.9-5.6-4-3.9 5.6-.8z"/></svg>
+                    <span>{{ day.holidayTitle }}</span>
+                  </div>
+                </div>
 
                 <div class="day-btns-left">
 
@@ -626,22 +537,6 @@
                     </span>
                   </div>
 
-                </div>
-
-                <span class="day-label">
-                  {{ day.dateLabel }}
-                  <small v-if="isToday(day)" class="today-badge">امروز</small>
-                  <small v-if="isBookingDayCapacityFull(day)" class="day-capacity-full">تکمیل ظرفیت</small>
-                  <small v-if="appointmentSearchResultCountForDay(day)" class="day-search-result-badge">
-                    {{ appointmentSearchResultCountForDay(day).toLocaleString('fa-IR') }} نتیجه
-                  </small>
-                </span>
-
-                <div
-                  v-if="day.holidayTitle"
-                  class="holiday-event"
-                >
-                  {{ day.holidayTitle }}
                 </div>
 
               </div>
@@ -3187,6 +3082,7 @@ import PatientAvatar from './PatientAvatar.vue';
 import BufferedInput from './BufferedInput.vue';
 import LoadingImage from './LoadingImage.vue';
 import ElectronicPrescription from './ElectronicPrescription.vue';
+import TableColumnFilterMenu from './booking/TableColumnFilterMenu.vue';
 import { subscribeAppointmentChanges, subscribeAppointmentNoteChanges } from '../services/presence';
 import { isBookingDayCapacityFull as bookingDayCapacityFull } from '../utils/bookingDayCapacity';
 import { appointmentPhotosRequired as appointmentNeedsPhotos } from '../utils/appointmentPhotosRequired';
@@ -3237,6 +3133,7 @@ export default {
     PatientAvatar,
     LoadingImage,
     ElectronicPrescription,
+    TableColumnFilterMenu,
   },
 
   data() {
@@ -3535,20 +3432,41 @@ export default {
       selectedGenders: [],
       selectedCustomerLevels: [],
       customerLevelFilterOptions: [
-        { value: 'silver', label: 'نقره‌ای' },
-        { value: 'blue', label: 'آبی' },
-        { value: 'gold', label: 'طلایی' },
-        { value: 'problematic', label: 'دردسرساز' },
+        { value: 'silver', label: 'نقره‌ای', color: '#64748b' },
+        { value: 'blue', label: 'آبی', color: '#2563eb' },
+        { value: 'gold', label: 'طلایی', color: '#ca8a04' },
+        { value: 'problematic', label: 'دردسرساز', color: '#dc2626' },
+      ],
+      // ترتیب و رنگ گزینه‌های منوی فیلتر وضعیت؛ مقدارها همان وضعیت‌های ذخیره‌شده‌اند.
+      statusFilterOptions: [
+        { value: 'آمد', label: 'آمد', color: '#059669' },
+        { value: 'وقت داده شد', label: 'وقت داده شد', color: '#0284c7' },
+        { value: 'در انتظار وقت', label: 'در انتظار وقت', color: '#d97706' },
+        { value: 'انتقال داده شده', label: 'انتقال وقت', color: '#9333ea' },
+        { value: 'کنسل شد', label: 'کنسل شد', color: '#e11d48' },
+        { value: 'پاسخ نداد', label: 'پاسخ نداد', color: '#db2777' },
+        { value: 'پیگیری', label: 'پیگیری', color: '#4f46e5' },
+      ],
+      doneFilterOptions: [
+        { value: 'انجام شد', label: 'انجام شد', color: '#16a34a' },
+        { value: 'انجام نشد', label: 'انجام نشد', color: '#dc2626' },
+        { value: 'ترمیم', label: 'ترمیم', color: '#9333ea' },
+        { value: 'انتقال', label: 'انتقال', color: '#2563eb' },
+        { value: 'مشاوره', label: 'مشاوره', color: '#64748b' },
+      ],
+      genderFilterOptions: [
+        { value: 'زن', label: 'زن', color: '#db2777' },
+        { value: 'مرد', label: 'مرد', color: '#2563eb' },
       ],
       selectedAppointmentSms: [],
       selectedInfoSms: [],
       selectedBeforePhotoStates: [],
       selectedAfterPhotoStates: [],
       photoStateOptions: [
-        { value: 'red', label: 'قرمز' },
-        { value: 'green', label: 'سبز' }
+        { value: 'red', label: 'قرمز', color: '#dc2626' },
+        { value: 'green', label: 'سبز', color: '#16a34a' }
       ],
-      smsFilterOptions: [{ value: '', label: 'بدون وضعیت' }, { value: 'انتظار', label: 'انتظار' }, { value: 'ارسال شد', label: 'ارسال شد' }],
+      smsFilterOptions: [{ value: '', label: 'بدون وضعیت', color: '#64748b' }, { value: 'انتظار', label: 'انتظار', color: '#e11d48' }, { value: 'ارسال شد', label: 'ارسال شد', color: '#16a34a' }],
       selectedServiceDoctors: [],
       selectedServiceConsultants: [],
       selectedServiceSubsections: [],
@@ -3636,6 +3554,15 @@ export default {
   },
 
   computed: {
+    sourceFilterOptions() {
+      return (this.sourceOptions || []).map(src => ({
+        value: src.name,
+        label: src.name,
+        icon: src.icon,
+        icon_image_url: src.icon_image_url,
+        color: '#334155',
+      }));
+    },
     // با تعداد کم ردیف همه روزهای باز کامل رندر می‌شوند؛ فقط وقتی ردیف‌های
     // باز ماه زیاد است رندر به روزهای نزدیک صفحه محدود می‌شود.
     dayRowsWindowingActive() {
@@ -4186,12 +4113,14 @@ export default {
   },
 
   updated() {
+    this.syncTableViewportWidth();
     if (this.dayRowsWindowingActive || Object.keys(this.dayRowsRenderedKeys).length) {
       this.scheduleDayRowsWindowUpdate();
     }
   },
 
   beforeUnmount() {
+    this._tableViewportObserver?.disconnect();
     this.unlockServicePopupScroll();
     this.stopServicePopupFit();
     window.removeEventListener('scroll', this.scheduleDayRowsWindowUpdate);
@@ -5771,6 +5700,35 @@ export default {
 
     isEmptyAppointmentRow(row) {
       return !this.rowHasAppointment(row);
+    },
+
+    // تعداد نوبت‌های ثبت‌شدهٔ روز برای چیپ «n نوبت» در سربرگ روز.
+    dayBookedCount(day) {
+      let count = 0;
+      for (const row of day?.rows || []) {
+        if (this.rowHasAppointment(row)) count += 1;
+      }
+      return count;
+    },
+
+    // سربرگ روزها با عرض دید جدول می‌چسبد تا روز سمت راست و مناسبت وسطِ صفحه بماند،
+    // حتی وقتی جدول پهن است و افقی اسکرول می‌شود.
+    syncTableViewportWidth() {
+      const el = this.$refs.tableContainer;
+      if (!el) {
+        this._tableViewportObserver?.disconnect();
+        this._tableViewportObserved = null;
+        return;
+      }
+      if (this._tableViewportObserved === el) return;
+      this._tableViewportObserver?.disconnect();
+      const apply = () => el.style.setProperty('--table-viewport-w', `${el.clientWidth}px`);
+      apply();
+      if (typeof ResizeObserver !== 'undefined') {
+        this._tableViewportObserver = new ResizeObserver(apply);
+        this._tableViewportObserver.observe(el);
+      }
+      this._tableViewportObserved = el;
     },
 
     // فقط‌خواندنی: همان داده‌ها و محاسبات جدول نوبت‌دهی بارگذاری می‌شود و همان پنجرهٔ گزارش روز باز می‌شود.
@@ -21990,5 +21948,370 @@ html #app.dark .financial-transaction-delete {
   background: #3a2426 !important;
   border-color: #7f1d1d !important;
   color: #fca5a5 !important;
+}
+</style>
+
+<style>
+/* =====================================================================
+   بازطراحی ظاهر نوبت‌دهی جدولی (فقط UI — رفتار و امکانات دست نخورده)
+   - سربرگ روز: نوار سرمه‌ای گرد، روز سمت راست، مناسبت وسط، ابزارها چپ
+   - سربرگ ستون‌ها روشن و آرام، وضعیت‌ها به شکل کپسول رنگی
+   ===================================================================== */
+
+/* ---------- سربرگ روز ---------- */
+.time-page.table-view-active .main-schedule-table tr.day-separator-row > td {
+  padding: 7px 0 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none;
+}
+.time-page.table-view-active .main-schedule-table tr.day-separator-row > td[aria-expanded="true"] {
+  padding-bottom: 6px !important;
+}
+
+.time-page.table-view-active .day-separator-row .day-row-content {
+  --day-bar-bg: linear-gradient(135deg, #1c2744 0%, #26355f 55%, #2d3f6f 100%);
+  --day-bar-glow: rgba(28, 39, 68, .22);
+  position: sticky;
+  left: 10px;
+  right: 10px;
+  width: calc(var(--table-viewport-w, 100%) - 20px);
+  height: 48px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  align-items: center;
+  gap: 14px;
+  margin: 0 10px;
+  padding: 0 12px 0 10px;
+  border-radius: 14px;
+  background: var(--day-bar-bg);
+  color: #fff !important;
+  font-weight: 800;
+  box-shadow: 0 6px 18px var(--day-bar-glow), inset 0 1px 0 rgba(255, 255, 255, .08);
+  transition: filter .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+.time-page.table-view-active .day-separator-row > td:hover .day-row-content {
+  filter: brightness(1.08);
+  box-shadow: 0 9px 24px var(--day-bar-glow), inset 0 1px 0 rgba(255, 255, 255, .1);
+}
+.time-page.table-view-active .day-separator-row > td:focus-visible .day-row-content {
+  outline: 3px solid rgba(96, 165, 250, .8);
+  outline-offset: 2px;
+}
+.time-page.table-view-active .day-separator-row.holiday-day .day-row-content {
+  --day-bar-bg: linear-gradient(135deg, #7a1534 0%, #9b1c45 60%, #b42354 100%);
+  --day-bar-glow: rgba(155, 28, 69, .25);
+}
+.time-page.table-view-active .day-separator-row.today-day .day-row-content {
+  --day-bar-bg: linear-gradient(135deg, #1d4ed8 0%, #2563eb 50%, #0ea5e9 100%);
+  --day-bar-glow: rgba(37, 99, 235, .32);
+}
+.time-page.table-view-active .day-separator-row.day-has-search-results .day-row-content {
+  box-shadow: 0 0 0 3px #fbbf24, 0 6px 18px var(--day-bar-glow);
+}
+
+/* سمت راست: فلش، آیکون تقویم، تاریخ و نشان‌ها */
+.day-head-main {
+  justify-self: start;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.day-toggle-chevron {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, .75);
+  transition: transform .2s ease;
+}
+.day-toggle-chevron.is-collapsed { transform: rotate(90deg); }
+.day-toggle-chevron svg,
+.day-cal-icon svg,
+.holiday-event svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.day-toggle-chevron svg { width: 18px; height: 18px; }
+.day-cal-icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .13);
+  color: #fff;
+}
+.day-cal-icon svg { width: 17px; height: 17px; stroke-width: 1.8; }
+
+.time-page.table-view-active .day-separator-row .day-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.day-label-text {
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: -.1px;
+}
+.time-page.table-view-active .day-separator-row .today-badge,
+.time-page.table-view-active .day-separator-row .day-capacity-full,
+.time-page.table-view-active .day-separator-row .day-search-result-badge,
+.day-booked-count {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  margin: 0;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+  text-shadow: none;
+}
+.time-page.table-view-active .day-separator-row .today-badge {
+  background: #fff;
+  color: #1d4ed8;
+}
+.time-page.table-view-active .day-separator-row .day-capacity-full {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.time-page.table-view-active .day-separator-row .day-search-result-badge {
+  background: #fef3c7;
+  color: #92400e;
+}
+.day-booked-count {
+  background: rgba(255, 255, 255, .14);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14);
+}
+
+/* وسط: مناسبت‌ها */
+.day-head-center {
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
+  display: flex;
+  justify-content: center;
+}
+.time-page.table-view-active .day-separator-row .holiday-event {
+  min-width: 0;
+  max-width: 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  margin: 0;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .12);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+.time-page.table-view-active .day-separator-row .holiday-event span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.time-page.table-view-active .day-separator-row .holiday-event svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  fill: #fcd34d;
+  stroke: #fcd34d;
+  stroke-width: 1.4;
+}
+
+/* سمت چپ: افزودن نوبت، گزارش روز، درآمد/سود */
+.time-page.table-view-active .day-separator-row .day-btns-left {
+  position: static;
+  justify-self: end;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 6px;
+}
+.time-page.table-view-active .day-separator-row .mini-btn {
+  width: 32px !important;
+  height: 32px !important;
+  flex: 0 0 32px;
+  display: inline-grid !important;
+  place-items: center;
+  padding: 0;
+  border: 0 !important;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .12) !important;
+  color: #fff !important;
+  font-size: 21px;
+  font-weight: 500;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
+  opacity: 1;
+  transition: background-color .15s ease, transform .15s ease;
+}
+.time-page.table-view-active .day-separator-row .mini-btn:hover {
+  background: rgba(255, 255, 255, .24) !important;
+  transform: translateY(-1px);
+  opacity: 1;
+}
+.time-page.table-view-active .day-separator-row .day-chart-trigger svg {
+  width: 16px;
+  height: 16px;
+}
+.time-page.table-view-active .day-separator-row .day-summary-left {
+  height: 32px;
+  gap: 4px;
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .08);
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.time-page.table-view-active .day-separator-row .day-summary-left span {
+  padding: 0 8px;
+  border-radius: 7px;
+  line-height: 24px;
+  background: rgba(255, 255, 255, .08);
+}
+
+/* ---------- سربرگ ستون‌ها ---------- */
+.time-page.table-view-active .main-schedule-table thead th.sticky-header {
+  height: 48px;
+  border-left: 1px solid #edf1f7;
+  border-bottom: 0;
+  background: #f7f9fc;
+  box-shadow: inset 0 -1px 0 #e2e8f0, 0 6px 14px -8px rgba(15, 23, 42, .12);
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 900;
+}
+.time-page.table-view-active .main-schedule-table thead th .filter-btn {
+  border-radius: 7px;
+  color: #94a3b8;
+  transition: background-color .15s ease, color .15s ease;
+}
+.time-page.table-view-active .main-schedule-table thead th .filter-btn:hover {
+  background: #e8eef7;
+  color: #1e3a8a;
+}
+
+/* وضعیت به شکل کپسول رنگی (مثل طرح مشتری)؛ ردیف‌های خاص (جست‌وجو/بدهکار) رنگ خانه را نگه می‌دارند. */
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="st-"] {
+  background-color: #fff !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="st-"] {
+  background-color: #f9f9f9 !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td[class*="st-"] {
+  background-color: #f0f7ff !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select {
+  --pill-bg: #f1f5f9;
+  --pill-fg: #334155;
+  --pill-dot: #64748b;
+  display: block;
+  width: calc(100% - 8px) !important;
+  max-width: 150px;
+  height: 28px !important;
+  min-height: 28px;
+  margin: 0 auto;
+  padding: 0 19px 0 5px !important;
+  border: 1px solid color-mix(in srgb, var(--pill-dot) 22%, transparent) !important;
+  border-radius: 999px !important;
+  background-color: var(--pill-bg) !important;
+  background-image: radial-gradient(circle, var(--pill-dot) 0 3.5px, transparent 4px) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 7px center !important;
+  background-size: 10px 10px !important;
+  color: var(--pill-fg) !important;
+  -webkit-text-fill-color: var(--pill-fg);
+  font-size: 11.5px;
+  font-weight: 900;
+  text-align: center;
+  text-align-last: center;
+  text-overflow: clip;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-arrived > select { --pill-bg: #dcfce7; --pill-fg: #15803d; --pill-dot: #16a34a; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-given > select { --pill-bg: #e0f2fe; --pill-fg: #0369a1; --pill-dot: #0284c7; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-waiting-slot > select { --pill-bg: #fef3c7; --pill-fg: #b45309; --pill-dot: #f59e0b; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-transferred > select { --pill-bg: #f3e8ff; --pill-fg: #7e22ce; --pill-dot: #9333ea; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-cancel > select { --pill-bg: #ffe4e6; --pill-fg: #be123c; --pill-dot: #e11d48; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-noans > select { --pill-bg: #fce7f3; --pill-fg: #be185d; --pill-dot: #db2777; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-follow > select { --pill-bg: #e0e7ff; --pill-fg: #4338ca; --pill-dot: #4f46e5; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select option {
+  background: #fff;
+  color: #0f172a;
+  -webkit-text-fill-color: #0f172a;
+}
+
+/* ---------- Dark mode ---------- */
+html body.dark .time-page.table-view-active .day-separator-row .day-row-content,
+html #app.dark .time-page.table-view-active .day-separator-row .day-row-content {
+  --day-bar-bg: linear-gradient(135deg, #1b2236 0%, #222c46 100%);
+  --day-bar-glow: rgba(0, 0, 0, .35);
+  box-shadow: 0 6px 18px var(--day-bar-glow), inset 0 0 0 1px rgba(148, 163, 184, .14);
+}
+html body.dark .time-page.table-view-active .day-separator-row.holiday-day .day-row-content,
+html #app.dark .time-page.table-view-active .day-separator-row.holiday-day .day-row-content {
+  --day-bar-bg: linear-gradient(135deg, #4c0f24 0%, #6b1632 100%);
+}
+html body.dark .time-page.table-view-active .day-separator-row.today-day .day-row-content,
+html #app.dark .time-page.table-view-active .day-separator-row.today-day .day-row-content {
+  --day-bar-bg: linear-gradient(135deg, #1e3a8a 0%, #1d4ed8 100%);
+}
+html body.dark .time-page.table-view-active .main-schedule-table thead th.sticky-header,
+html #app.dark .time-page.table-view-active .main-schedule-table thead th.sticky-header {
+  border-left-color: #263041;
+  background: #161b26;
+  box-shadow: inset 0 -1px 0 #2b3546, 0 6px 14px -8px rgba(0, 0, 0, .5);
+  color: #94a3b8;
+}
+html body.dark .time-page.table-view-active .main-schedule-table thead th .filter-btn:hover,
+html #app.dark .time-page.table-view-active .main-schedule-table thead th .filter-btn:hover {
+  background: #263041;
+  color: #bfdbfe;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="st-"],
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="st-"] {
+  background-color: transparent !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td[class*="st-"],
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td[class*="st-"] {
+  background-color: #1e3a5f !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select {
+  --pill-fg-dark: color-mix(in srgb, var(--pill-dot) 55%, #fff);
+  background-color: color-mix(in srgb, var(--pill-dot) 20%, #111827) !important;
+  color: var(--pill-fg-dark) !important;
+  -webkit-text-fill-color: var(--pill-fg-dark);
+  border-color: color-mix(in srgb, var(--pill-dot) 40%, transparent) !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select option,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select option {
+  background: #1e293b;
+  color: #e2e8f0;
+  -webkit-text-fill-color: #e2e8f0;
 }
 </style>

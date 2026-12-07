@@ -206,7 +206,7 @@
           <div class="li-segs">
             <div v-for="(seg, i) in p.segments" :key="i" class="li-seg">
               <label class="li-seg__color" :style="{ background: seg.color }"><input type="color" :value="seg.color" @input="seg.color = $event.target.value"></label>
-              <input v-model="seg.label" class="li-input" type="text" placeholder="متن بخش">
+              <input v-model="seg.label" class="li-input" type="text" placeholder="متن بخش" @change="isEmptySegment({ label: seg.label }) && (seg.empty = true)">
               <input v-model.number="seg.weight" class="li-input li-seg__w" type="number" min="0" inputmode="numeric" title="شانس">
               <button type="button" class="li-seg__empty" :class="{ on: seg.empty }" title="پوچ" @click="seg.empty = !seg.empty">پوچ</button>
               <button type="button" class="li-icon-btn danger" :disabled="p.segments.length <= 2" aria-label="حذف" @click="p.segments.splice(i, 1)"><LIcon name="trash" :size="14" /></button>
@@ -313,7 +313,7 @@ import RangeField from './controls/RangeField.vue'
 import SegField from './controls/SegField.vue'
 import ToggleField from './controls/ToggleField.vue'
 import UploadField from './controls/UploadField.vue'
-import { DISCOUNT_TEMPLATES, FONTS, SOCIALS, elementDef, landingUrl, videoEmbed } from './schema'
+import { DISCOUNT_TEMPLATES, FONTS, SOCIALS, elementDef, isEmptySegment, landingUrl, videoEmbed } from './schema'
 
 export default {
   name: 'LandingInspector',
@@ -349,6 +349,7 @@ export default {
   mounted() { this.initPickMap() },
   beforeUnmount() { this.pickMap?.remove() },
   methods: {
+    isEmptySegment,
     objKey(item) {
       if (!this._keys) this._keys = new WeakMap()
       if (!this._keys.has(item)) this._keys.set(item, `k${(this._seq = (this._seq || 0) + 1)}`)

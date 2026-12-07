@@ -138,6 +138,14 @@ export const ELEMENT_GROUPS = [
   { key: 'convert', label: 'جذب مشتری' },
 ]
 
+/** بخش «پوچ» کد نمی‌دهد: یا تیک «پوچ» خورده یا متنش «پوچ» / «بدون جایزه» است (هم‌سان با سرور). */
+export function isEmptySegment(seg) {
+  if (!seg) return true
+  if (seg.empty) return true
+  const t = String(seg.label || '').replace(/[\s\u200c\u200e\u200f!.،…:-]+/g, '').replace(/ي/g, 'ی').replace(/ك/g, 'ک')
+  return t.includes('پوچ') || t.includes('بدونجایزه')
+}
+
 export const elementDef = (type) => ELEMENTS.find((e) => e.type === type)
 
 export function createElement(type) {

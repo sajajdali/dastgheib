@@ -152,18 +152,22 @@ class PublicLandingController extends Controller
             ->where('element_id', $data['element_id'])->where('phone', $phone)->first();
         if ($existing) {
             $index = $this->segmentIndex($segments, $existing->prize);
+            $matched = $segments[$index] ?? [];
+            $won = $existing->is_win
+                && ! (trim((string) ($matched['label'] ?? '')) === $existing->prize && LandingWheelSpin::isEmptySegment($matched));
             return response()->json([
                 'already' => true,
                 'index' => $index,
                 'prize' => $existing->prize,
-                'code' => $existing->code,
+                'win' => $won,
+                'code' => $won ? $existing->code : null,
                 'message' => 'این شماره قبلاً در گردونه شرکت کرده است.',
             ]);
         }
 
         $index = $this->pickWeighted($segments);
         $prize = trim((string) $segments[$index]['label']);
-        $isWin = ! (bool) ($segments[$index]['empty'] ?? false);
+        $isWin = ! LandingWheelSpin::isEmptySegment($segments[$index]);
 
         $spin = DB::transaction(function () use ($page, $data, $phone, $prize, $isWin) {
             $code = $isWin ? $this->uniqueCode() : 'X'.$this->uniqueCode();
@@ -283,7 +287,8 @@ class PublicLandingController extends Controller
 
     private function uniqueCode(): string
     {
-        $alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+        // بدون X تا کد برنده هیچ‌وقت با پیشوند کد پوچ اشتباه نشود
+        $alphabet = 'ABCDEFGHJKMNPQRSTUVWYZ23456789';
         do {
             $code = '';
             for ($i = 0; $i < 6; $i++) {

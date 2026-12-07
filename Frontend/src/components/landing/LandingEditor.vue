@@ -210,7 +210,7 @@ import LandingElement from './LandingElement.vue'
 import LandingInspector from './LandingInspector.vue'
 import LandingRenderer from './LandingRenderer.vue'
 import { hideAppChrome, showAppChrome } from './chrome'
-import { ELEMENTS, ELEMENT_GROUPS, clone, createContainer, createElement, defaultSettings, elementDef, landingUrl, reidContainer, uid } from './schema'
+import { ELEMENTS, ELEMENT_GROUPS, clone, createContainer, createElement, defaultSettings, elementDef, isEmptySegment, landingUrl, reidContainer, uid } from './schema'
 
 const CLIP_KEY = 'lp_clip_container'
 const AUTOSAVE_MS = 4000
@@ -316,7 +316,8 @@ export default {
           const wheel = this.allElements.find((e) => e.id === payload.element_id)
           const segs = (wheel?.props.segments || []).filter((s) => String(s.label || '').trim())
           const index = Math.floor(Math.random() * Math.max(1, segs.length))
-          return { index, prize: segs[index]?.label, win: !segs[index]?.empty, code: segs[index]?.empty ? null : 'DEMO24' }
+          const win = !isEmptySegment(segs[index])
+          return { index, prize: segs[index]?.label, win, code: win ? 'DEMO24' : null }
         },
       }
     },

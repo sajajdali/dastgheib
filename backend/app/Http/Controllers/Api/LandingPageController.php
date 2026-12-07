@@ -362,6 +362,7 @@ class LandingPageController extends Controller
     public function redeemSpin(Request $request, LandingWheelSpin $landingWheelSpin): JsonResponse
     {
         $redeemed = $request->boolean('redeemed', true);
+        abort_if($redeemed && ! $landingWheelSpin->is_win, 422, 'این کد مربوط به یک چرخش پوچ است و تخفیفی ندارد.');
         $landingWheelSpin->update(['redeemed_at' => $redeemed ? now() : null]);
 
         return response()->json(['spin' => $landingWheelSpin]);

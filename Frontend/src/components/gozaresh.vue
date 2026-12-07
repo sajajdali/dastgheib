@@ -1,7 +1,7 @@
 <template>
   <section class="reports-page" dir="rtl">
     <div v-if="!canDashboard && !canBuilder" class="reports-empty" role="status">داشبورد و گزارش‌ساز برای نقش شما فعال نیست.</div>
-    <NativeStaticReports v-else-if="effectiveView === 'reports'" :can-open-builder="canBuilder" @open-builder="activeView = 'builder'" @open-bills="$emit('open-bills')" />
+    <NativeStaticReports v-else-if="effectiveView === 'reports'" :can-open-builder="canBuilder" :permissions="permissions" @open-builder="activeView = 'builder'" @open-bills="$emit('open-bills')" />
     <template v-else>
       <div class="builder-page-tabs">
         <button v-if="canDashboard" type="button" @click="activeView = 'reports'">داشبورد</button>

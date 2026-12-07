@@ -71,7 +71,7 @@ export default {
   mounted() { hideAppChrome(); this.load() },
   beforeUnmount() { showAppChrome() },
   methods: {
-    isLose(s) { return String(s.code || '').startsWith('X') },
+    isLose(s) { return typeof s.is_win === 'boolean' ? !s.is_win : /^X.{6}$/.test(String(s.code || '')) },
     date(v) { return v ? new Date(v).toLocaleDateString('fa-IR') : '' },
     weekday(v) { return v ? new Date(v).toLocaleDateString('fa-IR', { weekday: 'long' }) : '' },
     debouncedLoad() { clearTimeout(this.timer); this.timer = setTimeout(this.load, 300) },
