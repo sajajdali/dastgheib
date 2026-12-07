@@ -8,8 +8,6 @@
         <small :class="statusClass">{{ statusText }}</small>
       </button>
       <div class="le-top__tools">
-        <button type="button" class="le-ibtn hide-sm" :disabled="!canUndo" title="برگشت (Ctrl+Z)" aria-label="برگشت" @click="undo"><LIcon name="back" :size="18" style="transform: scaleX(-1)" /></button>
-        <button type="button" class="le-ibtn hide-sm" :disabled="!canRedo" title="جلو (Ctrl+Shift+Z)" aria-label="جلو" @click="redo"><LIcon name="back" :size="18" /></button>
         <div class="le-device hide-sm" role="group" aria-label="اندازهٔ نمایش">
           <button type="button" :class="{ on: device === 'mobile' }" title="نمای موبایل" @click="device = 'mobile'"><LIcon name="mobile" :size="17" /></button>
           <button type="button" :class="{ on: device === 'desktop' }" title="نمای دسکتاپ" @click="device = 'desktop'"><LIcon name="desktop" :size="17" /></button>
