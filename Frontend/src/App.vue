@@ -13,7 +13,13 @@
     در حال بررسی ورود...
   </div>
 
-  <Login v-else-if="!user" @authenticated="handleAuthenticated" />
+  <Login
+    v-else-if="!user"
+    :default-brand="guestDefaultBrand"
+    :brand-logo="guestBrandLogo"
+    :clinic-logo="guestClinicLogo"
+    @authenticated="handleAuthenticated"
+  />
 
   <SubscriptionRenewal
     v-else-if="subscriptionExpired"
@@ -31,6 +37,7 @@
     :is-dark="isDark"
     :enabled-features="tenantEnabledFeatures"
     :reopened="clinicSetupManualOpen && !needsClinicSetup"
+    :default-brand="user?.tenant?.default_brand || guestDefaultBrand"
     @theme="setClinicSetupTheme"
     @completed="handleClinicSetupCompleted"
     @close="handleClinicSetupClosed"
@@ -529,6 +536,7 @@ import AiUsageReport from "./components/AiUsageReport.vue";
 import IncomingCallStack from "./components/incoming-call/IncomingCallStack.vue";
 import PatientProfilePhotoUploader from "./components/PatientProfilePhotoUploader.vue";
 import { startPresence, stopPresence } from "./services/presence";
+import { DEFAULT_BRAND, normalizeBrand, resolveBrandLogo } from "./utils/branding";
 
 const DEFAULT_DOCUMENT_TITLE = "نرم افزار مدیریت فرمان سلاک طب";
 
@@ -633,6 +641,9 @@ export default {
       authLoading: true,
 
       user: null,
+      guestDefaultBrand: DEFAULT_BRAND,
+      guestBrandLogo: "",
+      guestClinicLogo: "",
 
       pendingPatientProfileRequest: null
       ,pendingLinkedPatientFile: null
@@ -1156,6 +1167,7 @@ export default {
         this.syncDocumentBranding({
           clinic_name: detail.clinic_name,
           clinic_logo: detail.clinic_logo,
+          default_brand: detail.default_brand,
         });
         return;
       }
@@ -1167,6 +1179,9 @@ export default {
           clinic_logo: detail.clinic_logo != null
             ? (String(detail.clinic_logo).trim() || null)
             : this.user.tenant.clinic_logo,
+          default_brand: detail.default_brand != null
+            ? normalizeBrand(detail.default_brand)
+            : this.user.tenant.default_brand,
         },
       };
       this.syncDocumentBranding();
@@ -1183,14 +1198,18 @@ export default {
 
       const tenant = this.user?.tenant || {};
       const clinicName = String(override?.clinic_name ?? tenant.clinic_name ?? "").trim();
-      const clinicLogo = String(override?.clinic_logo ?? tenant.clinic_logo ?? "").trim();
+      const clinicLogo = String(override?.clinic_logo ?? tenant.clinic_logo ?? this.guestClinicLogo ?? "").trim();
+      const defaultBrand = normalizeBrand(
+        override?.default_brand ?? tenant.default_brand ?? this.guestDefaultBrand,
+      );
+      const effectiveLogo = resolveBrandLogo({ clinicLogo, defaultBrand });
 
       document.title = clinicName || DEFAULT_DOCUMENT_TITLE;
-      this.syncFavicon(clinicLogo || null);
+      this.syncFavicon(effectiveLogo || null);
     },
 
     syncFavicon(logoUrl) {
-      // No Salak / shared default: empty tab icon unless the clinic uploaded a logo.
+      // لوگوی آپلودشده یا برند پیش‌فرض انتخاب‌شده (سلاک / نئون)؛ بدون لوگو تب خالی می‌ماند.
       clearFaviconLinks();
       if (!logoUrl) return;
 
@@ -1202,6 +1221,23 @@ export default {
         rel: "apple-touch-icon",
         href: logoUrl,
       });
+    },
+
+    async loadGuestBranding() {
+      if (this.isCentralApp || this.surveyToken || this.patientFileToken) return;
+      try {
+        const { data } = await axios.get("/api/public/branding");
+        this.guestDefaultBrand = normalizeBrand(data?.default_brand);
+        this.guestBrandLogo = String(data?.brand_logo || "").trim();
+        this.guestClinicLogo = String(data?.clinic_logo || "").trim();
+        if (!this.user) this.syncDocumentBranding({
+          clinic_name: data?.clinic_name,
+          clinic_logo: this.guestClinicLogo,
+          default_brand: this.guestDefaultBrand,
+        });
+      } catch (error) {
+        // برند مهمان اختیاری است؛ بدون آن سلاک پیش‌فرض می‌ماند.
+      }
     },
 
     async checkAuth() {
@@ -1233,6 +1269,7 @@ export default {
           console.error("خطا در بررسی ورود", error);
         }
         this.user = null;
+        await this.loadGuestBranding();
         this.syncDocumentBranding();
       } finally {
         this.authLoading = false;

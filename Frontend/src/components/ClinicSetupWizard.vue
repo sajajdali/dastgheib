@@ -12,8 +12,8 @@
       <div class="welcome-gate__hero">
         <img
           class="welcome-gate__logo"
-          src="/assets/salak-teb-emblem.png"
-          alt="سلاک طب پیشرو"
+          :src="brandEmblemSrc"
+          :alt="brandAlt"
           width="1038"
           height="1035"
           draggable="false"
@@ -61,7 +61,7 @@
           </button>
           <div class="clinic-setup__brand" aria-hidden="true">
             <img
-              src="/assets/salak-teb-emblem.png"
+              :src="brandEmblemSrc"
               alt=""
               width="1038"
               height="1035"
@@ -473,6 +473,7 @@
 <script>
 import axios from 'axios'
 import Swal from 'sweetalert2'
+import { brandEmblemUrl, brandMeta, normalizeBrand } from '../utils/branding'
 
 const CHANNEL_ICON_GLYPHS = {
   instagram: '📷',
@@ -545,6 +546,7 @@ export default {
     isDark: { type: Boolean, default: false },
     enabledFeatures: { type: Array, default: () => [] },
     reopened: { type: Boolean, default: false },
+    defaultBrand: { type: String, default: 'salak' },
   },
   emits: ['completed', 'theme', 'close'],
   data() {
@@ -600,6 +602,15 @@ export default {
     }
   },
   computed: {
+    brandKey() {
+      return normalizeBrand(this.defaultBrand)
+    },
+    brandEmblemSrc() {
+      return brandEmblemUrl(this.brandKey)
+    },
+    brandAlt() {
+      return brandMeta(this.brandKey).alt
+    },
     walletEnabled() {
       return (this.enabledFeatures || []).includes('wallet')
     },

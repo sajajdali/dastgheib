@@ -53,6 +53,23 @@
           </div>
 
           <div class="ctm-form-block">
+            <div class="ctm-form-block-title">لوگوی پیش‌فرض برند</div>
+            <p class="central-section-subtitle">تا وقتی سایت لوگوی اختصاصی آپلود نکرده، این برند در ورود، favicon و ویزارد دیده می‌شود.</p>
+            <div class="ctm-brand-grid">
+              <label
+                v-for="option in brandOptions"
+                :key="option.id"
+                class="ctm-brand-option"
+                :class="{ active: form.defaultBrand === option.id }"
+              >
+                <input v-model="form.defaultBrand" type="radio" :value="option.id" />
+                <img :src="option.preview" :alt="option.label" />
+                <span>{{ option.label }}</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="ctm-form-block">
             <div class="ctm-form-block-title">حساب مالک سایت</div>
             <div class="ctm-form-grid">
               <label class="central-form-label">
@@ -247,6 +264,10 @@
             <span class="central-small">دستیار هوش مصنوعی</span>
             <strong>{{ modal.tenant.ai_assistant_enabled ? 'فعال' : 'غیرفعال' }}</strong>
           </div>
+          <div>
+            <span class="central-small">لوگوی پیش‌فرض برند</span>
+            <strong>{{ brandLabel(modal.tenant.default_brand) }}</strong>
+          </div>
           <div v-if="modal.tenant.subscription?.pending_renewal" class="central-pending-renewal">
             <strong>درخواست تمدید:</strong>
             {{ modal.tenant.subscription.pending_renewal.plan_name }} ·
@@ -365,6 +386,23 @@
           </select>
         </label>
 
+        <div class="ctm-form-block" style="padding:0; border:0; background:transparent; box-shadow:none;">
+          <div class="ctm-form-block-title">لوگوی پیش‌فرض برند</div>
+          <p class="central-section-subtitle">تغییر به نئون، برند پیش‌فرض همین سایت را عوض می‌کند؛ لوگوی آپلودشدهٔ کلینیک همچنان اولویت دارد.</p>
+          <div class="ctm-brand-grid">
+            <label
+              v-for="option in brandOptions"
+              :key="`edit-${option.id}`"
+              class="ctm-brand-option"
+              :class="{ active: tenantEditor.defaultBrand === option.id }"
+            >
+              <input v-model="tenantEditor.defaultBrand" type="radio" :value="option.id" />
+              <img :src="option.preview" :alt="option.label" />
+              <span>{{ option.label }}</span>
+            </label>
+          </div>
+        </div>
+
         <div class="central-panel-head compact-head">
           <div class="central-section-title">امکانات فعال</div>
           <label class="central-check">
@@ -398,6 +436,12 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import { CENTRAL_MODULES, EXPIRY_FILTERS } from "../data/modules";
+import { brandEmblemUrl, brandMeta, DEFAULT_BRAND, normalizeBrand } from "../../utils/branding";
+
+const brandOptions = [
+  { id: "salak", label: "لوگوی سلاک طب", preview: brandEmblemUrl("salak"), alt: brandMeta("salak").alt },
+  { id: "neon", label: "لوگوی نئون", preview: brandEmblemUrl("neon"), alt: brandMeta("neon").alt },
+];
 
 const props = defineProps({
   mode: { type: String, required: true },
@@ -434,6 +478,7 @@ const form = reactive({
   ownerUsername: "",
   ownerPassword: "",
   seed: true,
+  defaultBrand: DEFAULT_BRAND,
 });
 const selectedModules = ref([]);
 const selectedModulesInitialized = ref(false);
@@ -449,6 +494,7 @@ const tenantEditor = reactive({
   userCount: 1,
   storageQuotaGb: 2,
   moduleIds: [],
+  defaultBrand: DEFAULT_BRAND,
 });
 
 const catalogModules = computed(() => {
@@ -625,6 +671,7 @@ function submitTenant() {
     user_count: Number(form.userCount || 1),
     storage_quota_gb: Number(form.storageQuotaGb),
     module_ids: selectedModules.value,
+    default_brand: normalizeBrand(form.defaultBrand),
   });
 }
 
@@ -683,6 +730,7 @@ function startEditTenant(tenant) {
   if (tenant.ai_assistant_enabled === true && !tenantEditor.moduleIds.includes("ai_assistant")) {
     tenantEditor.moduleIds.push("ai_assistant");
   }
+  tenantEditor.defaultBrand = normalizeBrand(tenant.default_brand);
 }
 
 function resetTenantEditor() {
@@ -691,6 +739,7 @@ function resetTenantEditor() {
   tenantEditor.userCount = 1;
   tenantEditor.storageQuotaGb = 2;
   tenantEditor.moduleIds = [];
+  tenantEditor.defaultBrand = DEFAULT_BRAND;
 }
 
 function toggleEditedModules(event) {
@@ -707,6 +756,7 @@ function saveTenantSettings() {
       user_count: Number(tenantEditor.userCount || 1),
       storage_quota_gb: Number(tenantEditor.storageQuotaGb),
       module_ids: tenantEditor.moduleIds,
+      default_brand: normalizeBrand(tenantEditor.defaultBrand),
     },
   });
 
@@ -715,6 +765,10 @@ function saveTenantSettings() {
 
 function normalizeDomain(value) {
   return String(value || "").trim().toLowerCase();
+}
+
+function brandLabel(brand) {
+  return brandMeta(normalizeBrand(brand)).label;
 }
 
 function formatMoney(value) {
@@ -746,6 +800,39 @@ function formatStorage(value) {
   display: flex;
   flex-direction: column;
   gap: 18px;
+}
+.ctm-brand-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.ctm-brand-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #dbe3ee;
+  border-radius: 14px;
+  background: #fff;
+  cursor: pointer;
+}
+.ctm-brand-option.active {
+  border-color: #0f766e;
+  box-shadow: 0 0 0 2px rgba(15, 118, 110, .12);
+  background: #f0fdfa;
+}
+.ctm-brand-option img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  flex: 0 0 auto;
+}
+.ctm-brand-option span {
+  font-weight: 800;
+  color: #0f172a;
 }
 .ctm-form-block {
   display: flex;

@@ -86,6 +86,7 @@ Route::post('/public/landing/{slug}/lead', [PublicLandingController::class, 'lea
 Route::post('/public/landing/{slug}/spin', [PublicLandingController::class, 'spin'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:6,1,landing-spin');
 Route::get('/connectivity', fn () => response()->json(['online' => true]))->middleware('throttle:120,1,connectivity');
 Route::get('/app-version', [\App\Http\Controllers\Api\AppVersionController::class, 'show'])->middleware('throttle:120,1,app-version');
+Route::get('/public/branding', [\App\Http\Controllers\Api\PublicBrandingController::class, 'show'])->middleware('throttle:120,1,public-branding');
 Route::middleware(['auth', 'tenant.subscription', \App\Http\Middleware\EnforceTenantStorageQuota::class])->group(function () {
 Route::post('/app-version/report', [\App\Http\Controllers\Api\AppVersionController::class, 'report'])->middleware('throttle:30,1,app-version-report');
 Route::middleware(['permission:assistant.use', \App\Http\Middleware\EnsureTenantAssistantEnabled::class])->prefix('assistant')->group(function () {

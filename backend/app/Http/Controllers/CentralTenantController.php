@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Services\ModuleSubscriptionService;
 use App\Services\TenantStorageService;
 use App\Services\TenantSubscriptionService;
+use App\Support\TenantBrand;
 use Database\Seeders\CompleteDemoDataSeeder;
 use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\JsonResponse;
@@ -59,6 +60,7 @@ class CentralTenantController extends Controller
             'module_ids' => ['sometimes', 'array'],
             'module_ids.*' => ['string', 'max:120'],
             'ai_assistant_enabled' => ['sometimes', 'boolean'],
+            'default_brand' => ['sometimes', 'string', Rule::in(TenantBrand::OPTIONS)],
         ], [
             'owner_username.required' => 'نام کاربری مالک سایت الزامی است.',
             'owner_password.required' => 'رمز عبور مالک سایت الزامی است.',
@@ -73,6 +75,7 @@ class CentralTenantController extends Controller
             'user_count' => $data['user_count'] ?? 1,
             'module_ids' => Tenant::withBaseModules($data['module_ids'] ?? []),
             'ai_assistant_enabled' => in_array('ai_assistant', $data['module_ids'] ?? [], true),
+            'default_brand' => TenantBrand::normalize($data['default_brand'] ?? null),
         ]);
 
         $tenant->domains()->create(['domain' => Str::lower($data['domain'])]);
@@ -119,7 +122,12 @@ class CentralTenantController extends Controller
             'module_ids' => ['sometimes', 'array'],
             'module_ids.*' => ['string', 'max:120'],
             'ai_assistant_enabled' => ['sometimes', 'boolean'],
+            'default_brand' => ['sometimes', 'string', Rule::in(TenantBrand::OPTIONS)],
         ]);
+
+        if (array_key_exists('default_brand', $data)) {
+            $data['default_brand'] = TenantBrand::normalize($data['default_brand']);
+        }
 
         if (array_key_exists('module_ids', $data)) {
             $data['module_ids'] = Tenant::withBaseModules($data['module_ids']);
@@ -338,6 +346,8 @@ class CentralTenantController extends Controller
             'storage' => $storage,
             'module_ids' => $this->subscriptions->enabledModuleIds($tenant->getTenantKey()),
             'ai_assistant_enabled' => $tenant->assistantEnabled(),
+            'default_brand' => TenantBrand::fromTenant($tenant),
+            'brand_logo' => TenantBrand::assetPath(TenantBrand::fromTenant($tenant)),
             'module_subscriptions' => $this->moduleSubscriptions($tenant),
             'subscription' => $this->tenantSubscriptions->statusData($tenant),
             'domains' => $tenant->domains

@@ -8,6 +8,7 @@ use App\Models\Doctor;
 use App\Models\Staff;
 use App\Support\ActivityLogger;
 use App\Support\QuickLoginAccess;
+use App\Support\TenantBrand;
 use App\Services\TenantSubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -233,12 +234,15 @@ class AuthController extends Controller
             $legacyModules = is_array(tenant('module_ids')) ? tenant('module_ids') : [];
 
             $clinicLogo = trim((string) AppSetting::getByKey('company_logo', ''));
+            $defaultBrand = TenantBrand::fromTenant($tenant);
 
             $tenantData = [
                 'id' => tenant('id'),
                 'name' => $tenant->name ?? tenant('id'),
                 'clinic_name' => AppSetting::clinicName(),
                 'clinic_logo' => $clinicLogo !== '' ? $clinicLogo : null,
+                'default_brand' => $defaultBrand,
+                'brand_logo' => TenantBrand::assetPath($defaultBrand),
                 'status' => $tenant->status ?? 'active',
                 'ai_assistant_enabled' => $tenant->assistantEnabled(),
                 'module_ids' => Tenant::withBaseModules([

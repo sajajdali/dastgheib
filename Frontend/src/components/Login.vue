@@ -4,7 +4,10 @@
     <div class="login-decoration decoration-two"></div>
 
     <section class="login-card">
-      <div class="brand-mark">د</div>
+      <div class="brand-mark" :class="{ 'has-logo': !!effectiveBrandLogo }">
+        <img v-if="effectiveBrandLogo" :src="effectiveBrandLogo" :alt="brandAlt" />
+        <span v-else>د</span>
+      </div>
       <div class="login-heading">
         <span class="eyebrow">سامانه مدیریت کلینیک</span>
         <h1>ورود به سیستم crm مدیریت کلینیک های زیبایی</h1>
@@ -91,11 +94,24 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import axios from "axios";
+import { brandMeta, normalizeBrand, resolveBrandLogo } from "../utils/branding";
+
+const props = defineProps({
+  defaultBrand: { type: String, default: "salak" },
+  brandLogo: { type: String, default: "" },
+  clinicLogo: { type: String, default: "" },
+});
 
 const emit = defineEmits(["authenticated"]);
 const BACKEND_URL = "";
+
+const effectiveBrandLogo = computed(() => resolveBrandLogo({
+  clinicLogo: props.clinicLogo,
+  defaultBrand: props.defaultBrand,
+}) || String(props.brandLogo || "").trim());
+const brandAlt = computed(() => brandMeta(normalizeBrand(props.defaultBrand)).alt);
 
 const form = reactive({ login: "", password: "", remember: false });
 const captcha = reactive({ question: "", expected: "", answer: "" });
@@ -248,6 +264,18 @@ onMounted(() => {
   box-shadow: 0 12px 25px rgba(37,99,235,.25);
   font-size: 28px;
   font-weight: 900;
+  overflow: hidden;
+}
+.brand-mark.has-logo {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 22px rgba(15, 23, 42, .08);
+}
+.brand-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .login-heading { text-align:center; margin-bottom:26px; }
