@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\CompletionSmsController;
 use App\Http\Controllers\Api\PhotoComparisonController;
 use App\Http\Controllers\Api\BeautyAnnotationController;
 use App\Http\Controllers\Api\AppointmentNoteController;
+use App\Http\Controllers\Api\AppointmentDayNoteController;
 use App\Http\Controllers\Api\AttendanceMonthController;
 use App\Http\Controllers\Api\TicketController;
 use App\Http\Controllers\Api\PersonalReportController;
@@ -413,6 +414,8 @@ Route::get('/appointment-notes/unread-count', [AppointmentNoteController::class,
 Route::get('/appointment-notes', [AppointmentNoteController::class, 'index'])->middleware('permission:appointments.notes.view');
 Route::post('/appointment-notes', [AppointmentNoteController::class, 'store'])->middleware('permission:appointments.notes.write');
 Route::delete('/appointment-notes/{message}', [AppointmentNoteController::class, 'destroy'])->middleware('permission:appointments.notes.write');
+Route::get('/appointment-day-notes', [AppointmentDayNoteController::class, 'show'])->middleware('permission:appointments.day_report');
+Route::put('/appointment-day-notes', [AppointmentDayNoteController::class, 'upsert'])->middleware('permission:appointments.day_report');
 
 Route::get('/patient-prescriptions', [PatientPrescriptionController::class, 'index'])->middleware('permission:patients.profile.prescriptions.view');
 Route::post('/patient-prescriptions', [PatientPrescriptionController::class, 'store'])->middleware('permission:patients.profile.prescriptions.edit');

@@ -2,8 +2,11 @@
   <div
     class="time-page"
     :class="{ 'table-view-active': appointmentView === 'table' }"
+    :style="dailyReportOnly ? { display: 'none' } : null"
     @click="closeAllPopupsAndFilters"
   >
+    <!-- حالت «فقط گزارش روز» (از تایم‌لاین فروش گزارشات): فقط پنجرهٔ گزارش روز رندر می‌شود. -->
+    <template v-if="!dailyReportOnly">
     <div
       v-if="isFetching || categoryFilterLoading"
       class="schedule-loading"
@@ -2560,6 +2563,7 @@
                 </div>
       </div>
     </Teleport>
+    </template>
 
     <!-- نوار ماه‌ها در پایین صفحه -->
     <Teleport to="body">
@@ -2567,13 +2571,57 @@
         <section class="daily-report-modal" @click.stop>
         <header>
           <div>
-            <span>{{ activeDailyReport?.day?.dateLabel || 'گزارش روز' }}</span>
+            <span>{{ activeDailyReport?.day?.dateLabel || dailyReportOnlyLabel || 'گزارش روز' }}</span>
             <h3>نمودار وضعیت نوبت‌ها</h3>
           </div>
-          <button data-keep-enabled type="button" @click="closeDailyReport">×</button>
+          <div class="daily-report-header-actions">
+            <button
+              data-keep-enabled
+              type="button"
+              class="daily-report-note-add"
+              title="افزودن یادداشت روز"
+              aria-label="افزودن یادداشت روز"
+              @click="openDailyReportNoteEditor"
+            >+</button>
+            <button data-keep-enabled type="button" @click="closeDailyReport">×</button>
+          </div>
         </header>
 
         <div v-if="activeDailyReport" class="daily-report-body">
+          <section v-if="dailyReportNoteEditorOpen" class="daily-report-note-editor">
+            <label for="daily-report-note-input">یادداشت / صورت‌جلسهٔ روز</label>
+            <textarea
+              id="daily-report-note-input"
+              ref="dailyReportNoteInput"
+              v-model="dailyReportNoteDraft"
+              rows="4"
+              maxlength="20000"
+              placeholder="یادداشت یا صورت‌جلسهٔ این روز را بنویسید…"
+            ></textarea>
+            <div class="daily-report-note-actions">
+              <button data-keep-enabled type="button" class="daily-report-note-cancel" @click="cancelDailyReportNoteEditor">انصراف</button>
+              <button
+                data-keep-enabled
+                type="button"
+                class="daily-report-note-save"
+                :disabled="dailyReportNoteSaving"
+                @click="saveDailyReportNote"
+              >{{ dailyReportNoteSaving ? 'در حال ذخیره…' : 'ذخیره' }}</button>
+            </div>
+          </section>
+
+          <section
+            v-else-if="dailyReportNoteBody"
+            class="daily-report-note"
+            @click="openDailyReportNoteEditor"
+          >
+            <header>
+              <strong>یادداشت روز</strong>
+              <button data-keep-enabled type="button" class="daily-report-note-edit" title="ویرایش" aria-label="ویرایش یادداشت روز">✎</button>
+            </header>
+            <p>{{ dailyReportNoteBody }}</p>
+          </section>
+
           <div class="daily-report-kpis">
             <article class="daily-kpi-scheduled" :style="dailyReportKpiStyle('وقت داده شد')">
               <span>وقت داده شده</span>
@@ -2682,10 +2730,15 @@
             </section>
           </div>
         </div>
+        <div v-if="!activeDailyReport" class="daily-report-status" :class="{ 'daily-report-status-error': dailyReportOnlyError }" role="status">
+          <i v-if="!dailyReportOnlyError" class="daily-report-status-spinner" aria-hidden="true"></i>
+          {{ dailyReportOnlyError || 'در حال بارگذاری گزارش روز…' }}
+        </div>
         </section>
       </div>
     </Teleport>
 
+    <template v-if="!dailyReportOnly">
     <div v-if="balanceAuditModalOpen" class="balance-audit-overlay" @click.self="closeBalanceAuditModal">
       <section class="balance-audit-modal" @click.stop>
         <header>
@@ -3117,6 +3170,7 @@
         </div>
       </Transition>
     </Teleport>
+    </template>
 
   </div>
 </template>
@@ -3167,7 +3221,10 @@ export default {
     roles: { type: Array, default: () => [] },
     currentUserName: { type: String, default: '' },
     openViewRequest: { type: Object, default: null },
-    linkedPatientFile: { type: Object, default: null }
+    linkedPatientFile: { type: Object, default: null },
+    // گزارشات → تایم‌لاین فروش: فقط پنجرهٔ «گزارش روز» برای تاریخ شمسی YYYY-MM-DD، بدون جدول و بدون ذخیره.
+    dailyReportOnly: { type: Boolean, default: false },
+    dailyReportDate: { type: String, default: '' }
   },
 
   directives: { lockControls },
@@ -3434,7 +3491,14 @@ export default {
       financialSaving: false,
       financialContextLoading: false,
       dailyReportModalOpen: false,
+      dailyReportOnlyError: '',
+      dailyReportOnlyLabel: '',
       activeDailyReport: null,
+      dailyReportNoteBody: "",
+      dailyReportNoteDraft: "",
+      dailyReportNoteEditorOpen: false,
+      dailyReportNoteLoading: false,
+      dailyReportNoteSaving: false,
       completionSmsOptions: [
         { key: 'treatment_care', icon: '🩺', title: 'توصیه‌های بعد از درمان', description: 'ارسال لینک راهنمای مراقبت و توصیه‌های درمان' },
         { key: 'payment_link', icon: '🔗', title: 'لینک پرداخت', description: 'ارسال لینک و مبلغ پرداخت برای مراجعه‌کننده' },
@@ -4065,6 +4129,10 @@ export default {
   },
 
   async mounted() {
+    if (this.dailyReportOnly) {
+      await this.mountDailyReportOnly();
+      return;
+    }
     window.addEventListener('scroll', this.scheduleDayRowsWindowUpdate, { passive: true });
     window.addEventListener('resize', this.scheduleDayRowsWindowUpdate, { passive: true });
     document.addEventListener('pointerdown', this.handleAppointmentOutsideClick, true);
@@ -4595,6 +4663,7 @@ export default {
     },
 
     emitDoctorNoteUnreadToMenu() {
+      if (this.dailyReportOnly) return;
       if (!this.canSeeDoctorNoteAlert) return;
       const appointment_keys = [...(this.doctorNoteUnreadSnapshot || [])];
       window.dispatchEvent(new CustomEvent('app:doctor-note-unread', {
@@ -5704,17 +5773,125 @@ export default {
       return !this.rowHasAppointment(row);
     },
 
+    // فقط‌خواندنی: همان داده‌ها و محاسبات جدول نوبت‌دهی بارگذاری می‌شود و همان پنجرهٔ گزارش روز باز می‌شود.
+    async mountDailyReportOnly() {
+      this.suspendScheduleAutosave = true;
+      this.generatingNewMonth = true;
+      const [year, month, dayNum] = String(this.dailyReportDate || '').replace(/\//g, '-').split('-').map(Number);
+      const monthKey = `${year}-${String(month).padStart(2, '0')}`;
+      const date = moment(`${year}/${month}/${dayNum}`, 'jYYYY/jM/jD');
+      this.dailyReportOnlyLabel = date.isValid() ? date.format('dddd jD jMMMM') : '';
+      this.dailyReportModalOpen = true;
+      if (!year || !month || !dayNum) {
+        this.dailyReportOnlyError = 'تاریخ گزارش معتبر نیست.';
+        return;
+      }
+      try {
+        this.months = [monthKey];
+        this.currentMonth = 0;
+        await Promise.all([this.fetchDoctorsAndStaff(), this.fetchChannels(), this.fetchPaymentConfig()]);
+        await this.fetchMonthEvents();
+        await this.fetchData(true);
+        if (!this.dailyReportModalOpen) return;
+        if (!Array.isArray(this.monthAppointmentsCache[monthKey])) throw new Error('appointments not loaded');
+        const day = this.days.find(entry => Number(entry.dayNum) === dayNum)
+          || { dayNum, dateLabel: this.dailyReportOnlyLabel, rows: [] };
+        this.openDailyReport(day);
+      } catch (error) {
+        console.error('گزارش روز بارگذاری نشد', error);
+        this.dailyReportOnlyError = error?.response?.status === 403
+          ? 'دسترسی مشاهدهٔ نوبت‌های این روز را ندارید.'
+          : 'دریافت اطلاعات گزارش روز انجام نشد.';
+      }
+    },
+
     openDailyReport(day) {
       this.activeDailyReport = {
         day,
         stats: this.buildDailyReportStats(day)
       };
+      this.dailyReportNoteBody = "";
+      this.dailyReportNoteDraft = "";
+      this.dailyReportNoteEditorOpen = false;
+      this.dailyReportNoteLoading = false;
+      this.dailyReportNoteSaving = false;
       this.dailyReportModalOpen = true;
+      this.loadDailyReportNote(day);
     },
 
     closeDailyReport() {
       this.dailyReportModalOpen = false;
       this.activeDailyReport = null;
+      if (this.dailyReportOnly) this.$emit('close-daily-report');
+      this.dailyReportNoteBody = "";
+      this.dailyReportNoteDraft = "";
+      this.dailyReportNoteEditorOpen = false;
+      this.dailyReportNoteLoading = false;
+      this.dailyReportNoteSaving = false;
+    },
+
+    dailyReportNoteParams(day = this.activeDailyReport?.day) {
+      const month = this.months[this.currentMonth] || "";
+      const dayNum = Number(day?.dayNum || 0);
+      if (!month || !dayNum) return null;
+      return { month, day_num: dayNum };
+    },
+
+    async loadDailyReportNote(day = this.activeDailyReport?.day) {
+      const params = this.dailyReportNoteParams(day);
+      if (!params) return;
+      this.dailyReportNoteLoading = true;
+      try {
+        const { data } = await axios.get("/api/appointment-day-notes", { params });
+        if (!this.dailyReportModalOpen) return;
+        const body = String(data?.body || "").trim();
+        this.dailyReportNoteBody = body;
+        if (!this.dailyReportNoteEditorOpen) {
+          this.dailyReportNoteDraft = body;
+        }
+      } catch (error) {
+        if (!this.dailyReportModalOpen) return;
+        this.dailyReportNoteBody = "";
+      } finally {
+        this.dailyReportNoteLoading = false;
+      }
+    },
+
+    openDailyReportNoteEditor() {
+      this.dailyReportNoteDraft = this.dailyReportNoteBody || "";
+      this.dailyReportNoteEditorOpen = true;
+      this.$nextTick(() => {
+        this.$refs.dailyReportNoteInput?.focus?.();
+      });
+    },
+
+    cancelDailyReportNoteEditor() {
+      this.dailyReportNoteEditorOpen = false;
+      this.dailyReportNoteDraft = this.dailyReportNoteBody || "";
+    },
+
+    async saveDailyReportNote() {
+      const params = this.dailyReportNoteParams();
+      if (!params || this.dailyReportNoteSaving) return;
+      this.dailyReportNoteSaving = true;
+      try {
+        const { data } = await axios.put("/api/appointment-day-notes", {
+          ...params,
+          body: this.dailyReportNoteDraft,
+        });
+        const body = String(data?.body || "").trim();
+        this.dailyReportNoteBody = body;
+        this.dailyReportNoteDraft = body;
+        this.dailyReportNoteEditorOpen = false;
+      } catch (error) {
+        Swal.fire({
+          icon: "error",
+          title: "خطا",
+          text: error.response?.data?.message || "ذخیره یادداشت روز انجام نشد.",
+        });
+      } finally {
+        this.dailyReportNoteSaving = false;
+      }
     },
 
     appointmentStatusChartColor(status) {
@@ -8935,6 +9112,7 @@ export default {
     },
 
     clearPendingDraft(month = this.months[this.currentMonth]) {
+      if (this.dailyReportOnly) return;
       if (!month) return;
       localStorage.removeItem(this.pendingDraftKey(month));
     },
@@ -9259,6 +9437,7 @@ export default {
     },
 
     saveData(delay = 700, force = false, target = null, options = {}) {
+      if (this.dailyReportOnly) return Promise.resolve(false);
       if (this.isFetching && !force) return Promise.resolve(false);
 
       const completion = new Promise(resolve => this.saveWaiters.push(resolve));
@@ -14551,6 +14730,7 @@ smsColor(val) {
     months: {
 
       handler(val) {
+        if (this.dailyReportOnly) return;
 
         localStorage.setItem(
           "schedule_months",
@@ -14563,6 +14743,7 @@ smsColor(val) {
     },
 
     async currentMonth(val, oldVal) {
+      if (this.dailyReportOnly) return;
       const oldMonth = this.months[oldVal];
       const oldDays = this.days;
       if (oldMonth && Array.isArray(oldDays) && oldDays.length) {
@@ -18406,6 +18587,35 @@ body.dark .monthly-financial-item em{color:#7b818b}
     linear-gradient(to top, #334155 0 100%) 11px 1px / 2px 10px no-repeat;
 }
 
+.daily-report-status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 220px;
+  padding: 24px;
+  color: #64748b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.daily-report-status-error {
+  color: #b91c1c;
+}
+
+.daily-report-status-spinner {
+  width: 20px;
+  height: 20px;
+  border: 3px solid #bfdbfe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: daily-report-status-spin .7s linear infinite;
+}
+
+@keyframes daily-report-status-spin {
+  to { transform: rotate(360deg); }
+}
+
 .daily-report-overlay {
   position: fixed;
   inset: 0;
@@ -18458,6 +18668,12 @@ body.dark .monthly-financial-item em{color:#7b818b}
   font-weight: 1000;
 }
 
+.daily-report-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .daily-report-modal header button {
   width: 34px;
   height: 34px;
@@ -18469,10 +18685,125 @@ body.dark .monthly-financial-item em{color:#7b818b}
   cursor: pointer;
 }
 
+.daily-report-note-add {
+  display: grid;
+  place-items: center;
+  line-height: 1;
+  font-weight: 900;
+  color: #0f766e !important;
+  border: 1px solid #99f6e4 !important;
+  background: #ecfdf5 !important;
+}
+
 .daily-report-body {
   overflow: auto;
   padding: 18px;
   background: #f8fafc;
+}
+
+.daily-report-note,
+.daily-report-note-editor {
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border: 1px solid #99f6e4;
+  border-radius: 12px;
+  background: #ecfdf5;
+  color: #134e4a;
+}
+
+.daily-report-note {
+  cursor: pointer;
+}
+
+.daily-report-note > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.daily-report-note > header strong {
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.daily-report-note-edit {
+  width: 28px !important;
+  height: 28px !important;
+  border: 0;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f766e;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.daily-report-note p {
+  margin: 0;
+  white-space: pre-wrap;
+  line-height: 1.8;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.daily-report-note-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.daily-report-note-editor label {
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.daily-report-note-editor textarea {
+  width: 100%;
+  min-height: 96px;
+  padding: 12px 14px;
+  border: 1px solid #5eead4;
+  border-radius: 10px;
+  background: #fff;
+  color: #0f172a;
+  font-size: 13px;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.daily-report-note-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+}
+
+.daily-report-note-cancel,
+.daily-report-note-save {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.daily-report-note-cancel {
+  border: 1px solid #cbd5e1;
+  background: #fff;
+  color: #475569;
+}
+
+.daily-report-note-save {
+  border: 0;
+  background: #0f766e;
+  color: #fff;
+}
+
+.daily-report-note-save:disabled {
+  opacity: .65;
+  cursor: wait;
 }
 
 .daily-report-kpis {
