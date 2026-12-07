@@ -1,5 +1,5 @@
 <template>
-  <div class="lp-page" :class="{ 'has-float': floatingButton, motion: motionOn }" :style="pageStyle" dir="rtl">
+  <div class="lp-page" :class="{ 'has-float': floatingButton, motion: motionOn, 'is-mobile-only': mode === 'public' }" :style="pageStyle" dir="rtl">
     <div class="lp-page__inner">
       <section
         v-for="container in containers"
@@ -186,6 +186,10 @@ export default {
 .lp-page { min-height: 100%; box-sizing: border-box; container-type: inline-size; padding-bottom: 32px; -webkit-font-smoothing: antialiased; }
 .lp-page.has-float { padding-bottom: 104px; }
 .lp-page__inner { max-width: 1040px; margin: 0 auto; }
+/* صفحهٔ عمومی همیشه ستون موبایل (بازدیدکننده‌ها عمدتاً موبایلی‌اند؛ دسکتاپ هم همان چیدمان) */
+.lp-page.is-mobile-only .lp-page__inner { max-width: 430px; width: 100%; }
+.lp-page.is-mobile-only .is-split.stack .lp-c__grid { grid-template-columns: 1fr; }
+.lp-page.is-mobile-only .is-split.stack.rev .lp-col:first-child { order: 2; }
 .lp-c { box-sizing: border-box; }
 .lp-c:first-child { margin-top: 0 !important; }
 .lp-c__grid { display: grid; gap: 14px; }
@@ -204,7 +208,7 @@ export default {
   .is-split.stack.rev .lp-col:first-child { order: 2; }
 }
 @container (min-width: 900px) {
-  .lp-c:not(.bleed) { margin-inline: 16px; }
+  .lp-page:not(.is-mobile-only) .lp-c:not(.bleed) { margin-inline: 16px; }
 }
 
 .lp-suggest { padding: 28px 16px 0; }
