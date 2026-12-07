@@ -60,10 +60,17 @@ return new class extends Migration {
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
 
-        Role::query()->get()->each(function (Role $role) {
+        // فقط مجوزهای موجود در DB را sync کن؛ کاتالوگ ممکن است ماژول‌هایی (مثل landing)
+        // داشته باشد که migrationشان هنوز اجرا نشده و findOrCreate آن‌ها اینجاست اشتباه است.
+        $existing = Permission::query()->pluck('name')->all();
+
+        Role::query()->get()->each(function (Role $role) use ($existing) {
             $current = $role->permissions->pluck('name')->all();
             $next = PermissionCatalog::expandLegacy($current, PermissionCatalog::isManagerRole($role->name));
-            $role->syncPermissions(PermissionCatalog::normalize($next));
+            $role->syncPermissions(array_values(array_intersect(
+                PermissionCatalog::normalize($next),
+                $existing
+            )));
         });
 
         app(PermissionRegistrar::class)->forgetCachedPermissions();
