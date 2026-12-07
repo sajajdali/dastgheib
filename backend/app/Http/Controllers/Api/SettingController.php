@@ -259,6 +259,7 @@ class SettingController extends Controller
             'patient_required_fields' => json_decode((string) AppSetting::getByKey('patient_required_fields', '{}'), true) ?: [],
             'patient_file_landing_fields' => app(\App\Services\PatientFileService::class)->landingFieldVisibility(),
             'followup_consultant_phone_restricted' => AppSetting::getByKey('followup_consultant_phone_restricted', '0') === '1',
+            'patient_file_landing_suggest_enabled' => AppSetting::getByKey('patient_file_landing_suggest_enabled', '1') !== '0',
             'appointment_file_number_locked' => AppSetting::getByKey('appointment_file_number_locked', '1') !== '0',
             
             'company' => [
@@ -420,7 +421,7 @@ class SettingController extends Controller
         $drop = [];
         foreach ([
             'birthday_sms' => ['birthday_sms_automation'],
-            'profile' => ['education_options', 'profile_fields', 'patient_required_fields', 'patient_file_landing_fields', 'followup_consultant_phone_restricted', 'appointment_file_number_locked'],
+            'profile' => ['education_options', 'profile_fields', 'patient_required_fields', 'patient_file_landing_fields', 'followup_consultant_phone_restricted', 'patient_file_landing_suggest_enabled', 'appointment_file_number_locked'],
             'customer_levels' => ['customer_levels'],
             'appointment_columns' => ['appointment_columns'],
             'schedule' => ['clinic_schedule'],
@@ -690,6 +691,12 @@ class SettingController extends Controller
             ]);
         }
         AppSetting::updateOrCreate(['key' => 'followup_consultant_phone_restricted'], ['value' => $request->boolean('followup_consultant_phone_restricted') ? '1' : '0']);
+        if ($request->has('patient_file_landing_suggest_enabled')) {
+            AppSetting::updateOrCreate(
+                ['key' => 'patient_file_landing_suggest_enabled'],
+                ['value' => $request->boolean('patient_file_landing_suggest_enabled', true) ? '1' : '0']
+            );
+        }
         AppSetting::updateOrCreate(['key' => 'appointment_file_number_locked'], ['value' => $request->boolean('appointment_file_number_locked', true) ? '1' : '0']);
         }
 

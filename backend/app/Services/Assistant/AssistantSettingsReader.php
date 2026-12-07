@@ -91,6 +91,7 @@ final class AssistantSettingsReader
                 'نمایش بهترین پرسنل ماه' => $on($data['appointment_columns']['best_staff'] ?? false),
                 'وضعیت عکس قبل و بعد' => $on($data['appointment_columns']['photo_status'] ?? true),
                 'قفل شماره پرونده در نوبت' => $on($data['appointment_file_number_locked'] ?? true),
+                'پیشنهاد ارسال لینک تشکیل پرونده پس از آمد' => $on($data['patient_file_landing_suggest_enabled'] ?? true),
                 'محدودیت دیدن شماره برای مشاور پیگیری' => $on($data['followup_consultant_phone_restricted'] ?? false),
             ],
             'sms' => [

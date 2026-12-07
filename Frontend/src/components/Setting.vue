@@ -115,6 +115,13 @@
                 <label><input type="checkbox" v-model="profileFields.weight" /> <span>وزن</span></label>
               </div>
             </div>
+            <label class="lead-phone-privacy-setting" :class="{ active: patientFileLandingSuggestEnabled }">
+              <input type="checkbox" v-model="patientFileLandingSuggestEnabled" />
+              <span class="lead-phone-privacy-copy">
+                <strong>پیشنهاد ارسال لینک تشکیل پرونده پس از «آمد»</strong>
+                <small>با فعال بودن، وقتی پرونده کامل نیست پس از انتخاب وضعیت «آمد» مودال پیشنهاد ارسال لینک نمایش داده می‌شود.</small>
+              </span>
+            </label>
             <details class="landing-fields-settings">
               <summary>
                 <strong>فرم پیامکی بیمار</strong>
@@ -1308,6 +1315,7 @@ const removeEducationOption = index => {
   if (educationOptions.value.length > 1) educationOptions.value.splice(index, 1);
 };
 const followupConsultantPhoneRestricted = ref(false);
+const patientFileLandingSuggestEnabled = ref(true);
 const appointmentFileNumberLocked = ref(true);
 const handleAppointmentFileNumberLockChange = async event => {
   const wantsLocked = Boolean(event?.target?.checked);
@@ -2087,6 +2095,7 @@ const fetchSettings = async () => {
     if (data.profile_fields) profileFields.value = data.profile_fields;
     if (Array.isArray(data.education_options) && data.education_options.length) educationOptions.value = [...data.education_options];
     followupConsultantPhoneRestricted.value = Boolean(data.followup_consultant_phone_restricted);
+    patientFileLandingSuggestEnabled.value = data.patient_file_landing_suggest_enabled !== false;
     appointmentFileNumberLocked.value = data.appointment_file_number_locked !== false;
     if (data.patient_required_fields) patientRequiredFields.value = { ...patientRequiredFields.value, ...data.patient_required_fields };
     if (data.patient_file_landing_fields && typeof data.patient_file_landing_fields === 'object') {
@@ -2234,6 +2243,7 @@ const saveInternalSettings = async (showMessage = true) => {
       profile_fields: profileFields.value,
       education_options: educationOptions.value.map(option => option.trim()).filter(Boolean),
       followup_consultant_phone_restricted: followupConsultantPhoneRestricted.value,
+      patient_file_landing_suggest_enabled: patientFileLandingSuggestEnabled.value,
       appointment_file_number_locked: appointmentFileNumberLocked.value,
       patient_required_fields: patientRequiredFieldsPayload(),
       patient_file_landing_fields: Object.fromEntries(

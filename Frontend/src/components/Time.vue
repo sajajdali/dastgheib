@@ -2123,6 +2123,39 @@
       </section>
     </div>
 
+    <div v-if="patientFileSmsModalOpen" class="completion-sms-overlay" @click.self="closePatientFileLandingSmsModal">
+      <section class="completion-sms-modal patient-file-sms-modal" @click.stop>
+        <header>
+          <div>
+            <span>پس از آمدن مراجعه‌کننده</span>
+            <h3>ارسال لینک تشکیل پرونده</h3>
+            <p>{{ activePatientFileSmsRow?.lastname || 'مراجعه‌کننده' }} — {{ displayPatientPhone(activePatientFileSmsRow?.phone) || 'بدون شماره' }}</p>
+          </div>
+          <button data-keep-enabled type="button" @click="closePatientFileLandingSmsModal">×</button>
+        </header>
+        <div class="completion-sms-list">
+          <label class="completion-sms-card" :class="{ failed: Boolean(patientFileSmsError) }">
+            <input v-model="patientFileSmsSelected" type="checkbox">
+            <span class="completion-sms-card-icon">📄</span>
+            <span class="completion-sms-card-content">
+              <strong>ارسال لینک</strong>
+              <small>پیامک لینک تکمیل/تشکیل پرونده برای این نوبت</small>
+              <em v-if="patientFileSmsError" class="error">{{ patientFileSmsError }}</em>
+            </span>
+          </label>
+        </div>
+        <footer>
+          <button data-keep-enabled type="button" class="completion-sms-cancel" @click="closePatientFileLandingSmsModal">بعداً</button>
+          <button
+            type="button"
+            class="completion-sms-send"
+            :disabled="patientFileSmsSending || !patientFileSmsSelected"
+            @click="sendPatientFileLandingSmsFromModal"
+          >{{ patientFileSmsSending ? 'در حال ارسال...' : 'ارسال پیامک' }}</button>
+        </footer>
+      </section>
+    </div>
+
 
     <Teleport to="body">
       <div
@@ -3336,6 +3369,12 @@ export default {
       completionSmsSending: false,
       completionSmsErrors: {},
       enabledCompletionSmsTypes: [],
+      patientFileLandingSuggestEnabled: true,
+      patientFileSmsModalOpen: false,
+      activePatientFileSmsRow: null,
+      patientFileSmsSelected: false,
+      patientFileSmsSending: false,
+      patientFileSmsError: "",
       smsQueueModalOpen: false,
       smsQueueSending: false,
       smsQueueConfirmed: false,
@@ -7103,10 +7142,11 @@ export default {
       }
       const wasArrived = this.isArrivedAppointmentStatus(row.status);
       row.status = status;
+      const shouldPromptFileSms = !wasArrived && this.isArrivedAppointmentStatus(status);
+      // مودال پیشنهاد ارسال را بلافاصله باز کن؛ ذخیرهٔ وضعیت هم‌زمان انجام می‌شود تا تأخیر چندثانیه‌ای نباشد.
+      if (shouldPromptFileSms) this.openPatientFileLandingSmsModal(row);
       const saved = await this.onStatusChanged(row);
-      if (saved && !wasArrived && this.isArrivedAppointmentStatus(status)) {
-        await this.promptPatientFileLandingSms(row);
-      }
+      if (!saved && shouldPromptFileSms) this.closePatientFileLandingSmsModal();
     },
 
     activeFollowupDateOptions() {
@@ -7367,10 +7407,9 @@ export default {
       if (!this.isArrivedAppointmentStatus(row.status)) {
         row.status = "آمد";
         row.arrivedAt = row.arrivedAt || this.currentDatabaseDateTime();
+        this.openPatientFileLandingSmsModal(row);
         const saved = await this.persistDirectAppointment(row);
-        if (saved) {
-          await this.promptPatientFileLandingSms(row);
-        }
+        if (!saved) this.closePatientFileLandingSmsModal();
         return;
       }
 
@@ -7458,142 +7497,55 @@ export default {
       return row;
     },
 
-    async refreshPatientFilePresence(row) {
+    shouldSuggestPatientFileLandingSms(row) {
+      if (!this.patientFileLandingSuggestEnabled) return false;
       const targetRow = this.findLiveAppointmentRow(row) || row;
-      if (!targetRow) return false;
-      if (targetRow.hasPatientFile || targetRow.patientFileComplete) return true;
-
-      const fileNumber = String(targetRow.fileNumber || "").trim();
-      const phone = this.normalizePhoneDigits(targetRow.phone);
-      if (!fileNumber && !phone) return false;
-
-      try {
-        const params = fileNumber ? { file_number: fileNumber } : { phone };
-        const { data } = await axios.get("/api/patients/search", { params });
-        const patient = Array.isArray(data) ? data[0] : data;
-        const exists = Boolean(patient && (patient.id || patient.file_number));
-        // وجود پرونده (حتی ناقص / پذیرفته‌شده از لندینگ) یعنی لینک تشکیل پرونده نشان داده نمی‌شود.
-        targetRow.hasPatientFile = exists;
-        if (exists && patient?.id) targetRow.patientId = patient.id;
-        if (exists && patient?.file_number) {
-          targetRow.fileNumber = String(patient.file_number);
-        }
-        return exists;
-      } catch (error) {
-        if (error.response?.status !== 404) {
-          console.warn("بررسی زنده وجود پرونده انجام نشد.", error);
-        }
-        return Boolean(targetRow.hasPatientFile || targetRow.patientFileComplete);
-      }
+      if (!targetRow?.appointmentId) return false;
+      if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return false;
+      // فقط با فلگ‌های محلی نوبت؛ بدون جست‌وجوی شبکه تا مودال فوری باز شود.
+      if (targetRow.hasPatientFile || targetRow.patientFileComplete) return false;
+      return true;
     },
 
-    async promptPatientFileLandingSms(row) {
+    openPatientFileLandingSmsModal(row) {
+      if (!this.shouldSuggestPatientFileLandingSms(row)) return;
       const targetRow = this.findLiveAppointmentRow(row) || row;
-      if (!targetRow?.appointmentId) return;
-      if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
-      // فقط وقتی پرونده‌ای وجود ندارد مودال «ارسال لینک تشکیل پرونده» نشان داده می‌شود.
-      if (await this.refreshPatientFilePresence(targetRow)) return;
+      this.activePatientFileSmsRow = targetRow;
+      this.patientFileSmsSelected = false;
+      this.patientFileSmsSending = false;
+      this.patientFileSmsError = "";
+      this.patientFileSmsModalOpen = true;
+    },
+
+    closePatientFileLandingSmsModal() {
+      if (this.patientFileSmsSending) return;
+      this.patientFileSmsModalOpen = false;
+      this.activePatientFileSmsRow = null;
+      this.patientFileSmsSelected = false;
+      this.patientFileSmsError = "";
+    },
+
+    async sendPatientFileLandingSmsFromModal() {
+      const targetRow = this.findLiveAppointmentRow(this.activePatientFileSmsRow) || this.activePatientFileSmsRow;
+      if (!targetRow?.appointmentId || !this.patientFileSmsSelected || this.patientFileSmsSending) return;
 
       const patientName = String(targetRow.lastname || "").trim();
       const phone = this.normalizePhoneDigits(targetRow.phone);
-      const description = phone
-        ? `آیا مایلید لینک تشکیل پرونده برای ${patientName || "مراجعه‌کننده"} به شماره ${phone} پیامک شود؟`
-        : `شماره موبایل برای ${patientName || "این مراجعه‌کننده"} ثبت نشده است. آیا می‌خواهید ارسال لینک تشکیل پرونده را بررسی کنید؟`;
-
-      let cachedLink = "";
-      let copyBusy = false;
-
-      const choice = await Swal.fire({
-        icon: "question",
-        title: "ارسال لینک تشکیل پرونده",
-        html: `<p class="pf-sms-prompt-desc"></p><div class="pf-sms-prompt-link-wrap"><button type="button" class="pf-sms-prompt-copy-link">مشاهده لینک</button></div>`,
-        showCancelButton: true,
-        confirmButtonText: "ارسال لینک",
-        cancelButtonText: "فعلاً نه",
-        reverseButtons: true,
-        didOpen: popup => {
-          const descEl = popup.querySelector(".pf-sms-prompt-desc");
-          if (descEl) {
-            descEl.textContent = description;
-            descEl.style.margin = "0";
-          }
-          const wrapEl = popup.querySelector(".pf-sms-prompt-link-wrap");
-          if (wrapEl) {
-            wrapEl.style.marginTop = "10px";
-            wrapEl.style.textAlign = "center";
-          }
-          const btn = popup.querySelector(".pf-sms-prompt-copy-link");
-          if (!btn) return;
-          Object.assign(btn.style, {
-            background: "transparent",
-            border: "0",
-            padding: "2px 6px",
-            color: "currentColor",
-            opacity: "0.58",
-            fontSize: "12px",
-            fontWeight: "500",
-            fontFamily: "inherit",
-            cursor: "pointer",
-            textDecoration: "underline",
-            textUnderlineOffset: "3px",
-            transition: "opacity 0.15s ease"
-          });
-          btn.addEventListener("mouseenter", () => {
-            btn.style.opacity = "0.9";
-          });
-          btn.addEventListener("mouseleave", () => {
-            btn.style.opacity = "0.58";
-          });
-          btn.addEventListener("click", async () => {
-            if (copyBusy) return;
-            copyBusy = true;
-            btn.textContent = "در حال آماده‌سازی…";
-            try {
-              if (!cachedLink) {
-                const { data } = await axios.post("/api/patient-file-landing/link", {
-                  appointment_id: targetRow.appointmentId
-                });
-                cachedLink = String(data?.link || "").trim();
-              }
-              if (!cachedLink) throw new Error("لینک دریافت نشد.");
-              const copied = await this.copyTextToClipboard(cachedLink, popup);
-              if (copied) {
-                btn.textContent = "لینک کپی شد";
-                this.showQuietCopyToast("لینک کپی شد");
-              } else {
-                btn.textContent = "کپی انجام نشد";
-                this.showQuietCopyToast("کپی لینک انجام نشد");
-              }
-            } catch {
-              btn.textContent = "خطا در دریافت لینک";
-              this.showQuietCopyToast("دریافت لینک انجام نشد");
-            } finally {
-              copyBusy = false;
-              window.setTimeout(() => {
-                if (btn.isConnected) btn.textContent = "مشاهده لینک";
-              }, 2000);
-            }
-          });
-        }
-      });
-
-      if (!choice.isConfirmed) return;
-
       if (!/^09\d{9}$/.test(phone)) {
-        await Swal.fire({
-          icon: "warning",
-          title: "شماره موبایل معتبر نیست",
-          text: "برای ارسال پیامک لینک تکمیل پرونده، ابتدا شماره موبایل ۱۱ رقمی (با ۰۹) را در ردیف نوبت وارد کنید."
-        });
+        this.patientFileSmsError = "برای ارسال پیامک، شماره موبایل ۱۱ رقمی (با ۰۹) را در ردیف نوبت وارد کنید.";
         return;
       }
 
+      this.patientFileSmsSending = true;
+      this.patientFileSmsError = "";
       try {
         await axios.post("/api/sms/patient-file-landing", {
           appointment_id: targetRow.appointmentId,
           patient_phone: phone,
           patient_name: patientName
         });
+        this.patientFileSmsSending = false;
+        this.closePatientFileLandingSmsModal();
         Swal.fire({
           toast: true,
           position: "top-end",
@@ -7603,12 +7555,8 @@ export default {
           showConfirmButton: false
         });
       } catch (err) {
-        const message = err?.response?.data?.message || "ارسال پیامک لینک تکمیل پرونده با خطا مواجه شد.";
-        await Swal.fire({
-          icon: "error",
-          title: "خطا در ارسال پیامک",
-          text: message
-        });
+        this.patientFileSmsSending = false;
+        this.patientFileSmsError = err?.response?.data?.message || "ارسال پیامک لینک تکمیل پرونده با خطا مواجه شد.";
       }
     },
 
@@ -8507,6 +8455,7 @@ export default {
           ...settingsRes.data.appointment_columns
         };
       }
+      this.patientFileLandingSuggestEnabled = settingsRes.data.patient_file_landing_suggest_enabled !== false;
       if (settingsRes.data.wallet_settings) this.walletSettings = { ...this.walletSettings, ...settingsRes.data.wallet_settings };
       const templates = settingsRes.data.sms_settings?.templates || [];
       this.enabledCompletionSmsTypes = templates
@@ -15950,7 +15899,7 @@ smsColor(val) {
   z-index: 2147483647 !important;
 }
 .sms-queue-overlay{position:fixed;inset:0;z-index:1000001;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.62);backdrop-filter:blur(5px)}.sms-queue-modal{width:min(590px,96vw);overflow:hidden;border-radius:23px;background:#f8fafc;box-shadow:0 28px 80px rgba(15,23,42,.42);direction:rtl}.sms-queue-modal>header{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px;background:linear-gradient(135deg,#eff6ff,#ecfdf5);border-bottom:1px solid #dbeafe}.sms-queue-modal header span{font-size:11px;font-weight:900;color:#2563eb}.sms-queue-modal header h3{margin:4px 0;color:#0f172a;font-size:21px}.sms-queue-modal header p{margin:0;color:#64748b;font-size:12px}.sms-queue-modal header button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#64748b;font-size:25px;cursor:pointer}.sms-queue-confirm{display:flex;align-items:center;gap:13px;margin:20px;padding:18px;border:1px solid #bfdbfe;border-radius:16px;background:linear-gradient(135deg,#eff6ff,#f0fdfa)}.sms-queue-confirm>span{display:grid;flex:0 0 45px;width:45px;height:45px;place-items:center;border-radius:14px;background:#dbeafe;color:#2563eb;font-size:22px}.sms-queue-confirm div{display:grid;gap:5px}.sms-queue-confirm strong{color:#1e3a8a;font-size:14px}.sms-queue-confirm p{display:flex;gap:7px;margin:0}.sms-queue-confirm p b{padding:4px 8px;border-radius:99px;background:#fff;color:#2563eb;font-size:10px}.sms-queue-confirm small{color:#475569;font-size:11px;font-weight:700}.sms-queue-progress{height:7px;background:#dbeafe}.sms-queue-progress span{display:block;height:100%;border-radius:0 0 0 8px;background:linear-gradient(90deg,#2563eb,#22c55e);transition:width .35s ease}.sms-queue-list{display:grid;gap:9px;max-height:340px;overflow:auto;padding:18px}.sms-queue-item{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid #e2e8f0;border-radius:13px;background:#fff}.sms-queue-state{display:grid;flex:0 0 26px;width:26px;height:26px;place-items:center;border-radius:50%;background:#e2e8f0;color:#64748b;font-weight:1000}.sms-queue-item div{display:grid;gap:2px}.sms-queue-item strong{color:#1e293b;font-size:12px}.sms-queue-item small{color:#64748b;font-size:10px}.sms-queue-item em{font-size:10px;font-style:normal;font-weight:800}.sms-queue-item.sending{border-color:#93c5fd;background:#eff6ff}.sms-queue-item.sending .sms-queue-state{background:#2563eb;color:#fff}.sms-queue-item.sent{border-color:#86efac;background:#f0fdf4}.sms-queue-item.sent .sms-queue-state{background:#16a34a;color:#fff}.sms-queue-item.sent em{color:#15803d}.sms-queue-item.failed{border-color:#fecaca;background:#fff7f7}.sms-queue-item.failed .sms-queue-state{background:#dc2626;color:#fff}.sms-queue-item.failed em{color:#b91c1c}.sms-queue-modal>footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border-top:1px solid #e2e8f0;background:#fff;color:#64748b;font-size:11px;font-weight:700}.sms-queue-modal>footer div{display:flex;gap:8px}.sms-queue-modal>footer .error{color:#b45309}.sms-queue-modal>footer button{padding:10px 17px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:900 11px inherit;cursor:pointer}.sms-queue-modal>footer .sms-queue-cancel{background:#e2e8f0;color:#475569}.sms-queue-modal>footer button:disabled{opacity:.55;cursor:not-allowed}
-.completion-sms-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.6);backdrop-filter:blur(5px)}.completion-sms-modal{width:min(680px,96vw);overflow:hidden;border-radius:24px;background:#f8fafc;box-shadow:0 28px 80px rgba(15,23,42,.4);direction:rtl}.completion-sms-modal>header{display:flex;justify-content:space-between;align-items:flex-start;padding:22px 24px;background:linear-gradient(135deg,#eff6ff,#ecfdf5);border-bottom:1px solid #dbeafe}.completion-sms-modal header span{font-size:11px;font-weight:900;color:#2563eb}.completion-sms-modal header h3{margin:4px 0;font-size:22px;color:#0f172a}.completion-sms-modal header p{margin:0;color:#64748b;font-size:13px}.completion-sms-modal header button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#64748b;font-size:25px;cursor:pointer}.completion-sms-list{display:grid;gap:10px;padding:18px}.completion-sms-empty{display:flex;align-items:center;gap:13px;margin:18px;padding:18px;border:1px dashed #93c5fd;border-radius:16px;background:linear-gradient(135deg,#eff6ff,#f0fdfa)}.completion-sms-empty-icon{display:grid;flex:0 0 42px;width:42px;height:42px;place-items:center;border-radius:13px;background:#dbeafe;color:#2563eb;font-size:21px}.completion-sms-empty div{display:grid;gap:3px;flex:1}.completion-sms-empty strong{color:#1e3a8a;font-size:14px}.completion-sms-empty p{margin:0;color:#64748b;font-size:11px;line-height:1.8}.completion-sms-empty button{display:flex;align-items:center;gap:7px;padding:10px 13px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:900 11px inherit;cursor:pointer;box-shadow:0 5px 12px rgba(37,99,235,.2);transition:.18s}.completion-sms-empty button:hover{background:#1d4ed8;transform:translateY(-1px)}.completion-sms-card{position:relative;display:flex;align-items:center;gap:12px;padding:14px;border:2px solid #e2e8f0;border-radius:15px;background:#fff;cursor:pointer;transition:.18s}.completion-sms-card:hover{border-color:#93c5fd;transform:translateY(-1px)}.completion-sms-card.sent{border-color:#4ade80;background:#f0fdf4;cursor:default}.completion-sms-card.failed{border-color:#fca5a5;background:#fff7f7}.completion-sms-card input{width:18px;height:18px;accent-color:#2563eb}.completion-sms-card-icon{font-size:25px}.completion-sms-card-content{display:flex;flex-direction:column;gap:3px;flex:1}.completion-sms-card-content strong{color:#1e293b;font-size:14px}.completion-sms-card-content small{color:#64748b}.completion-sms-card-content em{color:#15803d;font-style:normal;font-size:11px;font-weight:900}.completion-sms-card-content em.error{color:#dc2626}.completion-sms-success{width:21px;height:21px;display:grid;place-items:center;border-radius:50%;background:#22c55e;color:#fff;font-weight:900}.completion-referral-info{margin:0 18px 15px;padding:10px 12px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:800}.completion-sms-modal>footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 18px;border-top:1px solid #e2e8f0;background:#fff}.completion-sms-modal footer button{padding:10px 17px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.completion-sms-cancel{background:#e2e8f0;color:#475569}.completion-sms-send{background:#2563eb;color:#fff}.completion-sms-send:disabled{opacity:.55;cursor:not-allowed}
+.completion-sms-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.6);backdrop-filter:blur(5px)}.completion-sms-modal{width:min(680px,96vw);overflow:hidden;border-radius:24px;background:#f8fafc;box-shadow:0 28px 80px rgba(15,23,42,.4);direction:rtl}.patient-file-sms-modal{width:min(520px,96vw)}.completion-sms-modal>header{display:flex;justify-content:space-between;align-items:flex-start;padding:22px 24px;background:linear-gradient(135deg,#eff6ff,#ecfdf5);border-bottom:1px solid #dbeafe}.completion-sms-modal header span{font-size:11px;font-weight:900;color:#2563eb}.completion-sms-modal header h3{margin:4px 0;font-size:22px;color:#0f172a}.completion-sms-modal header p{margin:0;color:#64748b;font-size:13px}.completion-sms-modal header button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#64748b;font-size:25px;cursor:pointer}.completion-sms-list{display:grid;gap:10px;padding:18px}.completion-sms-empty{display:flex;align-items:center;gap:13px;margin:18px;padding:18px;border:1px dashed #93c5fd;border-radius:16px;background:linear-gradient(135deg,#eff6ff,#f0fdfa)}.completion-sms-empty-icon{display:grid;flex:0 0 42px;width:42px;height:42px;place-items:center;border-radius:13px;background:#dbeafe;color:#2563eb;font-size:21px}.completion-sms-empty div{display:grid;gap:3px;flex:1}.completion-sms-empty strong{color:#1e3a8a;font-size:14px}.completion-sms-empty p{margin:0;color:#64748b;font-size:11px;line-height:1.8}.completion-sms-empty button{display:flex;align-items:center;gap:7px;padding:10px 13px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:900 11px inherit;cursor:pointer;box-shadow:0 5px 12px rgba(37,99,235,.2);transition:.18s}.completion-sms-empty button:hover{background:#1d4ed8;transform:translateY(-1px)}.completion-sms-card{position:relative;display:flex;align-items:center;gap:12px;padding:14px;border:2px solid #e2e8f0;border-radius:15px;background:#fff;cursor:pointer;transition:.18s}.completion-sms-card:hover{border-color:#93c5fd;transform:translateY(-1px)}.completion-sms-card.sent{border-color:#4ade80;background:#f0fdf4;cursor:default}.completion-sms-card.failed{border-color:#fca5a5;background:#fff7f7}.completion-sms-card input{width:18px;height:18px;accent-color:#2563eb}.completion-sms-card-icon{font-size:25px}.completion-sms-card-content{display:flex;flex-direction:column;gap:3px;flex:1}.completion-sms-card-content strong{color:#1e293b;font-size:14px}.completion-sms-card-content small{color:#64748b}.completion-sms-card-content em{color:#15803d;font-style:normal;font-size:11px;font-weight:900}.completion-sms-card-content em.error{color:#dc2626}.completion-sms-success{width:21px;height:21px;display:grid;place-items:center;border-radius:50%;background:#22c55e;color:#fff;font-weight:900}.completion-referral-info{margin:0 18px 15px;padding:10px 12px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:800}.completion-sms-modal>footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 18px;border-top:1px solid #e2e8f0;background:#fff}.completion-sms-modal footer button{padding:10px 17px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.completion-sms-cancel{background:#e2e8f0;color:#475569}.completion-sms-send{background:#2563eb;color:#fff}.completion-sms-send:disabled{opacity:.55;cursor:not-allowed}
 .tracking-modal-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.tracking-modal{width:min(720px,96vw);overflow:hidden;border-radius:22px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.38);direction:rtl}.tracking-modal>header{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px;background:#f8fafc;border-bottom:1px solid #e2e8f0}.tracking-modal header span{color:#2563eb;font-size:11px;font-weight:900}.tracking-modal header h3{margin:4px 0;color:#0f172a;font-size:21px}.tracking-modal header p{margin:0;color:#64748b;font-size:13px}.tracking-modal header button{width:34px;height:34px;border:0;border-radius:50%;background:#e2e8f0;color:#475569;font-size:24px;cursor:pointer}.tracking-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:18px}.tracking-grid article{min-height:92px;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:14px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.tracking-grid article small{color:#64748b;font-size:12px;font-weight:800}.tracking-grid article strong{color:#0f172a;font-size:18px}.tracking-grid article.late{border-color:#fecaca;background:#fff7f7}.tracking-grid article.late strong{color:#b91c1c}.tracking-grid article.good{border-color:#bbf7d0;background:#f0fdf4}.tracking-grid article.good strong{color:#15803d}@media(max-width:700px){.tracking-grid{grid-template-columns:1fr}.tracking-modal>header{padding:18px}}
 .tracking-time-value{width:fit-content;padding:0;border:0;background:transparent;color:#0f172a;font-family:inherit;font-size:18px;font-weight:1000;line-height:1.4;cursor:pointer}.tracking-time-value:hover{color:#2563eb;text-decoration:underline;text-underline-offset:4px}.tracking-edit-panel{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 18px 18px;padding:14px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff}.tracking-edit-panel label{display:flex;flex-direction:column;gap:7px;color:#1e40af;font-size:12px;font-weight:900}.tracking-edit-panel input{width:150px;height:40px;border:1px solid #93c5fd;border-radius:10px;background:#fff;color:#0f172a;font-family:Tahoma,sans-serif;font-size:16px;font-weight:900;text-align:center;direction:ltr}.tracking-edit-panel div{display:flex;gap:8px}.tracking-edit-panel button{height:38px;padding:0 14px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.tracking-edit-cancel{background:#dbeafe;color:#1e40af}.tracking-edit-save{background:#2563eb;color:#fff}.tracking-edit-save:disabled{opacity:.55;cursor:not-allowed}
 .tracking-financial-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 18px 12px}.tracking-financial-grid article{min-height:82px;display:flex;flex-direction:column;justify-content:center;gap:7px;padding:13px;border:1px solid #d1fae5;border-radius:13px;background:#f0fdf4}.tracking-financial-grid small{color:#047857;font-size:11px;font-weight:900}.tracking-financial-grid strong{color:#064e3b;font-size:15px;font-weight:1000}.tracking-financial-grid article.is-awaiting{border-style:dashed;border-color:#e2e8f0;background:#f8fafc}.tracking-financial-grid article.is-awaiting small{color:#64748b}.tracking-financial-grid article.is-awaiting strong{color:#94a3b8;font-weight:900}.tracking-referrer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 18px 12px;padding:13px 14px;border:1px solid #fde68a;border-radius:13px;background:#fffbeb}.tracking-referrer-identity{display:flex;align-items:center;gap:8px;min-width:0}.tracking-referrer small{color:#92400e;font-size:11px;font-weight:900}.tracking-referrer strong{color:#78350f;font-size:14px;font-weight:1000}.tracking-referrer em{padding:2px 8px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:10px;font-style:normal;font-weight:900}.tracking-referrer p{margin:0;color:#92400e;font-size:12px;font-weight:800;line-height:1.8;text-align:right}.tracking-commission-note{margin:0 18px 18px;padding:12px 14px;border:1px dashed #fcd34d;border-radius:13px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:800;line-height:1.9}@media(max-width:900px){.tracking-financial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.tracking-financial-grid{grid-template-columns:1fr}.tracking-referrer{align-items:flex-start;flex-direction:column}.tracking-referrer p{text-align:right}}
