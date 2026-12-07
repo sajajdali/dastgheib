@@ -157,22 +157,49 @@ class ModuleCatalogService
         });
     }
 
+    /**
+     * Seed an empty catalog from config. When rows already exist, do not insert/delete
+     * (admin sync owns the full list), but re-enable any config module that has shipped
+     * (not comingSoon) yet remains enabled=0 from an older seed — otherwise central
+     * tenant-edit hides it (e.g. «لندینگ خدمات» / service_landing).
+     */
     public function ensureSeeded(): void
     {
-        if (CentralModuleCatalog::query()->exists()) {
+        $defaults = $this->defaultModules();
+
+        if (! CentralModuleCatalog::query()->exists()) {
+            foreach ($defaults as $index => $module) {
+                CentralModuleCatalog::query()->create([
+                    'module_key' => $module['key'],
+                    'name' => $module['title'],
+                    'price' => (int) $module['price'],
+                    'periods' => $this->normalizePeriods($module['periods'] ?? [], (int) $module['price']),
+                    'enabled' => ! ($module['comingSoon'] ?? false),
+                    'sort_order' => $index,
+                ]);
+            }
+
             return;
         }
 
-        foreach ($this->defaultModules() as $index => $module) {
-            CentralModuleCatalog::query()->create([
-                'module_key' => $module['key'],
-                'name' => $module['title'],
-                'price' => (int) $module['price'],
-                'periods' => $this->normalizePeriods($module['periods'] ?? [], (int) $module['price']),
-                'enabled' => ! ($module['comingSoon'] ?? false),
-                'sort_order' => $index,
-            ]);
+        $shippedKeys = collect($defaults)
+            ->filter(fn (array $module) => ! ($module['comingSoon'] ?? false))
+            ->pluck('key')
+            ->filter()
+            ->values()
+            ->all();
+
+        if ($shippedKeys === []) {
+            return;
         }
+
+        // Only untouched rows (still at original seed timestamps) — admin toggles that
+        // change updated_at are respected and not force-reenabled.
+        CentralModuleCatalog::query()
+            ->whereIn('module_key', $shippedKeys)
+            ->where('enabled', false)
+            ->whereColumn('updated_at', 'created_at')
+            ->update(['enabled' => true]);
     }
 
     private function normalizeIncomingModule(array $module, int $index): array
