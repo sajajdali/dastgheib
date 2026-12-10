@@ -6635,16 +6635,11 @@ export default {
         draft.profileThumbnailUrl = followup.avatarUrl;
         draft.profilePhotoUrl = followup.avatarUrl;
       }
-      const interestLabels = { 1: "کم", 2: "متوسط", 3: "زیاد", ok: "وقت داده شد" };
+      // فقط متن مرتبط با مراجعه؛ ساعت تماس / تاریخ پیگیری / وضعیت پیگیری / درجه تمایل را به یادداشت نوبت نریز.
       const followupDetails = [
         followup.description,
         followup.campaignTitle ? `کمپین: ${followup.campaignTitle}` : "",
         followup.campaignSource || followup.sourceName ? `منبع کمپین: ${followup.campaignSource || followup.sourceName}` : "",
-        followup.contactDate ? `تاریخ تماس: ${followup.contactDate}` : "",
-        followup.contactTime ? `ساعت تماس: ${followup.contactTime}` : "",
-        followup.followUpDate ? `تاریخ پیگیری: ${followup.followUpDate}` : "",
-        followup.status ? `وضعیت پیگیری: ${followup.status}` : "",
-        followup.interest ? `درجه تمایل: ${interestLabels[followup.interest] || followup.interest}` : "",
         followup.reason ? `علت عدم تبدیل: ${followup.reason}` : "",
         Array.isArray(followup.landingSms) && followup.landingSms.length ? `لندینگ‌ها: ${followup.landingSms.join("، ")}` : "",
       ].filter(Boolean);
