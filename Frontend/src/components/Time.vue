@@ -863,12 +863,13 @@
 
                 <button
                   class="service-mini-btn"
-                  :class="{ 'service-active': hasService(row) }"
+                  :class="{ 'service-active': hasService(row), 'has-service-summary': serviceButtonLabels(row).length > 0 }"
                   :title="serviceButtonTitle(row)"
                   :aria-label="serviceButtonTitle(row)"
                   data-keep-enabled @click.stop="toggleServicePopup(row._rowId)"
                 >
-                  <span class="service-mini-icon" aria-hidden="true">✦</span>
+                  <span v-if="!serviceButtonLabels(row).length" class="service-mini-icon" aria-hidden="true">✦</span>
+                  <span class="service-mini-summary">{{ serviceButtonLabels(row).join('، ') || 'خدمات' }}</span>
                 </button>
 
               </td>
@@ -17616,39 +17617,56 @@ td.row-action-col {
 }
 
 .service-mini-btn {
-  width: 28px;
-  min-width: 28px;
-  height: 28px;
+  width: auto;
+  min-width: 70px;
+  height: 30px;
+  gap: 5px;
   margin: 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #64748b;
+  padding: 0 10px;
+  border: 1px solid #bfdbfe;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #eff6ff, #dbeafe);
+  color: #1d4ed8;
   cursor: pointer;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 900;
   line-height: 1;
-  display: inline-grid;
-  place-items: center;
-  transition: color 0.15s ease, background-color 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.2s;
 }
 
 .service-mini-btn:hover {
-  background: rgba(15, 23, 42, 0.05);
-  color: #0f172a;
-  transform: none;
-  box-shadow: none;
+  border-color: #60a5fa;
+  background: linear-gradient(135deg, #2563eb, #1d4ed8);
+  color: #fff;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(37,99,235,.22);
 }
 
 .service-mini-btn.service-active {
-  background: transparent;
-  color: #334155;
+  border-color: #86efac;
+  background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+  color: #15803d;
+}
+
+.service-mini-btn.has-service-summary {
+  width: auto;
+  max-width: calc(100% - 8px);
+  height: auto;
+  min-height: 28px;
+  margin: 3px 4px;
+  padding: 4px 8px;
+  line-height: 1.4;
 }
 
 .service-mini-summary {
-  display: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  font-size: 10px;
+  font-weight: 800;
 }
 
 .service-mini-icon{font-size:13px;line-height:1}.add-service-line-btn:disabled{opacity:.42;cursor:not-allowed;transform:none!important}.service-prerequisite{display:flex;align-items:flex-start;gap:11px;margin:8px 0 12px;padding:12px 14px;border:1px solid #bfdbfe;border-radius:12px;background:linear-gradient(135deg,#eff6ff,#f8fbff);text-align:right;direction:rtl}.service-prerequisite>span{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;border-radius:9px;background:#2563eb;color:#fff;font-size:13px;font-weight:1000;box-shadow:0 5px 12px rgba(37,99,235,.2)}.service-prerequisite div{display:grid;gap:4px}.service-prerequisite strong{color:#1e3a8a;font-size:12px}.service-prerequisite p{margin:0;color:#475569;font-size:11px;line-height:1.8}.service-main-row select:disabled{background:#f1f5f9!important;color:#94a3b8!important;cursor:not-allowed}.service-multiselect.multiselect--disabled{opacity:.58;background:#f8fafc}
@@ -21440,25 +21458,25 @@ html #app.dark .timeline-service-section-options label.active {
 }
 html body.dark .service-mini-btn,
 html #app.dark .service-mini-btn {
-  background: transparent !important;
-  border: 0 !important;
-  color: #9aa0a6 !important;
+  background: linear-gradient(135deg,#1e3a5f,#1a2230) !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
   box-shadow: none !important;
 }
 html body.dark .service-mini-btn:hover,
 html #app.dark .service-mini-btn:hover {
-  background: rgba(255,255,255,.05) !important;
-  color: #e8eaed !important;
+  background: linear-gradient(135deg,#2563eb,#1d4ed8) !important;
+  color: #fff !important;
 }
 html body.dark .service-mini-btn.service-active,
 html #app.dark .service-mini-btn.service-active {
-  background: transparent !important;
-  border: 0 !important;
-  color: #e8eaed !important;
+  background: linear-gradient(135deg,#14352a,#1a2e24) !important;
+  border-color: #3d6b5f !important;
+  color: #86efac !important;
 }
 html body.dark .service-mini-summary,
 html #app.dark .service-mini-summary {
-  display: none !important;
+  color: inherit !important;
 }
 
 /* month bar / table scroller */
