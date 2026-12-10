@@ -12,7 +12,8 @@
 <script>
 export default {
   name: 'ToggleField',
-  props: { modelValue: Boolean, label: String, hint: String, disabled: Boolean },
+  // Boolean خالص undefined را false می‌کند و کلیدهای اختیاری مثل askPhoto را اشتباه نشان می‌دهد.
+  props: { modelValue: { type: [Boolean, Number, String, null], default: false }, label: String, hint: String, disabled: Boolean },
   emits: ['update:modelValue'],
 }
 </script>

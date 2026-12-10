@@ -189,8 +189,8 @@
         <template v-if="p.action === 'form'">
           <LField label="عنوان فرم"><input v-model="p.formTitle" class="li-input" type="text"></LField>
           <LField label="توضیح فرم"><textarea v-model="p.formNote" class="li-input" rows="2"></textarea></LField>
-          <ToggleField v-model="p.askPhoto" label="درخواست عکس از مشتری" hint="مشتری می‌تواند عکس ناحیهٔ مورد نظر را بفرستد." />
-          <ToggleField v-model="p.askMessage" label="فیلد توضیحات" />
+          <ToggleField :model-value="p.askPhoto !== false" label="درخواست عکس از مشتری" hint="مشتری می‌تواند عکس ناحیهٔ مورد نظر را بفرستد." @update:model-value="(v) => (p.askPhoto = !!v)" />
+          <ToggleField :model-value="!!p.askMessage" label="فیلد توضیحات" @update:model-value="(v) => (p.askMessage = !!v)" />
         </template>
         <ToggleField v-model="p.floating" label="دکمهٔ شناور پایین صفحه" hint="دکمه همیشه پایین صفحه می‌ماند (فقط اولین دکمهٔ شناور نمایش داده می‌شود)." />
         <LField label="رنگ دکمه"><ColorField v-model="p.color" /></LField>

@@ -17,14 +17,25 @@
             <p v-if="config.formNote" class="lp-sheet__note">{{ config.formNote }}</p>
             <label><span>نام و نام خانوادگی</span><input v-model.trim="name" type="text" autocomplete="name" required></label>
             <label><span>شماره موبایل</span><input v-model.trim="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="09xxxxxxxxx" required></label>
-            <label v-if="config.askMessage"><span>توضیحات</span><textarea v-model.trim="message" rows="3"></textarea></label>
-            <div v-if="config.askPhoto" class="lp-sheet__photo">
-              <span>عکس (اختیاری)</span>
-              <button type="button" @click="pickPhoto">
+            <label v-if="askMessage"><span>توضیحات</span><textarea v-model.trim="message" rows="3"></textarea></label>
+            <div v-if="askPhoto" class="lp-sheet__photo">
+              <span>عکس ناحیهٔ مورد نظر</span>
+              <label class="lp-sheet__photo-pick">
                 <img v-if="preview" :src="preview" alt="">
-                <template v-else><LIcon name="camera" :size="22" /><small>انتخاب یا گرفتن عکس</small></template>
-              </button>
-              <input ref="file" type="file" accept="image/*" hidden @change="onPhoto">
+                <template v-else>
+                  <LIcon name="camera" :size="22" />
+                  <small>انتخاب یا گرفتن عکس</small>
+                </template>
+                <!-- بدون attribute hidden؛ روی iOS/Android کلیک برنامه‌ای روی input مخفی اغلب کار نمی‌کند -->
+                <input
+                  ref="file"
+                  class="lp-sheet__file"
+                  type="file"
+                  accept="image/*,image/heic,image/heif"
+                  @change="onPhoto"
+                >
+              </label>
+              <button v-if="preview" type="button" class="lp-sheet__photo-clear" @click="clearPhoto">حذف عکس</button>
             </div>
             <p v-if="error" class="lp-sheet__err">{{ error }}</p>
             <button type="submit" class="lp-sheet__submit" :disabled="sending">{{ sending ? 'در حال ارسال…' : 'ارسال' }}</button>
@@ -39,13 +50,23 @@
 import LIcon from './LIcon.vue'
 import { compressImage } from './media'
 
+function wantsPhoto(config) {
+  // پیش‌فرض: روشن (مگر صریحاً false). مقادیر ذخیره‌شدهٔ قدیمی/رشته‌ای هم پوشش داده می‌شود.
+  if (!config || config.askPhoto == null) return true
+  return !(config.askPhoto === false || config.askPhoto === 0 || config.askPhoto === '0' || config.askPhoto === 'false')
+}
+
 export default {
   name: 'LeadSheet',
   components: { LIcon },
   props: { open: Boolean, config: { type: Object, default: () => ({}) }, submitLead: { type: Function, required: true } },
   emits: ['close'],
   data: () => ({ name: '', phone: '', message: '', photo: null, preview: '', sending: false, error: '', done: '' }),
-  computed: { color() { return this.config.color || '#2563eb' } },
+  computed: {
+    color() { return this.config.color || '#2563eb' },
+    askPhoto() { return wantsPhoto(this.config) },
+    askMessage() { return Boolean(this.config.askMessage) },
+  },
   watch: {
     open(v) {
       document.documentElement.style.overflow = v ? 'hidden' : ''
@@ -54,7 +75,12 @@ export default {
   },
   beforeUnmount() { document.documentElement.style.overflow = '' },
   methods: {
-    pickPhoto() { this.$refs.file.click() },
+    clearPhoto() {
+      if (this.preview) URL.revokeObjectURL(this.preview)
+      this.photo = null
+      this.preview = ''
+      if (this.$refs.file) this.$refs.file.value = ''
+    },
     async onPhoto(e) {
       const file = e.target.files?.[0]
       if (!file) return
@@ -69,11 +95,15 @@ export default {
       form.append('name', this.name)
       form.append('phone', this.phone)
       if (this.message) form.append('message', this.message)
-      if (this.photo) form.append('photo', this.photo)
+      if (this.photo) {
+        const filename = this.photo.name || `photo-${Date.now()}.jpg`
+        form.append('photo', this.photo, filename)
+      }
       this.sending = true
       try {
         this.done = await this.submitLead(form)
-        this.name = ''; this.phone = ''; this.message = ''; this.photo = null; this.preview = ''
+        this.name = ''; this.phone = ''; this.message = ''
+        this.clearPhoto()
       } catch (e) {
         this.error = e.message
       } finally {
@@ -97,9 +127,20 @@ label { display: grid; gap: 6px; }
 label span, .lp-sheet__photo > span { font-size: 12.5px; color: #475569; font-weight: 600; }
 input, textarea { box-sizing: border-box; width: 100%; border: 1px solid #e2e8f0; border-radius: 12px; padding: 13px 12px; font: inherit; font-size: 15px; background: #f8fafc; color: #0f172a; text-align: right; }
 input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--c) 40%, transparent); background: #fff; }
-.lp-sheet__photo { display: grid; gap: 6px; }
-.lp-sheet__photo button { height: 110px; border: 1.5px dashed #cbd5e1; border-radius: 14px; background: #f8fafc; color: #64748b; display: grid; place-items: center; align-content: center; gap: 6px; font: inherit; cursor: pointer; overflow: hidden; padding: 0; }
-.lp-sheet__photo img { width: 100%; height: 100%; object-fit: cover; }
+.lp-sheet__photo { display: grid; gap: 8px; padding: 12px; border: 1px solid #bfdbfe; border-radius: 16px; background: #f8fbff; }
+.lp-sheet__photo-pick { position: relative; min-height: 128px; border: 1.5px dashed #93c5fd; border-radius: 14px; background: #eff6ff; color: #1d4ed8; display: grid; place-items: center; align-content: center; gap: 6px; font: inherit; cursor: pointer; overflow: hidden; padding: 0; }
+.lp-sheet__photo-pick small { font-size: 12.5px; font-weight: 700; }
+.lp-sheet__photo img { width: 100%; height: 128px; object-fit: cover; display: block; }
+.lp-sheet__file {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.lp-sheet__photo-clear { border: 0; border-radius: 10px; padding: 9px 12px; background: #fee2e2; color: #b91c1c; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 .lp-sheet__err { margin: 0; color: #dc2626; font-size: 12.5px; }
 .lp-sheet__submit { border: 0; border-radius: 14px; padding: 15px; background: var(--c); color: #fff; font: inherit; font-size: 15.5px; font-weight: 800; cursor: pointer; }
 .lp-sheet__submit:disabled { opacity: .6; }

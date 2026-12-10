@@ -153,8 +153,10 @@ export default {
     },
     track(type) { if (this.mode === 'public') this.api.track?.(type) },
     async submitLead(form) { return this.api.lead(form) },
-    openForm(config) {
-      this.sheetConfig = { askPhoto: true, ...config }
+    openForm(config = {}) {
+      // askPhoto پیش‌فرض روشن است مگر صریحاً false؛ تا تنظیم ویرایشگر روی فرم عمومی اعمال شود.
+      const askPhoto = !(config.askPhoto === false || config.askPhoto === 0 || config.askPhoto === '0' || config.askPhoto === 'false')
+      this.sheetConfig = { ...config, askPhoto }
       this.sheetOpen = true
     },
     call() {
