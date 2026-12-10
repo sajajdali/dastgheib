@@ -10966,6 +10966,14 @@ html #app.dark .patient-page .profile-info-icon {
 }
 html body.dark .patient-page .profile-info-icon::before,
 html #app.dark .patient-page .profile-info-icon::before { background: #93c5fd !important; }
+html body.dark .patient-page .profile-info-icon[data-icon="outstanding_debt"],
+html #app.dark .patient-page .profile-info-icon[data-icon="outstanding_debt"] {
+  background: #3a1f24 !important;
+}
+html body.dark .patient-page .profile-info-icon[data-icon="outstanding_debt"]::before,
+html #app.dark .patient-page .profile-info-icon[data-icon="outstanding_debt"]::before {
+  background: #fca5a5 !important;
+}
 html body.dark .patient-page .profile-info-row.profile-debt-warning,
 html #app.dark .patient-page .profile-info-row.profile-debt-warning {
   background: #3a1f24 !important;
