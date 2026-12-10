@@ -232,10 +232,6 @@
             <small v-if="p.endsAt && endsPassed" class="li-warn">این زمان گذشته است؛ تایمر نمایش داده نمی‌شود.</small>
           </LField>
         </template>
-        <div class="li-sep"></div>
-        <LField label="متن دکمه (خالی = بدون دکمه)"><input v-model="p.ctaText" class="li-input" type="text"></LField>
-        <LField v-if="p.ctaText" label="عملکرد دکمه"><SegField v-model="p.ctaAction" :options="[{ value: 'form', label: 'فرم' }, { value: 'link', label: 'لینک' }, { value: 'call', label: 'تماس' }]" /></LField>
-        <LField v-if="p.ctaText && p.ctaAction === 'link'" label="لینک"><input v-model.trim="p.ctaLink" class="li-input" type="url" dir="ltr"></LField>
       </template>
 
       <!-- گردونه -->

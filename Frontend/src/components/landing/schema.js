@@ -121,7 +121,7 @@ export const ELEMENTS = [
   {
     type: 'discount', label: 'باکس تخفیف', group: 'convert',
     hint: 'قالب‌های آمادهٔ تخفیف با قیمت قبل و بعد و تایمر شمارش معکوس.',
-    defaults: () => ({ template: 'card', badge: 'تخفیف ویژه', title: 'جشنوارهٔ پاییزه', subtitle: 'فقط برای مراجعین این ماه', oldPrice: 4500000, newPrice: 2900000, unit: 'تومان', color: '#e11d48', showTimer: true, endsAt: '', ctaText: 'رزرو با تخفیف', ctaAction: 'form', ctaLink: '' }),
+    defaults: () => ({ template: 'card', badge: 'تخفیف ویژه', title: 'جشنوارهٔ پاییزه', subtitle: 'فقط برای مراجعین این ماه', oldPrice: 4500000, newPrice: 2900000, unit: 'تومان', color: '#e11d48', showTimer: true, endsAt: '' }),
   },
   {
     type: 'wheel', label: 'گردونهٔ جایزه', group: 'convert',

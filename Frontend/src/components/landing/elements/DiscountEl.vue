@@ -18,18 +18,15 @@
       <small>زمان باقی‌مانده تا پایان تخفیف</small>
       <LpCountdown :ends-at="p.endsAt" :compact="p.template === 'horizontal'" @expired="expired = true" />
     </div>
-    <button v-if="p.ctaText" type="button" class="lp-discount__cta" @click.stop="cta">{{ p.ctaText }}</button>
   </div>
 </template>
 
 <script>
 import LpCountdown from './Countdown.vue'
-import { safeHref } from '../schema'
 
 export default {
   name: 'DiscountEl',
   components: { LpCountdown },
-  inject: { lp: { default: () => ({ mode: 'public' }) } },
   props: { p: { type: Object, required: true } },
   data() { return { expired: this.p.endsAt ? Date.parse(this.p.endsAt) <= Date.now() : false } },
   computed: {
@@ -42,18 +39,6 @@ export default {
   watch: { 'p.endsAt'(v) { this.expired = v ? Date.parse(v) <= Date.now() : false } },
   methods: {
     money(v) { return Number(v || 0).toLocaleString('fa-IR') },
-    cta() {
-      if (this.lp.mode === 'edit') return
-      this.lp.track?.('button_click')
-      if (this.p.ctaAction === 'link') {
-        const href = safeHref(this.p.ctaLink)
-        if (href) window.open(href, '_blank', 'noopener')
-      } else if (this.p.ctaAction === 'call') {
-        this.lp.call?.()
-      } else {
-        this.lp.openForm?.({ formTitle: this.p.title, formNote: this.p.subtitle, askPhoto: false, color: this.p.color })
-      }
-    },
   },
 }
 </script>
@@ -73,13 +58,12 @@ export default {
 .lp-discount__percent { min-width: 58px; height: 58px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: var(--c); font-weight: 900; font-size: 17px; box-shadow: 0 8px 18px rgba(0,0,0,.15); }
 .lp-discount__timer { display: grid; gap: 8px; }
 .lp-discount__timer > small { font-size: 12px; opacity: .9; }
-.lp-discount__cta { border: 0; border-radius: 14px; padding: 13px 16px; background: #fff; color: var(--c); font: inherit; font-weight: 800; font-size: 15px; cursor: pointer; }
 
 /* افقی */
 .t-horizontal { grid-template-columns: 1fr auto; text-align: right; align-items: center; padding: 16px; }
 .t-horizontal .lp-discount__badge { position: absolute; top: 0; left: 16px; border-radius: 0 0 10px 10px; }
 .t-horizontal .lp-discount__prices { justify-content: flex-start; }
-.t-horizontal .lp-discount__timer, .t-horizontal .lp-discount__cta { grid-column: 1 / -1; }
+.t-horizontal .lp-discount__timer { grid-column: 1 / -1; }
 .t-horizontal .lp-discount__percent { min-width: 48px; height: 48px; font-size: 15px; }
 
 /* روبان */
@@ -88,7 +72,6 @@ export default {
 .t-ribbon .lp-discount__prices b, .t-ribbon .lp-discount__head strong { color: var(--c); }
 .t-ribbon .lp-discount__percent { background: var(--c); color: #fff; }
 .t-ribbon .lp-discount__timer .lp-countdown__cell, .t-ribbon :deep(.lp-countdown__cell) { background: color-mix(in srgb, var(--c) 12%, #fff); color: var(--c); }
-.t-ribbon .lp-discount__cta { background: var(--c); color: #fff; }
 
 /* بلیت */
 .t-ticket { background: #fff; color: #0f172a; border-radius: 18px; border: 1.5px dashed var(--c); box-shadow: 0 12px 30px rgba(15,23,42,.08); }
@@ -99,7 +82,6 @@ export default {
 .t-ticket .lp-discount__prices b, .t-ticket .lp-discount__head strong { color: var(--c); }
 .t-ticket .lp-discount__percent { background: var(--c); color: #fff; }
 .t-ticket :deep(.lp-countdown__cell) { background: color-mix(in srgb, var(--c) 10%, #fff); color: var(--c); }
-.t-ticket .lp-discount__cta { background: var(--c); color: #fff; }
 
 /* گرادیان */
 .t-gradient { background: linear-gradient(135deg, var(--c), color-mix(in srgb, var(--c) 45%, #7c3aed)); }
