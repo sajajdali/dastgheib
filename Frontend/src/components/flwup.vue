@@ -5,10 +5,11 @@
       <header class="header">
         <div class="title-wrap">
           <div class="top-actions" role="toolbar" aria-label="عملیات پیگیری">
-            <button v-if="can('followups.campaigns')" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
-            <button v-if="can('followups.campaigns') && visibleCampaigns.length" type="button" class="followup-action collapse-campaigns-action" title="جمع کردن همه کمپین‌ها" aria-label="جمع کردن همه کمپین‌ها" @click.stop="collapseAllCampaignCards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg><span>جمع کردن همه</span></button>
+            <button type="button" class="followup-action campaigns-tab-action" :class="{ active: showCampaignsPanel }" title="کمپین‌ها" aria-label="کمپین‌ها" @click.stop="showCampaignsView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3z"/><path d="M8 11h8M8 15h5"/></svg><span>کمپین‌ها</span><b v-if="regularCampaigns.length">{{ regularCampaigns.length }}</b></button>
+            <button v-if="can('followups.campaigns') && showCampaignsPanel" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
+            <button v-if="can('followups.campaigns') && showCampaignsPanel && visibleCampaigns.length" type="button" class="followup-action collapse-campaigns-action" title="جمع کردن همه کمپین‌ها" aria-label="جمع کردن همه کمپین‌ها" @click.stop="collapseAllCampaignCards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg><span>جمع کردن همه</span></button>
             <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
-            <button v-if="can('followups.archive.view')" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
+            <button v-if="can('followups.archive.view') && showCampaignsPanel" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
             <button type="button" class="followup-action missed-action" :class="{ active: showMissedFollowups }" title="نمایش عدم پیگیری‌ها" aria-label="نمایش عدم پیگیری‌ها" @click.stop="toggleMissedFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><span>-</span><b v-if="missedFollowups.length">{{ missedFollowups.length }}</b></button>
             <button type="button" class="followup-action waiting-slot-action" :class="{ active: showWaitingSlotList }" title="افراد در انتظار وقت" aria-label="در انتظار وقت" @click.stop="toggleWaitingSlotList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>در انتظار وقت</span><b v-if="waitingSlotItems.length">{{ waitingSlotItems.length }}</b></button>
             <button type="button" class="followup-action general-followup-action" title="ثبت پیگیری بدون کمپین" aria-label="پیگیری کلی" @click.stop="openGeneralFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>پیگیری کلی</span><b v-if="generalFollowupCount">{{ generalFollowupCount }}</b></button>
@@ -18,8 +19,8 @@
           </div>
         </div>
       </header>
-      <!-- Today Alerts -->
-      <div v-if="!showArchived && todayFollowups.length" class="today-alert-box">
+      <!-- Today Alerts — فقط داخل تب کمپین‌ها -->
+      <div v-if="showCampaignsPanel && !showArchived && todayFollowups.length" class="today-alert-box">
         <div class="today-alert-header">
           <div class="today-alert-title">هشدار پیگیری امروز</div>
           <div class="today-alert-badge">{{ todayFollowups.length }} مورد</div>
@@ -53,7 +54,7 @@
         </div>
       </div>
 
-      <div v-if="showMissedFollowups" class="missed-followups-panel">
+      <div v-if="showMissedFollowups" class="missed-followups-panel" key="missed-panel">
         <h3>-</h3>
         <div v-if="!missedFollowups.length" class="empty-state">موردی وجود ندارد.</div>
         <div v-for="item in missedFollowups" :key="`missed-${item.campaignId}-${item._localId}`" class="missed-followup-row">
@@ -63,7 +64,7 @@
         </div>
       </div>
 
-      <div v-if="showPeriodFollowups" class="service-followups-panel period-followups-panel">
+      <div v-if="showPeriodFollowups" class="service-followups-panel period-followups-panel" key="period-panel">
         <ServiceFollowups
           embedded
           kind="period"
@@ -72,11 +73,11 @@
         />
       </div>
 
-      <div v-if="showLandingLeads" class="service-followups-panel landing-leads-panel" @click.stop>
+      <div v-if="showLandingLeads" class="service-followups-panel landing-leads-panel" key="landing-panel" @click.stop>
         <LandingLeads embedded :can-delete="can('landing.manage')" @count="landingLeadCount = $event" />
       </div>
 
-      <div v-if="showBookingFollowups" class="service-followups-panel booking-followups-panel">
+      <div v-if="showBookingFollowups" class="service-followups-panel booking-followups-panel" key="booking-panel">
         <ServiceFollowups
           embedded
           kind="booking"
@@ -85,7 +86,7 @@
         />
       </div>
 
-      <div v-if="showWaitingSlotList" class="waiting-slot-panel">
+      <div v-if="showWaitingSlotList" class="waiting-slot-panel" key="waiting-panel">
         <div class="waiting-slot-head">
           <div>
             <h3>در انتظار وقت</h3>
@@ -130,6 +131,7 @@
         </div>
       </div>
 
+      <template v-if="showCampaignsPanel">
       <section v-if="showArchived" class="archive-view-banner" aria-live="polite">
         <div class="archive-view-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg></div>
         <div><small>نمای فعلی</small><strong>کمپین‌های آرشیوشده</strong><span>{{ archivedCampaigns.length.toLocaleString('fa-IR') }} کمپین در آرشیو</span></div>
@@ -150,7 +152,7 @@
         </div>
       </div>
 
-      <!-- Campaign Grid (pin keeps quick access; drag-reorder removed) -->
+      <!-- Campaign Grid — فقط تب کمپین‌ها -->
       <div class="campaign-grid">
           <div
             v-for="campaign in visibleCampaigns"
@@ -373,6 +375,7 @@
 
           </div>
       </div>
+      </template>
     </div>
 
     <!-- Create Campaign Modal -->
@@ -2348,6 +2351,14 @@ export default {
       return this.campaigns.filter(campaign => !this.isGeneralFollowupCampaign(campaign));
     },
     archivedCampaigns() { return this.regularCampaigns.filter(c => this.isCampaignArchived(c)); },
+    // تب کمپین‌ها جدا از لندینگ / انتظار وقت / دوره / نوبت‌ها
+    showCampaignsPanel() {
+      return !this.showMissedFollowups
+        && !this.showWaitingSlotList
+        && !this.showPeriodFollowups
+        && !this.showBookingFollowups
+        && !this.showLandingLeads;
+    },
     visibleCampaigns() {
       return this.campaigns
         .filter(c => !this.isGeneralFollowupCampaign(c))
@@ -3463,11 +3474,21 @@ export default {
     isGeneralFollowupCampaign(campaign) {
       return Boolean(campaign?.isGeneralFollowup);
     },
-    async openGeneralFollowups() {
-      this.showArchived = false;
+    clearAlternateFollowupPanels({ keepArchived = false } = {}) {
       this.showMissedFollowups = false;
       this.showWaitingSlotList = false;
-      this.showPeriodFollowups = false; this.showBookingFollowups = false;
+      this.showPeriodFollowups = false;
+      this.showBookingFollowups = false;
+      this.showLandingLeads = false;
+      if (!keepArchived) this.showArchived = false;
+    },
+
+    showCampaignsView() {
+      this.clearAlternateFollowupPanels({ keepArchived: true });
+    },
+
+    async openGeneralFollowups() {
+      this.clearAlternateFollowupPanels();
       this.loadChannels();
       this.ensureSectionTreeLoaded(true);
 
@@ -3577,10 +3598,8 @@ export default {
     },
 
     toggleArchivedView() {
+      this.clearAlternateFollowupPanels({ keepArchived: true });
       this.showArchived = !this.showArchived;
-      this.showMissedFollowups = false;
-      this.showPeriodFollowups = false;
-      this.showBookingFollowups = false;
       this.$nextTick(() => {
         document.querySelector('.archive-view-banner, .campaign-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
@@ -4350,46 +4369,31 @@ export default {
     },
 
     toggleMissedFollowups() {
-      this.showMissedFollowups = !this.showMissedFollowups;
-      if (this.showMissedFollowups) {
-        this.showWaitingSlotList = false;
-        this.showPeriodFollowups = false;
-        this.showBookingFollowups = false;
-      }
+      const next = !this.showMissedFollowups;
+      this.clearAlternateFollowupPanels();
+      this.showMissedFollowups = next;
     },
 
     toggleWaitingSlotList() {
-      this.showWaitingSlotList = !this.showWaitingSlotList;
-      if (this.showWaitingSlotList) {
-        this.showMissedFollowups = false;
-        this.showPeriodFollowups = false;
-        this.showBookingFollowups = false;
-        this.loadWaitingSlotAppointments();
-      }
+      const next = !this.showWaitingSlotList;
+      this.clearAlternateFollowupPanels();
+      this.showWaitingSlotList = next;
+      if (next) this.loadWaitingSlotAppointments();
     },
 
     togglePeriodFollowups() {
       if (!this.serviceFollowupsEnabled) return;
-      this.showPeriodFollowups = !this.showPeriodFollowups;
-      if (this.showPeriodFollowups) {
-        this.showBookingFollowups = false;
-        this.showMissedFollowups = false;
-        this.showWaitingSlotList = false;
-        this.showArchived = false;
-        this.loadServiceFollowupCounts();
-      }
+      const next = !this.showPeriodFollowups;
+      this.clearAlternateFollowupPanels();
+      this.showPeriodFollowups = next;
+      if (next) this.loadServiceFollowupCounts();
     },
 
     toggleLandingLeads() {
       if (!this.landingLeadsEnabled) return;
-      this.showLandingLeads = !this.showLandingLeads;
-      if (this.showLandingLeads) {
-        this.showPeriodFollowups = false;
-        this.showBookingFollowups = false;
-        this.showMissedFollowups = false;
-        this.showWaitingSlotList = false;
-        this.showArchived = false;
-      }
+      const next = !this.showLandingLeads;
+      this.clearAlternateFollowupPanels();
+      this.showLandingLeads = next;
     },
 
     async loadLandingLeadCount() {
@@ -4404,24 +4408,18 @@ export default {
 
     toggleBookingFollowups() {
       if (!this.serviceFollowupsEnabled) return;
-      this.showBookingFollowups = !this.showBookingFollowups;
-      if (this.showBookingFollowups) {
-        this.showPeriodFollowups = false;
-        this.showMissedFollowups = false;
-        this.showWaitingSlotList = false;
-        this.showArchived = false;
-        this.loadServiceFollowupCounts();
-      }
+      const next = !this.showBookingFollowups;
+      this.clearAlternateFollowupPanels();
+      this.showBookingFollowups = next;
+      if (next) this.loadServiceFollowupCounts();
     },
 
     openRequestedServiceFollowups(request) {
       if (!request || !this.serviceFollowupsEnabled) return;
       const kind = String(request?.kind || 'period').trim() === 'booking' ? 'booking' : 'period';
+      this.clearAlternateFollowupPanels();
       this.showPeriodFollowups = kind === 'period';
       this.showBookingFollowups = kind === 'booking';
-      this.showMissedFollowups = false;
-      this.showWaitingSlotList = false;
-      this.showArchived = false;
       this.loadServiceFollowupCounts();
     },
 
@@ -8848,8 +8846,18 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 .followup-action:hover{border-color:#93c5fd;background:#f8fbff;color:#1d4ed8;transform:translateY(-1px)}
 .followup-action svg{width:15px;height:15px;flex:0 0 15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .followup-action b{min-width:17px;height:17px;display:grid;place-items:center;padding:0 4px;border-radius:999px;background:#e2e8f0;color:#475569;font-size:8px}
+.followup-action.campaigns-tab-action{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}
+.followup-action.campaigns-tab-action:hover{border-color:#60a5fa;background:#dbeafe;color:#1e40af}
+.followup-action.campaigns-tab-action.active{border-color:#3b82f6;background:#2563eb;color:#fff;box-shadow:0 5px 14px rgba(37,99,235,.22)}
+.followup-action.campaigns-tab-action b{background:#dbeafe;color:#1d4ed8}
+.followup-action.campaigns-tab-action.active b{background:#fff;color:#1d4ed8;box-shadow:0 0 0 1px rgba(37,99,235,.12)}
 .followup-action.create-action{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}
 .followup-action.create-action:hover{border-color:#60a5fa;background:#dbeafe}
+.followup-action.landing-leads-action{border-color:#fda4af;background:#fff1f2;color:#be123c}
+.followup-action.landing-leads-action:hover{border-color:#fb7185;background:#ffe4e6;color:#9f1239}
+.followup-action.landing-leads-action.active{border-color:#fb7185;background:#e11d48;color:#fff;box-shadow:0 5px 14px rgba(225,29,72,.22)}
+.followup-action.landing-leads-action b{background:#fecdd3;color:#be123c}
+.followup-action.landing-leads-action.active b{background:#fff;color:#be123c;box-shadow:0 0 0 1px rgba(190,18,60,.12)}
 .followup-action.archive-action.active{border-color:#94a3b8;background:#e2e8f0;color:#334155}
 .followup-action.missed-action{color:#b91c1c}
 .followup-action.missed-action.active{border-color:#f87171;background:#dc2626;color:#fff;box-shadow:0 5px 14px rgba(220,38,38,.22)}
