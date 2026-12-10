@@ -892,6 +892,7 @@
 
               <td v-lock-controls="!colEditable('appointment_sms', row, day)" v-if="colVisible('appointment_sms')"
                 class="sms-col"
+                :class="smsColor(row.appointmentSms)"
                 :style="{ width: columnWidths.appointmentSms + 'px' }"
               >
 
@@ -908,6 +909,7 @@
 
               <td v-lock-controls="!colEditable('info_sms', row, day)" v-if="colVisible('info_sms')"
                 class="sms-col"
+                :class="smsColor(row.infoSms)"
                 :style="{ width: columnWidths.infoSms + 'px' }"
               >
 
@@ -17542,14 +17544,19 @@ td.row-action-col {
   font-weight: 800;
 }
 
-/* رنگ‌بندی پیامک */
+/* رنگ‌بندی پیامک — بدون fill؛ مثل وضعیت */
 .sms-wait {
-  background-color: #ffcdd2 !important;
+  background-color: transparent !important;
+  color: #9f1239 !important;
+  border-color: #fda4af !important;
+  font-weight: 800;
 }
 
 .sms-sent {
-  background-color: #bbf7d0 !important;
+  background-color: transparent !important;
   color: #14532d !important;
+  border-color: #86efac !important;
+  font-weight: 800;
 }
 /* وضعیت روی TD — بدون fill */
 .main-schedule-table td.st-given {
@@ -20373,15 +20380,21 @@ body.dark .dark-toggle,
 }
 
 
-/* ===== DCU-223 final: no status/done cell fill (text/border/dot only) ===== */
+/* ===== DCU-223/227 final: no status/done/sms cell fill (text/border/dot only) ===== */
 .main-schedule-table td[class*="st-"],
 .main-schedule-table td[class*="st-"] select,
 .main-schedule-table td[class*="dn-"],
 .main-schedule-table td[class*="dn-"] select,
+.main-schedule-table td.sms-wait,
+.main-schedule-table td.sms-sent,
+.main-schedule-table td.sms-wait select,
+.main-schedule-table td.sms-sent select,
 td[class*="st-"],
 td[class*="st-"] select,
 td[class*="dn-"],
 td[class*="dn-"] select,
+td.sms-wait,
+td.sms-sent,
 select.st-given,
 select.st-arrived,
 select.st-cancel,
@@ -20393,18 +20406,16 @@ select.dn-yes,
 select.dn-no,
 select.dn-rep,
 select.dn-trans,
-select.dn-cons {
+select.dn-cons,
+select.sms-wait,
+select.sms-sent {
   background-color: transparent !important;
 }
 .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select,
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select {
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select {
   background-color: transparent !important;
-}
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select {
-  --pill-bg: transparent;
-  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
-  border-radius: 999px;
-  font-weight: 900;
 }
 </style>
 
@@ -22444,6 +22455,68 @@ html #app.dark .financial-transaction-delete {
   -webkit-text-fill-color: #0f172a;
 }
 
+/* DCU-227: انجام کار و پیامک — همان کپسول بدون fill وضعیت */
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="dn-"],
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-wait,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-sent {
+  background-color: #fff !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="dn-"],
+.time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-wait,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-sent {
+  background-color: #f9f9f9 !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td[class*="dn-"],
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td.sms-wait,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td.sms-sent {
+  background-color: #f0f7ff !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select {
+  --pill-bg: transparent;
+  --pill-fg: #334155;
+  --pill-dot: #64748b;
+  display: block;
+  width: calc(100% - 8px) !important;
+  max-width: 150px;
+  height: 28px !important;
+  min-height: 28px;
+  margin: 0 auto;
+  padding: 0 19px 0 5px !important;
+  border: 1px solid color-mix(in srgb, var(--pill-dot) 22%, transparent) !important;
+  border-radius: 999px !important;
+  background-color: var(--pill-bg) !important;
+  background-image: radial-gradient(circle, var(--pill-dot) 0 3.5px, transparent 4px) !important;
+  background-repeat: no-repeat !important;
+  background-position: right 7px center !important;
+  background-size: 10px 10px !important;
+  color: var(--pill-fg) !important;
+  -webkit-text-fill-color: var(--pill-fg);
+  font-size: 11.5px;
+  font-weight: 900;
+  text-align: center;
+  text-align-last: center;
+  text-overflow: clip;
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.dn-yes > select { --pill-bg: transparent; --pill-fg: #15803d; --pill-dot: #16a34a; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.dn-no > select { --pill-bg: transparent; --pill-fg: #be123c; --pill-dot: #e11d48; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.dn-rep > select { --pill-bg: transparent; --pill-fg: #7e22ce; --pill-dot: #9333ea; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.dn-trans > select { --pill-bg: transparent; --pill-fg: #0369a1; --pill-dot: #0284c7; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.dn-cons > select { --pill-bg: transparent; --pill-fg: #475569; --pill-dot: #64748b; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select { --pill-bg: transparent; --pill-fg: #15803d; --pill-dot: #16a34a; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select { --pill-bg: transparent; --pill-fg: #be123c; --pill-dot: #e11d48; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select option,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select option,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select option {
+  background: #fff;
+  color: #0f172a;
+  -webkit-text-fill-color: #0f172a;
+}
+
 /* ---------- Dark mode ---------- */
 html body.dark .time-page.table-view-active .day-separator-row .day-row-content,
 html #app.dark .time-page.table-view-active .day-separator-row .day-row-content {
@@ -22492,5 +22565,85 @@ html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-r
   background: #1e293b;
   color: #e2e8f0;
   -webkit-text-fill-color: #e2e8f0;
+}
+
+/* DCU-227 dark: انجام کار / پیامک بدون fill */
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="dn-"],
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-wait,
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-sent,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="dn-"],
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-wait,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-sent {
+  background-color: transparent !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td[class*="dn-"],
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td.sms-wait,
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td.sms-sent,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td[class*="dn-"],
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td.sms-wait,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):hover > td.sms-sent {
+  background-color: #1e3a5f !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select,
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select,
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select {
+  --pill-fg-dark: color-mix(in srgb, var(--pill-dot) 55%, #fff);
+  background-color: transparent !important;
+  color: var(--pill-fg-dark) !important;
+  -webkit-text-fill-color: var(--pill-fg-dark);
+  border-color: color-mix(in srgb, var(--pill-dot) 40%, transparent) !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select option,
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select option,
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select option,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select option,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select option,
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-sent > select option {
+  background: #1e293b;
+  color: #e2e8f0;
+  -webkit-text-fill-color: #e2e8f0;
+}
+
+/* DCU-227: override leftover dark fills for done/sms anywhere */
+html body.dark .main-schedule-table td[class*="dn-"],
+html body.dark .main-schedule-table td[class*="dn-"] select,
+html body.dark td[class*="dn-"],
+html body.dark td[class*="dn-"] select,
+html body.dark select.dn-yes,
+html body.dark select.dn-no,
+html body.dark select.dn-rep,
+html body.dark select.dn-trans,
+html body.dark select.dn-cons,
+html body.dark .dn-yes,
+html body.dark .dn-no,
+html body.dark .dn-rep,
+html body.dark .dn-trans,
+html body.dark .dn-cons,
+html body.dark .sms-wait,
+html body.dark .sms-sent,
+html body.dark select.sms-wait,
+html body.dark select.sms-sent,
+html #app.dark .main-schedule-table td[class*="dn-"],
+html #app.dark .main-schedule-table td[class*="dn-"] select,
+html #app.dark td[class*="dn-"],
+html #app.dark td[class*="dn-"] select,
+html #app.dark select.dn-yes,
+html #app.dark select.dn-no,
+html #app.dark select.dn-rep,
+html #app.dark select.dn-trans,
+html #app.dark select.dn-cons,
+html #app.dark .dn-yes,
+html #app.dark .dn-no,
+html #app.dark .dn-rep,
+html #app.dark .dn-trans,
+html #app.dark .dn-cons,
+html #app.dark .sms-wait,
+html #app.dark .sms-sent,
+html #app.dark select.sms-wait,
+html #app.dark select.sms-sent {
+  background-color: transparent !important;
 }
 </style>
