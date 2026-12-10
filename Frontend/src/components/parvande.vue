@@ -418,7 +418,7 @@
                 'profile-debt-warning': field.warning
               }"
             >
-              <span class="profile-info-icon" aria-hidden="true">{{ field.icon }}</span>
+              <span class="profile-info-icon" :data-icon="field.key" aria-hidden="true"></span>
               <b>{{ field.label }}</b>
               <strong :class="{ empty: !field.hasValue, 'green-value': field.tone === 'green' }">{{ field.displayValue }}</strong>
             </div>
@@ -6615,6 +6615,7 @@ select:focus {
 }
 
 .profile-info-icon {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 8v4M12 16h.01'/%3E%3C/svg%3E");
   width: 32px;
   height: 32px;
   display: inline-grid;
@@ -6635,28 +6636,59 @@ select:focus {
   mask: var(--profile-icon) center / contain no-repeat;
 }
 
-.profile-info-row:nth-child(1) .profile-info-icon {
+/* آیکون‌ها بر اساس کلید فیلد — نه ترتیب nth-child (باعث مربع سیاه می‌شد) */
+.profile-info-icon[data-icon="phone"],
+.profile-info-icon[data-icon="second_phone"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.6a2 2 0 0 1-.4 2.1L8 9.7a16 16 0 0 0 6.3 6.3l1.3-1.3a2 2 0 0 1 2.1-.4c.8.3 1.7.5 2.6.6A2 2 0 0 1 22 16.9z'/%3E%3C/svg%3E");
 }
-
-.profile-info-row:nth-child(2) .profile-info-icon {
+.profile-info-icon[data-icon="age"],
+.profile-info-icon[data-icon="birth_date"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='17' rx='2'/%3E%3Cpath d='M8 2v4M16 2v4M3 10h18'/%3E%3C/svg%3E");
 }
-
-.profile-info-row:nth-child(3) .profile-info-icon {
+.profile-info-icon[data-icon="city"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 21h18M5 21V8l7-4 7 4v13M9 21v-6h6v6M9 11h.01M15 11h.01M9 15h.01M15 15h.01'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="area"],
+.profile-info-icon[data-icon="address"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 10c0 7-9 12-9 12S3 17 3 10a9 9 0 1 1 18 0z'/%3E%3Ccircle cx='12' cy='10' r='3'/%3E%3C/svg%3E");
 }
-
-.profile-info-row:nth-child(4) .profile-info-icon {
+.profile-info-icon[data-icon="source"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l18-7-7 18-2-8-9-3z'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="wallet_balance"],
+.profile-info-icon[data-icon="financial_status"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z'/%3E%3Cpath d='M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M18 13h.01'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="outstanding_debt"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z'/%3E%3Cpath d='M12 9v4M12 17h.01'/%3E%3C/svg%3E");
+  background: #fef2f2;
+}
+.profile-info-icon[data-icon="outstanding_debt"]::before {
+  background: #b91c1c;
+}
+.profile-info-icon[data-icon="gender"],
+.profile-info-icon[data-icon="father_name"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E");
 }
-
-.profile-info-row:nth-child(5) .profile-info-icon {
+.profile-info-icon[data-icon="national_id"],
+.profile-info-icon[data-icon="foreign_national_code"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3Cpath d='M2 10h20M6 15h4'/%3E%3C/svg%3E");
 }
-
-.profile-info-row:nth-child(6) .profile-info-icon {
-  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z'/%3E%3Cpath d='M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M18 13h.01'/%3E%3C/svg%3E");
+.profile-info-icon[data-icon="marital_status"],
+.profile-info-icon[data-icon="marriage_date"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="education"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 10 12 5 2 10l10 5 10-5z'/%3E%3Cpath d='M6 12v5c0 1.1 2.7 3 6 3s6-1.9 6-3v-5'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="weight"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 6h6M8 6a4 4 0 0 0-4 4v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a4 4 0 0 0-4-4'/%3E%3Ccircle cx='12' cy='13' r='2.5'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="patient_history"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='8' r='4'/%3E%3Cpath d='M4 20a8 8 0 0 1 16 0'/%3E%3C/svg%3E");
+}
+.profile-info-icon[data-icon="medical_history"] {
+  --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 2v20M2 12h20'/%3E%3C/svg%3E");
 }
 
 .profile-info-row b {
