@@ -3619,7 +3619,7 @@ body.dark select.st-given,
 #app.dark .main-schedule-table td.st-given,
 #app.dark .main-schedule-table td.st-given select,
 #app.dark .st-given,
-#app.dark select.st-given { background-color:#1e3a5f !important; color:#bfdbfe !important; }
+#app.dark select.st-given { background-color:transparent !important; color:#bfdbfe !important; }
 body.dark .main-schedule-table td.st-arrived,
 body.dark .main-schedule-table td.st-arrived select,
 body.dark .st-arrived,
@@ -3627,7 +3627,7 @@ body.dark select.st-arrived,
 #app.dark .main-schedule-table td.st-arrived,
 #app.dark .main-schedule-table td.st-arrived select,
 #app.dark .st-arrived,
-#app.dark select.st-arrived { background-color:#14532d !important; color:#86efac !important; }
+#app.dark select.st-arrived { background-color:transparent !important; color:#86efac !important; }
 body.dark .main-schedule-table td.dn-yes,
 body.dark .main-schedule-table td.dn-yes select,
 body.dark .dn-yes,
@@ -3635,7 +3635,7 @@ body.dark select.dn-yes,
 #app.dark .main-schedule-table td.dn-yes,
 #app.dark .main-schedule-table td.dn-yes select,
 #app.dark .dn-yes,
-#app.dark select.dn-yes { background-color:#14532d !important; color:#bbf7d0 !important; }
+#app.dark select.dn-yes { background-color:transparent !important; color:#bbf7d0 !important; }
 body.dark .add-service-line-btn,
 #app.dark .add-service-line-btn {
   background:#2a3a52 !important;

@@ -22383,7 +22383,7 @@ html #app.dark .financial-transaction-delete {
   background-color: #f0f7ff !important;
 }
 .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select {
-  --pill-bg: #f1f5f9;
+  --pill-bg: transparent;
   --pill-fg: #334155;
   --pill-dot: #64748b;
   display: block;

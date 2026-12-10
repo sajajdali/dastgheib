@@ -7036,13 +7036,13 @@ export default {
       this.landingSmsLoadError = "";
 
       try {
-        const res = await axios.get("/api/landing-pages");
+        const res = await axios.get("/api/sms/landing-options");
         const pages = Array.isArray(res.data?.pages)
           ? res.data.pages
           : (Array.isArray(res.data) ? res.data : []);
-        // فقط صفحات منتشر/فعال همین مستأجر از ماژول لندینگ‌ساز
+        // صفحات منتشر/فعال همین مستأجر از ماژول لندینگ‌ساز
         this.landingSmsOptions = pages
-          .filter((page) => page && page.is_active !== false && this.landingPageKey(page))
+          .filter((page) => page && this.landingPageKey(page))
           .map((page) => ({
             id: page.id,
             slug: page.slug,
@@ -7052,7 +7052,7 @@ export default {
         this.landingSmsOptions = [];
         const status = error.response?.status;
         this.landingSmsLoadError = status === 403
-          ? "دسترسی به لندینگ‌ساز ندارید."
+          ? "دسترسی به لندینگ‌های کمپین ندارید."
           : "دریافت لندینگ‌های فعال انجام نشد.";
         console.error("Landing pages load error", error);
       } finally {
