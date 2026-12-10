@@ -4439,6 +4439,55 @@ export default {
       }
     },
 
+    deletedAppointmentTombstoneKey() {
+      const month = this.months?.[this.currentMonth] || 'unknown';
+      return `appointment-deleted-tombstones:${month}`;
+    },
+
+    loadDeletedAppointmentTombstones() {
+      if (!this.recentlyDeletedAppointmentIds || typeof this.recentlyDeletedAppointmentIds !== 'object') {
+        this.recentlyDeletedAppointmentIds = {};
+      }
+      try {
+        const raw = sessionStorage.getItem(this.deletedAppointmentTombstoneKey());
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (!parsed || typeof parsed !== 'object') return;
+        const cutoff = Date.now() - (60 * 60 * 1000);
+        Object.entries(parsed).forEach(([key, value]) => {
+          const rememberedAt = Number(value || 0);
+          if (!rememberedAt || rememberedAt < cutoff) return;
+          this.recentlyDeletedAppointmentIds[Number(key)] = rememberedAt;
+        });
+      } catch {
+        // sessionStorage may be unavailable; in-memory tombstones still work.
+      }
+    },
+
+    persistDeletedAppointmentTombstones() {
+      if (!this.recentlyDeletedAppointmentIds || typeof this.recentlyDeletedAppointmentIds !== 'object') {
+        return;
+      }
+      const cutoff = Date.now() - (60 * 60 * 1000);
+      const next = {};
+      Object.entries(this.recentlyDeletedAppointmentIds).forEach(([key, value]) => {
+        const rememberedAt = Number(value || 0);
+        if (!rememberedAt || rememberedAt < cutoff) {
+          delete this.recentlyDeletedAppointmentIds[key];
+          return;
+        }
+        next[key] = rememberedAt;
+      });
+      try {
+        if (Object.keys(next).length) {
+          sessionStorage.setItem(this.deletedAppointmentTombstoneKey(), JSON.stringify(next));
+        } else {
+          sessionStorage.removeItem(this.deletedAppointmentTombstoneKey());
+        }
+      } catch {
+        // Ignore quota / private-mode failures.
+      }
+    },
+
     rememberDeletedAppointment(appointmentId) {
       const id = Number(appointmentId || 0);
       if (!id) return;
@@ -4446,25 +4495,38 @@ export default {
         this.recentlyDeletedAppointmentIds = {};
       }
       this.recentlyDeletedAppointmentIds[id] = Date.now();
-      // Bound growth: drop IDs remembered for more than an hour.
-      const cutoff = Date.now() - (60 * 60 * 1000);
-      Object.keys(this.recentlyDeletedAppointmentIds).forEach(key => {
-        if (Number(this.recentlyDeletedAppointmentIds[key] || 0) < cutoff) {
-          delete this.recentlyDeletedAppointmentIds[key];
-        }
-      });
+      this.persistDeletedAppointmentTombstones();
     },
 
     isRecentlyDeletedAppointment(appointmentId) {
       const id = Number(appointmentId || 0);
       if (!id) return false;
+      if (!Object.keys(this.recentlyDeletedAppointmentIds || {}).length) {
+        this.loadDeletedAppointmentTombstones();
+      }
       const rememberedAt = Number(this.recentlyDeletedAppointmentIds?.[id] || 0);
       if (!rememberedAt) return false;
       if (Date.now() - rememberedAt > (60 * 60 * 1000)) {
         delete this.recentlyDeletedAppointmentIds[id];
+        this.persistDeletedAppointmentTombstones();
         return false;
       }
       return true;
+    },
+
+    /**
+     * After a cross-device delete (or missing-id save), stop treating the
+     * schedule as dirty when nothing else needs a write — otherwise autosave
+     * keeps POSTing and the save-error toast can fire again.
+     */
+    reconcileScheduleAfterRemoteDelete(days = this.days) {
+      if (!Array.isArray(days)) return;
+      if (this.hasDirtyRowsInDays(days)) return;
+      if (days === this.days) {
+        this.lastPersistedScheduleFingerprint = this.scheduleFingerprint(days);
+      }
+      const month = this.months?.[this.currentMonth];
+      if (month) this.clearPendingDraft(month);
     },
 
     isAppointmentMissingError(error) {
@@ -4507,6 +4569,7 @@ export default {
           }
         }
       });
+      if (changed) this.reconcileScheduleAfterRemoteDelete(days);
       return changed;
     },
 
@@ -4529,15 +4592,12 @@ export default {
         // An appointment rescheduled out of the currently open month must be
         // removed/detached from the current view so it cannot stay behind as a duplicate.
         if (appointmentId) {
-          const wasClean = this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint;
           let removedAny = false;
           this.runWithAutosaveSuspended(() => {
             this.days.forEach(day => {
               if (this.removeOrDetachRealtimeRow(day, appointmentId)) removedAny = true;
             });
-            if (removedAny && wasClean) {
-              this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
-            }
+            if (removedAny) this.reconcileScheduleAfterRemoteDelete(this.days);
           });
           if (removedAny) {
             const currentMonthKey = this.months[this.currentMonth];
@@ -4621,14 +4681,13 @@ export default {
 
       if (event.action === 'deleted') {
         if (!existingDay && !appointmentId) return;
-        const wasClean = this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint;
         this.runWithAutosaveSuspended(() => {
           this.days.forEach(d => {
             this.removeOrDetachRealtimeRow(d, appointmentId, payload.time || '');
           });
-          if (wasClean) {
-            this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
-          }
+          // dropMissing tombstones the id; reconcile when nothing else is dirty
+          // so a prior local edit on the deleted row cannot keep autosave looping.
+          this.reconcileScheduleAfterRemoteDelete(this.days);
         });
         delete this.monthAppointmentsCache[event.month];
         delete this.monthDaysCache[event.month];
@@ -6680,7 +6739,11 @@ export default {
       }
       if (!saved) {
         // اگر saveData خودش Swal نشان داده، دوباره تکرار نکن؛ فقط مسیرهای بی‌صدا را پوشش بده.
+        // Keep _saveErrorDialogShown set so autosave cannot clear the guard and
+        // spam «ذخیره نوبت‌ها انجام نشد» after a cross-device delete/save miss.
         if (!this._saveErrorDialogShown) {
+          this._saveErrorDialogShown = true;
+          this._saveErrorDialogKey = 'timeline-register';
           await Swal.fire({
             icon: 'error',
             title: 'ثبت نوبت انجام نشد',
@@ -6688,7 +6751,6 @@ export default {
             confirmButtonText: 'باشه',
           });
         }
-        this._saveErrorDialogShown = false;
         return;
       }
 
@@ -7460,7 +7522,12 @@ export default {
           this.timelineTransferError = this._saveErrorDialogShown
             ? 'ذخیره نوبت مبدأ انجام نشد.'
             : 'ذخیره نوبت مبدأ انجام نشد. لطفاً دوباره تلاش کنید.';
-          this._saveErrorDialogShown = false;
+          // Do not clear the save-error guard here — clearing it re-enabled
+          // repeating toasts when a deleted id kept failing autosave.
+          if (!this._saveErrorDialogShown) {
+            this._saveErrorDialogShown = true;
+            this._saveErrorDialogKey = 'timeline-transfer';
+          }
           return;
         }
         const { data } = await axios.post(`/api/appointments/${row.appointmentId}/reschedule`, {
@@ -9024,10 +9091,18 @@ export default {
       if (!month || !Array.isArray(days)) return;
 
       try {
+        // Never write tombstoned ids back into localStorage — restoring them
+        // after a cross-device delete recreated bookings and retriggered saves.
+        const safeDays = days.map(day => ({
+          ...day,
+          rows: (day.rows || []).filter(row =>
+            !(row?.appointmentId && this.isRecentlyDeletedAppointment(row.appointmentId))
+          ),
+        }));
         localStorage.setItem(this.pendingDraftKey(month), JSON.stringify({
           version: this.draftRevision,
           savedAt: Date.now(),
-          days
+          days: safeDays
         }));
       } catch (error) {
         // Local storage can be unavailable or full; saving to the API still continues.
@@ -9040,15 +9115,18 @@ export default {
       if (!month) return false;
 
       try {
+        this.loadDeletedAppointmentTombstones();
         const draft = JSON.parse(localStorage.getItem(this.pendingDraftKey(month)) || 'null');
         if (!Array.isArray(draft?.days)) return false;
 
         this.days = draft.days;
         this.draftRevision = Number(draft.version || 0);
+        let strippedDeleted = false;
         this.days.forEach(day => {
           day.id ||= this._idCounter++;
           day.rows = (day.rows || []).filter(row => {
             if (row.appointmentId && this.isRecentlyDeletedAppointment(row.appointmentId)) {
+              strippedDeleted = true;
               return false;
             }
             row._rowId ||= `row-${this._rowCounter++}`;
@@ -9062,6 +9140,7 @@ export default {
             return true;
           });
         });
+        if (strippedDeleted) this.reconcileScheduleAfterRemoteDelete(this.days);
         return true;
       } catch (error) {
         console.warn('بازیابی نسخه موقت نوبت‌ها انجام نشد.', error);
@@ -9873,6 +9952,10 @@ this.calculateFinalAmount(row)
                 this.clearPendingDraft(month);
                 return;
               }
+              // Missing id handled; remaining dirty rows need a fresh save —
+              // do not toast «نوبت دیگر وجود ندارد» in a loop for the deleted one.
+              this.queueSaveTarget(month, scheduledDays, true);
+              return;
             }
 
             // Invalidate cached representations on any save failure so returning
