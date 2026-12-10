@@ -17164,42 +17164,50 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   background-color: #f0f7ff !important;
 }
 
-/* رنگ ستون انجام کار باید هنگام عبور موس نیز ثابت بماند. */
+/* انجام کار: بدون fill؛ رنگ متن/حاشیه ثابت بماند. */
 .main-schedule-table td.dn-yes,
 .main-schedule-table td.dn-yes select,
 .main-schedule-table tbody tr.data-row:hover > td.dn-yes,
 .main-schedule-table tbody tr.data-row:hover > td.dn-yes select {
-  background-color: #c8e6c9 !important;
+  background-color: transparent !important;
   color: #166534 !important;
+  border-color: #86efac !important;
 }
 
 .main-schedule-table td.dn-no,
 .main-schedule-table td.dn-no select,
 .main-schedule-table tbody tr.data-row:hover > td.dn-no,
 .main-schedule-table tbody tr.data-row:hover > td.dn-no select {
-  background-color: #ffcdd2 !important;
+  background-color: transparent !important;
   color: #991b1b !important;
+  border-color: #fca5a5 !important;
 }
 
 .main-schedule-table td.dn-rep,
 .main-schedule-table td.dn-rep select,
 .main-schedule-table tbody tr.data-row:hover > td.dn-rep,
 .main-schedule-table tbody tr.data-row:hover > td.dn-rep select {
-  background-color: #e1bee7 !important;
+  background-color: transparent !important;
+  color: #6b21a8 !important;
+  border-color: #d8b4fe !important;
 }
 
 .main-schedule-table td.dn-trans,
 .main-schedule-table td.dn-trans select,
 .main-schedule-table tbody tr.data-row:hover > td.dn-trans,
 .main-schedule-table tbody tr.data-row:hover > td.dn-trans select {
-  background-color: #bbdefb !important;
+  background-color: transparent !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
 }
 
 .main-schedule-table td.dn-cons,
 .main-schedule-table td.dn-cons select,
 .main-schedule-table tbody tr.data-row:hover > td.dn-cons,
 .main-schedule-table tbody tr.data-row:hover > td.dn-cons select {
-  background-color: #eeeeee !important;
+  background-color: transparent !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
 }
 
 /* تا وضعیت «آمد» نشود، انجام کار قابل انتخاب نیست. */
@@ -17446,59 +17454,90 @@ td.row-action-col {
   background-color: #f9f9f9;
 }
 
-/* رنگ‌بندی وضعیت */
+/* رنگ‌بندی وضعیت — بدون fill؛ تشخیص با رنگ متن و حاشیه */
 .st-given {
-  background-color: #bfdbfe !important;
+  background-color: transparent !important;
   color: #1e3a8a !important;
+  border-color: #93c5fd !important;
+  font-weight: 800;
 }
 
 .st-arrived {
-  background-color: #bbf7d0 !important;
+  background-color: transparent !important;
   color: #14532d !important;
+  border-color: #86efac !important;
+  font-weight: 800;
 }
 
 .st-cancel {
-  background-color: #d50000 !important;
-  color: white !important;
+  background-color: transparent !important;
+  color: #b91c1c !important;
+  border-color: #f87171 !important;
+  font-weight: 800;
 }
 
 .st-noans {
-  background-color: #ffcdd2 !important;
+  background-color: transparent !important;
+  color: #9f1239 !important;
+  border-color: #fda4af !important;
+  font-weight: 800;
 }
 
 .st-follow {
-  background-color: #bbdefb !important;
+  background-color: transparent !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+  font-weight: 800;
 }
 
 .st-transferred {
-  background-color: #7c3aed !important;
-  color: #fff !important;
+  background-color: transparent !important;
+  color: #5b21b6 !important;
+  border-color: #c4b5fd !important;
+  font-weight: 800;
 }
 
 .st-waiting-slot {
-  background-color: #facc15 !important;
-  color: #713f12 !important;
+  background-color: transparent !important;
+  color: #854d0e !important;
+  border-color: #facc15 !important;
+  font-weight: 800;
 }
 
-/* رنگ‌بندی انجام کار */
+/* رنگ‌بندی انجام کار — بدون fill */
 .dn-yes {
-  background-color: #c8e6c9 !important;
+  background-color: transparent !important;
+  color: #166534 !important;
+  border-color: #86efac !important;
+  font-weight: 800;
 }
 
 .dn-no {
-  background-color: #ffcdd2 !important;
+  background-color: transparent !important;
+  color: #991b1b !important;
+  border-color: #fca5a5 !important;
+  font-weight: 800;
 }
 
 .dn-rep {
-  background-color: #e1bee7 !important;
+  background-color: transparent !important;
+  color: #6b21a8 !important;
+  border-color: #d8b4fe !important;
+  font-weight: 800;
 }
 
 .dn-trans {
-  background-color: #bbdefb !important;
+  background-color: transparent !important;
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+  font-weight: 800;
 }
 
 .dn-cons {
-  background-color: #eeeeee !important;
+  background-color: transparent !important;
+  color: #475569 !important;
+  border-color: #cbd5e1 !important;
+  font-weight: 800;
 }
 
 /* رنگ‌بندی پیامک */
@@ -17510,33 +17549,35 @@ td.row-action-col {
   background-color: #bbf7d0 !important;
   color: #14532d !important;
 }
-/* وضعیت روی TD (خیلی مهم برای درست نمایش دادن) */
+/* وضعیت روی TD — بدون fill */
 .main-schedule-table td.st-given {
-  background-color: #bfdbfe !important;
+  background-color: transparent !important;
   color: #1e3a8a !important;
 }
 
 .main-schedule-table td.st-arrived {
-  background-color: #bbf7d0 !important;
+  background-color: transparent !important;
   color: #14532d !important;
 }
 
 .main-schedule-table td.st-cancel {
-  background-color: #d50000 !important;
-  color: white !important;
+  background-color: transparent !important;
+  color: #b91c1c !important;
 }
 
 .main-schedule-table td.st-noans {
-  background-color: #ffcdd2 !important;
+  background-color: transparent !important;
+  color: #9f1239 !important;
 }
 
 .main-schedule-table td.st-follow {
-  background-color: #bbdefb !important;
+  background-color: transparent !important;
+  color: #1d4ed8 !important;
 }
 
 .main-schedule-table td.st-waiting-slot {
-  background-color: #facc15 !important;
-  color: #713f12 !important;
+  background-color: transparent !important;
+  color: #854d0e !important;
 }
 
 /* ستون خدمات */
@@ -20311,6 +20352,41 @@ body.dark .dark-toggle,
   background: #1e293b;
   color: #e2e8f0;
 }
+
+
+/* ===== DCU-223 final: no status/done cell fill (text/border/dot only) ===== */
+.main-schedule-table td[class*="st-"],
+.main-schedule-table td[class*="st-"] select,
+.main-schedule-table td[class*="dn-"],
+.main-schedule-table td[class*="dn-"] select,
+td[class*="st-"],
+td[class*="st-"] select,
+td[class*="dn-"],
+td[class*="dn-"] select,
+select.st-given,
+select.st-arrived,
+select.st-cancel,
+select.st-noans,
+select.st-follow,
+select.st-transferred,
+select.st-waiting-slot,
+select.dn-yes,
+select.dn-no,
+select.dn-rep,
+select.dn-trans,
+select.dn-cons {
+  background-color: transparent !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select,
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select {
+  background-color: transparent !important;
+}
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select {
+  --pill-bg: transparent;
+  border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+  border-radius: 999px;
+  font-weight: 900;
+}
 </style>
 
 <style>
@@ -22335,13 +22411,14 @@ html #app.dark .financial-transaction-delete {
   -webkit-appearance: none;
   cursor: pointer;
 }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-arrived > select { --pill-bg: #dcfce7; --pill-fg: #15803d; --pill-dot: #16a34a; }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-given > select { --pill-bg: #e0f2fe; --pill-fg: #0369a1; --pill-dot: #0284c7; }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-waiting-slot > select { --pill-bg: #fef3c7; --pill-fg: #b45309; --pill-dot: #f59e0b; }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-transferred > select { --pill-bg: #f3e8ff; --pill-fg: #7e22ce; --pill-dot: #9333ea; }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-cancel > select { --pill-bg: #ffe4e6; --pill-fg: #be123c; --pill-dot: #e11d48; }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-noans > select { --pill-bg: #fce7f3; --pill-fg: #be185d; --pill-dot: #db2777; }
-.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-follow > select { --pill-bg: #e0e7ff; --pill-fg: #4338ca; --pill-dot: #4f46e5; }
+/* DCU-223: بدون fill رنگی؛ تشخیص با متن، حاشیه و نقطه */
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-arrived > select { --pill-bg: transparent; --pill-fg: #15803d; --pill-dot: #16a34a; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-given > select { --pill-bg: transparent; --pill-fg: #0369a1; --pill-dot: #0284c7; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-waiting-slot > select { --pill-bg: transparent; --pill-fg: #b45309; --pill-dot: #f59e0b; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-transferred > select { --pill-bg: transparent; --pill-fg: #7e22ce; --pill-dot: #9333ea; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-cancel > select { --pill-bg: transparent; --pill-fg: #be123c; --pill-dot: #e11d48; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-noans > select { --pill-bg: transparent; --pill-fg: #be185d; --pill-dot: #db2777; }
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td.st-follow > select { --pill-bg: transparent; --pill-fg: #4338ca; --pill-dot: #4f46e5; }
 .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select option {
   background: #fff;
   color: #0f172a;
@@ -22386,7 +22463,7 @@ html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-r
 html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select,
 html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select {
   --pill-fg-dark: color-mix(in srgb, var(--pill-dot) 55%, #fff);
-  background-color: color-mix(in srgb, var(--pill-dot) 20%, #111827) !important;
+  background-color: transparent !important;
   color: var(--pill-fg-dark) !important;
   -webkit-text-fill-color: var(--pill-fg-dark);
   border-color: color-mix(in srgb, var(--pill-dot) 40%, transparent) !important;
