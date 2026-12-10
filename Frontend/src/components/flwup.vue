@@ -7,7 +7,6 @@
           <div class="top-actions" role="toolbar" aria-label="عملیات پیگیری">
             <button type="button" class="followup-action campaigns-tab-action" :class="{ active: showCampaignsPanel }" title="کمپین‌ها" aria-label="کمپین‌ها" @click.stop="showCampaignsView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3z"/><path d="M8 11h8M8 15h5"/></svg><span>کمپین‌ها</span><b v-if="regularCampaigns.length">{{ regularCampaigns.length }}</b></button>
             <button v-if="can('followups.campaigns') && showCampaignsPanel" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
-            <button v-if="can('followups.campaigns') && showCampaignsPanel && visibleCampaigns.length" type="button" class="followup-action collapse-campaigns-action" title="جمع کردن همه کمپین‌ها" aria-label="جمع کردن همه کمپین‌ها" @click.stop="collapseAllCampaignCards"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg><span>جمع کردن همه</span></button>
             <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
             <button v-if="can('followups.archive.view') && showCampaignsPanel" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
             <button type="button" class="followup-action missed-action" :class="{ active: showMissedFollowups }" title="نمایش عدم پیگیری‌ها" aria-label="نمایش عدم پیگیری‌ها" @click.stop="toggleMissedFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><span>-</span><b v-if="missedFollowups.length">{{ missedFollowups.length }}</b></button>
@@ -153,6 +152,19 @@
       </div>
 
       <!-- Campaign Grid — فقط تب کمپین‌ها -->
+      <div v-if="visibleCampaigns.length" class="campaigns-section-toolbar">
+        <button
+          type="button"
+          class="campaigns-collapse-all-btn"
+          :class="{ collapsed: allCampaignCardsCollapsed }"
+          :title="allCampaignCardsCollapsed ? 'باز کردن همه کمپین‌ها' : 'جمع کردن همه کمپین‌ها'"
+          :aria-label="allCampaignCardsCollapsed ? 'باز کردن همه کمپین‌ها' : 'جمع کردن همه کمپین‌ها'"
+          :aria-expanded="String(!allCampaignCardsCollapsed)"
+          @click.stop="toggleAllCampaignCards"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+        </button>
+      </div>
       <div class="campaign-grid">
           <div
             v-for="campaign in visibleCampaigns"
@@ -161,20 +173,11 @@
             :class="{ danger: !showArchived && hasTodayFollowups(campaign), archived: isCampaignArchived(campaign), 'is-collapsed': isCampaignCardCollapsed(campaign) }"
           >
 
-            <div class="campaign-card-top" @click.stop="toggleCampaignCardCollapse(campaign)">
+            <div class="campaign-card-top">
 
               <div class="campaign-main-info">
 
                 <div class="campaign-title-row">
-                  <button
-                    type="button"
-                    class="campaign-collapse-chevron"
-                    :class="{ collapsed: isCampaignCardCollapsed(campaign) }"
-                    :title="isCampaignCardCollapsed(campaign) ? 'باز کردن کارت' : 'جمع کردن کارت'"
-                    :aria-label="isCampaignCardCollapsed(campaign) ? 'باز کردن کارت' : 'جمع کردن کارت'"
-                    @click.stop="toggleCampaignCardCollapse(campaign)"
-                  >▾</button>
-
                   <h3 class="campaign-title">
                     کمپین {{ campaignNumber(campaign) }} ـ {{ campaign.title || 'بدون عنوان' }}
                   </h3>
@@ -254,7 +257,8 @@
 
             </div>
 
-            <div v-if="canViewCampaignStats && !isCampaignCardCollapsed(campaign)" class="stats-grid">
+            <div class="campaign-card-body">
+            <div v-if="canViewCampaignStats" class="stats-grid">
 
               <div class="stat-card answered">
                 <div class="stat-title">پاسخ دادند</div>
@@ -293,7 +297,7 @@
 
             </div>
 
-            <div v-if="canViewCampaignStats && !isCampaignCardCollapsed(campaign)" class="chart-card">
+            <div v-if="canViewCampaignStats" class="chart-card">
 
               <div class="chart-title">
                 گزارش عملکرد تبلیغ
@@ -344,7 +348,7 @@
 
             </div>
 
-            <div v-if="!isCampaignCardCollapsed(campaign)" class="campaign-footer">
+            <div class="campaign-footer">
 
               <button
                 v-if="can('followups.table.view')"
@@ -371,6 +375,7 @@
                 حذف
               </button>
 
+            </div>
             </div>
 
           </div>
@@ -2389,6 +2394,11 @@ export default {
         .filter(c => this.showArchived ? this.isCampaignArchived(c) : !this.isCampaignArchived(c))
         .slice()
         .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
+    },
+    allCampaignCardsCollapsed() {
+      const list = this.visibleCampaigns || [];
+      if (!list.length) return false;
+      return list.every((campaign) => this.isCampaignCardCollapsed(campaign));
     },
     missedFollowups() {
       if (Array.isArray(this.followupAlerts?.missed) && this.followupAlerts.missed.length) {
@@ -4490,15 +4500,6 @@ export default {
       return Boolean(id && this.collapsedCampaignIds[id]);
     },
 
-    toggleCampaignCardCollapse(campaign) {
-      const id = String(campaign?.id ?? '');
-      if (!id) return;
-      this.collapsedCampaignIds = {
-        ...this.collapsedCampaignIds,
-        [id]: !this.collapsedCampaignIds[id],
-      };
-    },
-
     collapseAllCampaignCards() {
       const next = { ...this.collapsedCampaignIds };
       (this.visibleCampaigns || []).forEach((campaign) => {
@@ -4506,6 +4507,20 @@ export default {
         if (id) next[id] = true;
       });
       this.collapsedCampaignIds = next;
+    },
+
+    expandAllCampaignCards() {
+      const next = { ...this.collapsedCampaignIds };
+      (this.visibleCampaigns || []).forEach((campaign) => {
+        const id = String(campaign?.id ?? '');
+        if (id) delete next[id];
+      });
+      this.collapsedCampaignIds = next;
+    },
+
+    toggleAllCampaignCards() {
+      if (this.allCampaignCardsCollapsed) this.expandAllCampaignCards();
+      else this.collapseAllCampaignCards();
     },
 
     async loadWaitingSlotAppointments() {
@@ -8920,17 +8935,19 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 .followup-action.general-followup-action{border-color:#c4b5fd;background:#f5f3ff;color:#6d28d9}
 .followup-action.general-followup-action:hover{border-color:#8b5cf6;background:#ede9fe;color:#5b21b6}
 .followup-action.general-followup-action b{background:#ddd6fe;color:#5b21b6}
-.followup-action.collapse-campaigns-action{border-color:#cbd5e1;background:#f8fafc;color:#475569}
-.followup-action.collapse-campaigns-action:hover{border-color:#94a3b8;background:#f1f5f9;color:#334155}
 .followup-action.period-followups-action{border-color:#fcd34d;background:#fffbeb;color:#b45309}
 .followup-action.period-followups-action:hover{border-color:#f59e0b;background:#fef3c7;color:#92400e}
 .followup-action.period-followups-action.active{border-color:#f59e0b;background:#d97706;color:#fff;box-shadow:0 5px 14px rgba(217,119,6,.22)}
 .followup-action.period-followups-action b{background:#fde68a;color:#92400e}
 .followup-action.period-followups-action.active b{background:#fff;color:#b45309;box-shadow:0 0 0 1px rgba(180,83,9,.12)}
-.campaign-collapse-chevron{width:24px;height:24px;display:grid;place-items:center;padding:0;border:1px solid #e2e8f0;border-radius:7px;background:#fff;color:#64748b;font-size:14px;line-height:1;cursor:pointer;transition:transform .16s ease,border-color .16s ease,background .16s ease}
-.campaign-collapse-chevron.collapsed{transform:rotate(-90deg)}
-.campaign-collapse-chevron:hover{border-color:#94a3b8;background:#f8fafc;color:#334155}
+.campaigns-section-toolbar{direction:ltr;display:flex;align-items:center;justify-content:flex-start;margin:0 0 10px}
+.campaigns-collapse-all-btn{width:34px;height:34px;display:grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#475569;cursor:pointer;transition:transform .16s ease,border-color .16s ease,background .16s ease,color .16s ease}
+.campaigns-collapse-all-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s ease}
+.campaigns-collapse-all-btn.collapsed svg{transform:rotate(180deg)}
+.campaigns-collapse-all-btn:hover{border-color:#94a3b8;background:#f1f5f9;color:#334155}
 .campaign-card.is-collapsed{padding-bottom:12px}
+.campaign-card.is-collapsed .campaign-card-body{display:none}
+.campaign-card-body{min-width:0}
 .followup-action.appointment-followups-action{border-color:#99f6e4;background:#f0fdfa;color:#0f766e}
 .followup-action.appointment-followups-action:hover{border-color:#2dd4bf;background:#ccfbf1;color:#115e59}
 .followup-action.appointment-followups-action.active{border-color:#2dd4bf;background:#0f766e;color:#fff;box-shadow:0 5px 14px rgba(15,118,110,.22)}
