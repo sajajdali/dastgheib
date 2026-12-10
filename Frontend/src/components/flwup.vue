@@ -905,7 +905,7 @@
                       :style="{ width: colWidths.contactDate + 'px' }"
                     >
                       <div class="th-content">
-                        تاریخ و ساعت تماس
+                        <span class="th-label">تاریخ و ساعت تماس</span>
                         <button
                           v-if="isGeneralFollowupCampaign(activeCampaign)"
                           type="button"
@@ -915,7 +915,15 @@
                           :aria-label="generalDateSortTitle('contactDate')"
                           @click.stop="cycleGeneralDateSort('contactDate')"
                         >{{ generalDateSortIcon('contactDate') }}</button>
-                        <button v-if="isGeneralFollowupCampaign(activeCampaign)" class="filter-btn" title="فیلتر تاریخ تماس" @click.stop="toggleFilterMenu('contactDate', $event)">⚙</button>
+                        <button
+                          v-if="isGeneralFollowupCampaign(activeCampaign)"
+                          type="button"
+                          class="filter-btn"
+                          :class="{ 'is-active': isFiltered('contactDate') }"
+                          title="فیلتر تاریخ تماس"
+                          aria-label="فیلتر تاریخ تماس"
+                          @click.stop="toggleFilterMenu('contactDate', $event)"
+                        ><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'contactDate')" @dblclick.stop="autoFitFollowupColumn('contactDate')"></div>
                     </th>
@@ -931,7 +939,7 @@
                       :style="{ width: colWidths.followUpDate + 'px' }"
                     >
                       <div class="th-content">
-                        تاریخ پیگیری بعدی
+                        <span class="th-label">تاریخ پیگیری بعدی</span>
                         <button
                           v-if="isGeneralFollowupCampaign(activeCampaign)"
                           type="button"
@@ -941,7 +949,15 @@
                           :aria-label="generalDateSortTitle('followUpDate')"
                           @click.stop="cycleGeneralDateSort('followUpDate')"
                         >{{ generalDateSortIcon('followUpDate') }}</button>
-                        <button v-if="isGeneralFollowupCampaign(activeCampaign)" class="filter-btn" title="فیلتر تاریخ پیگیری" @click.stop="toggleFilterMenu('followUpDate', $event)">⚙</button>
+                        <button
+                          v-if="isGeneralFollowupCampaign(activeCampaign)"
+                          type="button"
+                          class="filter-btn"
+                          :class="{ 'is-active': isFiltered('followUpDate') }"
+                          title="فیلتر تاریخ پیگیری"
+                          aria-label="فیلتر تاریخ پیگیری"
+                          @click.stop="toggleFilterMenu('followUpDate', $event)"
+                        ><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
                       </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'followUpDate')" @dblclick.stop="autoFitFollowupColumn('followUpDate')"></div>
                     </th>
@@ -953,8 +969,8 @@
                       :style="{ width: colWidths.gender + 'px' }"
                     >
                       <div class="th-content">
-                        جنسیت
-                        <button class="filter-btn" @click.stop="toggleFilterMenu('gender', $event)">⚙</button>
+                        <span class="th-label">جنسیت</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('gender') }" title="فیلتر جنسیت" aria-label="فیلتر جنسیت" @click.stop="toggleFilterMenu('gender', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
                       </div>
 
 
@@ -968,8 +984,8 @@
                       :style="{ width: colWidths.consultant + 'px' }"
                     >
                       <div class="th-content">
-                        مشاور
-                        <button class="filter-btn" @click.stop="toggleFilterMenu('consultant', $event)">⚙</button>
+                        <span class="th-label">مشاور</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('consultant') }" title="فیلتر مشاور" aria-label="فیلتر مشاور" @click.stop="toggleFilterMenu('consultant', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
                       </div>
 
 
@@ -981,7 +997,10 @@
                       :class="{ 'filtered-cell': isFiltered('source') }"
                       :style="{ width: colWidths.source + 'px' }"
                     >
-                      <div class="th-content">نحوه آشنایی <button class="filter-btn" @click.stop="toggleFilterMenu('source', $event)">⚙</button></div>
+                      <div class="th-content">
+                        <span class="th-label">نحوه آشنایی</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('source') }" title="فیلتر نحوه آشنایی" aria-label="فیلتر نحوه آشنایی" @click.stop="toggleFilterMenu('source', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
+                      </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'source')" @dblclick.stop="autoFitFollowupColumn('source')"></div>
                     </th>
                     <!-- بخش (فقط زیربخش آخر) -->
@@ -991,7 +1010,10 @@
                       :class="{ 'filtered-cell': isFiltered('subsection') }"
                       :style="{ width: colWidths.subsection + 'px' }"
                     >
-                      <div class="th-content">بخش <button class="filter-btn" title="فیلتر بخش" @click.stop="toggleFilterMenu('subsection', $event)">⚙</button></div>
+                      <div class="th-content">
+                        <span class="th-label">بخش</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('subsection') }" title="فیلتر بخش" aria-label="فیلتر بخش" @click.stop="toggleFilterMenu('subsection', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
+                      </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'subsection')" @dblclick.stop="autoFitFollowupColumn('subsection')"></div>
                     </th>
                     <!-- وضعیت -->
@@ -1001,8 +1023,8 @@
                       :style="{ width: colWidths.status + 'px' }"
                     >
                       <div class="th-content">
-                        وضعیت
-                        <button class="filter-btn" @click.stop="toggleFilterMenu('status', $event)">⚙</button>
+                        <span class="th-label">وضعیت</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('status') }" title="فیلتر وضعیت" aria-label="فیلتر وضعیت" @click.stop="toggleFilterMenu('status', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
                       </div>
 
 
@@ -1016,7 +1038,10 @@
                     </th>
 
                     <th v-if="colVisible('reason')" class="center filterable resizable" :class="{ 'filtered-cell': isFiltered('reason') }" :style="{ width: colWidths.reason + 'px' }">
-                      <div class="th-content">علت <button class="filter-btn" @click.stop="toggleFilterMenu('reason', $event)">⚙</button></div>
+                      <div class="th-content">
+                        <span class="th-label">علت</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('reason') }" title="فیلتر علت" aria-label="فیلتر علت" @click.stop="toggleFilterMenu('reason', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
+                      </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'reason')" @dblclick.stop="autoFitFollowupColumn('reason')"></div>
                     </th>
 
@@ -1056,8 +1081,8 @@
                       :style="{ width: colWidths.interest + 'px' }"
                     >
                       <div class="th-content">
-                        تمایل
-                        <button class="filter-btn" @click.stop="toggleFilterMenu('interest', $event)">⚙</button>
+                        <span class="th-label">تمایل</span>
+                        <button type="button" class="filter-btn" :class="{ 'is-active': isFiltered('interest') }" title="فیلتر تمایل" aria-label="فیلتر تمایل" @click.stop="toggleFilterMenu('interest', $event)"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
                       </div>
 
 
@@ -8503,10 +8528,37 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 }
 
 .filter-btn {
-  background: none;
-  border: none;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  display: inline-grid;
+  place-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
   cursor: pointer;
-  flex-shrink: 0;
+  line-height: 1;
+}
+.filter-btn .filter-icon {
+  width: 12px;
+  height: 12px;
+  display: block;
+  fill: currentColor;
+}
+.filter-btn:hover,
+.filter-btn.is-active,
+.filtered-cell .filter-btn {
+  color: #1d4ed8;
+  background: #dbeafe;
+}
+.th-content .th-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sort-btn {
@@ -9121,8 +9173,13 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 .report-customers-status.error{color:#b91c1c}
 .report-customers-pagination{margin-top:8px}
 .contact-date-time{display:grid;grid-template-columns:minmax(0,1fr) 48px;align-items:center;gap:3px;min-width:0;overflow:hidden}.contact-date-time>span,.contact-time-input{display:grid!important;place-items:center;height:36px!important;min-width:0!important;margin:0!important;padding:0 2px!important;border:1px solid transparent!important;border-radius:6px!important;background:#f1f5f9!important;color:#475569!important;font-size:9px!important;font-weight:900!important;direction:ltr;text-align:center!important}.contact-date-time :deep(.vpd-input-group){display:flex!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:hidden}.contact-date-time :deep(.vpd-input-group input){width:0!important;min-width:0!important;flex:1 1 0!important}.contact-date-time :deep(.vpd-input-group button){flex:0 0 36px!important;width:36px!important}.contact-time-input:focus{border-color:#93c5fd!important;background:#eff6ff!important;outline:0}.description-preview{display:flex;align-items:center;gap:5px;width:100%;height:34px;min-width:0;padding:0 7px;border:1px solid transparent;border-radius:7px;background:#f8fafc;color:#334155;font-family:inherit;font-size:10px;font-weight:800;text-align:right;cursor:pointer}.description-preview-text{min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:32px}.description-notes-count{flex:0 0 auto;min-width:14px;height:14px;padding:0 4px;display:inline-grid;place-items:center;border-radius:999px;background:#e2e8f0;color:#64748b;font-size:8px;font-weight:1000;line-height:1}.description-preview:hover{border-color:#bfdbfe;background:#eff6ff;color:#1d4ed8}.description-preview:hover .description-notes-count{background:#dbeafe;color:#2563eb}.description-preview.empty{color:#94a3b8;font-weight:700}
-.campaign-table-modal .contacts-table .th-content{width:100%;min-width:0;gap:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.campaign-table-modal .filter-btn{width:19px;height:19px;flex:0 0 19px;display:grid;place-items:center;padding:0;color:#64748b;font-size:10px}
+.campaign-table-modal .contacts-table .th-content{width:100%;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:4px;overflow:visible;white-space:nowrap}
+.campaign-table-modal .contacts-table .th-content .th-label{min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.campaign-table-modal .filter-btn{width:20px!important;height:20px!important;min-width:20px!important;flex:0 0 20px!important;display:inline-grid!important;place-items:center!important;margin:0!important;padding:0!important;border:0!important;border-radius:6px!important;background:transparent!important;color:#64748b!important;opacity:1!important;box-shadow:none!important;font-size:10px;line-height:1}
+.campaign-table-modal .filter-btn .filter-icon{width:12px!important;height:12px!important;display:block!important;fill:currentColor!important}
+.campaign-table-modal .filter-btn:hover,
+.campaign-table-modal .filter-btn.is-active,
+.campaign-table-modal .filtered-cell .filter-btn{color:#1d4ed8!important;background:#dbeafe!important}
 .campaign-table-modal .resizer{width:5px}.campaign-table-modal .resizer:hover{background:#60a5fa}
 .campaign-patient-cell{position:relative;height:38px;min-width:0;gap:4px;overflow:visible}
 .campaign-patient-cell input{min-width:0;flex:1}
