@@ -13216,16 +13216,17 @@ this.calculateFinalAmount(row)
     },
 
     rowServiceTimeColors(row) {
-      let sectionIds = this.normalizeServiceSectionIds(row?.serviceTypes);
+      // رنگ نمایشی نوبت باید از زیربخش انتخاب‌شدهٔ همان خدمت بیاید
+      // (با ارث‌بری والد در configuredServiceSectionColor)، نه از ریشهٔ serviceTypes.
+      const fromServices = (row?.services || [])
+        .filter(service => String(service?.name || '').trim())
+        .map(service => service.sectionId || service.section_id || this.sectionIdForService(service.name, row))
+        .map(sectionId => String(sectionId || '').trim())
+        .filter(Boolean);
 
-      // داده‌های قدیمی ممکن است بخش اصلی را نداشته باشند اما بخش خدمت
-      // داخل خود ردیف خدمت ذخیره شده باشد.
-      if (!sectionIds.length) {
-        sectionIds = (row?.services || [])
-          .filter(service => String(service?.name || '').trim())
-          .map(service => service.sectionId || service.section_id || this.sectionIdForService(service.name, row))
-          .filter(Boolean);
-      }
+      const sectionIds = fromServices.length
+        ? [...new Set(fromServices)]
+        : this.normalizeServiceSectionIds(row?.serviceTypes);
 
       return sectionIds.length
         ? sectionIds.map(sectionId => this.serviceSectionTimeColor(sectionId))

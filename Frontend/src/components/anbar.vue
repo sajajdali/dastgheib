@@ -1793,6 +1793,7 @@ export default {
       else { const next = { ...this.sectionColors }; delete next[String(key)]; this.sectionColors = next }
       localStorage.setItem(SERVICE_SECTION_COLORS_KEY, JSON.stringify(this.sectionColors))
       this.colorPickerSectionKey = ""
+      this.queueSave()
     },
     async openBookingSettings(row) {
       const rowName = row?.name
