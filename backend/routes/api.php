@@ -199,6 +199,7 @@ Route::post('/sms/payment-link', [CompletionSmsController::class, 'sendPaymentLi
 Route::post('/sms/appointment', [CompletionSmsController::class, 'sendAppointment'])->middleware('permission:appointments.sms|followups.sms');
 Route::post('/sms/patient-file-landing', [CompletionSmsController::class, 'sendPatientFileLanding'])->middleware('permission:appointments.sms');
 Route::post('/patient-file-landing/link', [CompletionSmsController::class, 'patientFileLandingLink'])->middleware('permission:appointments.sms');
+Route::get('/sms/landing-options', [CompletionSmsController::class, 'landingOptions'])->middleware('permission:followups.sms|followups.columns.landing_sms.edit|followups.view|landing.view');
 Route::post('/sms/landing', [CompletionSmsController::class, 'sendLanding'])->middleware('permission:followups.sms|followups.columns.landing_sms.edit');
 Route::post('/settings/access', [SettingController::class, 'saveAccessSettings'])->middleware('permission:settings.internal.edit');
 Route::get('/activity-logs', [ActivityLogController::class, 'index'])->middleware('permission:activity_logs.view');

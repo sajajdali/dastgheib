@@ -212,45 +212,129 @@ class CompletionSmsController extends Controller
         return response()->json(['results'=>$results]);
     }
 
+    /** فهرست صفحات لندینگ فعال برای ستون «لندینگ» در پیگیری کمپین. */
+    public function landingOptions()
+    {
+        $pages = \App\Models\LandingPage::query()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderByDesc('id')
+            ->get(['id', 'title', 'slug']);
+
+        return response()->json([
+            'pages' => $pages->map(fn ($page) => [
+                'id' => $page->id,
+                'title' => $page->title,
+                'slug' => $page->slug,
+                'is_active' => true,
+            ])->values(),
+        ]);
+    }
+
     public function sendLanding(Request $request)
     {
         $data = $request->validate([
-            'tags' => ['required', 'array', 'min:1'],
+            'landing_slugs' => ['sometimes', 'array'],
+            'landing_slugs.*' => ['string', 'max:32'],
+            'tags' => ['sometimes', 'array'],
             'tags.*' => ['string', 'max:255'],
             'patient_phone' => ['required', 'string', 'max:30'],
             'patient_name' => ['nullable', 'string', 'max:255'],
         ]);
+        $slugs = array_values(array_unique(array_filter(array_map(
+            fn ($slug) => trim((string) $slug),
+            $data['landing_slugs'] ?? []
+        ))));
+        $tags = array_values(array_unique(array_filter(array_map(
+            fn ($tag) => trim((string) $tag),
+            $data['tags'] ?? []
+        ))));
+        if ($slugs === [] && $tags === []) {
+            return response()->json(['message' => 'حداقل یک لندینگ یا ناحیه برای ارسال انتخاب کنید.'], 422);
+        }
         if (\App\Support\PatientPhoneVisibility::looksMasked($data['patient_phone'])) {
             return response()->json(['message' => 'شمارهٔ این مراجع برای شما مخفی است؛ پیامک فقط توسط مشاور همین ردیف ارسال می‌شود.'], 422);
         }
-
-        $definitions = collect(json_decode((string) AppSetting::getByKey('service_tags', '[]'), true))
-            ->mapWithKeys(function ($tag) {
-                $name = trim((string) (is_array($tag) ? ($tag['name'] ?? '') : $tag));
-                return $name === '' ? [] : [$name => trim((string) (is_array($tag) ? ($tag['sms_template'] ?? '') : ''))];
-            });
+        if (! $this->sms->hasCredentials()) {
+            return response()->json(['message' => 'اتصال SHSMS برای این کلینیک تنظیم نشده است. توکن API را از تنظیمات پیامک وارد کنید.'], 422);
+        }
 
         $results = [];
-        foreach (array_values(array_unique($data['tags'])) as $tag) {
-            try {
-                $template = $definitions->get($tag, '');
-                if ($template === '') throw new \RuntimeException("برای ناحیه «{$tag}» نام الگوی پیامک تعریف نشده است.");
 
-                $this->sendTemplateSms($data['patient_phone'], $template, [
-                    $data['patient_name'] ?? '',
-                    AppSetting::clinicName(),
-                ]);
-                ActivityLogger::manual('sms_sent', 'پیگیری', null, [], [
-                    'type' => 'landing', 'tag' => $tag, 'recipient' => $data['patient_phone'],
-                    'patient_name' => $data['patient_name'] ?? '',
-                ]);
-                $results[$tag] = ['success' => true, 'sent_at' => now()->format('Y-m-d H:i:s')];
-            } catch (\Throwable $e) {
-                ActivityLogger::manual('sms_failed', 'پیگیری', null, [], [
-                    'type' => 'landing', 'tag' => $tag, 'recipient' => $data['patient_phone'],
-                    'patient_name' => $data['patient_name'] ?? '', 'message' => $e->getMessage(),
-                ]);
-                $results[$tag] = ['success' => false, 'message' => $e->getMessage()];
+        // مسیر اصلی: صفحات لندینگ فعال ماژول service_landing با لینک عمومی /l/{slug}
+        if ($slugs !== []) {
+            $pages = \App\Models\LandingPage::query()
+                ->whereIn('slug', $slugs)
+                ->where('is_active', true)
+                ->get(['id', 'title', 'slug'])
+                ->keyBy('slug');
+            $base = $this->tenantFrontendUrl($request);
+            foreach ($slugs as $slug) {
+                try {
+                    $page = $pages->get($slug);
+                    if (! $page) {
+                        throw new \RuntimeException("لندینگ «{$slug}» فعال نیست یا پیدا نشد.");
+                    }
+                    $link = rtrim($base, '/').'/l/'.$page->slug;
+                    $template = $this->activeTemplate('landing_page');
+                    $this->sendTemplateSms($data['patient_phone'], $template, $this->paramsFor('landing_page', [
+                        'name' => $data['patient_name'] ?? '',
+                        'title' => $page->title,
+                        'link' => $link,
+                    ]));
+                    ActivityLogger::manual('sms_sent', 'پیگیری', null, [], [
+                        'type' => 'landing_page',
+                        'slug' => $slug,
+                        'landing_page_id' => $page->id,
+                        'recipient' => $data['patient_phone'],
+                        'patient_name' => $data['patient_name'] ?? '',
+                        'link' => $link,
+                    ]);
+                    $results[$slug] = ['success' => true, 'sent_at' => now()->format('Y-m-d H:i:s'), 'link' => $link];
+                } catch (\Throwable $e) {
+                    ActivityLogger::manual('sms_failed', 'پیگیری', null, [], [
+                        'type' => 'landing_page',
+                        'slug' => $slug,
+                        'recipient' => $data['patient_phone'],
+                        'patient_name' => $data['patient_name'] ?? '',
+                        'message' => $e->getMessage(),
+                    ]);
+                    $results[$slug] = ['success' => false, 'message' => $e->getMessage()];
+                }
+            }
+        }
+
+        // سازگاری با انتخاب‌های قدیمی مبتنی بر نواحی خدمات
+        if ($tags !== []) {
+            $definitions = collect(json_decode((string) AppSetting::getByKey('service_tags', '[]'), true))
+                ->mapWithKeys(function ($tag) {
+                    $name = trim((string) (is_array($tag) ? ($tag['name'] ?? '') : $tag));
+                    return $name === '' ? [] : [$name => trim((string) (is_array($tag) ? ($tag['sms_template'] ?? '') : ''))];
+                });
+
+            foreach ($tags as $tag) {
+                try {
+                    $template = $definitions->get($tag, '');
+                    if ($template === '') {
+                        throw new \RuntimeException("برای ناحیه «{$tag}» نام الگوی پیامک تعریف نشده است.");
+                    }
+
+                    $this->sendTemplateSms($data['patient_phone'], $template, [
+                        $data['patient_name'] ?? '',
+                        AppSetting::clinicName(),
+                    ]);
+                    ActivityLogger::manual('sms_sent', 'پیگیری', null, [], [
+                        'type' => 'landing', 'tag' => $tag, 'recipient' => $data['patient_phone'],
+                        'patient_name' => $data['patient_name'] ?? '',
+                    ]);
+                    $results[$tag] = ['success' => true, 'sent_at' => now()->format('Y-m-d H:i:s')];
+                } catch (\Throwable $e) {
+                    ActivityLogger::manual('sms_failed', 'پیگیری', null, [], [
+                        'type' => 'landing', 'tag' => $tag, 'recipient' => $data['patient_phone'],
+                        'patient_name' => $data['patient_name'] ?? '', 'message' => $e->getMessage(),
+                    ]);
+                    $results[$tag] = ['success' => false, 'message' => $e->getMessage()];
+                }
             }
         }
 
@@ -382,6 +466,7 @@ class CompletionSmsController extends Controller
             'info' => [$values['name'] ?? '', $values['clinic_address'] ?? '', $values['clinic_instagram_url'] ?? '', $values['clinic_phone'] ?? '', $values['clinic_location_url'] ?? ''],
             'cancel', 'appointment_reminder' => [$values['name'] ?? '', $values['date'] ?? '', $values['time'] ?? ''],
             'patient_file_landing' => [$values['name'] ?? '', AppSetting::clinicName(), $values['link'] ?? ''],
+            'landing_page' => [$values['name'] ?? '', $values['title'] ?? AppSetting::clinicName(), $values['link'] ?? ''],
             'welcome' => [$values['name'] ?? '', AppSetting::clinicName(), $values['link'] ?? ''],
             'referral_credit' => [$values['name'] ?? '', $values['amount'] ?? '', $values['balance'] ?? ''],
             'treatment_care' => [$values['name'] ?? '', $values['link'] ?? ''],

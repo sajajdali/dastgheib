@@ -653,7 +653,7 @@
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'reason')" @dblclick.stop="autoFitFollowupColumn('reason')"></div>
                     </th>
                     <th v-if="colVisible('landing_sms')" class="resizable" :style="{ width: colWidths.landingSms + 'px' }">
-                      <div class="th-content">پیامک لندینگ</div>
+                      <div class="th-content">لندینگ</div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'landingSms')" @dblclick.stop="autoFitFollowupColumn('landingSms')"></div>
                     </th>
                     <th v-if="colVisible('interest')" class="filterable resizable" :class="{ 'filtered-cell': isReportFiltered('interest') }" :style="{ width: colWidths.interest + 'px' }">
@@ -1017,9 +1017,21 @@
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'reason')" @dblclick.stop="autoFitFollowupColumn('reason')"></div>
                     </th>
 
-                    <!-- پیامک لندینگ -->
-                    <th v-if="colVisible('landing_sms')" class="center resizable" :style="{ width: colWidths.landingSms + 'px' }">
-                      <div class="th-content">پیامک لندینگ</div>
+                    <!-- لندینگ: انتخاب صفحه + ارسال پیامک از آیکن بالای ستون -->
+                    <th v-if="colVisible('landing_sms')" class="center resizable landing-sms-head" :style="{ width: colWidths.landingSms + 'px' }">
+                      <div class="th-content">
+                        <span>لندینگ</span>
+                        <button
+                          type="button"
+                          class="landing-sms-icon-btn"
+                          title="ارسال پیامک لینک لندینگ برای ردیف‌های انتخاب‌شده"
+                          aria-label="ارسال پیامک لندینگ"
+                          :disabled="landingSmsSending || !pendingLandingSmsRows.length"
+                          @click.stop="sendPendingLandingSms"
+                        >
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5 12 12l8-5.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V6.5Z"/><path d="m4 7 8 5.5L20 7"/></svg>
+                        </button>
+                      </div>
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'landingSms')" @dblclick.stop="autoFitFollowupColumn('landingSms')"></div>
                     </th>
 
@@ -1343,9 +1355,21 @@
                       <button v-else type="button" class="followup-readonly-cell" @click="selectFollowupRow(row)">{{ row.reason || '—' }}</button>
                     </td>
 
-                    <td v-lock-controls="!colEditable('landing_sms', row)" v-if="colVisible('landing_sms')" class="landing-multi-cell" @click.stop>
-                      <button type="button" class="landing-multi-trigger" :class="{ active: landingSmsValues(row).length }" @click="openLandingSmsModal(row)">
-                        <span>{{ landingSmsValues(row).length ? `${landingSmsValues(row).length} لندینگ انتخاب شد` : 'انتخاب لندینگ‌ها' }}</span>
+                    <td
+                      v-lock-controls="!colEditable('landing_sms', row)"
+                      v-if="colVisible('landing_sms')"
+                      class="landing-multi-cell"
+                      :class="landingSmsStatusClass(row)"
+                      @click.stop
+                    >
+                      <button
+                        type="button"
+                        class="landing-multi-trigger"
+                        :class="{ active: landingSmsValues(row).length, pending: landingSmsStatusClass(row) === 'landing-sms-pending', sent: landingSmsStatusClass(row) === 'landing-sms-sent' }"
+                        :title="landingSmsRowTitle(row)"
+                        @click="toggleLandingMenu(row, $event)"
+                      >
+                        <span>{{ landingSmsTriggerLabel(row) }}</span>
                         <b>⌄</b>
                       </button>
                       <teleport to="body">
@@ -1355,18 +1379,25 @@
                           :style="landingMenuStyle"
                           @click.stop
                         >
-                          <div class="landing-multi-title">نواحی تعریف‌شده خدمات</div>
-                          <div v-if="landingSmsLoading" class="landing-multi-empty">در حال دریافت نواحی...</div>
+                          <div class="landing-multi-title">صفحات لندینگ فعال</div>
+                          <div v-if="landingSmsLoading" class="landing-multi-empty">در حال دریافت لندینگ‌ها...</div>
                           <div v-else-if="landingSmsLoadError" class="landing-multi-empty">{{ landingSmsLoadError }}</div>
                           <template v-else>
-                            <label v-for="item in landingSmsOptions" :key="item" :class="{ selected: landingSmsValues(row).includes(item) }">
-                              <input type="checkbox" :checked="landingSmsValues(row).includes(item)" @change="toggleLandingSms(row, item)">
-                              <span>{{ item }}</span>
-                              <i v-if="landingSmsValues(row).includes(item)">✓</i>
+                            <label
+                              v-for="page in landingSmsOptions"
+                              :key="landingPageKey(page)"
+                              :class="{ selected: landingSmsValues(row).includes(landingPageKey(page)), sent: landingSmsWasSent(row, landingPageKey(page)) }"
+                            >
+                              <input type="checkbox" :checked="landingSmsValues(row).includes(landingPageKey(page))" @change="toggleLandingSms(row, landingPageKey(page))">
+                              <span>
+                                <b>{{ landingPageTitle(page) }}</b>
+                                <small v-if="landingSmsWasSent(row, landingPageKey(page))">ارسال شد</small>
+                              </span>
+                              <i v-if="landingSmsValues(row).includes(landingPageKey(page))">✓</i>
                             </label>
                           </template>
-                          <div v-if="!landingSmsLoading && !landingSmsLoadError && !landingSmsOptions.length" class="landing-multi-empty">هنوز ناحیه‌ای در بخش خدمات تعریف نشده است.</div>
-                          <button v-if="landingSmsValues(row).length" type="button" class="landing-clear-btn" @click="row.landingSms = []">پاک کردن انتخاب‌ها</button>
+                          <div v-if="!landingSmsLoading && !landingSmsLoadError && !landingSmsOptions.length" class="landing-multi-empty">هنوز لندینگ فعالی در ماژول لندینگ‌ساز نیست.</div>
+                          <button v-if="landingSmsValues(row).length" type="button" class="landing-clear-btn" @click="clearLandingSms(row)">پاک کردن انتخاب‌ها</button>
                         </div>
                       </teleport>
                     </td>
@@ -1640,22 +1671,6 @@
           </label>
         </div>
         <footer><button type="button" class="landing-sms-cancel" @click="bookedAutomaticSms = null">بستن</button></footer>
-      </section>
-    </div>
-
-    <div v-if="landingSmsModalOpen" class="landing-sms-modal-overlay" @click.self="closeLandingSmsModal">
-      <section class="landing-sms-modal" role="dialog" aria-modal="true">
-        <header><div><small>ارسال پیامک لندینگ</small><h3>{{ activeLandingSmsRow?.fullName || 'مخاطب' }}</h3><p>{{ displayPatientPhone(activeLandingSmsRow?.phone, activeLandingSmsRow) || 'شماره تماس وارد نشده' }}</p></div><button data-keep-enabled type="button" @click="closeLandingSmsModal">×</button></header>
-        <div class="landing-sms-list">
-          <label v-for="tag in landingSmsOptions" :key="landingTagName(tag)" :class="{ selected: landingSmsDraft.includes(landingTagName(tag)), sent: landingSmsWasSent(activeLandingSmsRow, landingTagName(tag)) }">
-            <input type="checkbox" :value="landingTagName(tag)" v-model="landingSmsDraft">
-            <span><b>{{ landingTagName(tag) }}</b><small>{{ tag.sms_template ? `الگو: ${tag.sms_template}` : 'الگوی پیامک تعریف نشده' }}</small></span>
-            <i v-if="landingSmsWasSent(activeLandingSmsRow, landingTagName(tag))">✓</i>
-          </label>
-          <p v-if="!landingSmsOptions.length" class="landing-sms-empty">ناحیه‌ای برای ارسال وجود ندارد.</p>
-        </div>
-        <p v-if="landingSmsSendError" class="landing-sms-error">{{ landingSmsSendError }}</p>
-        <footer><button data-keep-enabled type="button" class="landing-sms-cancel" @click="closeLandingSmsModal">بستن</button><button type="button" class="landing-sms-send" :disabled="landingSmsSending || !landingSmsDraft.length" @click="sendLandingSms">{{ landingSmsSending ? 'در حال ارسال...' : 'ارسال انتخاب‌شده' }}</button></footer>
       </section>
     </div>
 
@@ -2289,6 +2304,10 @@ export default {
     landingLeadsEnabled() {
       const moduleOn = !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_landing');
       return moduleOn && this.can('landing.leads');
+    },
+    pendingLandingSmsRows() {
+      const rows = Array.isArray(this.activeFilteredRows) ? this.activeFilteredRows : [];
+      return rows.filter((row) => this.landingSmsPendingSlugs(row).length > 0 && String(row?.phone || '').trim());
     },
     serviceFollowupsEnabled() {
       return !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_followups');
@@ -4844,7 +4863,7 @@ export default {
         ['interest', 'تمایل', row => interestLabels[String(row.interest ?? '')] || ''],
         ['reason', 'علت', row => row.reason],
         ['description', 'توضیحات', row => this.latestFollowupDescription(row)],
-        ['landing_sms', 'پیامک لندینگ', row => this.landingSmsValues(row).join('، ')],
+        ['landing_sms', 'لندینگ', row => this.landingSmsText(row)],
         ['appointment', 'نوبت', row => (row.appointmentRegistered ? this.appointmentSummary(row) || 'ثبت شده' : '')],
       ].filter(([key]) => this.colVisible(key)).map(([, label, value]) => [label, value]);
       const title = this.isGeneralFollowupCampaign(campaign) ? 'پیگیری کلی' : (campaign.title || 'کمپین بدون عنوان');
@@ -5543,54 +5562,127 @@ export default {
       const value = rowOrValue && typeof rowOrValue === 'object' && !Array.isArray(rowOrValue)
         ? rowOrValue.landingSms
         : rowOrValue;
-      if (Array.isArray(value)) return value.filter(Boolean);
+      if (Array.isArray(value)) return value.map((item) => String(item || '').trim()).filter(Boolean);
       return String(value || '').split('،').map(item => item.trim()).filter(Boolean);
     },
 
     landingSmsText(value) {
-      return this.landingSmsValues(value).join('، ');
+      return this.landingSmsValues(value)
+        .map((slug) => this.landingPageTitleByKey(slug) || slug)
+        .join('، ');
+    },
+
+    landingPageKey(page) {
+      return String(page?.slug || page?.id || page?.name || page || '').trim();
+    },
+
+    landingPageTitle(page) {
+      return String(page?.title || page?.name || this.landingPageKey(page) || '').trim();
+    },
+
+    landingPageTitleByKey(key) {
+      const match = (this.landingSmsOptions || []).find((page) => this.landingPageKey(page) === key);
+      return match ? this.landingPageTitle(match) : '';
     },
 
     landingTagName(tag) {
-      return String(typeof tag === 'object' ? tag?.name : tag || '').trim();
+      return this.landingPageKey(tag);
     },
 
-    openLandingSmsModal(row) {
-      this.activeLandingSmsRow = row;
-      this.landingSmsDraft = this.landingSmsValues(row);
-      this.landingSmsSendError = '';
-      this.landingSmsModalOpen = true;
+    landingSmsPendingSlugs(row) {
+      return this.landingSmsValues(row).filter((slug) => !this.landingSmsWasSent(row, slug));
     },
 
-    closeLandingSmsModal() {
-      this.landingSmsModalOpen = false;
-      this.activeLandingSmsRow = null;
-      this.landingSmsDraft = [];
+    landingSmsStatusClass(row) {
+      const selected = this.landingSmsValues(row);
+      if (!selected.length) return '';
+      return selected.every((slug) => this.landingSmsWasSent(row, slug))
+        ? 'landing-sms-sent'
+        : 'landing-sms-pending';
+    },
+
+    landingSmsTriggerLabel(row) {
+      const selected = this.landingSmsValues(row);
+      if (!selected.length) return 'انتخاب لندینگ';
+      if (selected.length === 1) return this.landingPageTitleByKey(selected[0]) || selected[0];
+      return `${selected.length.toLocaleString('fa-IR')} لندینگ`;
+    },
+
+    landingSmsRowTitle(row) {
+      const selected = this.landingSmsValues(row);
+      if (!selected.length) return 'یک یا چند لندینگ فعال انتخاب کنید';
+      const titles = selected.map((slug) => this.landingPageTitleByKey(slug) || slug).join('، ');
+      const status = this.landingSmsStatusClass(row) === 'landing-sms-sent' ? 'ارسال شد' : 'در انتظار ارسال';
+      return `${titles} — ${status}`;
     },
 
     landingSmsWasSent(row, tag) {
       return Boolean(row?.landingSmsSent?.[tag]);
     },
 
-    async sendLandingSms() {
-      if (!this.can('followups.sms') && !this.colEditable('landing_sms', this.activeLandingSmsRow)) return;
-      const row = this.activeLandingSmsRow;
-      if (!row?.phone) { this.landingSmsSendError = 'شماره تماس مخاطب وارد نشده است.'; return; }
+    clearLandingSms(row) {
+      row.landingSms = [];
+      row.landingSmsSent = {};
+    },
+
+    async sendPendingLandingSms() {
+      if (this.landingSmsSending) return;
+      if (!this.can('followups.sms') && !this.permissions.includes('followups.columns.landing_sms.edit')) {
+        this.notify('مجوز ارسال پیامک لندینگ را ندارید.');
+        return;
+      }
+      const targets = this.pendingLandingSmsRows;
+      if (!targets.length) {
+        this.notify('ردیفی با لندینگ انتخاب‌شده و شماره تماس برای ارسال وجود ندارد.');
+        return;
+      }
+      const confirm = await Swal.fire({
+        icon: 'question',
+        title: 'ارسال پیامک لندینگ',
+        text: `لینک لندینگ برای ${targets.length.toLocaleString('fa-IR')} مخاطب ارسال شود؟`,
+        showCancelButton: true,
+        confirmButtonText: 'ارسال',
+        cancelButtonText: 'انصراف',
+      });
+      if (!confirm.isConfirmed) return;
+
       this.landingSmsSending = true;
-      this.landingSmsSendError = '';
-      row.landingSms = [...this.landingSmsDraft];
+      this.closeLandingMenu();
+      const failures = [];
+      let sentCount = 0;
       try {
-        const { data } = await axios.post('/api/sms/landing', { tags: this.landingSmsDraft, patient_phone: row.phone, patient_name: row.fullName || '' });
-        row.landingSmsSent = { ...(row.landingSmsSent || {}) };
-        const failures = [];
-        Object.entries(data?.results || {}).forEach(([tag, result]) => {
-          if (result?.success) row.landingSmsSent[tag] = result.sent_at || new Date().toISOString();
-          else failures.push(result?.message || `ارسال «${tag}» انجام نشد.`);
-        });
-        if (failures.length) this.landingSmsSendError = failures.join(' ');
-      } catch (error) {
-        this.landingSmsSendError = error.response?.data?.message || 'ارسال پیامک انجام نشد.';
-      } finally { this.landingSmsSending = false; }
+        for (const row of targets) {
+          const slugs = this.landingSmsPendingSlugs(row);
+          if (!slugs.length || !row.phone) continue;
+          try {
+            const { data } = await axios.post('/api/sms/landing', {
+              landing_slugs: slugs,
+              patient_phone: row.phone,
+              patient_name: row.fullName || '',
+            });
+            row.landingSmsSent = { ...(row.landingSmsSent || {}) };
+            Object.entries(data?.results || {}).forEach(([slug, result]) => {
+              if (result?.success) {
+                row.landingSmsSent[slug] = result.sent_at || new Date().toISOString();
+                sentCount += 1;
+              } else {
+                failures.push(`${row.fullName || row.phone}: ${result?.message || `ارسال «${slug}» انجام نشد.`}`);
+              }
+            });
+          } catch (error) {
+            failures.push(`${row.fullName || row.phone}: ${error.response?.data?.message || 'ارسال انجام نشد.'}`);
+          }
+        }
+        if (sentCount && !failures.length) {
+          this.notify(`پیامک لندینگ برای ${sentCount.toLocaleString('fa-IR')} لینک ارسال شد.`, 'success');
+        } else if (sentCount && failures.length) {
+          this.notify(`بخشی از ارسال‌ها انجام شد (${sentCount.toLocaleString('fa-IR')}). ${failures[0]}`, 'warning');
+        } else {
+          this.notify(failures[0] || 'ارسال پیامک لندینگ انجام نشد.', 'error');
+        }
+      } finally {
+        this.landingSmsSending = false;
+      }
     },
 
     toggleLandingMenu(row, event) {
@@ -5600,7 +5692,7 @@ export default {
       }
 
       const rect = event.currentTarget.getBoundingClientRect();
-      const menuWidth = 230;
+      const menuWidth = 260;
       const gap = 6;
       const left = Math.max(8, Math.min(window.innerWidth - menuWidth - 8, rect.right - menuWidth));
       this.landingMenuStyle = {
@@ -5610,11 +5702,21 @@ export default {
         width: `${menuWidth}px`,
       };
       this.activeLandingRowId = row._localId;
+      if (!this.landingSmsOptions.length && !this.landingSmsLoading) this.loadLandingSmsTags();
     },
 
     toggleLandingSms(row, item) {
       const selected = this.landingSmsValues(row);
-      row.landingSms = selected.includes(item) ? selected.filter(value => value !== item) : [...selected, item];
+      if (selected.includes(item)) {
+        row.landingSms = selected.filter((value) => value !== item);
+        if (row.landingSmsSent && row.landingSmsSent[item]) {
+          const next = { ...row.landingSmsSent };
+          delete next[item];
+          row.landingSmsSent = next;
+        }
+      } else {
+        row.landingSms = [...selected, item];
+      }
     },
 
     genderClass(val) {
@@ -6934,15 +7036,25 @@ export default {
       this.landingSmsLoadError = "";
 
       try {
-        const res = await axios.get("/api/service-tags");
-        const definitions = Array.isArray(res.data?.tag_definitions)
-          ? res.data.tag_definitions
-          : (Array.isArray(res.data?.tags) ? res.data.tags.map(name => ({ name, sms_template: '' })) : []);
-        this.landingSmsOptions = definitions.filter(tag => this.landingTagName(tag));
+        const res = await axios.get("/api/landing-pages");
+        const pages = Array.isArray(res.data?.pages)
+          ? res.data.pages
+          : (Array.isArray(res.data) ? res.data : []);
+        // فقط صفحات منتشر/فعال همین مستأجر از ماژول لندینگ‌ساز
+        this.landingSmsOptions = pages
+          .filter((page) => page && page.is_active !== false && this.landingPageKey(page))
+          .map((page) => ({
+            id: page.id,
+            slug: page.slug,
+            title: page.title || page.slug,
+          }));
       } catch (error) {
         this.landingSmsOptions = [];
-        this.landingSmsLoadError = "دریافت نواحی انجام نشد.";
-        console.error("Service tags load error", error);
+        const status = error.response?.status;
+        this.landingSmsLoadError = status === 403
+          ? "دسترسی به لندینگ‌ساز ندارید."
+          : "دریافت لندینگ‌های فعال انجام نشد.";
+        console.error("Landing pages load error", error);
       } finally {
         this.landingSmsLoading = false;
       }
@@ -8722,7 +8834,7 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 }
 .report-filter-tabs{display:flex;align-items:center;gap:8px;margin:14px 0 10px;padding:6px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.report-filter-tabs button{height:40px;padding:0 18px;border:0;border-radius:10px;background:transparent;color:#64748b;font-family:inherit;font-weight:900;cursor:pointer}.report-filter-tabs button.active{background:#2563eb;color:#fff;box-shadow:0 7px 18px rgba(37,99,235,.2)}.report-filter-tabs>span{margin-right:auto;padding:5px 10px;border-radius:999px;background:#e2e8f0;color:#475569;font-size:11px;font-weight:900}.report-filter-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(135deg,#f8fbff,#f0fdf4)}.report-filter-group{min-width:0;display:flex;flex-direction:column;gap:8px}.report-filter-group.wide{grid-column:span 2}.report-filter-group>b{color:#334155;font-size:12px}.report-filter-group>input,.report-cost-range input{height:40px;padding:0 11px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-family:inherit;outline:none}.report-filter-group>input:focus,.report-cost-range input:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13)}.report-filter-chips{display:flex;gap:6px;flex-wrap:wrap}.report-filter-chips label{display:flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #dbe3ed;border-radius:999px;background:#fff;color:#475569;font-size:10px;font-weight:900;cursor:pointer}.report-filter-chips label.selected{border-color:#60a5fa;background:#dbeafe;color:#1d4ed8}.report-filter-chips input{display:none}.report-cost-range>div{display:grid;grid-template-columns:1fr 1fr;gap:7px}.report-filter-actions{grid-column:1/-1;display:flex;justify-content:flex-end;padding:8px 0}.report-filter-actions button{padding:8px 13px;border:1px solid #fecaca;border-radius:9px;background:#fff7f7;color:#b91c1c;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.filtered-campaign-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-height:52vh;overflow:auto;padding:5px}.filtered-campaign-results article{padding:15px;border:1px solid #e2e8f0;border-radius:15px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.06);cursor:pointer;transition:.18s}.filtered-campaign-results article:hover{transform:translateY(-2px);border-color:#93c5fd;box-shadow:0 12px 25px rgba(15,23,42,.1)}.filtered-campaign-results header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}.filtered-campaign-results header strong{overflow:hidden;color:#0f172a;text-overflow:ellipsis;white-space:nowrap}.filtered-campaign-results header span{padding:4px 7px;border-radius:999px;font-size:9px;font-weight:900}.filtered-campaign-results article>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}.filtered-campaign-results article>div span{display:flex;justify-content:space-between;padding:7px;border-radius:8px;background:#f8fafc;color:#64748b;font-size:10px}.filtered-campaign-results article>div b{color:#1e293b}@media(max-width:900px){.report-filter-panel,.filtered-campaign-results{grid-template-columns:1fr 1fr}}@media(max-width:640px){.report-filter-panel,.filtered-campaign-results{grid-template-columns:1fr}.report-filter-group.wide{grid-column:auto}.report-filter-tabs button{padding:0 10px}.report-filter-tabs>span{display:none}}
 .section-filter-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 2px 8px}.section-filter-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border:1px solid #c4b5fd;border-radius:999px;background:#f5f3ff;color:#5b21b6;font:inherit;font-size:11px;font-weight:800;cursor:pointer}.section-filter-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.section-filter-chip b{font-size:13px;line-height:1}.section-filter-clear-all{border:0;background:transparent;color:#7c3aed;font:inherit;font-size:11px;font-weight:800;cursor:pointer;padding:4px 6px}.section-picker-crumb{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.section-crumb{border:0;background:#f1f5f9;color:#475569;border-radius:999px;padding:3px 8px;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.section-crumb.active{background:#ede9fe;color:#5b21b6}.filter-tree-row{display:flex;align-items:center;gap:4px}.filter-tree-row .filter-option{flex:1;min-width:0}.filter-drill-btn{border:0;background:#f8fafc;color:#64748b;border-radius:8px;width:28px;height:28px;font:inherit;font-weight:900;cursor:pointer}.subsection-option.path-option span,.filter-option.path-option span,.subsection-option.service-option span{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:right}.subsection-option.path-option small,.subsection-option.service-option small,.filter-option.path-option small{color:#94a3b8;font-size:9px;font-weight:700}.subsection-option.select-level{background:#f5f3ff;color:#5b21b6}.subsection-menu-floating.hierarchical{max-height:min(420px,calc(100vh - 24px))}.subsection-cell{position:relative;overflow:visible!important}.subsection-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#94a3b8;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer}.subsection-trigger.active{border-color:#a78bfa;background:#f5f3ff;color:#5b21b6}.subsection-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.subsection-menu-floating{position:fixed!important;z-index:2147483575!important;display:flex;flex-direction:column;gap:6px;max-height:min(330px,calc(100vh - 24px));padding:8px;border:1px solid #ddd6fe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2);direction:rtl;box-sizing:border-box}.subsection-options{display:grid;gap:2px;overflow:auto;max-height:260px}.subsection-option{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:#334155;font-family:inherit;font-size:11px;font-weight:800;text-align:right;cursor:pointer}.subsection-option:hover,.subsection-option.selected{background:#f5f3ff;color:#5b21b6}.subsection-option.clear{color:#b91c1c}.subsection-option.clear:hover{background:#fee2e2}.subsection-option i{color:#16a34a;font-style:normal;font-weight:1000}.subsection-retry{margin-right:4px;border:0;background:none;color:#2563eb;font-family:inherit;font-weight:900;cursor:pointer}.filter-search-input{width:100%;height:32px;margin:0 0 6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-family:inherit;font-size:11px;box-sizing:border-box}.filter-search-input:focus{outline:none;border-color:#8b5cf6;background:#fff}.filter-empty{padding:9px 6px;color:#94a3b8;font-size:10px;font-weight:800;text-align:center}.filter-clear-btn{width:100%;margin-top:6px;padding:7px;border:0;border-radius:8px;background:#fee2e2;color:#b91c1c;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.date-filter-dropdown{min-width:230px!important}.date-filter-title{padding:2px 4px 8px;color:#334155;font-size:11px;font-weight:1000}.date-filter-field{display:grid;grid-template-columns:22px 1fr;align-items:center;gap:6px;margin-bottom:6px;color:#64748b;font-size:11px;font-weight:900}.date-filter-actions{display:flex;gap:6px;margin-top:4px}.date-filter-actions button{flex:1;padding:7px;border:0;border-radius:8px;background:#ede9fe;color:#5b21b6;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.date-filter-actions button.danger{background:#fee2e2;color:#b91c1c}
-.landing-multi-cell{position:relative;overflow:visible!important}.landing-multi-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#64748b;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer}.landing-multi-trigger.active{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.landing-multi-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.landing-multi-menu{position:absolute;z-index:500;top:calc(100% + 5px);right:4px;width:230px;padding:8px;border:1px solid #dbeafe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2)}.landing-multi-menu-floating{position:fixed!important;z-index:1000005!important;max-height:min(320px,calc(100vh - 24px));overflow:auto}.landing-multi-title{padding:5px 7px 9px;border-bottom:1px solid #eef2f7;color:#334155;font-size:11px;font-weight:1000}.landing-multi-menu label{display:flex;align-items:center;gap:8px;padding:9px 7px;border-radius:8px;color:#475569;font-size:11px;font-weight:800;cursor:pointer}.landing-multi-menu label:hover,.landing-multi-menu label.selected{background:#eff6ff;color:#1d4ed8}.landing-multi-menu input{width:16px!important;height:16px!important;accent-color:#2563eb}.landing-multi-menu label span{flex:1}.landing-multi-menu label i{color:#16a34a;font-style:normal;font-weight:1000}.landing-clear-btn{width:100%;margin-top:5px;padding:8px;border:0;border-radius:8px;background:#fee2e2;color:#b91c1c;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}
+.landing-multi-cell{position:relative;overflow:visible!important}.landing-multi-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#64748b;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer}.landing-multi-trigger.active{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.landing-multi-trigger.pending,.landing-multi-cell.landing-sms-pending .landing-multi-trigger{border-color:#f87171;background:#fef2f2;color:#b91c1c}.landing-multi-trigger.sent,.landing-multi-cell.landing-sms-sent .landing-multi-trigger{border-color:#4ade80;background:#f0fdf4;color:#166534}.landing-multi-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.landing-sms-head .th-content{display:inline-flex;align-items:center;justify-content:center;gap:6px}.landing-sms-icon-btn{width:28px;height:28px;flex:0 0 28px;display:inline-grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#2563eb;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,.12)}.landing-sms-icon-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.landing-sms-icon-btn:hover:not(:disabled){border-color:#60a5fa;background:#eff6ff}.landing-sms-icon-btn:disabled{opacity:.42;cursor:not-allowed;color:#94a3b8;box-shadow:none}.landing-multi-menu{position:absolute;z-index:500;top:calc(100% + 5px);right:4px;width:230px;padding:8px;border:1px solid #dbeafe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2)}.landing-multi-menu-floating{position:fixed!important;z-index:1000005!important;max-height:min(320px,calc(100vh - 24px));overflow:auto}.landing-multi-title{padding:5px 7px 9px;border-bottom:1px solid #eef2f7;color:#334155;font-size:11px;font-weight:1000}.landing-multi-menu label{display:flex;align-items:center;gap:8px;padding:9px 7px;border-radius:8px;color:#475569;font-size:11px;font-weight:800;cursor:pointer}.landing-multi-menu label:hover,.landing-multi-menu label.selected{background:#eff6ff;color:#1d4ed8}.landing-multi-menu label.sent{border:1px solid #bbf7d0;background:#f0fdf4}.landing-multi-menu input{width:16px!important;height:16px!important;accent-color:#2563eb}.landing-multi-menu label span{flex:1;display:grid;gap:2px;min-width:0}.landing-multi-menu label span b{font-size:11px;font-weight:900}.landing-multi-menu label span small{color:#16a34a;font-size:9px;font-weight:800}.landing-multi-menu label i{color:#16a34a;font-style:normal;font-weight:1000}.landing-clear-btn{width:100%;margin-top:5px;padding:8px;border:0;border-radius:8px;background:#fee2e2;color:#b91c1c;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}
 .landing-multi-empty{padding:13px 7px;color:#94a3b8;font-size:10px;font-weight:800;text-align:center}
 
 /* Compact responsive follow-up header */
