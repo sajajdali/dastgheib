@@ -775,16 +775,20 @@
 
               <td v-lock-controls="!colEditable('source', row, day)" v-if="colVisible('source')"
                 class="wide-col source-cell"
-                :class="{ 'source-cell--icon': sourceCellHasIcon(row.source) }"
+                :class="{ 'source-cell--has-value': Boolean(row.source) }"
                 :style="{ width: columnWidths.source + 'px' }"
               >
                 <div class="tabular-source-control" :title="row.source || 'نحوه آشنایی'">
                   <span
-                    v-if="sourceVisual(row.source).image"
+                    v-if="sourceVisual(row.source).image && !isBrokenSourceImage(sourceVisual(row.source).image)"
                     class="tabular-source-glyph"
                     aria-hidden="true"
                   >
-                    <img :src="sourceVisual(row.source).image" alt="" />
+                    <img
+                      :src="sourceVisual(row.source).image"
+                      alt=""
+                      @error="markBrokenSourceImage(sourceVisual(row.source).image)"
+                    />
                   </span>
                   <span
                     v-else-if="sourceVisual(row.source).glyph"
@@ -803,7 +807,7 @@
                       :key="src.id"
                       :value="src.name"
                     >
-                      {{ sourceOptionLabel(src) }}
+                      {{ src.name }}
                     </option>
                   </select>
                 </div>
@@ -3259,6 +3263,7 @@ export default {
       staff: [],
       consultantOptions: [],
       sourceOptions: [],
+      brokenSourceImageUrls: {},
       serviceOptions: [],
       serviceSections: [],
       paymentOptions: {
@@ -6005,9 +6010,25 @@ export default {
       return { glyph, image };
     },
 
+    isBrokenSourceImage(url) {
+      const key = String(url || "").trim();
+      return Boolean(key && this.brokenSourceImageUrls?.[key]);
+    },
+
+    markBrokenSourceImage(url) {
+      const key = String(url || "").trim();
+      if (!key) return;
+      if (!this.brokenSourceImageUrls || typeof this.brokenSourceImageUrls !== "object") {
+        this.brokenSourceImageUrls = {};
+      }
+      if (this.brokenSourceImageUrls[key]) return;
+      this.brokenSourceImageUrls = { ...this.brokenSourceImageUrls, [key]: true };
+    },
+
     sourceCellHasIcon(label) {
       const visual = this.sourceVisual(label);
-      return Boolean(visual.image || visual.glyph);
+      if (visual.image && !this.isBrokenSourceImage(visual.image)) return true;
+      return Boolean(visual.glyph);
     },
 
     advertisingSourceIcon(label) {
@@ -19046,25 +19067,28 @@ body.dark .monthly-financial-item em{color:#7b818b}
 }
 .tabular-source-control {
   position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   width: 100%;
   min-height: 32px;
+  padding: 0 2px;
 }
 .tabular-source-glyph {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
   display: grid;
   place-items: center;
   pointer-events: none;
-  font-size: 18px;
+  font-size: 14px;
   line-height: 1;
 }
 .tabular-source-glyph img,
 .source-icon-image {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   object-fit: contain;
   border-radius: 4px;
 }
@@ -19078,24 +19102,20 @@ body.dark .monthly-financial-item em{color:#7b818b}
   line-height: 1;
 }
 .tabular-source-select {
+  flex: 1 1 auto;
   width: 100%;
+  min-width: 0;
   min-height: 32px;
   text-align: center;
+  text-overflow: ellipsis;
 }
-.source-cell--icon .tabular-source-select {
-  color: transparent !important;
-  -webkit-text-fill-color: transparent !important;
-  text-shadow: none !important;
-  caret-color: transparent;
-}
-.source-cell--icon .tabular-source-select option {
+.source-cell--has-value .tabular-source-select {
+  font-weight: 800;
   color: #0f172a;
-  -webkit-text-fill-color: #0f172a;
 }
-html body.dark .source-cell--icon .tabular-source-select option,
-html #app.dark .source-cell--icon .tabular-source-select option {
+html body.dark .source-cell--has-value .tabular-source-select,
+html #app.dark .source-cell--has-value .tabular-source-select {
   color: #e8eaed;
-  -webkit-text-fill-color: #e8eaed;
 }
 
 .daily-source-icon {
