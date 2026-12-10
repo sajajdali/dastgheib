@@ -89,7 +89,7 @@ class PublicLandingController extends Controller
             'preferred_date' => ['nullable', 'string', 'max:40'],
             'source' => ['nullable', 'in:form,booking'],
             'visitor' => ['nullable', 'string', 'max:40'],
-            'photo' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,heic,heif', 'max:8192'],
+            'photo' => ['nullable', 'file', 'max:8192', 'mimes:jpg,jpeg,png,webp,heic,heif'],
         ], [
             'name.required' => 'نام را وارد کنید.',
             'phone.required' => 'شمارهٔ موبایل را وارد کنید.',
