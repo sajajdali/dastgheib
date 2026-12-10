@@ -10,7 +10,7 @@
       :src="slide.url"
       class="lp-cover__img"
       :class="{ on: i === index }"
-      :style="{ objectFit: p.fit || 'cover' }"
+      :style="imgStyle"
       :loading="i === 0 ? 'eager' : 'lazy'"
       :fetchpriority="i === 0 ? 'high' : 'auto'"
       alt=""
@@ -38,6 +38,14 @@ export default {
     slides() { return (this.p.slides || []).filter((s) => s && s.url) },
     overlay() { return Math.max(0, Math.min(0.85, Number(this.p.overlay ?? 0.3))) },
     font() { return `${this.p.font || 'Vazir'}, Vazir, sans-serif !important` },
+    zoom() { return Math.max(1, Math.min(2.2, Number(this.p.zoom || 100) / 100)) },
+    imgStyle() {
+      return {
+        objectFit: this.p.fit || 'cover',
+        objectPosition: `${Number(this.p.focusX ?? 50)}% ${Number(this.p.focusY ?? 50)}%`,
+        '--zoom': String(this.zoom),
+      }
+    },
     wrapStyle() {
       const h = Number(this.p.height || 420)
       return {
@@ -68,8 +76,8 @@ export default {
 
 <style scoped>
 .lp-cover { position: relative; overflow: hidden; background: #0f172a; isolation: isolate; }
-.lp-cover__img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transform: scale(1.04); transition: opacity .9s ease, transform 6s ease; }
-.lp-cover__img.on { opacity: 1; transform: scale(1); }
+.lp-cover__img { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transform: scale(calc(var(--zoom, 1) * 1.04)); transition: opacity .9s ease, transform 6s ease; }
+.lp-cover__img.on { opacity: 1; transform: scale(var(--zoom, 1)); }
 .lp-cover__shade { position: absolute; inset: 0; z-index: 1; }
 .lp-cover__empty { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 10px; color: #94a3b8; font-size: 13px; background: repeating-linear-gradient(135deg, #1e293b 0 14px, #172033 14px 28px); }
 .lp-cover__text { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: 8px; padding: 28px 22px 34px; }

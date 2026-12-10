@@ -64,8 +64,50 @@
           </div>
           <UploadField model-value="" kind="image" :page-id="page.id" label="افزودن تصویر کاور" @update:model-value="(url) => url && p.slides.push({ url })" />
         </LField>
+
+        <!-- قاب‌بندی کاور: فیت / زوم / پن — همیشه بعد از آپلود در دسترس و لمسی برای موبایل -->
+        <section v-if="p.slides?.length" class="li-frame" aria-label="تنظیم قاب تصویر کاور">
+          <header class="li-frame__head">
+            <b>فیت تصویر کاور</b>
+            <small>با پیش‌نمایش زنده، قاب را برای موبایل تنظیم کنید.</small>
+          </header>
+          <div class="li-frame__preview" :style="{ '--h': `${Math.min(220, Number(p.height || 420) * 0.42)}px` }">
+            <img
+              :src="p.slides[0].url"
+              alt=""
+              :style="{
+                objectFit: p.fit || 'cover',
+                objectPosition: `${Number(p.focusX ?? 50)}% ${Number(p.focusY ?? 50)}%`,
+                transform: `scale(${Math.max(1, Math.min(2.2, Number(p.zoom || 100) / 100))})`,
+              }"
+            >
+          </div>
+          <LField label="حالت فیت">
+            <SegField v-model="p.fit" :options="[{ value: 'cover', label: 'پرکردن قاب' }, { value: 'contain', label: 'نمایش کامل' }]" />
+          </LField>
+          <LField label="بزرگ‌نمایی (زوم)">
+            <RangeField :model-value="Number(p.zoom || 100)" :min="100" :max="200" :step="5" unit="٪" @update:model-value="(v) => (p.zoom = v)" />
+          </LField>
+          <LField label="جابه‌جایی افقی (پن)">
+            <RangeField :model-value="Number(p.focusX ?? 50)" :min="0" :max="100" unit="٪" @update:model-value="(v) => (p.focusX = v)" />
+          </LField>
+          <LField label="جابه‌جایی عمودی (پن)">
+            <RangeField :model-value="Number(p.focusY ?? 50)" :min="0" :max="100" unit="٪" @update:model-value="(v) => (p.focusY = v)" />
+          </LField>
+          <div class="li-frame__pad" role="group" aria-label="نقطهٔ تمرکز سریع">
+            <button
+              v-for="spot in focusSpots"
+              :key="`${spot.x}-${spot.y}`"
+              type="button"
+              :class="{ on: Number(p.focusX ?? 50) === spot.x && Number(p.focusY ?? 50) === spot.y }"
+              :title="spot.label"
+              @click="p.focusX = spot.x; p.focusY = spot.y"
+            ></button>
+          </div>
+          <button type="button" class="li-frame__reset" @click="resetCoverFrame">بازنشانی قاب</button>
+        </section>
+
         <LField v-if="p.slides.length > 1" label="فاصلهٔ جابه‌جایی اسلایدها"><RangeField v-model="p.interval" :min="2" :max="15" unit="ثانیه" /></LField>
-        <LField label="فیت تصویر" hint="«پرکردن» قاب را کامل می‌پوشاند؛ «کامل» کل تصویر را بدون برش نشان می‌دهد."><SegField v-model="p.fit" :options="[{ value: 'cover', label: 'پرکردن قاب' }, { value: 'contain', label: 'نمایش کامل' }]" /></LField>
         <LField label="ارتفاع کاور"><RangeField v-model="p.height" :min="200" :max="760" :step="10" unit="px" /></LField>
         <LField label="تیرگی روی تصویر" hint="برای خوانایی بهتر تیتر روی عکس‌های روشن."><RangeField :model-value="Math.round((p.overlay || 0) * 100)" :min="0" :max="85" unit="٪" @update:model-value="(v) => (p.overlay = v / 100)" /></LField>
         <LField label="گردی پایین کاور"><RangeField v-model="p.bottomRadius" :min="0" :max="60" unit="px" /></LField>
@@ -326,7 +368,18 @@ export default {
     allElements: { type: Array, default: () => [] },
   },
   emits: ['copy-link', 'open-winners', 'open-store', 'set-layout'],
-  data: () => ({ DISCOUNT_TEMPLATES, FONTS, SOCIALS, pickMap: null, pickMarker: null }),
+  data: () => ({
+    DISCOUNT_TEMPLATES,
+    FONTS,
+    SOCIALS,
+    pickMap: null,
+    pickMarker: null,
+    focusSpots: [
+      { x: 0, y: 0, label: 'بالا راست' }, { x: 50, y: 0, label: 'بالا' }, { x: 100, y: 0, label: 'بالا چپ' },
+      { x: 0, y: 50, label: 'راست' }, { x: 50, y: 50, label: 'وسط' }, { x: 100, y: 50, label: 'چپ' },
+      { x: 0, y: 100, label: 'پایین راست' }, { x: 50, y: 100, label: 'پایین' }, { x: 100, y: 100, label: 'پایین چپ' },
+    ],
+  }),
   computed: {
     settings() { return this.page.settings },
     p() { return this.target?.props || {} },
@@ -361,6 +414,12 @@ export default {
       if (j < 0 || j >= list.length) return
       const [item] = list.splice(i, 1)
       list.splice(j, 0, item)
+    },
+    resetCoverFrame() {
+      this.p.fit = 'cover'
+      this.p.focusX = 50
+      this.p.focusY = 50
+      this.p.zoom = 100
     },
     setLayout(layout) { this.$emit('set-layout', layout) },
     onVariant(v) {
@@ -455,6 +514,20 @@ export default {
 .li-slides { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 8px; }
 .li-slide { position: relative; border-radius: 10px; overflow: hidden; aspect-ratio: 4/3; background: #e2e8f0; }
 .li-slide img { width: 100%; height: 100%; object-fit: cover; }
+.li-frame { display: grid; gap: 12px; padding: 12px; border: 1px solid #bfdbfe; border-radius: 16px; background: linear-gradient(180deg, #f8fbff, #eff6ff); box-shadow: 0 10px 24px rgba(37, 99, 235, .08); }
+.li-frame__head { display: grid; gap: 2px; }
+.li-frame__head b { font-size: 14px; color: #1d4ed8; }
+.li-frame__head small { font-size: 11.5px; color: #475569; line-height: 1.7; }
+.li-frame__preview { position: relative; height: var(--h, 160px); overflow: hidden; border-radius: 14px; background: #0f172a; }
+.li-frame__preview img { width: 100%; height: 100%; display: block; transform-origin: center center; }
+.li-frame__pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px; }
+.li-frame__pad button { min-height: 44px; border: 1.5px solid #cbd5e1; border-radius: 12px; background: #fff; cursor: pointer; }
+.li-frame__pad button.on { border-color: #2563eb; background: #dbeafe; box-shadow: inset 0 0 0 2px rgba(37, 99, 235, .2); }
+.li-frame__reset { min-height: 42px; border: 0; border-radius: 12px; background: #fff; color: #1d4ed8; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; box-shadow: 0 1px 3px rgba(15, 23, 42, .08); }
+@media (max-width: 720px) {
+  .li-frame { position: sticky; top: 0; z-index: 3; margin: 0 -2px; }
+  .li-frame__pad button { min-height: 48px; }
+}
 .li-slide div { position: absolute; inset: auto 4px 4px 4px; display: flex; gap: 3px; justify-content: center; }
 .li-slide button, .li-icon-btn { width: 26px; height: 26px; border: 0; border-radius: 8px; background: rgba(255,255,255,.94); color: #334155; display: grid; place-items: center; cursor: pointer; padding: 0; }
 .li-slide button:disabled, .li-icon-btn:disabled { opacity: .35; }

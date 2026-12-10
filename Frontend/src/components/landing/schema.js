@@ -59,7 +59,7 @@ export const ELEMENTS = [
   {
     type: 'cover', label: 'کاور', group: 'media',
     hint: 'تصویر بزرگ بالای صفحه با تیتر؛ چند عکس بگذارید تا خودکار جابه‌جا شوند.',
-    defaults: () => ({ slides: [], fit: 'cover', height: 420, interval: 4, overlay: 0.3, title: 'عنوان جذاب خدمت شما', subtitle: 'یک جملهٔ کوتاه دربارهٔ مزیت اصلی', titleColor: '#ffffff', titleSize: 28, align: 'right', vAlign: 'end', font: 'Vazir', bottomRadius: 28 }),
+    defaults: () => ({ slides: [], fit: 'cover', focusX: 50, focusY: 50, zoom: 100, height: 420, interval: 4, overlay: 0.3, title: 'عنوان جذاب خدمت شما', subtitle: 'یک جملهٔ کوتاه دربارهٔ مزیت اصلی', titleColor: '#ffffff', titleSize: 28, align: 'right', vAlign: 'end', font: 'Vazir', bottomRadius: 28 }),
   },
   {
     type: 'text', label: 'متن / پاراگراف', group: 'content',
