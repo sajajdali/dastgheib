@@ -52,7 +52,12 @@ export const ICONS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
 
-  // ویژگی‌های مرکز
+  // علامت‌های سادهٔ «آیکن و متن»
+  dot: '<circle cx="12" cy="12" r="3.5"/>',
+  dash: '<path d="M5 12h14"/>',
+  arrow: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+
+  // امکانات مرکز (آیکن و متن)
   parking: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M9 17V7h4a3 3 0 0 1 0 6H9"/>',
   elevator: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="m9 9 3-3 3 3M9 15l3 3 3-3"/>',
   wifi: '<path d="M2 8.8a15 15 0 0 1 20 0M5 12.5a10 10 0 0 1 14 0M8.5 16a5 5 0 0 1 7 0"/><circle cx="12" cy="19.5" r="1"/>',

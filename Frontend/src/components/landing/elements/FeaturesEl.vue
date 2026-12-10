@@ -7,7 +7,7 @@
         <b>{{ item.text }}</b>
       </div>
     </div>
-    <p v-if="!items.length" class="lp-feat__empty">ویژگی‌ها را از پنل تنظیمات تیک بزنید</p>
+    <p v-if="!items.length" class="lp-feat__empty">از پنل تنظیمات یک آیکن انتخاب کنید و متن کنارش را بنویسید</p>
   </div>
 </template>
 

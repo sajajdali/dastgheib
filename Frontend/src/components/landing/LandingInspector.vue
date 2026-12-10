@@ -282,16 +282,24 @@
         </LField>
       </template>
 
-      <!-- ویژگی‌ها -->
+      <!-- آیکن و متن -->
       <template v-else-if="target.type === 'features'">
         <LField label="عنوان"><input v-model="p.title" class="li-input" type="text"></LField>
         <LField label="تعداد ستون"><SegField v-model="p.columns" :options="[{ value: 1, label: '۱' }, { value: 2, label: '۲' }, { value: 3, label: '۳' }]" /></LField>
         <LField label="رنگ آیکن‌ها"><ColorField v-model="p.color" /></LField>
-        <LField label="ویژگی‌ها" hint="هر ویژگی را تیک بزنید و متن کنارش را بنویسید.">
+        <LField label="علامت‌های ساده" hint="تیک، نقطه، خط یا فلش را انتخاب کنید و متن دلخواه بنویسید.">
           <div class="li-checks">
-            <div v-for="item in p.items" :key="item.key" class="li-check" :class="{ on: item.enabled }">
+            <div v-for="item in featureMarkItems" :key="item.key" class="li-check" :class="{ on: item.enabled }">
               <label><input v-model="item.enabled" type="checkbox"><LIcon :name="item.key" :size="17" /></label>
-              <input v-model="item.text" class="li-input" type="text" :disabled="!item.enabled">
+              <input v-model="item.text" class="li-input" type="text" :disabled="!item.enabled" placeholder="متن کنار علامت">
+            </div>
+          </div>
+        </LField>
+        <LField label="آیکن‌های امکانات" hint="آیکن‌های آمادهٔ مرکز؛ متن هر کدام را می‌توانید عوض کنید.">
+          <div class="li-checks">
+            <div v-for="item in featureFacilityItems" :key="item.key" class="li-check" :class="{ on: item.enabled }">
+              <label><input v-model="item.enabled" type="checkbox"><LIcon :name="item.key" :size="17" /></label>
+              <input v-model="item.text" class="li-input" type="text" :disabled="!item.enabled" placeholder="متن کنار آیکن">
             </div>
           </div>
         </LField>
@@ -355,7 +363,7 @@ import RangeField from './controls/RangeField.vue'
 import SegField from './controls/SegField.vue'
 import ToggleField from './controls/ToggleField.vue'
 import UploadField from './controls/UploadField.vue'
-import { DISCOUNT_TEMPLATES, FONTS, SOCIALS, elementDef, isEmptySegment, landingUrl, videoEmbed } from './schema'
+import { DISCOUNT_TEMPLATES, FEATURE_ICONS, FONTS, SOCIALS, elementDef, isEmptySegment, landingUrl, syncFeatureItems, videoEmbed } from './schema'
 
 export default {
   name: 'LandingInspector',
@@ -395,9 +403,26 @@ export default {
     alignOptions3() { return [{ value: 'right', label: 'راست' }, { value: 'center', label: 'وسط' }, { value: 'left', label: 'چپ' }] },
     alignOptions4() { return [{ value: 'right', label: 'راست‌چین' }, { value: 'center', label: 'وسط' }, { value: 'left', label: 'چپ‌چین' }, { value: 'justify', label: 'تراز' }] },
     ratioOptions() { return [{ value: 'auto', label: 'اصلی' }, { value: '1/1', label: '۱:۱' }, { value: '4/5', label: '۴:۵' }, { value: '4/3', label: '۴:۳' }, { value: '16/9', label: '۱۶:۹' }] },
+    featureCatalogByKey() {
+      return Object.fromEntries(FEATURE_ICONS.map((f) => [f.key, f]))
+    },
+    featureMarkItems() {
+      return (this.p.items || []).filter((item) => this.featureCatalogByKey[item.key]?.group === 'mark')
+    },
+    featureFacilityItems() {
+      return (this.p.items || []).filter((item) => this.featureCatalogByKey[item.key]?.group !== 'mark')
+    },
   },
   watch: {
-    target: { handler() { this.$nextTick(this.initPickMap) }, immediate: false },
+    target: {
+      immediate: true,
+      handler(val) {
+        if (val?.type === 'features' && val.props) {
+          val.props.items = syncFeatureItems(val.props.items)
+        }
+        this.$nextTick(this.initPickMap)
+      },
+    },
   },
   mounted() { this.initPickMap() },
   beforeUnmount() { this.pickMap?.remove() },

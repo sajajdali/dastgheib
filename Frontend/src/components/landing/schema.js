@@ -15,21 +15,48 @@ export const FONTS = [
 
 export const PALETTE = ['#2563eb', '#0f766e', '#16a34a', '#e11d48', '#db2777', '#7c3aed', '#f59e0b', '#ea580c', '#0f172a', '#475569', '#ffffff']
 
-export const FEATURE_ICONS = [
-  { key: 'parking', label: 'پارکینگ' },
-  { key: 'elevator', label: 'آسانسور' },
-  { key: 'wifi', label: 'اینترنت رایگان' },
-  { key: 'wheelchair', label: 'دسترسی ویلچر' },
-  { key: 'ac', label: 'تهویهٔ مطبوع' },
-  { key: 'cafe', label: 'پذیرایی' },
-  { key: 'card', label: 'کارتخوان / اقساط' },
-  { key: 'shield', label: 'ضمانت خدمات' },
-  { key: 'doctor', label: 'پزشک متخصص' },
-  { key: 'clock', label: 'ساعات کاری' },
-  { key: 'heart', label: 'رضایت مراجعان' },
-  { key: 'gift', label: 'هدیه' },
-  { key: 'star', label: 'کیفیت ممتاز' },
+/** علامت‌های ساده برای لیست/تیتر کوتاه کنار متن دلخواه. */
+export const FEATURE_MARKS = [
+  { key: 'check', label: 'تیک', group: 'mark' },
+  { key: 'dot', label: 'نقطه', group: 'mark' },
+  { key: 'dash', label: 'خط تیره', group: 'mark' },
+  { key: 'arrow', label: 'فلش', group: 'mark' },
 ]
+
+/** آیکن امکانات مرکز + علامت‌های ساده (کلید = نام آیکن در icons.js). */
+export const FEATURE_ICONS = [
+  ...FEATURE_MARKS,
+  { key: 'parking', label: 'پارکینگ', group: 'facility' },
+  { key: 'elevator', label: 'آسانسور', group: 'facility' },
+  { key: 'wifi', label: 'اینترنت رایگان', group: 'facility' },
+  { key: 'wheelchair', label: 'دسترسی ویلچر', group: 'facility' },
+  { key: 'ac', label: 'تهویهٔ مطبوع', group: 'facility' },
+  { key: 'cafe', label: 'پذیرایی', group: 'facility' },
+  { key: 'card', label: 'کارتخوان / اقساط', group: 'facility' },
+  { key: 'shield', label: 'ضمانت خدمات', group: 'facility' },
+  { key: 'doctor', label: 'پزشک متخصص', group: 'facility' },
+  { key: 'clock', label: 'ساعات کاری', group: 'facility' },
+  { key: 'heart', label: 'رضایت مراجعان', group: 'facility' },
+  { key: 'gift', label: 'هدیه', group: 'facility' },
+  { key: 'star', label: 'کیفیت ممتاز', group: 'facility' },
+]
+
+/** آیتم‌های المان features را با کاتالوگ فعلی هم‌تراز می‌کند (علامت‌های جدید برای صفحات قدیمی). */
+export function syncFeatureItems(items) {
+  const list = Array.isArray(items) ? items.slice() : []
+  const byKey = new Map(list.map((item) => [item?.key, item]))
+  return FEATURE_ICONS.map((f, i) => {
+    const prev = byKey.get(f.key)
+    if (prev && typeof prev === 'object') {
+      return {
+        key: f.key,
+        enabled: Boolean(prev.enabled),
+        text: String(prev.text ?? f.label),
+      }
+    }
+    return { key: f.key, enabled: false, text: f.label }
+  })
+}
 
 export const SOCIALS = [
   { key: 'instagram', label: 'اینستاگرام', placeholder: 'https://instagram.com/clinic', color: '#e1306c' },
@@ -111,9 +138,18 @@ export const ELEMENTS = [
     defaults: () => ({ title: 'سؤالات متداول', color: '#2563eb', firstOpen: true, items: [{ q: 'هر جلسه چقدر طول می‌کشد؟', a: 'معمولاً بین ۳۰ تا ۴۵ دقیقه.' }, { q: 'آیا نیاز به مراقبت خاصی بعد از درمان هست؟', a: 'بله، توصیه‌های لازم پس از جلسه به شما داده می‌شود.' }] }),
   },
   {
-    type: 'features', label: 'ویژگی‌های مرکز', group: 'content',
-    hint: 'آیکن‌های امکانات مثل پارکینگ و آسانسور با متن کوتاه کنار هر کدام.',
-    defaults: () => ({ title: 'امکانات مرکز', columns: 2, color: '#2563eb', items: FEATURE_ICONS.map((f, i) => ({ key: f.key, enabled: i < 4, text: f.label })) }),
+    type: 'features', label: 'آیکن و متن', group: 'content',
+    hint: 'علامت یا آیکن کنار متن دلخواه؛ برای لیست نکات یا امکانات مرکز.',
+    defaults: () => ({
+      title: 'نکات و امکانات',
+      columns: 2,
+      color: '#2563eb',
+      items: FEATURE_ICONS.map((f, i) => ({
+        key: f.key,
+        enabled: f.group === 'mark' ? i < 2 : false,
+        text: f.label,
+      })),
+    }),
   },
   {
     type: 'social', label: 'شبکه‌های اجتماعی و تماس', group: 'content',
