@@ -17223,11 +17223,21 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
 
 .landing-page-sms-error {
   display: block;
-  margin: 0 18px 12px;
-  color: #dc2626;
+  margin: 4px 18px 12px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 10px;
+  background: #fff7f7;
+  color: #b91c1c;
   font-size: 12px;
   font-weight: 800;
   font-style: normal;
+  line-height: 1.7;
+}
+
+.landing-page-sms-error .sms-settings-link {
+  margin-right: 6px;
+  font-size: 11px;
 }
 
 .sticky-header.filtered-header {
