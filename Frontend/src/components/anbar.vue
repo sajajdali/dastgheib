@@ -82,7 +82,10 @@
           <button v-if="can('inventory.section_commission.view')"
             type="button"
             class="tree-commission-btn"
-            :class="{ active: sectionHasCommissionRule(node.section) }"
+            :class="{
+              active: sectionHasCommissionRule(node.section),
+              'has-personal': sectionHasPersonalCommissions(node.section),
+            }"
             :title="sectionCommissionTooltip(node.section)"
             :aria-label="sectionCommissionModalTitle(node.section)"
             @click.stop="openSectionCommissionModal(node.section)"
@@ -551,50 +554,114 @@
         <div class="modal-head">
           <div>
             <h3>{{ sectionCommissionModalTitle(sectionCommissionModal.section) }}</h3>
-            <p>درصد، مبلغ ثابت، یا بدون قانون اختصاصی (ارث از والد).</p>
+            <p>پورسانت عمومی این سطح، یا پورسانت اختصاصی برای پزشک/پرسنل/کاربر (مثل خدمت).</p>
           </div>
           <button data-keep-enabled class="modal-close" type="button" @click="closeSectionCommissionModal">×</button>
         </div>
-        <div class="modal-grid section-commission-modes">
-          <label>
-            <input v-model="sectionCommissionModal.mode" type="radio" value="inherit">
-            بدون قانون اختصاصی
-          </label>
-          <label>
-            <input v-model="sectionCommissionModal.mode" type="radio" value="percent">
-            درصدی
-          </label>
-          <label>
-            <input v-model="sectionCommissionModal.mode" type="radio" value="fixed">
-            مبلغ ثابت
-          </label>
-        </div>
-        <div v-if="sectionCommissionModal.mode !== 'inherit'" class="modal-grid">
-          <label>
-            مقدار
+
+        <section class="section-general-commission-box" aria-label="پورسانت عمومی بخش">
+          <div class="person-commission-head">
+            <strong>پورسانت عمومی</strong>
+            <span>برای همه، مگر استثنای شخصی</span>
+          </div>
+          <div class="modal-grid section-commission-modes">
+            <label>
+              <input v-model="sectionCommissionModal.mode" type="radio" value="inherit">
+              بدون قانون عمومی
+            </label>
+            <label>
+              <input v-model="sectionCommissionModal.mode" type="radio" value="percent">
+              درصدی
+            </label>
+            <label>
+              <input v-model="sectionCommissionModal.mode" type="radio" value="fixed">
+              مبلغ ثابت
+            </label>
+          </div>
+          <div v-if="sectionCommissionModal.mode !== 'inherit'" class="modal-grid">
+            <label>
+              مقدار
+              <input
+                v-if="sectionCommissionModal.mode === 'fixed'"
+                :value="formatMoneyInput(sectionCommissionModal.value)"
+                type="text"
+                inputmode="numeric"
+                placeholder="مثلاً ۳۰۰,۰۰۰"
+                @input="onFixedCommissionInput($event, sectionCommissionModal)"
+              >
+              <input v-else v-model.number="sectionCommissionModal.value" type="number" min="0" placeholder="مثلاً ۱۰">
+            </label>
+          </div>
+          <div class="modal-preview">
+            <span>{{ sectionCommissionModal.mode === 'inherit' ? 'ارث از بخش والد / پیش‌فرض پزشک' : 'قانون عمومی این ردیف' }}</span>
+            <strong>{{ sectionCommissionModal.mode === 'inherit' ? 'بدون قانون عمومی' : commissionLabel(sectionCommissionModal.mode, sectionCommissionModal.value) }}</strong>
+          </div>
+        </section>
+
+        <section class="person-commission-box section-person-commission-box" aria-label="پورسانت اختصاصی شخص">
+          <div class="person-commission-head">
+            <strong>پورسانت اختصاصی شخص</strong>
+            <span>{{ sectionCommissionModal.section?.name || 'این بخش' }}</span>
+          </div>
+          <div class="commission-form">
+            <select v-model="sectionCommissionPersonKey">
+              <option value="">انتخاب پزشک، پرسنل یا کاربر</option>
+              <optgroup label="پزشکان">
+                <option v-for="doctor in doctors" :key="`section-doctor-${doctor.id}`" :value="`doctor:${doctor.id}`">{{ doctor.name }}</option>
+              </optgroup>
+              <optgroup label="پرسنل">
+                <option v-for="person in staff" :key="`section-staff-${person.id}`" :value="`staff:${person.id}`">{{ person.name }}</option>
+              </optgroup>
+              <optgroup label="کاربران سیستم">
+                <option v-for="user in users" :key="`section-user-${user.id}`" :value="`user:${user.id}`">{{ user.name }}</option>
+              </optgroup>
+            </select>
+            <select v-model="sectionCommissionDraft.type">
+              <option value="percent">درصد</option>
+              <option value="fixed">مبلغ</option>
+            </select>
             <input
-              v-if="sectionCommissionModal.mode === 'fixed'"
-              :value="formatMoneyInput(sectionCommissionModal.value)"
+              v-if="sectionCommissionDraft.type === 'fixed'"
+              :value="formatMoneyInput(sectionCommissionDraft.value)"
               type="text"
               inputmode="numeric"
-              placeholder="مثلاً ۳۰۰,۰۰۰"
-              @input="onFixedCommissionInput($event, sectionCommissionModal)"
+              placeholder="مثلاً ۲۰۰,۰۰۰"
+              @input="onFixedCommissionInput($event, sectionCommissionDraft)"
             >
-            <input v-else v-model.number="sectionCommissionModal.value" type="number" min="0" placeholder="مثلاً ۱۰">
-          </label>
-        </div>
-        <div class="modal-preview">
-          <span>{{ sectionCommissionModal.mode === 'inherit' ? 'ارث از بخش والد / پیش‌فرض پزشک' : 'قانون فعال این ردیف' }}</span>
-          <strong>{{ sectionCommissionModal.mode === 'inherit' ? 'بدون قانون اختصاصی' : commissionLabel(sectionCommissionModal.mode, sectionCommissionModal.value) }}</strong>
-        </div>
+            <input v-else v-model.number="sectionCommissionDraft.value" type="number" min="0" placeholder="مقدار">
+            <button class="text-btn primary" type="button" @click="addSectionCommission">ثبت شخصی</button>
+          </div>
+          <div class="commission-list compact">
+            <div
+              v-for="commission in (sectionCommissionModal.section?.commissions || [])"
+              :key="commission.id || `${commission.recipient_type}-${commission.recipient_id}`"
+              class="commission-item"
+            >
+              <div>
+                <strong>{{ recipientTypeLabel(commission.recipient_type) }}</strong>
+                <span>{{ commission.recipient_name }}</span>
+              </div>
+              <b>{{ commissionLabel(commission.commission_type, commission.commission_value) }}</b>
+              <button
+                class="commission-delete"
+                type="button"
+                :disabled="commissionDeleting"
+                :aria-label="`حذف پورسانت ${commission.recipient_name}`"
+                @click="removeSectionCommission(commission)"
+              >حذف</button>
+            </div>
+            <div v-if="!(sectionCommissionModal.section?.commissions || []).length" class="empty-state">پورسانت اختصاصی ثبت نشده است.</div>
+          </div>
+        </section>
+
         <div class="modal-actions">
           <button data-keep-enabled class="text-btn ghost" type="button" @click="closeSectionCommissionModal">انصراف</button>
           <button
-            v-if="sectionHasCommissionRule(sectionCommissionModal.section)"
+            v-if="sectionHasGeneralCommissionRule(sectionCommissionModal.section)"
             class="text-btn ghost danger"
             type="button"
             @click="clearSectionCommissionRule"
-          >حذف قانون</button>
+          >حذف قانون عمومی</button>
           <button class="text-btn primary" type="button" @click="saveSectionCommissionModal">ذخیره</button>
         </div>
       </div>
@@ -1210,6 +1277,11 @@ export default {
         open: false,
         section: null,
         mode: "inherit",
+        value: 0,
+      },
+      sectionCommissionPersonKey: "",
+      sectionCommissionDraft: {
+        type: "percent",
         value: 0,
       },
       bulkPriceModal: {
@@ -2120,6 +2192,7 @@ export default {
           commission_value: ['percent', 'fixed'].includes(section.commission_type || section.commissionType)
             ? (Number(section.commission_value ?? section.commissionValue) || 0)
             : null,
+          commissions: (section.commissions || []).map(commission => this.mapCommission(commission)),
           sort_order: section.sort_order ?? index
         }))
         const databaseColors = this.sections.reduce((colors, section) => {
@@ -2298,6 +2371,7 @@ export default {
         photos_required: section.photos_required !== false,
         commission_type: hasRule ? section.commission_type : null,
         commission_value: hasRule ? (Number(section.commission_value) || 0) : null,
+        commissions: (section.commissions || []).map(commission => this.mapCommission(commission)),
         sort_order: section.sort_order
       }
     },
@@ -2481,6 +2555,7 @@ export default {
         photos_required: true,
         commission_type: null,
         commission_value: null,
+        commissions: [],
         sort_order: this.sections.length
       }
     },
@@ -2503,17 +2578,30 @@ export default {
       row.showQuantity = row.showQuantity === false
     },
 
-    sectionHasCommissionRule(section) {
+    sectionHasGeneralCommissionRule(section) {
       return ['percent', 'fixed'].includes(section?.commission_type)
     },
 
+    sectionHasPersonalCommissions(section) {
+      return Array.isArray(section?.commissions) && section.commissions.length > 0
+    },
+
+    sectionHasCommissionRule(section) {
+      return this.sectionHasGeneralCommissionRule(section) || this.sectionHasPersonalCommissions(section)
+    },
+
     sectionCommissionTooltip(section) {
-      if (!this.sectionHasCommissionRule(section)) return 'بدون قانون اختصاصی پورسانت'
-      const number = Number(section.commission_value) || 0
-      if (section.commission_type === 'fixed') {
-        return `${number.toLocaleString('fa-IR')} تومان ثابت`
+      const parts = []
+      if (this.sectionHasGeneralCommissionRule(section)) {
+        const number = Number(section.commission_value) || 0
+        parts.push(section.commission_type === 'fixed'
+          ? `عمومی: ${number.toLocaleString('fa-IR')} تومان ثابت`
+          : `عمومی: ${number.toLocaleString('fa-IR')}٪`)
       }
-      return `${number.toLocaleString('fa-IR')}٪`
+      if (this.sectionHasPersonalCommissions(section)) {
+        parts.push(`اختصاصی: ${section.commissions.length.toLocaleString('fa-IR')} نفر`)
+      }
+      return parts.length ? parts.join(' · ') : 'بدون قانون پورسانت'
     },
 
     sectionCommissionModalTitle(section) {
@@ -2525,7 +2613,10 @@ export default {
 
     openSectionCommissionModal(section) {
       if (!section) return
-      const hasRule = this.sectionHasCommissionRule(section)
+      if (!Array.isArray(section.commissions)) section.commissions = []
+      const hasRule = this.sectionHasGeneralCommissionRule(section)
+      this.sectionCommissionPersonKey = ""
+      this.sectionCommissionDraft = { type: "percent", value: 0 }
       this.sectionCommissionModal = {
         open: true,
         section,
@@ -2535,6 +2626,8 @@ export default {
     },
 
     closeSectionCommissionModal() {
+      this.sectionCommissionPersonKey = ""
+      this.sectionCommissionDraft = { type: "percent", value: 0 }
       this.sectionCommissionModal = { open: false, section: null, mode: 'inherit', value: 0 }
     },
 
@@ -2549,6 +2642,55 @@ export default {
       }
     },
 
+    addSectionCommission() {
+      const section = this.sectionCommissionModal.section
+      if (!section || !this.sectionCommissionPersonKey) return
+      if (!Array.isArray(section.commissions)) section.commissions = []
+
+      const [type, id] = this.sectionCommissionPersonKey.split(":")
+      const recipient = this.findRecipient(type, Number(id))
+      if (!recipient) return
+
+      const existing = section.commissions.find(
+        item => item.recipient_type === type && Number(item.recipient_id) === Number(id)
+      )
+      const payload = {
+        recipient_type: type,
+        recipient_id: Number(id),
+        recipient_name: recipient.name,
+        commission_type: this.sectionCommissionDraft.type,
+        commission_value: Number(this.sectionCommissionDraft.value) || 0
+      }
+      if (existing) Object.assign(existing, payload)
+      else section.commissions.push(payload)
+
+      this.sectionCommissionPersonKey = ""
+      this.sectionCommissionDraft = { type: "percent", value: 0 }
+      this.queueSave()
+    },
+
+    async removeSectionCommission(commission) {
+      const section = this.sectionCommissionModal.section
+      if (!section || !commission) return
+      const confirmed = await Swal.fire({
+        icon: "warning",
+        title: "حذف پورسانت اختصاصی",
+        text: `پورسانت ${commission.recipient_name || "این شخص"} از این بخش حذف شود؟`,
+        showCancelButton: true,
+        confirmButtonText: "حذف",
+        cancelButtonText: "انصراف",
+        confirmButtonColor: "#dc2626",
+        reverseButtons: true
+      })
+      if (!confirmed.isConfirmed) return
+      if (!commission.id) {
+        section.commissions = (section.commissions || []).filter(item => item !== commission)
+        this.queueSave()
+        return
+      }
+      await this.requestCommissionDeletion({ commission_id: commission.id })
+    },
+
     saveSectionCommissionModal() {
       const section = this.sectionCommissionModal.section
       if (!section) return
@@ -2561,8 +2703,9 @@ export default {
       const section = this.sectionCommissionModal.section
       if (!section) return
       this.applySectionCommissionRule(section, 'inherit', 0)
+      this.sectionCommissionModal.mode = 'inherit'
+      this.sectionCommissionModal.value = 0
       this.queueSave()
-      this.closeSectionCommissionModal()
     },
 
     computeBulkPricePreview(current, method, value) {
@@ -3374,6 +3517,7 @@ export default {
       try {
         const { data } = await axios.delete(`${API}/inventory/commissions`, { data: payload })
         this.applyDeletedCommissions(data.items || [])
+        this.applyDeletedSectionCommissions(data.sections || [])
         if (!this.hasUnsavedChanges) await this.fetchData({ keepState: true })
         return true
       } catch (error) {
@@ -3411,6 +3555,30 @@ export default {
         saved.save_version = row.save_version
         saved.updated_at = row.updated_at
         this.savedItemPayloads[String(row.id)] = JSON.stringify(saved)
+      })
+      this.refreshUnsavedFlag()
+    },
+
+    applyDeletedSectionCommissions(sections) {
+      sections.forEach(item => {
+        const section = this.sections.find(current => Number(current.id) === Number(item.id))
+        if (!section) return
+        const serverCommissions = (item.commissions || []).map(commission => this.mapCommission(commission))
+        const unsaved = (section.commissions || []).filter(commission => !commission.id && !serverCommissions.some(saved =>
+          saved.recipient_type === commission.recipient_type && Number(saved.recipient_id) === Number(commission.recipient_id)
+        ))
+        section.commissions = [...serverCommissions, ...unsaved]
+        if (Object.prototype.hasOwnProperty.call(item, 'commission_type')) {
+          section.commission_type = ['percent', 'fixed'].includes(item.commission_type) ? item.commission_type : null
+          section.commission_value = section.commission_type ? (Number(item.commission_value) || 0) : null
+        }
+        section.save_version = item.save_version || section.save_version
+        section.updated_at = item.updated_at || section.updated_at
+        if (this.sectionCommissionModal.open && this.sectionCommissionModal.section === section) {
+          const hasRule = this.sectionHasGeneralCommissionRule(section)
+          this.sectionCommissionModal.mode = hasRule ? section.commission_type : 'inherit'
+          this.sectionCommissionModal.value = hasRule ? (Number(section.commission_value) || 0) : 0
+        }
       })
       this.refreshUnsavedFlag()
     },
@@ -5340,6 +5508,26 @@ select:focus {
   border: 1px solid #e2e8f0;
   border-radius: 10px;
   background: #fbfdff;
+}
+
+.section-general-commission-box {
+  margin-top: 4px;
+  padding: 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.section-person-commission-box {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+
+.tree-commission-btn.has-personal {
+  color: #b45309;
+}
+.tree-commission-btn.has-personal.active {
+  color: #b45309;
 }
 
 .person-commission-head {

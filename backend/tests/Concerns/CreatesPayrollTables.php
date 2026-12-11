@@ -25,7 +25,10 @@ trait CreatesPayrollTables
             $table->decimal('default_commission_value', 15, 2)->default(0); $table->timestamps();
         });
         Schema::create('inventory_commissions', function (Blueprint $table) {
-            $table->id(); $table->unsignedBigInteger('inventory_id'); $table->string('recipient_type');
+            $table->id();
+            $table->unsignedBigInteger('inventory_id')->nullable();
+            $table->unsignedBigInteger('inventory_section_id')->nullable();
+            $table->string('recipient_type');
             $table->unsignedBigInteger('recipient_id')->nullable(); $table->string('recipient_name')->nullable();
             $table->string('commission_type'); $table->decimal('commission_value', 15, 2); $table->timestamps();
         });

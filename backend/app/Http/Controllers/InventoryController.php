@@ -47,11 +47,13 @@ class InventoryController extends Controller
             @ini_set('memory_limit', '512M');
         }
 
+        $sectionQuery = InventorySection::query()->orderBy('sort_order')->orderBy('id');
+        if (Schema::hasTable('inventory_commissions') && Schema::hasColumn('inventory_commissions', 'inventory_section_id')) {
+            $sectionQuery->with('commissions');
+        }
+
         return response()->json([
-            'sections' => InventoryAccess::hideSections(InventorySection::query()
-                ->orderBy('sort_order')
-                ->orderBy('id')
-                ->get(), $request->user()),
+            'sections' => InventoryAccess::hideSections($sectionQuery->get(), $request->user()),
             'doctors' => Doctor::query()->orderBy('name')->get(['id', 'name', 'available_days']),
             'staff' => Staff::query()->orderBy('name')->get(['id', 'name']),
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'mobile']),
@@ -224,6 +226,11 @@ class InventoryController extends Controller
                 }
                 $record->fill($sectionAttributes);
                 if (! $record->exists || $record->isDirty()) $record->save();
+                if (array_key_exists('commissions', $section)
+                    && Schema::hasTable('inventory_commissions')
+                    && Schema::hasColumn('inventory_commissions', 'inventory_section_id')) {
+                    $this->syncSectionCommissions($record, $section['commissions'] ?? []);
+                }
                 foreach (['id', 'client_id'] as $key) {
                     if (! empty($section[$key])) $sectionIdMap[(string) $section[$key]] = $record->id;
                 }
@@ -396,16 +403,31 @@ class InventoryController extends Controller
             'commission_id' => ['required_without:inventory_ids', 'integer'],
         ]);
 
-        $items = DB::transaction(function () use ($data) {
+        $result = DB::transaction(function () use ($data) {
             if (! empty($data['commission_id'])) {
                 $commission = InventoryCommission::query()->lockForUpdate()->find($data['commission_id']);
                 if (! $commission) {
                     throw ValidationException::withMessages(['commission_id' => 'این پورسانت دیگر وجود ندارد.']);
                 }
-                $inventory = Inventory::query()->lockForUpdate()->find($commission->inventory_id);
+
+                $inventoryId = $commission->inventory_id;
+                $sectionId = $commission->inventory_section_id;
                 $commission->delete();
 
-                return $inventory ? [$this->commissionDeletionPayload($inventory)] : [];
+                if ($sectionId) {
+                    $section = InventorySection::query()->lockForUpdate()->find($sectionId);
+                    return [
+                        'items' => [],
+                        'sections' => $section ? [$this->sectionCommissionDeletionPayload($section)] : [],
+                    ];
+                }
+
+                $inventory = $inventoryId ? Inventory::query()->lockForUpdate()->find($inventoryId) : null;
+
+                return [
+                    'items' => $inventory ? [$this->commissionDeletionPayload($inventory)] : [],
+                    'sections' => [],
+                ];
             }
 
             $inventories = Inventory::query()->whereIn('id', $data['inventory_ids'])->lockForUpdate()->get();
@@ -413,19 +435,23 @@ class InventoryController extends Controller
                 throw ValidationException::withMessages(['inventory_ids' => 'خدمتی برای حذف پورسانت پیدا نشد.']);
             }
 
-            return $inventories->map(function (Inventory $inventory) {
-                if ((float) $inventory->default_commission_value !== 0.0) {
-                    $inventory->default_commission_value = 0;
-                    $inventory->save();
-                }
+            return [
+                'items' => $inventories->map(function (Inventory $inventory) {
+                    if ((float) $inventory->default_commission_value !== 0.0) {
+                        $inventory->default_commission_value = 0;
+                        $inventory->save();
+                    }
 
-                return $this->commissionDeletionPayload($inventory);
-            })->all();
+                    return $this->commissionDeletionPayload($inventory);
+                })->all(),
+                'sections' => [],
+            ];
         });
 
         return response()->json([
             'message' => 'پورسانت حذف شد.',
-            'items' => $items,
+            'items' => $result['items'],
+            'sections' => $result['sections'],
         ]);
     }
 
@@ -857,6 +883,8 @@ class InventoryController extends Controller
                     || $record->recipient_name === $commission['recipient_name']));
             if (! $match) $match = new InventoryCommission(['inventory_id' => $inventory->id]);
             $match->fill([
+                'inventory_id' => $inventory->id,
+                'inventory_section_id' => null,
                 'recipient_type' => $commission['recipient_type'],
                 'recipient_id' => $commission['recipient_id'] ?? null,
                 'recipient_name' => $commission['recipient_name'],
@@ -867,6 +895,53 @@ class InventoryController extends Controller
             $used[] = $match->id;
         }
         $existing->whereNotIn('id', $used)->each->delete();
+    }
+
+    private function syncSectionCommissions(InventorySection $section, array $commissions): void
+    {
+        $existing = $section->commissions()->get();
+        $used = [];
+        foreach ($commissions as $commission) {
+            if (empty($commission['recipient_type']) || empty($commission['recipient_name'])) {
+                continue;
+            }
+            $match = $existing->first(fn ($record) => ! in_array($record->id, $used, true)
+                && $record->recipient_type === $commission['recipient_type']
+                && ((! empty($commission['recipient_id']) && (string) $record->recipient_id === (string) $commission['recipient_id'])
+                    || $record->recipient_name === $commission['recipient_name']));
+            if (! $match) {
+                $match = new InventoryCommission(['inventory_section_id' => $section->id]);
+            }
+            $match->fill([
+                'inventory_id' => null,
+                'inventory_section_id' => $section->id,
+                'recipient_type' => $commission['recipient_type'],
+                'recipient_id' => $commission['recipient_id'] ?? null,
+                'recipient_name' => $commission['recipient_name'],
+                'commission_type' => $commission['commission_type'] ?? 'percent',
+                'commission_value' => $commission['commission_value'] ?? 0,
+            ]);
+            if (! $match->exists || $match->isDirty()) {
+                $match->save();
+            }
+            $used[] = $match->id;
+        }
+        $existing->whereNotIn('id', $used)->each->delete();
+    }
+
+    private function sectionCommissionDeletionPayload(InventorySection $section): array
+    {
+        $section->unsetRelation('commissions');
+        $section->load('commissions');
+
+        return [
+            'id' => $section->id,
+            'save_version' => $section->save_version,
+            'updated_at' => $section->updated_at,
+            'commission_type' => $section->commission_type,
+            'commission_value' => $section->commission_value !== null ? (float) $section->commission_value : null,
+            'commissions' => $section->commissions,
+        ];
     }
 
     private function deleteInventoryIfUnused(int $id): void

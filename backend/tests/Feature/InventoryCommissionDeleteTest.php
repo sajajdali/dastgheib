@@ -24,7 +24,8 @@ class InventoryCommissionDeleteTest extends TestCase
         });
         Schema::create('inventory_commissions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('inventory_id');
+            $table->unsignedBigInteger('inventory_id')->nullable();
+            $table->unsignedBigInteger('inventory_section_id')->nullable();
             $table->string('recipient_type');
             $table->unsignedBigInteger('recipient_id')->nullable();
             $table->string('recipient_name');

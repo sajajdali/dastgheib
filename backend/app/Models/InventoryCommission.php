@@ -13,6 +13,7 @@ class InventoryCommission extends Model
 
     protected $fillable = [
         'inventory_id',
+        'inventory_section_id',
         'recipient_type',
         'recipient_id',
         'recipient_name',
@@ -27,5 +28,10 @@ class InventoryCommission extends Model
     public function inventory()
     {
         return $this->belongsTo(Inventory::class);
+    }
+
+    public function section()
+    {
+        return $this->belongsTo(InventorySection::class, 'inventory_section_id');
     }
 }

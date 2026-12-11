@@ -23,7 +23,9 @@ class InventoryAccess
             'default_addon_ids', 'defaultAddonIds', 'addon_definition_ids', 'addonDefinitionIds'],
     ];
 
-    private const SECTION_COMMISSION_KEYS = ['commission_type', 'commissionType', 'commission_value', 'commissionValue'];
+    private const SECTION_COMMISSION_KEYS = [
+        'commission_type', 'commissionType', 'commission_value', 'commissionValue', 'commissions',
+    ];
 
     /**
      * @return array{items: array, sections: array, deleted_item_ids: array, deleted_section_ids: array}
@@ -103,6 +105,7 @@ class InventoryAccess
         return $sections->each(function ($section): void {
             $section->setAttribute('commission_type', null);
             $section->setAttribute('commission_value', null);
+            $section->setRelation('commissions', collect());
         });
     }
 }

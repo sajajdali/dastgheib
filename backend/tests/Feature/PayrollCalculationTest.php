@@ -260,6 +260,34 @@ class PayrollCalculationTest extends TestCase
         $this->assertSame('پورسانت پیش‌فرض پزشک', $label($resource));
     }
 
+    public function test_section_personal_commission_beats_general_section_rule_for_that_person(): void
+    {
+        $root = InventorySection::query()->create(['name' => 'پوست', 'level' => 1, 'commission_type' => 'percent', 'commission_value' => 8]);
+        $sub = InventorySection::query()->create(['name' => 'تزریق', 'parent_id' => $root->id, 'level' => 2, 'commission_type' => 'percent', 'commission_value' => 10]);
+        InventoryCommission::query()->create([
+            'inventory_id' => null,
+            'inventory_section_id' => $sub->id,
+            'recipient_type' => 'doctor',
+            'recipient_id' => $this->doctor->id,
+            'recipient_name' => $this->doctor->name,
+            'commission_type' => 'fixed',
+            'commission_value' => 75000,
+        ]);
+        Inventory::query()->create(['name' => 'میکرونیدلینگ', 'amount' => 1000000, 'section_id' => $sub->id]);
+        $visit = $this->visit(['name' => 'میکرونیدلینگ']);
+
+        $this->resync();
+
+        $this->assertSame(75000.0, $this->commission($visit));
+        $this->assertSame(100000.0, $this->commission($visit, 'staff'));
+        $label = ResourceEarningLine::query()
+            ->where('appointment_id', $visit->id)
+            ->where('resource_type', 'doctor')
+            ->first()
+            ?->calculation_snapshot['calculation_source_label'] ?? null;
+        $this->assertSame('استثنای اختصاصی زیربخش تزریق', $label);
+    }
+
     public function test_exception_for_a_system_user_applies_to_their_linked_resource(): void
     {
         $this->staff->update(['user_id' => 42]);

@@ -36,6 +36,11 @@ class InventorySection extends Model
         return $this->hasMany(Inventory::class, 'section_id');
     }
 
+    public function commissions()
+    {
+        return $this->hasMany(InventoryCommission::class, 'inventory_section_id');
+    }
+
     public function parent()
     {
         return $this->belongsTo(self::class, 'parent_id');

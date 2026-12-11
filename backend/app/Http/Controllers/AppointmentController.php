@@ -3118,7 +3118,10 @@ class AppointmentController extends Controller
         }
 
         $names = collect($lines)->pluck('name')->filter()->unique()->values();
-        $inventories = Inventory::with(['commissions', 'section.parent'])->whereIn('name', $names)->get()->keyBy('name');
+        $inventories = Inventory::with(['commissions', 'section.commissions', 'section.parent.commissions'])
+            ->whereIn('name', $names)
+            ->get()
+            ->keyBy('name');
         // پورسانت درصدی روی مبلغ واقعاً پرداخت‌شده است؛ سهم هر خط به نسبت خالص کاتالوگ تخصیص می‌یابد.
         $paidTotal = $this->appointmentCommissionPaidAmount($appointment);
         $paidShares = $this->allocatePaidAcrossServiceLines($paidTotal, $lines, $inventories);
@@ -3750,7 +3753,8 @@ class AppointmentController extends Controller
     }
 
     /**
-     * اولویت قطعی: استثنای شخص روی خدمت، سپس قانون زیربخش، سپس قانون بخش، سپس درصد پیش‌فرض منابع.
+     * اولویت قطعی: استثنای شخص روی خدمت، سپس (در هر سطح درخت از نزدیک‌ترین)
+     * استثنای شخص روی بخش/زیربخش، سپس قانون عمومی همان سطح، سپس درصد پیش‌فرض منابع.
      * قانون‌های ساختار خدمات مستقل از نوع مشتری‌اند و تیک «بعد از کسر مواد» نیرو در همهٔ حالت‌های درصدی اعمال می‌شود.
      */
     private function preferredCommissionPayloads(Appointment $appointment, array $line, Inventory $inventory, string $type, Doctor|Staff $resource): array
@@ -3759,7 +3763,7 @@ class AppointmentController extends Controller
             return $this->inventoryCommissionPayloads($appointment, $line, $inventory, $type, $resource);
         }
 
-        $sectionRule = $this->resolveSectionCommissionRule($inventory);
+        $sectionRule = $this->resolveSectionCommissionRule($inventory, $type, $resource);
         if ($sectionRule) {
             $commissionType = $sectionRule['type'];
             $value = $sectionRule['value'];
@@ -3767,6 +3771,8 @@ class AppointmentController extends Controller
             if ($amount <= 0) {
                 return [];
             }
+
+            $source = $sectionRule['source'] ?? 'section';
 
             return [$this->earningPayload(
                 $appointment,
@@ -3781,7 +3787,7 @@ class AppointmentController extends Controller
                 $amounts,
                 "{$sectionRule['label']} {$value}".($commissionType === 'percent' ? '%' : ' تومان')." برای {$line['name']}",
                 [
-                    'calculation_source' => 'section',
+                    'calculation_source' => $source,
                     'calculation_source_label' => $sectionRule['label'],
                     'section_id' => $sectionRule['section_id'],
                     'section_name' => $sectionRule['section_name'],
@@ -3795,30 +3801,54 @@ class AppointmentController extends Controller
 
     /**
      * نزدیک‌ترین قانون پورسانت روی درخت بخش/زیربخش خدمت را برمی‌گرداند.
-     * @return array{type:string,value:float,label:string,section_id:int,section_name:string,section_level:int}|null
+     * در هر سطح: اول پورسانت اختصاصی شخص، بعد قانون عمومی همان بخش/زیربخش.
+     * @return array{type:string,value:float,label:string,section_id:int,section_name:string,section_level:int,source:string}|null
      */
-    private function resolveSectionCommissionRule(Inventory $inventory): ?array
+    private function resolveSectionCommissionRule(Inventory $inventory, string $recipientType, Doctor|Staff $resource): ?array
     {
         $section = $inventory->relationLoaded('section')
             ? $inventory->section
-            : ($inventory->section_id ? InventorySection::query()->find($inventory->section_id) : null);
+            : ($inventory->section_id
+                ? InventorySection::query()->with('commissions')->find($inventory->section_id)
+                : null);
 
         while ($section) {
-            $type = $section->commission_type;
-            if (in_array($type, ['percent', 'fixed'], true)) {
-                $level = (int) ($section->level ?? 1);
-                $name = trim((string) ($section->name ?? '')) ?: 'بدون نام';
-                $label = $level <= 1
-                    ? "پورسانت بخش {$name}"
-                    : "پورسانت زیربخش {$name}";
+            if (! $section->relationLoaded('commissions')) {
+                $section->load('commissions');
+            }
+
+            $level = (int) ($section->level ?? 1);
+            $name = trim((string) ($section->name ?? '')) ?: 'بدون نام';
+            $personal = $this->resourceSectionCommissions($section, $recipientType, $resource);
+            if ($personal->isNotEmpty()) {
+                $commission = $personal->first();
+                $commissionType = $commission->commission_type === 'fixed' ? 'fixed' : 'percent';
 
                 return [
-                    'type' => $type === 'fixed' ? 'fixed' : 'percent',
-                    'value' => (float) ($section->commission_value ?? 0),
-                    'label' => $label,
+                    'type' => $commissionType,
+                    'value' => (float) ($commission->commission_value ?? 0),
+                    'label' => $level <= 1
+                        ? "استثنای اختصاصی بخش {$name}"
+                        : "استثنای اختصاصی زیربخش {$name}",
                     'section_id' => (int) $section->id,
                     'section_name' => $name,
                     'section_level' => $level,
+                    'source' => 'section_exception',
+                ];
+            }
+
+            $generalType = $section->commission_type;
+            if (in_array($generalType, ['percent', 'fixed'], true)) {
+                return [
+                    'type' => $generalType === 'fixed' ? 'fixed' : 'percent',
+                    'value' => (float) ($section->commission_value ?? 0),
+                    'label' => $level <= 1
+                        ? "پورسانت بخش {$name}"
+                        : "پورسانت زیربخش {$name}",
+                    'section_id' => (int) $section->id,
+                    'section_name' => $name,
+                    'section_level' => $level,
+                    'source' => 'section',
                 ];
             }
 
@@ -3828,11 +3858,30 @@ class AppointmentController extends Controller
             }
 
             $section = $section->parent_id
-                ? InventorySection::query()->find($section->parent_id)
+                ? InventorySection::query()->with('commissions')->find($section->parent_id)
                 : null;
         }
 
         return null;
+    }
+
+    /** استثناهای همین نیرو روی یک بخش/زیربخش (همان مدل inventory_commissions). */
+    private function resourceSectionCommissions(InventorySection $section, string $type, Doctor|Staff $resource)
+    {
+        $commissions = $section->relationLoaded('commissions')
+            ? $section->commissions
+            : $section->commissions()->get();
+
+        $direct = $commissions
+            ->where('recipient_type', $type)
+            ->filter(fn (InventoryCommission $commission) => $this->commissionMatchesResource($commission, $resource));
+        if ($direct->isNotEmpty() || ! $resource->user_id) {
+            return $direct;
+        }
+
+        return $commissions
+            ->where('recipient_type', 'user')
+            ->filter(fn (InventoryCommission $commission) => (int) $commission->recipient_id === (int) $resource->user_id);
     }
 
     private function inventoryCommissionPayloads(Appointment $appointment, array $line, Inventory $inventory, string $type, Doctor|Staff $resource): array
@@ -3874,7 +3923,10 @@ class AppointmentController extends Controller
     {
         $defaultSource = match (true) {
             $earningType === 'inventory_commission' => ['inventory_exception', 'استثنای اختصاصی خدمت'],
-            $earningType === 'section_commission' => ['section', $snapshotOverrides['calculation_source_label'] ?? 'پورسانت بخش'],
+            $earningType === 'section_commission' => [
+                $snapshotOverrides['calculation_source'] ?? 'section',
+                $snapshotOverrides['calculation_source_label'] ?? 'پورسانت بخش',
+            ],
             $earningType === 'inventory_default_commission' => ['inventory', 'پورسانت پیش‌فرض انبار'],
             default => ['resource', $type === 'doctor' ? 'پورسانت پیش‌فرض پزشک' : 'پورسانت پیش‌فرض پرسنل'],
         };

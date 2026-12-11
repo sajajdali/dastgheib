@@ -9221,7 +9221,8 @@ export default {
       return this.staff.find(person => String(person.name || '').trim() === name) || null;
     },
 
-    // پورسانت یک خدمت با همان قاعدهٔ حقوق: استثنای شخص، قانون زیربخش، قانون بخش، سپس درصد منابع.
+    // پورسانت یک خدمت با همان قاعدهٔ حقوق: استثنای شخص روی خدمت، سپس در هر سطح درخت
+    // استثنای شخص روی بخش/زیربخش، قانون عمومی همان سطح، سپس درصد منابع.
     // قانون‌های ساختار خدمات به نوع مشتری وابسته نیستند و تیک «بعد از کسر مواد» در همهٔ حالت‌های درصدی اعمال می‌شود.
     serviceCommission(resource, recipientType, row, service, item, cc) {
       if (!resource || !item || service?.addon_definition_id || cc <= 0) return 0;
@@ -9255,25 +9256,35 @@ export default {
       };
 
       const nameKey = value => String(value || '').trim().toLocaleLowerCase('fa-IR');
-      const rules = item.commissions || [];
-      let exceptions = rules.filter(rule => rule.recipient_type === recipientType
-        && ((rule.recipient_id && Number(rule.recipient_id) === Number(resource.id)) || nameKey(rule.recipient_name) === nameKey(resource.name)));
-      if (!exceptions.length && resource.user_id) {
-        exceptions = rules.filter(rule => rule.recipient_type === 'user' && Number(rule.recipient_id) === Number(resource.user_id));
-      }
-      if (exceptions.length) return exceptions.reduce((sum, rule) => sum + amount(rule.commission_type, rule.commission_value), 0);
+      const matchPersonRules = rules => {
+        let exceptions = (rules || []).filter(rule => rule.recipient_type === recipientType
+          && ((rule.recipient_id && Number(rule.recipient_id) === Number(resource.id)) || nameKey(rule.recipient_name) === nameKey(resource.name)));
+        if (!exceptions.length && resource.user_id) {
+          exceptions = (rules || []).filter(rule => rule.recipient_type === 'user' && Number(rule.recipient_id) === Number(resource.user_id));
+        }
+        return exceptions;
+      };
 
-      const sectionRule = this.resolveInventorySectionCommission(item);
+      const itemExceptions = matchPersonRules(item.commissions || []);
+      if (itemExceptions.length) return itemExceptions.reduce((sum, rule) => sum + amount(rule.commission_type, rule.commission_value), 0);
+
+      const sectionRule = this.resolveInventorySectionCommission(item, resource, recipientType, matchPersonRules);
       if (sectionRule) return amount(sectionRule.type, sectionRule.value);
 
       const percent = this.resourceCustomerPercent(resource, row);
       return percent === null ? 0 : amount('percent', percent);
     },
 
-    resolveInventorySectionCommission(item) {
+    resolveInventorySectionCommission(item, resource = null, recipientType = null, matchPersonRules = null) {
       const sections = this.serviceSections || [];
       let section = sections.find(entry => Number(entry.id) === Number(item?.section_id || item?.sectionId));
       while (section) {
+        if (resource && matchPersonRules) {
+          const personal = matchPersonRules(section.commissions || []);
+          if (personal.length) {
+            return { type: personal[0].commission_type, value: Number(personal[0].commission_value) || 0 };
+          }
+        }
         const type = section.commission_type || section.commissionType;
         if (type === 'percent' || type === 'fixed') {
           return { type, value: Number(section.commission_value ?? section.commissionValue) || 0 };
