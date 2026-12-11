@@ -15100,11 +15100,14 @@ smsColor(val) {
   color: #475569;
 }
 
+/* + زیر هر روز تایم‌لاین، وسط افقی همان ستون روز */
 .timeline-add-outside {
-  position: absolute;
-  left: -14px;
-  bottom: 12px;
+  position: static;
+  left: auto;
+  bottom: auto;
   z-index: 6;
+  align-self: center;
+  margin: 8px auto 0;
   box-shadow: none;
 }
 
