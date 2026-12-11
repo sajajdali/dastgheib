@@ -501,15 +501,6 @@
                 <div class="day-btns-left">
 
                   <button
-                    v-if="canCreateBookingOnDay(day) && can.has('appointments.create')"
-                    type="button"
-                    class="mini-btn"
-                    title="افزودن نوبت"
-                    aria-label="افزودن نوبت"
-                    @click.stop="addRow(day)"
-                  >+</button>
-
-                  <button
                     v-if="can.has('appointments.day_report')"
                     class="mini-btn day-chart-trigger"
                     title="گزارش روز"
