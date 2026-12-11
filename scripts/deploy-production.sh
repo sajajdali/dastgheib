@@ -210,6 +210,12 @@ run_migrations() {
   "${PHP_BIN}" artisan migrate --force
   log "Tenant migrate (--force) for all tenants"
   "${PHP_BIN}" artisan tenants:migrate --force
+  # Stale route cache (e.g. routes-v7.php from an older deploy) can 404 new
+  # endpoints like GET /api/sms/landing-options while the source file already has them.
+  log "Clearing Laravel route/config/view caches"
+  "${PHP_BIN}" artisan route:clear
+  "${PHP_BIN}" artisan config:clear
+  "${PHP_BIN}" artisan view:clear
   log "Migrations OK"
 }
 
@@ -241,6 +247,16 @@ verify_assets() {
   local live_version
   live_version="$(curl -sS --max-time 30 "${VERIFY_URL%/}/version.json?_=$(date +%s)" || true)"
   log "Live version.json: $(printf '%s' "${live_version}" | tr -d '\n ')"
+
+  # Ensure new SMS landing-options route is registered (401 = auth ok; 404 = stale route cache).
+  local lo_code
+  lo_code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 \
+    -H 'Accept: application/json' -H 'X-Requested-With: XMLHttpRequest' \
+    "${VERIFY_URL%/}/api/sms/landing-options" || true)"
+  if [[ "${lo_code}" == "404" ]]; then
+    die "GET /api/sms/landing-options returned 404 — clear route cache and redeploy"
+  fi
+  log "landing-options route check: HTTP ${lo_code} (expect 401 unauthenticated, not 404)"
 }
 
 main() {
