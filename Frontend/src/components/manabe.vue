@@ -142,17 +142,44 @@
         <header class="doctor-settings-modal-head">
           <div>
             <span class="modal-eyebrow">تنظیمات پزشک</span>
-            <h3 id="doctor-settings-title">حقوق، خدمات و پورسانت {{ activeDoctor.name || 'پزشک' }}</h3>
-            <p>حقوق ثابت، خدمات قابل ارائه و قوانین پورسانت این پزشک را اینجا مدیریت کنید.</p>
+            <h3 id="doctor-settings-title">مطب، بخش‌ها و پورسانت {{ activeDoctor.name || 'پزشک' }}</h3>
+            <p>هر پزشک به حساب/نام خودش، یک مطب نام‌دار، و بخش‌های خدمات وصل می‌شود؛ حقوق و پورسانت هم همین‌جاست.</p>
           </div>
           <button type="button" class="resource-modal-close" aria-label="بستن" @click="closeDoctorSettings">×</button>
         </header>
 
         <div class="doctor-settings-modal-body">
+          <section class="doctor-link-panel">
+            <div class="modal-section-title">
+              <div>
+                <h4>اتصال پزشک</h4>
+                <small>پزشک (این ردیف) + مطب نام‌دار + بخش‌های خدمات زیر.</small>
+              </div>
+            </div>
+            <div class="doctor-link-fields">
+              <label class="doctor-link-field">
+                <span>پزشک</span>
+                <strong>{{ activeDoctor.name || 'بدون نام' }}</strong>
+              </label>
+              <label class="doctor-link-field">
+                <span>مطب</span>
+                <select v-model="activeDoctor.office_id" class="resource-user-select" title="مطب متصل به این پزشک">
+                  <option value="">بدون مطب</option>
+                  <option v-for="office in namedOffices" :key="office.id" :value="office.id">{{ office.name }}</option>
+                  <option v-if="!namedOffices.length" value="" disabled>ابتدا در تب مطب‌ها تعریف کنید</option>
+                </select>
+              </label>
+              <label class="doctor-link-field">
+                <span>بخش‌های خدمات</span>
+                <strong>{{ doctorServiceSummary(activeDoctor) }}</strong>
+              </label>
+            </div>
+          </section>
+
           <section class="doctor-services-panel">
             <div class="modal-section-title doctor-services-head">
               <div>
-                <h4>خدمات قابل ارائه</h4>
+                <h4>بخش‌ها و خدمات قابل ارائه</h4>
                 <small v-if="doctorServicesAllSelected(activeDoctor)">همهٔ خدمات فعال است؛ تیک هر بخش یا زیربخشی را که این پزشک انجام نمی‌دهد بردارید.</small>
                 <small v-else>{{ doctorSelectedServiceCount(activeDoctor).toLocaleString('fa-IR') }} از {{ doctorServiceNodeCount.toLocaleString('fa-IR') }} بخش و زیربخش فعال است.</small>
               </div>
@@ -787,8 +814,15 @@ export default {
       return `حقوق ${Number(digits).toLocaleString('fa-IR')} تومان`;
     },
 
+    doctorOfficeName(row) {
+      const id = row?.office_id;
+      if (!id) return 'بدون مطب';
+      const office = this.namedOffices.find(item => String(item.id) === String(id));
+      return office?.name || 'مطب انتخاب‌شده';
+    },
+
     doctorSettingsSummary(row) {
-      return `${this.salarySummary(row)} · ${this.doctorServiceSummary(row)}`;
+      return `${this.doctorOfficeName(row)} · ${this.salarySummary(row)} · ${this.doctorServiceSummary(row)}`;
     },
 
     staffSettingsSummary(row) {
@@ -2250,11 +2284,43 @@ select {
   padding: 20px 24px 24px;
 }
 
+.doctor-link-panel,
 .doctor-services-panel {
   padding: 16px;
   border: 1px solid #e2e8f0;
   border-radius: 18px;
   background: #f8fafc;
+}
+
+.doctor-link-panel {
+  margin-bottom: 14px;
+}
+
+.doctor-link-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.doctor-link-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.doctor-link-field > span {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.doctor-link-field > strong {
+  color: #0f172a;
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .modal-section-title {
@@ -2399,6 +2465,7 @@ select {
   .doctor-settings-modal { max-height: 94vh; border-radius: 22px 22px 0 0; }
   .doctor-settings-modal-head,
   .doctor-settings-modal-body { padding-right: 16px; padding-left: 16px; }
+  .doctor-link-fields { grid-template-columns: 1fr; }
   .doctor-services-grid { grid-template-columns: 1fr 1fr; }
   .doctor-settings-modal-actions { padding: 13px 16px; }
   .doctor-settings-modal-actions span { display: none; }
