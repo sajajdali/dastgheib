@@ -609,12 +609,15 @@ class PatientExcelImportService
         $dateActions = ['blank', 'skip_rows'];
 
         $genderRaw = $get('gender');
-        if ($genderRaw !== '' && $this->normalizeGender($genderRaw) === null) {
+        if ($genderRaw !== '' && $this->genderNeedsResolution($genderRaw)) {
+            $isCode = $this->isNumericGenderCode($genderRaw);
             $issues[] = [
                 'field' => 'gender',
                 'raw_value' => $genderRaw,
-                'reason' => 'invalid_gender',
-                'message' => 'جنسیت با گزینه‌های کلینیک (زن / مرد) هم‌خوان نیست',
+                'reason' => $isCode ? 'numeric_gender_code' : 'invalid_gender',
+                'message' => $isCode
+                    ? 'کد عددی جنسیت است؛ مشخص کنید معادل زن است یا مرد (مثلاً ۱=مرد، ۲=زن)'
+                    : 'جنسیت با گزینه‌های کلینیک (زن / مرد) هم‌خوان نیست',
                 'allowed_actions' => $enumActions,
             ];
         }
@@ -726,8 +729,8 @@ class PatientExcelImportService
         };
 
         $genderRaw = $get('gender');
-        $gender = $this->normalizeGender($genderRaw);
-        if ($genderRaw !== '' && $gender === null) {
+        $gender = $this->normalizeGenderLabel($genderRaw);
+        if ($genderRaw !== '' && $this->genderNeedsResolution($genderRaw)) {
             $resolved = $this->applyResolution($resolutions, 'gender', $genderRaw, ['زن', 'مرد']);
             if ($resolved['action'] === 'skip_rows') {
                 return $skipRow('resolved_skip_row', 'ردیف به‌خاطر جنسیت نامعتبر رد شد');
@@ -735,7 +738,7 @@ class PatientExcelImportService
             if ($resolved['action'] === 'map') {
                 $gender = $resolved['value'];
             } else {
-                $gender = null; // blank — never store raw invalid gender
+                $gender = null; // blank — never store raw numeric/unknown gender
             }
         }
 
@@ -1050,21 +1053,45 @@ class PatientExcelImportService
         return $this->patientFiles->normalizeDigits($value);
     }
 
-    private function normalizeGender(string $value): ?string
+    /**
+     * Auto-map only clear string labels. Numeric codes (0/1/2/20/21/…)
+     * must be resolved in the مغایرت‌ها step — never silently mapped.
+     */
+    private function normalizeGenderLabel(string $value): ?string
     {
-        $raw = trim($this->patientFiles->normalizeDigits($value));
+        $raw = trim($value);
         if ($raw === '') {
             return null;
         }
-        $lower = mb_strtolower($raw);
-        if (in_array($raw, ['20', 'مرد'], true) || in_array($lower, ['male', 'm', 'man'], true)) {
+        if ($this->isNumericGenderCode($raw)) {
+            return null;
+        }
+        $digitsNormalized = trim($this->patientFiles->normalizeDigits($raw));
+        $lower = mb_strtolower($digitsNormalized);
+        if ($raw === 'مرد' || $digitsNormalized === 'مرد' || in_array($lower, ['male', 'm', 'man'], true)) {
             return 'مرد';
         }
-        if (in_array($raw, ['21', 'زن'], true) || in_array($lower, ['female', 'f', 'woman'], true)) {
+        if ($raw === 'زن' || $digitsNormalized === 'زن' || in_array($lower, ['female', 'f', 'woman'], true)) {
             return 'زن';
         }
 
         return null;
+    }
+
+    private function isNumericGenderCode(string $value): bool
+    {
+        $digits = $this->patientFiles->normalizeDigits(trim($value));
+
+        return $digits !== '' && preg_match('/^\d+$/', $digits) === 1;
+    }
+
+    private function genderNeedsResolution(string $value): bool
+    {
+        if (trim($value) === '') {
+            return false;
+        }
+
+        return $this->normalizeGenderLabel($value) === null;
     }
 
     private function normalizeMarital(string $value): ?string
@@ -1084,7 +1111,12 @@ class PatientExcelImportService
         return null;
     }
 
-    private function normalizeOptionalDate(string $value): ?string
+    /**
+     * Birth / marriage / file-created dates → Gregorian Y-m-d.
+     * Accepts Jalali or Gregorian with Persian digits and these layouts:
+     * Y/M/D, Y-M-D (year first), M/D/Y, M-D-Y (year last).
+     */
+    private function parseImportDateToGregorian(string $value): ?string
     {
         $raw = trim($value);
         if ($raw === '') {
@@ -1092,30 +1124,58 @@ class PatientExcelImportService
         }
         try {
             if (is_numeric($raw)) {
-                $dt = ExcelDate::excelToDateTimeObject((float) $raw);
-
-                return $dt->format('Y-m-d');
+                return ExcelDate::excelToDateTimeObject((float) $raw)->format('Y-m-d');
             }
 
-            return $this->patientFiles->normalizeBirthDateForStorage($raw);
+            $normalized = $this->patientFiles->normalizeDigits($raw);
+            $normalized = str_replace(['.', '٫', '،', '\\'], ['-', '-', '-', '-'], $normalized);
+            $normalized = str_replace('/', '-', $normalized);
+            $normalized = preg_replace('/\s+/u', '', $normalized) ?? $normalized;
+            $normalized = preg_replace('/-+/', '-', trim($normalized, '-')) ?? $normalized;
+
+            if (! preg_match('/^(\d{1,4})-(\d{1,2})-(\d{1,4})$/', $normalized, $parts)) {
+                return $this->patientFiles->normalizeBirthDateForStorage($raw);
+            }
+
+            $first = (int) $parts[1];
+            $second = (int) $parts[2];
+            $third = (int) $parts[3];
+            $firstLen = strlen($parts[1]);
+            $thirdLen = strlen($parts[3]);
+
+            // Prefer YMD when year is first; when year is last treat as MDY.
+            if ($firstLen === 4 || $first >= 1000) {
+                [$year, $month, $day] = [$first, $second, $third];
+            } elseif ($thirdLen === 4 || $third >= 1000) {
+                [$month, $day, $year] = [$first, $second, $third];
+            } elseif ($first > 31) {
+                [$year, $month, $day] = [$first, $second, $third];
+            } elseif ($third > 31) {
+                [$month, $day, $year] = [$first, $second, $third];
+            } else {
+                [$year, $month, $day] = [$first, $second, $third];
+            }
+
+            $ymd = sprintf('%04d-%02d-%02d', $year, $month, $day);
+
+            return $this->patientFiles->normalizeBirthDateForStorage($ymd);
         } catch (\Throwable) {
             return null;
         }
     }
 
+    private function normalizeOptionalDate(string $value): ?string
+    {
+        return $this->parseImportDateToGregorian($value);
+    }
+
     private function normalizeCreatedAt(string $value): ?Carbon
     {
-        $raw = trim($value);
-        if ($raw === '') {
+        $gregorian = $this->parseImportDateToGregorian($value);
+        if ($gregorian === null) {
             return null;
         }
         try {
-            if (is_numeric($raw)) {
-                return Carbon::instance(ExcelDate::excelToDateTimeObject((float) $raw));
-            }
-            // DateTashkil and similar file-created fields: Jalali (Persian digits OK) → Gregorian.
-            $gregorian = $this->patientFiles->normalizeBirthDateForStorage($raw);
-
             return Carbon::parse($gregorian, 'Asia/Tehran')->startOfDay();
         } catch (\Throwable) {
             return null;
