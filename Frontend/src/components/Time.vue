@@ -10816,12 +10816,14 @@ this.calculateFinalAmount(row)
     toggleConfiguredPaymentMethod(method) {
       const index = this.financialPaymentLines.findIndex(line => line.method === method);
       if (index >= 0) {
+        // Untick: drop this method and its amount entirely. Do not leave the
+        // amount in payment totals or hand it to a newly selected method.
         this.financialPaymentLines.splice(index, 1);
       } else {
-        const remainingAmount = this.financialRemainingDebtPreview();
+        // Tick: start with an empty amount so a cleared method never transfers here.
         this.financialPaymentLines.push({
           method,
-          amount: remainingAmount ? this.formatDisplayMoney(remainingAmount) : '',
+          amount: '',
           account: '',
           reference_number: '',
           due_date: ''

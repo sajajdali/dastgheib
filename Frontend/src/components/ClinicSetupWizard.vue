@@ -157,8 +157,12 @@
 
         <!-- 4. Doctors -->
         <section v-else-if="currentStepId === 'doctors'" class="clinic-setup__panel">
+          <p class="clinic-setup__note">
+            اینجا فهرست پزشکان کلینیک (منابع) ذخیره می‌شود و در نوبت‌دهی و پورسانت دیده می‌شود.
+            حساب ورود جداست: بعداً در تنظیمات ← تعریف کاربر یک کاربر با نقش پزشک بسازید، سپس در منابع ← پزشک همان کاربر را به این ردیف وصل کنید.
+          </p>
           <div v-if="!doctors.length" class="empty-hint">هنوز پزشکی اضافه نشده؛ می‌توانید رد کنید یا یکی اضافه کنید.</div>
-          <div v-for="(doc, index) in doctors" :key="'d'+index" class="entity-card">
+          <div v-for="(doc, index) in doctors" :key="doc.id || ('d'+index)" class="entity-card">
             <div class="entity-card__head">
               <strong>پزشک {{ (index + 1).toLocaleString('fa-IR') }}</strong>
               <button type="button" class="btn-delete" @click="doctors.splice(index, 1)">حذف</button>
@@ -196,8 +200,12 @@
 
         <!-- 5. Staff -->
         <section v-else-if="currentStepId === 'staff'" class="clinic-setup__panel">
+          <p class="clinic-setup__note">
+            اینجا پرسنل/منشی کلینیک (منابع) ذخیره می‌شود و در مشاور نوبت و پورسانت دیده می‌شود.
+            برای ورود به سامانه، در تنظیمات ← تعریف کاربر حساب بسازید؛ سپس در منابع ← پرسنل همان حساب را به این ردیف وصل کنید. موجودیت پرسنل با کاربر ورود یکی نیست.
+          </p>
           <div v-if="!staff.length" class="empty-hint">هنوز پرسنلی اضافه نشده؛ می‌توانید رد کنید یا یکی اضافه کنید.</div>
-          <div v-for="(row, index) in staff" :key="'s'+index" class="entity-card">
+          <div v-for="(row, index) in staff" :key="row.id || ('s'+index)" class="entity-card">
             <div class="entity-card__head">
               <strong>پرسنل {{ (index + 1).toLocaleString('fa-IR') }}</strong>
               <button type="button" class="btn-delete" @click="staff.splice(index, 1)">حذف</button>
@@ -619,8 +627,8 @@ export default {
         { id: 'welcome', title: 'ظاهر سامانه', subtitle: 'تم روشن یا شب را انتخاب کنید', skippable: true },
         { id: 'company', title: 'اطلاعات مجموعه', subtitle: 'نام، لوگو و معرفی مرکز', skippable: true },
         { id: 'schedule', title: 'برنامهٔ نوبت‌دهی', subtitle: 'روزهای حضور و فاصله نوبت', skippable: true },
-        { id: 'doctors', title: 'پزشکان', subtitle: 'حضور و پورسانت پزشکان', skippable: true },
-        { id: 'staff', title: 'پرسنل و نقش‌ها', subtitle: 'پرسنل، حقوق و لینک به حساب کاربری', skippable: true },
+        { id: 'doctors', title: 'پزشکان', subtitle: 'فهرست پزشکان منابع؛ حساب ورود جدا در تعریف کاربر', skippable: true },
+        { id: 'staff', title: 'پرسنل و منشی', subtitle: 'فهرست پرسنل منابع؛ حساب ورود جدا در تعریف کاربر', skippable: true },
         { id: 'channels', title: 'کانال‌های جذب', subtitle: 'گزینه‌های نحوه آشنایی', skippable: true },
         { id: 'services', title: 'معرفی بخش‌ها', subtitle: 'بخش‌های فعالیت کلینیک را مشخص کنید', skippable: true },
         { id: 'profile', title: 'فیلدهای پرونده', subtitle: 'نمایش و اجباری بودن فیلدها', skippable: true },
@@ -677,10 +685,72 @@ export default {
       return CHANNEL_ICON_GLYPHS[raw.toLowerCase()] || '📣'
     },
     emptyDoctor() {
-      return { name: '', bonus: null, available_days: ['saturday', 'monday', 'wednesday'], salary: null }
+      return { id: null, name: '', bonus: null, available_days: ['saturday', 'monday', 'wednesday'], salary: null, save_version: null }
     },
     emptyStaff() {
-      return { name: '', salary: null, bonus: null }
+      return { id: null, name: '', salary: null, bonus: null, save_version: null }
+    },
+    doctorDayLabel(keyOrLabel) {
+      const match = this.weekDays.find(day => day.key === keyOrLabel || day.label === keyOrLabel)
+      return match?.label || keyOrLabel
+    },
+    doctorDayKey(keyOrLabel) {
+      const match = this.weekDays.find(day => day.key === keyOrLabel || day.label === keyOrLabel)
+      return match?.key || keyOrLabel
+    },
+    normalizeDoctorFromApi(d = {}) {
+      const days = Array.isArray(d.available_days) ? d.available_days.map(this.doctorDayKey) : []
+      return {
+        id: d.id || null,
+        name: d.name || '',
+        bonus: d.bonus == null || d.bonus === '' ? null : Number(d.bonus),
+        salary: d.salary == null || d.salary === '' ? null : Number(d.salary),
+        available_days: [...new Set(days.filter(Boolean))],
+        save_version: d.save_version || null,
+      }
+    },
+    normalizeStaffFromApi(s = {}) {
+      return {
+        id: s.id || null,
+        name: s.name || '',
+        salary: s.salary == null || s.salary === '' ? null : Number(s.salary),
+        bonus: s.bonus == null || s.bonus === '' ? null : Number(s.bonus),
+        save_version: s.save_version || null,
+      }
+    },
+    applySavedDoctors(apiDoctors = []) {
+      const saved = Array.isArray(apiDoctors) ? apiDoctors.map(d => this.normalizeDoctorFromApi(d)) : []
+      if (!saved.length) return
+      this.doctors = this.doctors.map((local) => {
+        if (!String(local.name || '').trim()) return local
+        const match = saved.find(row => local.id
+          ? String(row.id) === String(local.id)
+          : String(row.name || '').trim() === String(local.name || '').trim())
+        return match ? { ...local, ...match } : local
+      })
+    },
+    applySavedStaff(apiStaff = []) {
+      const saved = Array.isArray(apiStaff) ? apiStaff.map(s => this.normalizeStaffFromApi(s)) : []
+      if (!saved.length) return
+      this.staff = this.staff.map((local) => {
+        if (!String(local.name || '').trim()) return local
+        const match = saved.find(row => local.id
+          ? String(row.id) === String(local.id)
+          : String(row.name || '').trim() === String(local.name || '').trim())
+        return match ? { ...local, ...match } : local
+      })
+    },
+    async persistDoctors() {
+      const items = this.doctors.filter(d => String(d.name || '').trim()).map(this.doctorPayload)
+      if (!items.length) return
+      const { data } = await axios.post('/api/doctors', { items, deleted_ids: [] })
+      this.applySavedDoctors(data?.doctors)
+    },
+    async persistStaff() {
+      const items = this.staff.filter(s => String(s.name || '').trim()).map(this.staffPayload)
+      if (!items.length) return
+      const { data } = await axios.post('/api/staff', { items, deleted_ids: [] })
+      this.applySavedStaff(data?.staff)
     },
     displayOptionalNumber(value) {
       if (value === null || value === undefined || value === '') return ''
@@ -769,22 +839,9 @@ export default {
           : this.suggestedChannels.map(ch => ch.name)
 
         const docs = Array.isArray(doctorsRes.data) ? doctorsRes.data : []
-        this.doctors = docs.map(d => ({
-          id: d.id,
-          name: d.name || '',
-          bonus: d.bonus == null || d.bonus === '' ? null : Number(d.bonus),
-          salary: d.salary == null || d.salary === '' ? null : Number(d.salary),
-          available_days: Array.isArray(d.available_days) ? [...d.available_days] : [],
-          save_version: d.save_version,
-        }))
+        this.doctors = docs.map(d => this.normalizeDoctorFromApi(d))
         const staffRows = Array.isArray(staffRes.data) ? staffRes.data : []
-        this.staff = staffRows.map(s => ({
-          id: s.id,
-          name: s.name || '',
-          salary: s.salary == null || s.salary === '' ? null : Number(s.salary),
-          bonus: s.bonus == null || s.bonus === '' ? null : Number(s.bonus),
-          save_version: s.save_version,
-        }))
+        this.staff = staffRows.map(s => this.normalizeStaffFromApi(s))
 
         const pay = paymentRes.data || {}
         if (Array.isArray(pay.methods) && pay.methods.length) this.paymentMethods = pay.methods.map(name => ({ name }))
@@ -817,11 +874,29 @@ export default {
     },
     async skip() {
       if (!this.currentStepMeta.skippable) return
-      if (this.isLastStep) await this.finish()
-      else {
-        this.stepIndex += 1
+      try {
+        this.saving = true
         this.error = ''
         this.message = ''
+        // Even on skip, persist any named doctors/staff already entered on this step.
+        if (this.currentStepId === 'doctors' || this.currentStepId === 'staff') {
+          await this.saveCurrentStep()
+        }
+        if (this.isLastStep) await this.finish()
+        else {
+          this.stepIndex += 1
+          this.error = ''
+          this.message = ''
+        }
+      } catch (error) {
+        console.error(error)
+        const data = error.response?.data
+        this.error = data?.message
+          || (data?.errors && Object.values(data.errors).flat()[0])
+          || error.message
+          || 'ذخیره این مرحله انجام نشد.'
+      } finally {
+        this.saving = false
       }
     },
     async next() {
@@ -844,6 +919,10 @@ export default {
       }
     },
     async finish() {
+      // Re-persist doctors/staff so first-run rows survive complete + re-login
+      // even if the user jumped ahead after editing those steps.
+      await this.persistDoctors()
+      await this.persistStaff()
       await axios.post('/api/settings/clinic-setup/complete')
       this.$emit('completed')
     },
@@ -945,12 +1024,16 @@ export default {
       this.customSectionName = ''
     },
     doctorPayload(doc) {
+      // manabe / booking expect Persian weekday labels in doctors.available_days
+      const availableDays = Array.isArray(doc.available_days)
+        ? [...new Set(doc.available_days.map(this.doctorDayLabel).filter(Boolean))]
+        : []
       return deepNormalizeDigits({
         ...(doc.id ? { id: doc.id, save_version: doc.save_version } : {}),
         name: String(doc.name || '').trim(),
         bonus: doc.bonus == null || doc.bonus === '' ? 0 : Number(doc.bonus),
         salary: doc.salary == null || doc.salary === '' ? 0 : Number(doc.salary),
-        available_days: Array.isArray(doc.available_days) ? doc.available_days : [],
+        available_days: availableDays,
       })
     },
     staffPayload(row) {
@@ -980,13 +1063,11 @@ export default {
         return
       }
       if (id === 'doctors') {
-        const items = this.doctors.filter(d => String(d.name || '').trim()).map(this.doctorPayload)
-        await axios.post('/api/doctors', { items, deleted_ids: [] })
+        await this.persistDoctors()
         return
       }
       if (id === 'staff') {
-        const items = this.staff.filter(s => String(s.name || '').trim()).map(this.staffPayload)
-        await axios.post('/api/staff', { items, deleted_ids: [] })
+        await this.persistStaff()
         return
       }
       if (id === 'channels') {

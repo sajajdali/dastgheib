@@ -11,7 +11,7 @@
     <div v-if="activeTab === 'doctor'" class="tab-content doctor-content">
       <div class="doctor-table-heading">
         <h2>مدیریت پزشکان</h2>
-        <p>اطلاعات، روزهای حضور و تنظیمات هر پزشک را مدیریت کنید؛ حقوق و پورسانت داخل تنظیمات همان شخص است.</p>
+        <p>ردیف‌های این فهرست موجودیت پزشک در منابع هستند (نوبت‌دهی و پورسانت). حساب ورود جدا در تنظیمات ← تعریف کاربر ساخته می‌شود؛ در صورت نیاز همان کاربر را از لیست زیر به ردیف وصل کنید.</p>
       </div>
       <table>
         <thead>
@@ -35,14 +35,21 @@
     </td>
 
     <td data-label="نام پزشک">
+      <input
+        v-if="!row.user_id"
+        v-model.trim="row.name"
+        class="resource-name-input"
+        type="text"
+        placeholder="نام پزشک"
+      >
       <select v-model="row.user_id" class="resource-user-select" @change="syncResourceUser(row, 'doctor')">
-        <option value="">انتخاب پزشک از رول پزشک</option>
+        <option value="">{{ row.name && !row.user_id ? 'اتصال به حساب ورود (اختیاری)' : 'انتخاب پزشک از رول پزشک' }}</option>
         <option v-for="user in doctorUserOptions" :key="user.id" :value="user.id">
           {{ user.user }}
         </option>
         <option v-if="!doctorUserOptions.length" value="" disabled>کاربری با رول پزشک پیدا نشد</option>
       </select>
-      <small v-if="row.name && !row.user_id" class="legacy-resource-name">{{ row.name }}</small>
+      <small v-if="row.name && row.user_id" class="legacy-resource-name">نام منابع: {{ row.name }}</small>
     </td>
 
     <td class="doctor-settings-cell" data-label="تنظیمات حقوق و پرسنل">
@@ -203,7 +210,7 @@
     <div v-if="activeTab === 'staff'" class="tab-content resource-content staff-content">
       <div class="doctor-table-heading">
         <h2>مدیریت پرسنل</h2>
-        <p>اطلاعات پرسنل را مدیریت کنید؛ حقوق و پورسانت داخل تنظیمات همان شخص است.</p>
+        <p>ردیف‌های این فهرست موجودیت پرسنل/منشی در منابع هستند (مشاور نوبت و پورسانت). حساب ورود جدا در تنظیمات ← تعریف کاربر است؛ در صورت نیاز همان کاربر را از لیست زیر وصل کنید.</p>
       </div>
       <table>
         <thead><tr><th>عکس</th><th>نام</th><th>تنظیمات حقوق و پرسنل</th><th>قالب گزارش شخصی</th><th>حذف / اضافه</th></tr></thead>
@@ -217,12 +224,19 @@
               </label>
             </td>
             <td data-label="نام پرسنل">
+              <input
+                v-if="!row.user_id"
+                v-model.trim="row.name"
+                class="resource-name-input"
+                type="text"
+                placeholder="نام پرسنل"
+              >
               <select v-model="row.user_id" class="resource-user-select" @change="syncResourceUser(row, 'staff')">
-                <option value="">انتخاب کاربر برای پرسنل</option>
+                <option value="">{{ row.name && !row.user_id ? 'اتصال به حساب ورود (اختیاری)' : 'انتخاب کاربر برای پرسنل' }}</option>
                 <option v-for="user in staffUserOptions" :key="user.id" :value="user.id">{{ user.user }}</option>
                 <option v-if="!staffUserOptions.length" value="" disabled>کاربر غیر پزشک و غیر مدیر کل پیدا نشد</option>
               </select>
-              <small v-if="row.name && !row.user_id" class="legacy-resource-name">{{ row.name }}</small>
+              <small v-if="row.name && row.user_id" class="legacy-resource-name">نام منابع: {{ row.name }}</small>
             </td>
             <td class="doctor-settings-cell" data-label="تنظیمات حقوق و پرسنل">
               <button type="button" class="doctor-settings-btn" @click="openStaffSettings(index)">
@@ -892,7 +906,8 @@ export default {
     syncResourceUser(row, type) {
       const options = type === 'doctor' ? this.doctorUserOptions : this.staffUserOptions;
       const selected = options.find(user => String(user.id) === String(row.user_id));
-      row.name = selected?.user || '';
+      // Keep existing resource name when unlinking a login user; only overwrite when linking.
+      if (selected?.user) row.name = selected.user;
     },
 
     async fetchResourceOptions() {
@@ -1583,6 +1598,19 @@ select {
   margin-top: 5px;
   color: #777;
   font-size: 11px;
+}
+
+.resource-name-input {
+  display: block;
+  width: 100%;
+  min-width: 160px;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #fff;
+  color: #0f172a;
+  font: inherit;
 }
 
 .service-sections-cell {

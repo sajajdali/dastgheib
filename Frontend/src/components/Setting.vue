@@ -368,6 +368,9 @@
         </div>
 
         <div v-if="openAccordion === 'password'" class="accordion-body" v-lock-controls="!canEditInternal('users')">
+          <p class="settings-users-architecture-note">
+            اینجا فقط حساب‌های ورود به سامانه تعریف می‌شوند. فهرست پزشک و پرسنل/منشی (برای نوبت و پورسانت) در تب منابع است و موجودیت جداگانه‌ای دارد؛ پس از ساخت کاربر می‌توانید همان حساب را در منابع به ردیف پزشک یا پرسنل وصل کنید.
+          </p>
           <div v-for="(item, index) in passwords" :key="item.id || index" class="user-definition-card">
             <div class="user-definition-head">
               <div class="user-photo-row">
@@ -2615,6 +2618,7 @@ textarea{ min-height:120px; resize:none; }
 .file-number-lock-setting-copy strong { color:#1e293b; font-size:12px; }
 .file-number-lock-setting-copy small { color:#64748b; font-size:10px; font-weight:600; white-space:normal; }
 .row-box{ display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+.settings-users-architecture-note{ margin:0 0 4px; padding:12px 14px; border:1px solid #dbeafe; border-radius:14px; background:#eff6ff; color:#1e3a8a; font-size:12.5px; line-height:1.9; }
 .user-definition-card{ display:flex; flex-direction:column; gap:12px; padding:16px; border:1px solid #dcfce7; border-radius:18px; background:#fbfffc; }
 .user-definition-head{ display:flex; align-items:center; justify-content:space-between; gap:12px; }
 .user-photo-row{ display:flex; align-items:center; justify-content:flex-start; gap:10px; color:#334155; font-size:13px; font-weight:800; }

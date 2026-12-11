@@ -4,15 +4,27 @@
       <div v-if="can('beauty.create')" class="beauty-flow-main-toolbar">
         <div class="beauty-flow-search-grid beauty-flow-search-grid-compact">
           <input
+            v-model.trim="search.q"
+            type="text"
+            placeholder="نام"
+            autocomplete="off"
+            @input="onSearchFieldInput"
+            @keydown.enter.prevent="searchPatients"
+          >
+          <input
             v-model.trim="search.file_number"
             type="text"
             placeholder="شماره پرونده"
+            autocomplete="off"
+            @input="onSearchFieldInput"
             @keydown.enter.prevent="searchPatients"
           >
           <input
             v-model.trim="search.phone"
             type="text"
             placeholder="شماره تماس"
+            autocomplete="off"
+            @input="onSearchFieldInput"
             @keydown.enter.prevent="searchPatients"
           >
           <button type="button" :disabled="searching" @click="searchPatients">
@@ -21,14 +33,18 @@
         </div>
       </div>
 
-      <div v-if="can('beauty.create') && (searched || searching || searchError)" class="beauty-flow-create-panel" aria-live="polite">
+      <div
+        v-if="can('beauty.create') && searchDropdownOpen"
+        class="beauty-flow-create-panel"
+        aria-live="polite"
+      >
         <div v-if="patients.length" class="beauty-flow-create-results">
           <button
             v-for="patient in patients"
             :key="patient.id"
             type="button"
             class="beauty-flow-search-result"
-            @click="openRecord(patient)"
+            @mousedown.prevent="openRecord(patient)"
           >
             <span :class="['beauty-flow-avatar', `beauty-flow-avatar-${patient.customer_level || 'silver'}`]">
               <img v-if="patient.avatar_url" :src="patient.avatar_url" alt="">
@@ -42,8 +58,8 @@
             <b>{{ searchResultActionLabel(patient) }}</b>
           </button>
         </div>
-        <p v-if="searched && !patients.length" class="beauty-flow-muted">پرونده‌ای با این مشخصات پیدا نشد.</p>
-        <p v-if="searching" class="beauty-flow-muted">در حال دریافت اطلاعات پرونده...</p>
+        <p v-if="searching" class="beauty-flow-muted beauty-flow-search-loading">در حال جستجو...</p>
+        <p v-else-if="searched && !patients.length" class="beauty-flow-muted">پرونده‌ای با این مشخصات پیدا نشد.</p>
         <p v-if="searchError" class="beauty-flow-error">{{ searchError }}</p>
       </div>
 
@@ -734,7 +750,10 @@ export default {
     search: { file_number: '', phone: '', q: '' },
     searching: false,
     searched: false,
+    searchDropdownOpen: false,
     searchError: '',
+    searchRequestId: 0,
+    searchDebounceTimer: null,
     patients: [],
     activePatient: null,
     recordLoading: false,
@@ -910,6 +929,7 @@ export default {
     if (this.openPatientRequest?.id) this.openRecord(this.openPatientRequest, this.openPatientRequest.mediaId || '')
   },
   beforeUnmount() {
+    clearTimeout(this.searchDebounceTimer)
     this.clearDraftVoice()
     window.removeEventListener('keydown', this.onLightboxKey)
   },
@@ -1236,19 +1256,44 @@ export default {
     searchResultActionLabel(patient) {
       return patient?.has_beauty_plan ? 'باز کردن پرونده زیبایار' : 'ایجاد برنامه زیبایی'
     },
-    async searchPatients() {
-      if (this.searching) return
-      if (!this.search.file_number && !this.search.phone && !this.search.q) {
-        this.searchError = 'شماره پرونده یا شماره تماس را وارد کنید.'
+    hasSearchCriteria() {
+      return Boolean(
+        String(this.search.q || '').trim()
+        || String(this.search.file_number || '').trim()
+        || String(this.search.phone || '').trim()
+      )
+    },
+    onSearchFieldInput() {
+      clearTimeout(this.searchDebounceTimer)
+      if (!this.hasSearchCriteria()) {
+        this.searchRequestId += 1
+        this.searching = false
+        this.searched = false
+        this.searchError = ''
+        this.patients = []
+        this.searchDropdownOpen = false
+        return
+      }
+      this.searchDropdownOpen = true
+      this.searchDebounceTimer = setTimeout(() => {
+        this.searchPatients({ keepResultsWhileLoading: true })
+      }, 280)
+    },
+    async searchPatients(options = {}) {
+      const keepResultsWhileLoading = Boolean(options.keepResultsWhileLoading)
+      if (!this.hasSearchCriteria()) {
+        this.searchError = 'نام، شماره پرونده یا شماره تماس را وارد کنید.'
         this.searched = false
         this.patients = []
+        this.searchDropdownOpen = true
         return
       }
 
+      const requestId = ++this.searchRequestId
       this.searching = true
-      this.searched = false
+      this.searchDropdownOpen = true
       this.searchError = ''
-      this.patients = []
+      if (!keepResultsWhileLoading) this.patients = []
 
       try {
         const params = new URLSearchParams()
@@ -1258,6 +1303,7 @@ export default {
         if (this.search.q) params.append('q', this.search.q)
         const res = await fetch(`${API}/patients/search?${params}`)
         const data = await res.json()
+        if (requestId !== this.searchRequestId) return
         if (!res.ok) throw new Error(data.message || 'جستجو انجام نشد.')
         this.patients = Array.isArray(data)
           ? data.map(patient => ({
@@ -1266,10 +1312,13 @@ export default {
             }))
           : []
         this.searched = true
+        this.searchDropdownOpen = true
       } catch (error) {
+        if (requestId !== this.searchRequestId) return
         this.searchError = error.message || 'جستجو انجام نشد.'
+        this.searchDropdownOpen = true
       } finally {
-        this.searching = false
+        if (requestId === this.searchRequestId) this.searching = false
       }
     },
     async openRecord(patient, mediaId = '', focusAnnotationId = null, options = {}) {
@@ -1682,7 +1731,12 @@ export default {
 
 .beauty-flow-search-grid-compact {
   flex: 1;
-  grid-template-columns: minmax(180px, 1fr) minmax(180px, 1fr) 90px;
+  grid-template-columns: minmax(140px, 1.1fr) minmax(140px, 1fr) minmax(140px, 1fr) 90px;
+}
+.beauty-flow-search-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .beauty-flow-create-results { display: grid; gap: 8px; }
 .beauty-flow-create-results > button {
@@ -2930,6 +2984,7 @@ button.beauty-flow-avatar {
   .beauty-flow-side-block .beauty-flow-default-photo-note { display: none; }
   .beauty-flow-main-toolbar { display: grid; grid-template-columns: 42px 42px minmax(0, 1fr); }
   .beauty-flow-main-toolbar .beauty-flow-search-grid { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .beauty-flow-main-toolbar .beauty-flow-search-grid-compact { grid-template-columns: minmax(0, 1fr); }
   .beauty-flow-main-toolbar .beauty-flow-search-grid > button { grid-column: 1 / -1; }
   .beauty-flow-record-header { flex-direction: column; align-items: stretch; padding: 14px; }
   .beauty-flow-record-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
