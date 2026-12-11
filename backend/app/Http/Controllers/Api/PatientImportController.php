@@ -30,17 +30,55 @@ class PatientImportController extends Controller
         return response()->json($result);
     }
 
+    public function validateMapping(Request $request, PatientExcelImportService $imports)
+    {
+        $data = $request->validate([
+            'import_id' => 'required|uuid',
+            'mapping' => 'required|array',
+            'mapping.*' => 'nullable|string|max:255',
+            'skipped_columns' => 'nullable|array',
+            'skipped_columns.*' => 'nullable|string|max:255',
+        ]);
+
+        $mapping = $imports->applySkippedColumns(
+            $data['mapping'],
+            $data['skipped_columns'] ?? [],
+        );
+        $hasMapped = collect($mapping)->filter(fn ($value) => is_string($value) && trim($value) !== '')->isNotEmpty();
+        if (! $hasMapped) {
+            throw ValidationException::withMessages([
+                'mapping' => 'حداقل یک ستون را به فیلد مقصد وصل کنید.',
+            ]);
+        }
+
+        try {
+            $result = $imports->validateImport($data['import_id'], $mapping);
+        } catch (\InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'import_id' => $e->getMessage(),
+            ]);
+        }
+
+        return response()->json($result);
+    }
+
     public function execute(Request $request, PatientExcelImportService $imports)
     {
         $data = $request->validate([
             'import_id' => 'required|uuid',
             'mapping' => 'required|array',
             'mapping.*' => 'nullable|string|max:255',
+            'skipped_columns' => 'nullable|array',
+            'skipped_columns.*' => 'nullable|string|max:255',
+            'resolutions' => 'nullable|array',
             'offset' => 'nullable|integer|min:0',
             'limit' => 'nullable|integer|min:1|max:250',
         ]);
 
-        $mapping = $data['mapping'];
+        $mapping = $imports->applySkippedColumns(
+            $data['mapping'],
+            $data['skipped_columns'] ?? [],
+        );
         $hasMapped = collect($mapping)->filter(fn ($value) => is_string($value) && trim($value) !== '')->isNotEmpty();
         if (! $hasMapped) {
             throw ValidationException::withMessages([
@@ -54,6 +92,7 @@ class PatientImportController extends Controller
                 $mapping,
                 (int) ($data['offset'] ?? 0),
                 (int) ($data['limit'] ?? PatientExcelImportService::CHUNK_DEFAULT),
+                is_array($data['resolutions'] ?? null) ? $data['resolutions'] : [],
             );
         } catch (\InvalidArgumentException $e) {
             throw ValidationException::withMessages([

@@ -237,6 +237,7 @@ Route::get('/patients/next-file-number', [PatientController::class, 'nextFileNum
 Route::post('/patients/repair-file-number-sequence', [PatientController::class, 'repairFileNumberSequence'])->middleware('permission:patients.update');
 Route::get('/patients/check-duplicate', [PatientController::class, 'checkDuplicate'])->middleware('permission:patients.create');
 Route::post('/patients/import/analyze', [PatientImportController::class, 'analyze'])->middleware('permission:patients.create');
+Route::post('/patients/import/validate', [PatientImportController::class, 'validateMapping'])->middleware('permission:patients.create');
 Route::post('/patients/import/execute', [PatientImportController::class, 'execute'])->middleware('permission:patients.create');
 Route::post('/patients', [PatientController::class, 'store'])->middleware('permission:patients.create');
 Route::get('/patients/find-by-phone/{phone}', [PatientController::class, 'findByPhone']);

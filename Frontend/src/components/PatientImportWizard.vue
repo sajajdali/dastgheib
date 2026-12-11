@@ -9,7 +9,7 @@
           </span>
           <div>
             <h2 id="piw-title">ورود پرونده از اکسل</h2>
-            <p>ستون‌های فایل را به فیلدهای کلینیک وصل کنید و یک‌جا وارد کنید.</p>
+            <p>ستون‌ها را وصل کنید، مغایرت‌ها را حل کنید، بعد وارد کنید.</p>
           </div>
         </div>
         <button type="button" class="piw-close" :disabled="importing" @click="close" aria-label="بستن">×</button>
@@ -35,7 +35,7 @@
         <section v-show="step === 1" class="piw-pane">
           <div
             class="piw-drop"
-            :class="{ dragging: dragging, ready: !!analyzeResult }"
+            :class="{ dragging: dragging, ready: !!analyzeResult, uploading: analyzing }"
             @dragenter.prevent="dragging = true"
             @dragover.prevent="dragging = true"
             @dragleave.prevent="dragging = false"
@@ -46,11 +46,22 @@
             <div class="piw-drop-visual" aria-hidden="true">
               <svg viewBox="0 0 64 64" fill="none"><rect x="10" y="8" width="44" height="48" rx="8" stroke="currentColor" stroke-width="2"/><path d="M22 28h20M22 36h14M32 18v20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="46" cy="46" r="10" fill="#0f766e"/><path d="M46 41v10M41 46h10" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
             </div>
-            <strong>{{ analyzeResult ? analyzeResult.original_name : 'فایل Excel را اینجا رها کنید' }}</strong>
-            <span>{{ analyzeResult ? `${toFa(analyzeResult.total_rows)} ردیف آمادهٔ نگاشت` : 'یا کلیک کنید و فایل .xlsx را انتخاب کنید' }}</span>
+            <strong>{{ analyzeResult ? analyzeResult.original_name : (analyzing ? 'در حال بارگذاری فایل…' : 'فایل Excel را اینجا رها کنید') }}</strong>
+            <span v-if="!analyzing">{{ analyzeResult ? `${toFa(analyzeResult.total_rows)} ردیف آمادهٔ نگاشت` : 'یا کلیک کنید و فایل .xlsx را انتخاب کنید' }}</span>
+            <span v-else>{{ uploadProgressLabel }}</span>
           </div>
+
+          <div v-if="analyzing" class="piw-upload-progress" aria-live="polite">
+            <div class="piw-upload-track">
+              <div class="piw-upload-fill" :style="{ width: `${uploadPercent}%` }"></div>
+            </div>
+            <div class="piw-upload-meta">
+              <strong>{{ toFa(uploadPercent) }}٪</strong>
+              <span>{{ formatBytes(uploadLoaded) }} از {{ formatBytes(uploadTotal) }}</span>
+            </div>
+          </div>
+
           <p v-if="analyzeError" class="piw-error">{{ analyzeError }}</p>
-          <p v-if="analyzing" class="piw-hint">در حال خواندن فایل…</p>
         </section>
 
         <!-- Step 2: mapping -->
@@ -59,10 +70,24 @@
             <div class="piw-map-col">
               <h3>این‌ها در فایل بود</h3>
               <ul class="piw-source-list">
-                <li v-for="header in analyzeResult?.headers || []" :key="header.index">
-                  <b>{{ header.name }}</b>
-                  <small v-if="header.sample">مثلاً «{{ header.sample }}»</small>
-                  <small v-else>{{ toFa(header.non_empty) }} مقدار</small>
+                <li
+                  v-for="header in analyzeResult?.headers || []"
+                  :key="header.index"
+                  :class="{ skipped: isSkipped(header.name) }"
+                >
+                  <div class="piw-source-main">
+                    <b>{{ header.name }}</b>
+                    <small v-if="header.sample">مثلاً «{{ header.sample }}»</small>
+                    <small v-else>{{ toFa(header.non_empty) }} مقدار</small>
+                  </div>
+                  <button
+                    type="button"
+                    class="piw-skip-btn"
+                    :class="{ on: isSkipped(header.name) }"
+                    @click.stop="toggleSkip(header.name)"
+                  >
+                    {{ isSkipped(header.name) ? 'برمی‌گردد' : 'نمی‌خوام بیاد' }}
+                  </button>
                 </li>
               </ul>
             </div>
@@ -75,7 +100,7 @@
                   <select v-model="mapping[field.key]">
                     <option value="">— نگاشت نشود —</option>
                     <option
-                      v-for="header in analyzeResult?.headers || []"
+                      v-for="header in availableHeaders"
                       :key="`${field.key}-${header.index}`"
                       :value="header.name"
                     >
@@ -87,10 +112,68 @@
             </div>
           </div>
           <p class="piw-policy">{{ analyzeResult?.duplicate_policy }}</p>
+          <p class="piw-hint">ستون‌های «نمی‌خوام بیاد» در ورود لحاظ نمی‌شوند؛ پیشنهاد نگاشت‌ها حفظ می‌شود.</p>
         </section>
 
-        <!-- Step 3: confirm + progress -->
+        <!-- Step 3: validation / conflicts -->
         <section v-show="step === 3" class="piw-pane">
+          <div v-if="validating" class="piw-progress">
+            <div class="piw-progress-ring">
+              <svg viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="52" class="piw-ring-bg" />
+                <circle cx="60" cy="60" r="52" class="piw-ring-fg" style="stroke-dasharray: 327; stroke-dashoffset: 80" />
+              </svg>
+              <strong>…</strong>
+            </div>
+            <p>در حال بررسی مغایرت داده‌ها با استاندارد کلینیک…</p>
+          </div>
+
+          <div v-else-if="!issueGroups.length" class="piw-confirm">
+            <h3>مغایرتی پیدا نشد</h3>
+            <p>مقادیر جنسیت، نحوه آشنایی، تأهل و تاریخ‌ها با استاندارد کلینیک هم‌خوان‌اند. می‌توانید ورود را شروع کنید.</p>
+          </div>
+
+          <div v-else class="piw-issues-panel">
+            <h3>مغایرت‌ها را اول حل کنید</h3>
+            <p>
+              {{ toFa(issueGroups.length) }} مورد مغایرت در حدود {{ toFa(validationMeta.affected_rows || 0) }} مقدار.
+              قبل از ورود مشخص کنید چه کار شود — مقدار اشتباه به‌صورت خام وارد نمی‌شود.
+            </p>
+            <div class="piw-issue-list">
+              <article v-for="group in issueGroups" :key="group.id" class="piw-issue-card">
+                <header>
+                  <strong>{{ group.field_label }}</strong>
+                  <span>«{{ group.raw_value }}»</span>
+                </header>
+                <p>{{ group.message }}</p>
+                <small>{{ toFa(group.row_count) }} ردیف · نمونه ردیف‌ها: {{ group.sample_rows.map(toFa).join('، ') }}</small>
+                <div class="piw-issue-actions">
+                  <label>
+                    تصمیم
+                    <select v-model="resolutions[group.id].action" @change="onResolutionAction(group)">
+                      <option disabled value="">انتخاب کنید…</option>
+                      <option v-if="group.allowed_actions.includes('map')" value="map">نگاشت به گزینهٔ موجود</option>
+                      <option v-if="group.allowed_actions.includes('blank')" value="blank">خالی بماند (این فیلد)</option>
+                      <option v-if="group.allowed_actions.includes('skip_rows')" value="skip_rows">رد کردن همان ردیف‌ها</option>
+                    </select>
+                  </label>
+                  <label v-if="resolutions[group.id]?.action === 'map'">
+                    گزینه
+                    <select v-model="resolutions[group.id].value">
+                      <option disabled value="">انتخاب…</option>
+                      <option v-for="opt in optionsFor(group.field)" :key="opt" :value="opt">{{ opt }}</option>
+                    </select>
+                  </label>
+                </div>
+              </article>
+            </div>
+            <p v-if="!allIssuesResolved" class="piw-error">برای ادامه، برای هر مغایرت یک تصمیم بگیرید.</p>
+          </div>
+          <p v-if="validateError" class="piw-error">{{ validateError }}</p>
+        </section>
+
+        <!-- Step 4: confirm + progress -->
+        <section v-show="step === 4" class="piw-pane">
           <div v-if="!importing && !report" class="piw-confirm">
             <h3>تأیید ورود</h3>
             <p>
@@ -104,6 +187,9 @@
                 <strong>{{ field.label }}</strong>
               </li>
             </ul>
+            <p v-if="skippedColumns.length" class="piw-hint">
+              ستون‌های ردشده: {{ skippedColumns.join('، ') }}
+            </p>
           </div>
 
           <div v-if="importing" class="piw-progress" aria-live="polite">
@@ -139,17 +225,26 @@
       </div>
 
       <footer class="piw-footer">
-        <button type="button" class="piw-btn ghost" :disabled="importing" @click="step === 1 || report ? close() : (step -= 1)">
+        <button type="button" class="piw-btn ghost" :disabled="importing || analyzing || validating" @click="step === 1 || report ? close() : (step -= 1)">
           {{ report || step === 1 ? 'بستن' : 'قبلی' }}
         </button>
         <button
           v-if="step < 3"
           type="button"
           class="piw-btn primary"
-          :disabled="!canContinue || analyzing || importing"
+          :disabled="!canContinue || analyzing || importing || validating"
           @click="goNext"
         >
           ادامه
+        </button>
+        <button
+          v-else-if="step === 3"
+          type="button"
+          class="piw-btn primary"
+          :disabled="!canContinue || validating || importing"
+          @click="goNext"
+        >
+          {{ issueGroups.length ? 'ادامه به تأیید ورود' : 'ادامه' }}
         </button>
         <button
           v-else-if="!report"
@@ -204,40 +299,64 @@ export default {
       analyzeError: '',
       analyzeResult: null,
       mapping: {},
+      skippedColumns: [],
+      validating: false,
+      validateError: '',
+      issueGroups: [],
+      validationMeta: {},
+      validationOptions: { gender: ['زن', 'مرد'], marital_status: ['مجرد', 'متاهل'], source: [] },
+      resolutions: {},
       importing: false,
       report: false,
       totals: { created: 0, updated: 0, skipped: 0, errors: 0, processed: 0 },
       issueDetails: [],
+      uploadPercent: 0,
+      uploadLoaded: 0,
+      uploadTotal: 0,
       stepMeta: [
         { id: 1, label: 'بارگذاری' },
         { id: 2, label: 'نگاشت' },
-        { id: 3, label: 'ورود و گزارش' },
+        { id: 3, label: 'مغایرت‌ها' },
+        { id: 4, label: 'ورود و گزارش' },
       ],
     }
   },
   computed: {
     maxReachableStep() {
       if (!this.analyzeResult) return 1
-      if (this.report) return 3
-      return 3
+      if (this.step >= 3 || this.issueGroups.length || this.validating) return this.report ? 4 : Math.max(this.step, 3)
+      return this.report ? 4 : 2
     },
     targetFieldsOrdered() {
       const fields = this.analyzeResult?.target_fields || []
       const byKey = Object.fromEntries(fields.map(field => [field.key, field]))
       return FIELD_ORDER.map(key => byKey[key]).filter(Boolean)
     },
+    availableHeaders() {
+      return (this.analyzeResult?.headers || []).filter(header => !this.isSkipped(header.name))
+    },
     mappedFields() {
       return this.targetFieldsOrdered
-        .filter(field => this.mapping[field.key])
+        .filter(field => this.mapping[field.key] && !this.isSkipped(this.mapping[field.key]))
         .map(field => ({
           key: field.key,
           label: field.label,
           source: this.mapping[field.key],
         }))
     },
+    allIssuesResolved() {
+      if (!this.issueGroups.length) return true
+      return this.issueGroups.every((group) => {
+        const res = this.resolutions[group.id]
+        if (!res || !res.action) return false
+        if (res.action === 'map') return !!res.value
+        return true
+      })
+    },
     canContinue() {
       if (this.step === 1) return !!this.analyzeResult && !this.analyzing
       if (this.step === 2) return this.mappedFields.length > 0
+      if (this.step === 3) return !this.validating && this.allIssuesResolved
       return !!this.analyzeResult
     },
     progressPercent() {
@@ -253,10 +372,42 @@ export default {
         strokeDashoffset: `${offset}`,
       }
     },
+    uploadProgressLabel() {
+      if (!this.uploadTotal) return 'در حال ارسال…'
+      return `${this.toFa(this.uploadPercent)}٪ — ${this.formatBytes(this.uploadLoaded)} / ${this.formatBytes(this.uploadTotal)}`
+    },
   },
   methods: {
     toFa(value) {
       return String(value ?? 0).replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d])
+    },
+    formatBytes(bytes) {
+      const n = Number(bytes || 0)
+      if (!n) return this.toFa(0) + ' B'
+      if (n < 1024) return `${this.toFa(n)} B`
+      if (n < 1024 * 1024) return `${this.toFa((n / 1024).toFixed(1))} KB`
+      return `${this.toFa((n / (1024 * 1024)).toFixed(2))} MB`
+    },
+    isSkipped(name) {
+      return this.skippedColumns.includes(name)
+    },
+    toggleSkip(name) {
+      if (this.isSkipped(name)) {
+        this.skippedColumns = this.skippedColumns.filter(item => item !== name)
+        return
+      }
+      this.skippedColumns = [...this.skippedColumns, name]
+      Object.keys(this.mapping).forEach((key) => {
+        if (this.mapping[key] === name) this.mapping[key] = ''
+      })
+    },
+    optionsFor(field) {
+      return this.validationOptions[field] || []
+    },
+    onResolutionAction(group) {
+      const res = this.resolutions[group.id]
+      if (!res) return
+      if (res.action !== 'map') res.value = ''
     },
     pickFile() {
       if (this.analyzing || this.importing) return
@@ -272,43 +423,136 @@ export default {
       if (file) this.uploadFile(file)
       event.target.value = ''
     },
-    async uploadFile(file) {
+    uploadFile(file) {
       this.analyzeError = ''
       this.analyzing = true
       this.analyzeResult = null
       this.report = false
       this.issueDetails = []
+      this.issueGroups = []
+      this.resolutions = {}
+      this.skippedColumns = []
+      this.validateError = ''
       this.totals = { created: 0, updated: 0, skipped: 0, errors: 0, processed: 0 }
+      this.uploadPercent = 0
+      this.uploadLoaded = 0
+      this.uploadTotal = file.size || 0
+
+      const body = new FormData()
+      body.append('file', file)
+
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', '/api/patients/import/analyze')
+      xhr.setRequestHeader('Accept', 'application/json')
+      xhr.upload.onprogress = (event) => {
+        if (!event.lengthComputable) return
+        this.uploadTotal = event.total || this.uploadTotal
+        this.uploadLoaded = event.loaded
+        this.uploadPercent = Math.min(99, Math.round((event.loaded / Math.max(event.total, 1)) * 100))
+      }
+      xhr.onload = () => {
+        let data = {}
+        try {
+          data = JSON.parse(xhr.responseText || '{}')
+        } catch (_) {
+          data = {}
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          this.uploadPercent = 100
+          this.uploadLoaded = this.uploadTotal
+          this.analyzeResult = data
+          this.mapping = { ...(data.suggested_mapping || {}) }
+          Object.keys(this.mapping).forEach((key) => {
+            if (this.mapping[key] == null) this.mapping[key] = ''
+          })
+          this.step = 2
+          this.analyzing = false
+          return
+        }
+        this.analyzeError = data?.message || data?.errors?.file?.[0] || 'خواندن فایل ناموفق بود'
+        this.analyzing = false
+      }
+      xhr.onerror = () => {
+        this.analyzeError = 'خطا در ارتباط هنگام بارگذاری فایل'
+        this.analyzing = false
+      }
+      xhr.send(body)
+    },
+    async goNext() {
+      if (!this.canContinue) return
+      if (this.step === 2) {
+        this.step = 3
+        await this.runValidation()
+        return
+      }
+      this.step = Math.min(4, this.step + 1)
+    },
+    async runValidation() {
+      if (!this.analyzeResult) return
+      this.validating = true
+      this.validateError = ''
+      this.issueGroups = []
       try {
-        const body = new FormData()
-        body.append('file', file)
-        const res = await fetch('/api/patients/import/analyze', {
+        const res = await fetch('/api/patients/import/validate', {
           method: 'POST',
-          body,
-          headers: { Accept: 'application/json' },
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            import_id: this.analyzeResult.import_id,
+            mapping: this.mapping,
+            skipped_columns: this.skippedColumns,
+          }),
         })
         const data = await res.json().catch(() => ({}))
         if (!res.ok) {
-          throw new Error(data?.message || data?.errors?.file?.[0] || 'خواندن فایل ناموفق بود')
+          throw new Error(data?.message || data?.errors?.mapping?.[0] || data?.errors?.import_id?.[0] || 'بررسی مغایرت‌ها ناموفق بود')
         }
-        this.analyzeResult = data
-        this.mapping = { ...(data.suggested_mapping || {}) }
-        Object.keys(this.mapping).forEach((key) => {
-          if (this.mapping[key] == null) this.mapping[key] = ''
+        this.validationMeta = {
+          affected_rows: data.affected_rows || 0,
+          issue_count: data.issue_count || 0,
+        }
+        this.validationOptions = {
+          gender: data.options?.gender || ['زن', 'مرد'],
+          marital_status: data.options?.marital_status || ['مجرد', 'متاهل'],
+          source: data.options?.source || [],
+        }
+        const groups = Array.isArray(data.issue_groups) ? data.issue_groups : []
+        this.issueGroups = groups
+        const nextResolutions = {}
+        groups.forEach((group) => {
+          nextResolutions[group.id] = {
+            action: '',
+            value: '',
+          }
         })
-        this.step = 2
+        this.resolutions = nextResolutions
       } catch (error) {
-        this.analyzeError = error?.message || 'خطا در بارگذاری فایل'
+        this.validateError = error?.message || 'خطا در بررسی مغایرت‌ها'
+        this.step = 2
       } finally {
-        this.analyzing = false
+        this.validating = false
       }
     },
-    goNext() {
-      if (!this.canContinue) return
-      this.step = Math.min(3, this.step + 1)
+    resolutionPayload() {
+      const out = {}
+      this.issueGroups.forEach((group) => {
+        const res = this.resolutions[group.id]
+        if (!res?.action) return
+        out[group.id] = {
+          action: res.action,
+          value: res.action === 'map' ? res.value : null,
+        }
+      })
+      return out
     },
     async startImport() {
       if (!this.analyzeResult || this.importing) return
+      if (!this.allIssuesResolved) {
+        this.step = 3
+        return
+      }
       this.importing = true
       this.report = false
       this.issueDetails = []
@@ -316,6 +560,7 @@ export default {
       const chunk = 100
       let offset = 0
       const total = Number(this.analyzeResult.total_rows || 0)
+      const resolutions = this.resolutionPayload()
       try {
         while (offset < total) {
           const res = await fetch('/api/patients/import/execute', {
@@ -327,6 +572,8 @@ export default {
             body: JSON.stringify({
               import_id: this.analyzeResult.import_id,
               mapping: this.mapping,
+              skipped_columns: this.skippedColumns,
+              resolutions,
               offset,
               limit: chunk,
             }),
@@ -359,7 +606,7 @@ export default {
       }
     },
     onBackdrop() {
-      if (!this.importing) this.close()
+      if (!this.importing && !this.analyzing) this.close()
     },
     close(refresh = false) {
       if (this.importing) return
@@ -450,7 +697,7 @@ export default {
 }
 .piw-steps {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 8px;
   padding: 0 18px 12px;
 }
@@ -494,7 +741,7 @@ export default {
 }
 .piw-pane { animation: piw-fade 220ms ease; }
 .piw-drop {
-  min-height: 240px;
+  min-height: 220px;
   border: 1.5px dashed #94b8b0;
   border-radius: 18px;
   background:
@@ -515,6 +762,11 @@ export default {
   box-shadow: 0 16px 30px rgba(15, 118, 110, 0.12);
 }
 .piw-drop.ready { border-style: solid; border-color: #0f766e; }
+.piw-drop.uploading {
+  pointer-events: none;
+  border-style: solid;
+  border-color: #0e7490;
+}
 .piw-drop-visual {
   width: 72px;
   height: 72px;
@@ -524,8 +776,36 @@ export default {
 .piw-drop-visual svg { width: 100%; height: 100%; }
 .piw-drop strong { color: #0f172a; font-size: 15px; }
 .piw-drop span { color: #64748b; font-size: 12px; }
+.piw-upload-progress {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid #cce7e1;
+  background: linear-gradient(180deg, #f0fdfa, #fff);
+}
+.piw-upload-track {
+  height: 10px;
+  border-radius: 999px;
+  background: #e2e8f0;
+  overflow: hidden;
+}
+.piw-upload-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #0f766e, #0891b2);
+  transition: width 120ms ease;
+}
+.piw-upload-meta {
+  margin-top: 8px;
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #475569;
+}
+.piw-upload-meta strong { color: #0f766e; }
 .piw-error { color: #b91c1c; font-size: 12px; margin: 10px 2px 0; }
-.piw-hint { color: #0f766e; font-size: 12px; margin: 10px 2px 0; }
+.piw-hint { color: #0f766e; font-size: 12px; margin: 10px 2px 0; line-height: 1.8; }
 .piw-map-layout {
   display: grid;
   grid-template-columns: minmax(220px, 0.9fr) minmax(280px, 1.3fr);
@@ -553,15 +833,40 @@ export default {
   gap: 8px;
 }
 .piw-source-list li {
-  display: grid;
-  gap: 2px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   padding: 8px 10px;
   border-radius: 12px;
   background: #f8fafc;
   border: 1px solid #eef2f7;
 }
+.piw-source-list li.skipped {
+  background: #fff7ed;
+  border-color: #fed7aa;
+  opacity: 0.92;
+}
+.piw-source-main { display: grid; gap: 2px; min-width: 0; }
 .piw-source-list b { font-size: 12px; color: #0f172a; }
 .piw-source-list small { font-size: 11px; color: #64748b; }
+.piw-skip-btn {
+  flex-shrink: 0;
+  border: 1px solid #fdba74;
+  background: #fff;
+  color: #c2410c;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-family: inherit;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.piw-skip-btn.on {
+  background: #ffedd5;
+  border-color: #fb923c;
+}
 .piw-map-rows { display: grid; gap: 8px; }
 .piw-map-row {
   display: grid;
@@ -578,7 +883,8 @@ export default {
   padding: 9px 10px;
 }
 .piw-map-arrow { color: #0f766e; font-weight: 900; }
-.piw-map-row select {
+.piw-map-row select,
+.piw-issue-actions select {
   width: 100%;
   height: 40px;
   border: 1px solid #dbe3ea;
@@ -595,12 +901,14 @@ export default {
   line-height: 1.8;
 }
 .piw-confirm h3,
-.piw-report h3 {
+.piw-report h3,
+.piw-issues-panel h3 {
   margin: 0 0 8px;
   font-size: 15px;
   color: #0f172a;
 }
-.piw-confirm p { margin: 0; color: #475569; font-size: 13px; line-height: 1.9; }
+.piw-confirm p,
+.piw-issues-panel > p { margin: 0; color: #475569; font-size: 13px; line-height: 1.9; }
 .piw-confirm-map {
   list-style: none;
   margin: 14px 0 0;
@@ -618,6 +926,49 @@ export default {
   background: #f8fafc;
 }
 .piw-confirm-map em { color: #0f766e; font-style: normal; font-weight: 900; }
+.piw-issue-list {
+  margin-top: 12px;
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow: auto;
+}
+.piw-issue-card {
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px;
+}
+.piw-issue-card header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: 4px;
+}
+.piw-issue-card header strong { color: #0f766e; font-size: 13px; }
+.piw-issue-card header span {
+  font-size: 12px;
+  color: #9a3412;
+  background: #fff7ed;
+  border-radius: 8px;
+  padding: 2px 8px;
+}
+.piw-issue-card p { margin: 0; font-size: 12px; color: #334155; line-height: 1.7; }
+.piw-issue-card small { display: block; margin-top: 6px; color: #64748b; font-size: 11px; }
+.piw-issue-actions {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.piw-issue-actions label {
+  display: grid;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #475569;
+}
 .piw-progress {
   display: grid;
   place-items: center;
@@ -729,6 +1080,7 @@ export default {
   .piw-map-row { grid-template-columns: 1fr; }
   .piw-map-arrow { display: none; }
   .piw-report-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .piw-steps { grid-template-columns: 1fr; }
+  .piw-steps { grid-template-columns: 1fr 1fr; }
+  .piw-issue-actions { grid-template-columns: 1fr; }
 }
 </style>

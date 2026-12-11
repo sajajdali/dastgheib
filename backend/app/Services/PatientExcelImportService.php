@@ -122,6 +122,35 @@ class PatientExcelImportService
         ], self::TARGET_FIELDS));
     }
 
+    /**
+     * Drop mappings whose Excel source column was marked «نمی‌خوام بیاد».
+     *
+     * @param  array<string, mixed>  $mapping
+     * @param  list<mixed>  $skippedColumns
+     * @return array<string, string|null>
+     */
+    public function applySkippedColumns(array $mapping, array $skippedColumns = []): array
+    {
+        $skipped = [];
+        foreach ($skippedColumns as $column) {
+            if (is_string($column) && trim($column) !== '') {
+                $skipped[trim($column)] = true;
+            }
+        }
+
+        $clean = [];
+        foreach ($mapping as $target => $source) {
+            if (! is_string($source) || trim($source) === '') {
+                $clean[$target] = null;
+                continue;
+            }
+            $source = trim($source);
+            $clean[$target] = isset($skipped[$source]) ? null : $source;
+        }
+
+        return $clean;
+    }
+
     public function analyze(UploadedFile $file): array
     {
         $importId = (string) Str::uuid();
@@ -184,8 +213,85 @@ class PatientExcelImportService
         ];
     }
 
-    public function execute(string $importId, array $mapping, int $offset = 0, int $limit = self::CHUNK_DEFAULT): array
+    /**
+     * Scan mapped values and return conflict groups the user must resolve
+     * before execute (gender / how-heard / marital / dates).
+     *
+     * @param  array<string, string|null>  $mapping
+     * @return array<string, mixed>
+     */
+    public function validateImport(string $importId, array $mapping): array
     {
+        $meta = $this->getMeta($importId);
+        if (! $meta) {
+            throw new \InvalidArgumentException('نشست ایمپورت منقضی یا نامعتبر است. دوباره فایل را بارگذاری کنید.');
+        }
+
+        $absolutePath = Storage::disk('local')->path($meta['path']);
+        $sheet = IOFactory::load($absolutePath)->getActiveSheet();
+        $matrix = $sheet->toArray(null, true, true, false);
+        $headers = $meta['headers'];
+        $dataRows = array_slice($matrix, 1);
+        $channelNames = $this->channelNameMap();
+        $groups = [];
+
+        foreach ($dataRows as $localIndex => $row) {
+            $rowNumber = $localIndex + 2;
+            $assoc = $this->rowAssoc($headers, is_array($row) ? $row : []);
+            foreach ($this->detectRowIssues($assoc, $mapping, $channelNames) as $issue) {
+                $key = $issue['field'].'::'.$issue['raw_value'];
+                if (! isset($groups[$key])) {
+                    $groups[$key] = [
+                        'id' => $key,
+                        'field' => $issue['field'],
+                        'field_label' => self::TARGET_FIELDS[$issue['field']]['label'] ?? $issue['field'],
+                        'raw_value' => $issue['raw_value'],
+                        'reason' => $issue['reason'],
+                        'message' => $issue['message'],
+                        'row_count' => 0,
+                        'sample_rows' => [],
+                        'allowed_actions' => $issue['allowed_actions'],
+                    ];
+                }
+                $groups[$key]['row_count']++;
+                if (count($groups[$key]['sample_rows']) < 8) {
+                    $groups[$key]['sample_rows'][] = $rowNumber;
+                }
+            }
+        }
+
+        usort($groups, static function (array $a, array $b): int {
+            $fieldOrder = ['gender' => 1, 'source' => 2, 'marital_status' => 3, 'birth_date' => 4, 'marriage_date' => 5, 'created_at' => 6];
+            $ao = $fieldOrder[$a['field']] ?? 99;
+            $bo = $fieldOrder[$b['field']] ?? 99;
+            if ($ao !== $bo) {
+                return $ao <=> $bo;
+            }
+
+            return $b['row_count'] <=> $a['row_count'];
+        });
+
+        return [
+            'import_id' => $importId,
+            'total_rows' => count($dataRows),
+            'issue_count' => count($groups),
+            'affected_rows' => array_sum(array_map(static fn (array $g) => (int) $g['row_count'], $groups)),
+            'issue_groups' => array_values($groups),
+            'options' => [
+                'gender' => ['زن', 'مرد'],
+                'marital_status' => ['مجرد', 'متاهل'],
+                'source' => array_values($channelNames),
+            ],
+        ];
+    }
+
+    public function execute(
+        string $importId,
+        array $mapping,
+        int $offset = 0,
+        int $limit = self::CHUNK_DEFAULT,
+        array $resolutions = [],
+    ): array {
         $meta = $this->getMeta($importId);
         if (! $meta) {
             throw new \InvalidArgumentException('نشست ایمپورت منقضی یا نامعتبر است. دوباره فایل را بارگذاری کنید.');
@@ -201,11 +307,8 @@ class PatientExcelImportService
         $total = count($dataRows);
         $slice = array_slice($dataRows, $offset, $limit);
 
-        $channelNames = Channel::query()
-            ->pluck('name')
-            ->filter(fn ($name) => is_string($name) && trim($name) !== '')
-            ->mapWithKeys(fn ($name) => [mb_strtolower(trim($name)) => trim($name)])
-            ->all();
+        $channelNames = $this->channelNameMap();
+        $resolutionMap = $this->normalizeResolutions($resolutions);
 
         $created = 0;
         $updated = 0;
@@ -218,7 +321,7 @@ class PatientExcelImportService
             $rowNumber = $offset + $localIndex + 2; // Excel row (header=1)
             $assoc = $this->rowAssoc($headers, is_array($row) ? $row : []);
             try {
-                $payload = $this->mapRow($assoc, $mapping, $channelNames, $ashnayiSeen);
+                $payload = $this->mapRow($assoc, $mapping, $channelNames, $ashnayiSeen, $resolutionMap);
                 if ($payload === null) {
                     $skipped++;
                     $details[] = [
@@ -229,6 +332,17 @@ class PatientExcelImportService
                     ];
                     continue;
                 }
+                if (($payload['__skip_row'] ?? false) === true) {
+                    $skipped++;
+                    $details[] = [
+                        'row' => $rowNumber,
+                        'status' => 'skipped',
+                        'reason' => $payload['__skip_reason'] ?? 'resolved_skip_row',
+                        'message' => $payload['__skip_message'] ?? 'ردیف به‌خاطر مغایرت داده رد شد',
+                    ];
+                    continue;
+                }
+                unset($payload['__skip_row'], $payload['__skip_reason'], $payload['__skip_message']);
 
                 $result = $this->upsertPatient($payload);
                 if ($result['status'] === 'created') {
@@ -275,6 +389,45 @@ class PatientExcelImportService
             'details' => $details,
             'duplicate_policy' => $this->duplicatePolicyText(),
         ];
+    }
+
+    /** @return array<string, string> lowercased name => display name */
+    private function channelNameMap(): array
+    {
+        return Channel::query()
+            ->pluck('name')
+            ->filter(fn ($name) => is_string($name) && trim($name) !== '')
+            ->mapWithKeys(fn ($name) => [mb_strtolower(trim($name)) => trim($name)])
+            ->all();
+    }
+
+    /**
+     * @param  array<string, mixed>  $resolutions
+     * @return array<string, array{action: string, value?: string|null}>
+     */
+    private function normalizeResolutions(array $resolutions): array
+    {
+        $out = [];
+        foreach ($resolutions as $key => $resolution) {
+            if (! is_string($key) || $key === '' || ! is_array($resolution)) {
+                continue;
+            }
+            $action = (string) ($resolution['action'] ?? '');
+            if (! in_array($action, ['map', 'blank', 'skip_rows'], true)) {
+                continue;
+            }
+            $entry = ['action' => $action];
+            if ($action === 'map') {
+                $value = trim((string) ($resolution['value'] ?? ''));
+                if ($value === '') {
+                    continue;
+                }
+                $entry['value'] = $value;
+            }
+            $out[$key] = $entry;
+        }
+
+        return $out;
     }
 
     public function duplicatePolicyText(): string
@@ -438,10 +591,106 @@ class PatientExcelImportService
      * @param  array<string, mixed>  $assoc
      * @param  array<string, string|null>  $mapping
      * @param  array<string, string>  $channelNames
-     * @param  array<string, int>  $ashnayiSeen
+     * @return list<array{field:string, raw_value:string, reason:string, message:string, allowed_actions:list<string>}>
      */
-    private function mapRow(array $assoc, array $mapping, array $channelNames, array &$ashnayiSeen): ?array
+    private function detectRowIssues(array $assoc, array $mapping, array $channelNames): array
     {
+        $get = function (string $target) use ($assoc, $mapping): string {
+            $header = $mapping[$target] ?? null;
+            if (! is_string($header) || $header === '') {
+                return '';
+            }
+
+            return $this->cleanCell($assoc[$header] ?? '');
+        };
+
+        $issues = [];
+        $enumActions = ['map', 'blank', 'skip_rows'];
+        $dateActions = ['blank', 'skip_rows'];
+
+        $genderRaw = $get('gender');
+        if ($genderRaw !== '' && $this->normalizeGender($genderRaw) === null) {
+            $issues[] = [
+                'field' => 'gender',
+                'raw_value' => $genderRaw,
+                'reason' => 'invalid_gender',
+                'message' => 'جنسیت با گزینه‌های کلینیک (زن / مرد) هم‌خوان نیست',
+                'allowed_actions' => $enumActions,
+            ];
+        }
+
+        $sourceRaw = $get('source');
+        if ($sourceRaw !== '' && $sourceRaw !== '0' && ! $this->sourceMatchesClinic($sourceRaw, $channelNames)) {
+            $issues[] = [
+                'field' => 'source',
+                'raw_value' => $sourceRaw,
+                'reason' => 'unknown_source',
+                'message' => 'این نحوه آشنایی در کلینیک تعریف نشده',
+                'allowed_actions' => $enumActions,
+            ];
+        }
+
+        $maritalRaw = $get('marital_status');
+        if ($maritalRaw !== '' && $this->normalizeMarital($maritalRaw) === null) {
+            $issues[] = [
+                'field' => 'marital_status',
+                'raw_value' => $maritalRaw,
+                'reason' => 'invalid_marital_status',
+                'message' => 'وضعیت تأهل با گزینه‌های کلینیک (مجرد / متاهل) هم‌خوان نیست',
+                'allowed_actions' => $enumActions,
+            ];
+        }
+
+        $birthRaw = $get('birth_date');
+        if ($birthRaw !== '' && $this->normalizeOptionalDate($birthRaw) === null) {
+            $issues[] = [
+                'field' => 'birth_date',
+                'raw_value' => $birthRaw,
+                'reason' => 'invalid_birth_date',
+                'message' => 'تاریخ تولد نامعتبر است یا قابل تبدیل شمسی→میلادی نیست',
+                'allowed_actions' => $dateActions,
+            ];
+        }
+
+        $marriageRaw = $get('marriage_date');
+        if ($marriageRaw !== '' && $this->normalizeOptionalDate($marriageRaw) === null) {
+            $issues[] = [
+                'field' => 'marriage_date',
+                'raw_value' => $marriageRaw,
+                'reason' => 'invalid_marriage_date',
+                'message' => 'تاریخ ازدواج نامعتبر است یا قابل تبدیل شمسی→میلادی نیست',
+                'allowed_actions' => $dateActions,
+            ];
+        }
+
+        $createdRaw = $get('created_at');
+        if ($createdRaw !== '' && $this->normalizeCreatedAt($createdRaw) === null) {
+            $issues[] = [
+                'field' => 'created_at',
+                'raw_value' => $createdRaw,
+                'reason' => 'invalid_created_at',
+                'message' => 'تاریخ تشکیل پرونده نامعتبر است یا قابل تبدیل شمسی→میلادی نیست',
+                'allowed_actions' => $dateActions,
+            ];
+        }
+
+        return $issues;
+    }
+
+    /**
+     * @param  array<string, mixed>  $assoc
+     * @param  array<string, string|null>  $mapping
+     * @param  array<string, string>  $channelNames
+     * @param  array<string, int>  $ashnayiSeen
+     * @param  array<string, array{action: string, value?: string|null}>  $resolutions
+     */
+    private function mapRow(
+        array $assoc,
+        array $mapping,
+        array $channelNames,
+        array &$ashnayiSeen,
+        array $resolutions = [],
+    ): ?array {
         $get = function (string $target) use ($assoc, $mapping): string {
             $header = $mapping[$target] ?? null;
             if (! is_string($header) || $header === '') {
@@ -456,24 +705,109 @@ class PatientExcelImportService
         $fileNumber = $this->normalizeFileNumber($get('file_number'));
         $phone = $this->normalizeMobile($get('phone'));
         $secondPhone = $this->normalizePhoneLoose($get('second_phone'));
-        $birthDate = $this->normalizeOptionalDate($get('birth_date'));
         $fatherName = $get('father_name');
-        $gender = $this->normalizeGender($get('gender'));
-        $sourceRaw = $get('source');
         $notes = $get('notes');
         $nationalId = $this->patientFiles->normalizeDigits($get('national_id'));
         $address = $get('address');
         $city = $get('city');
-        $marital = $this->normalizeMarital($get('marital_status'));
-        $marriageDate = $this->normalizeOptionalJalaliDate($get('marriage_date'));
-        $createdAt = $this->normalizeCreatedAt($get('created_at'));
-
-        $source = $this->resolveSource($sourceRaw, $channelNames, $ashnayiSeen);
 
         $meaningful = $firstName !== '' || $lastName !== '' || $fileNumber !== '' || $phone !== ''
             || $nationalId !== '' || $notes !== '' || $fatherName !== '';
         if (! $meaningful) {
             return null;
+        }
+
+        $skipRow = static function (string $reason, string $message): array {
+            return [
+                '__skip_row' => true,
+                '__skip_reason' => $reason,
+                '__skip_message' => $message,
+            ];
+        };
+
+        $genderRaw = $get('gender');
+        $gender = $this->normalizeGender($genderRaw);
+        if ($genderRaw !== '' && $gender === null) {
+            $resolved = $this->applyResolution($resolutions, 'gender', $genderRaw, ['زن', 'مرد']);
+            if ($resolved['action'] === 'skip_rows') {
+                return $skipRow('resolved_skip_row', 'ردیف به‌خاطر جنسیت نامعتبر رد شد');
+            }
+            if ($resolved['action'] === 'map') {
+                $gender = $resolved['value'];
+            } else {
+                $gender = null; // blank — never store raw invalid gender
+            }
+        }
+
+        $sourceRaw = $get('source');
+        $source = null;
+        if ($sourceRaw !== '' && $sourceRaw !== '0') {
+            if ($this->sourceMatchesClinic($sourceRaw, $channelNames)) {
+                $source = $this->resolveSource($sourceRaw, $channelNames, $ashnayiSeen);
+            } else {
+                $resolved = $this->applyResolution($resolutions, 'source', $sourceRaw, array_values($channelNames));
+                if ($resolved['action'] === 'skip_rows') {
+                    return $skipRow('resolved_skip_row', 'ردیف به‌خاطر نحوه آشنایی ناشناس رد شد');
+                }
+                if ($resolved['action'] === 'map') {
+                    $source = $resolved['value'];
+                    if (preg_match('/^\d+$/', $this->patientFiles->normalizeDigits($sourceRaw))) {
+                        $code = $this->patientFiles->normalizeDigits($sourceRaw);
+                        $ashnayiSeen[$code] = ($ashnayiSeen[$code] ?? 0) + 1;
+                        $this->rememberAshnayiMapping($code, $source);
+                    }
+                } else {
+                    $source = null; // blank — do not store unknown Ashnayi codes
+                    if (preg_match('/^\d+$/', $this->patientFiles->normalizeDigits($sourceRaw))) {
+                        $code = $this->patientFiles->normalizeDigits($sourceRaw);
+                        $ashnayiSeen[$code] = ($ashnayiSeen[$code] ?? 0) + 1;
+                    }
+                }
+            }
+        }
+
+        $maritalRaw = $get('marital_status');
+        $marital = $this->normalizeMarital($maritalRaw);
+        if ($maritalRaw !== '' && $marital === null) {
+            $resolved = $this->applyResolution($resolutions, 'marital_status', $maritalRaw, ['مجرد', 'متاهل']);
+            if ($resolved['action'] === 'skip_rows') {
+                return $skipRow('resolved_skip_row', 'ردیف به‌خاطر وضعیت تأهل نامعتبر رد شد');
+            }
+            if ($resolved['action'] === 'map') {
+                $marital = $resolved['value'];
+            } else {
+                $marital = null;
+            }
+        }
+
+        $birthRaw = $get('birth_date');
+        $birthDate = $birthRaw === '' ? null : $this->normalizeOptionalDate($birthRaw);
+        if ($birthRaw !== '' && $birthDate === null) {
+            $resolved = $this->applyResolution($resolutions, 'birth_date', $birthRaw);
+            if ($resolved['action'] === 'skip_rows') {
+                return $skipRow('resolved_skip_row', 'ردیف به‌خاطر تاریخ تولد نامعتبر رد شد');
+            }
+            $birthDate = null;
+        }
+
+        $marriageRaw = $get('marriage_date');
+        $marriageDate = $marriageRaw === '' ? null : $this->normalizeOptionalDate($marriageRaw);
+        if ($marriageRaw !== '' && $marriageDate === null) {
+            $resolved = $this->applyResolution($resolutions, 'marriage_date', $marriageRaw);
+            if ($resolved['action'] === 'skip_rows') {
+                return $skipRow('resolved_skip_row', 'ردیف به‌خاطر تاریخ ازدواج نامعتبر رد شد');
+            }
+            $marriageDate = null;
+        }
+
+        $createdRaw = $get('created_at');
+        $createdAt = $createdRaw === '' ? null : $this->normalizeCreatedAt($createdRaw);
+        if ($createdRaw !== '' && $createdAt === null) {
+            $resolved = $this->applyResolution($resolutions, 'created_at', $createdRaw);
+            if ($resolved['action'] === 'skip_rows') {
+                return $skipRow('resolved_skip_row', 'ردیف به‌خاطر تاریخ تشکیل پرونده نامعتبر رد شد');
+            }
+            $createdAt = null;
         }
 
         return [
@@ -494,6 +828,80 @@ class PatientExcelImportService
             'marriage_date' => $marriageDate,
             'created_at' => $createdAt,
         ];
+    }
+
+    /**
+     * @param  array<string, array{action: string, value?: string|null}>  $resolutions
+     * @param  list<string>  $allowedValues
+     * @return array{action: string, value?: string|null}
+     */
+    private function applyResolution(array $resolutions, string $field, string $rawValue, array $allowedValues = []): array
+    {
+        $key = $field.'::'.$rawValue;
+        $resolution = $resolutions[$key] ?? null;
+        if (! is_array($resolution)) {
+            // Unresolved conflict: never import the raw invalid value.
+            return ['action' => 'blank'];
+        }
+        $action = (string) ($resolution['action'] ?? 'blank');
+        if ($action === 'map') {
+            $value = trim((string) ($resolution['value'] ?? ''));
+            if ($value === '' || ($allowedValues !== [] && ! in_array($value, $allowedValues, true))) {
+                return ['action' => 'blank'];
+            }
+
+            return ['action' => 'map', 'value' => $value];
+        }
+        if ($action === 'skip_rows') {
+            return ['action' => 'skip_rows'];
+        }
+
+        return ['action' => 'blank'];
+    }
+
+    /** @param  array<string, string>  $channelNames */
+    private function sourceMatchesClinic(string $raw, array $channelNames): bool
+    {
+        $value = trim($raw);
+        if ($value === '' || $value === '0') {
+            return true;
+        }
+        if (isset($channelNames[mb_strtolower($value)])) {
+            return true;
+        }
+        if (preg_match('/^\d+$/', $this->patientFiles->normalizeDigits($value))) {
+            $code = $this->patientFiles->normalizeDigits($value);
+            if (Schema::hasTable('patient_import_lookups')) {
+                $lookup = PatientImportLookup::query()
+                    ->where('kind', 'ashnayi')
+                    ->where('code', $code)
+                    ->first();
+                if ($lookup && ($lookup->channel_name || $lookup->label)) {
+                    $mapped = trim((string) ($lookup->channel_name ?: $lookup->label));
+                    if ($mapped !== '' && isset($channelNames[mb_strtolower($mapped)])) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        return false;
+    }
+
+    private function rememberAshnayiMapping(string $code, string $channelName): void
+    {
+        if (! Schema::hasTable('patient_import_lookups')) {
+            return;
+        }
+        $row = PatientImportLookup::query()->firstOrNew([
+            'kind' => 'ashnayi',
+            'code' => $code,
+        ]);
+        $row->channel_name = $channelName;
+        $row->label = $channelName;
+        $row->save();
     }
 
     /**
@@ -695,16 +1103,6 @@ class PatientExcelImportService
         }
     }
 
-    private function normalizeOptionalJalaliDate(string $value): ?string
-    {
-        $raw = str_replace('/', '-', $this->patientFiles->normalizeDigits(trim($value)));
-        if ($raw === '' || ! preg_match('/^\d{4}-\d{1,2}-\d{1,2}$/', $raw)) {
-            return null;
-        }
-
-        return $raw;
-    }
-
     private function normalizeCreatedAt(string $value): ?Carbon
     {
         $raw = trim($value);
@@ -715,6 +1113,7 @@ class PatientExcelImportService
             if (is_numeric($raw)) {
                 return Carbon::instance(ExcelDate::excelToDateTimeObject((float) $raw));
             }
+            // DateTashkil and similar file-created fields: Jalali (Persian digits OK) → Gregorian.
             $gregorian = $this->patientFiles->normalizeBirthDateForStorage($raw);
 
             return Carbon::parse($gregorian, 'Asia/Tehran')->startOfDay();
