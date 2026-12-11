@@ -18398,51 +18398,53 @@ td.st-waiting-slot {
 
 .best-staff-month-card{min-height:44px;display:flex;align-items:center;gap:8px;padding:5px 9px;border:1px solid #fde68a;border-radius:13px;background:linear-gradient(135deg,#fffbeb,#fff7ed);box-shadow:0 7px 18px rgba(245,158,11,.12);white-space:nowrap}.best-staff-month-card img,.best-staff-avatar{width:34px;height:34px;flex:0 0 34px;border:2px solid #fbbf24;border-radius:50%;object-fit:cover}.best-staff-avatar{display:grid;place-items:center;background:#fef3c7;color:#92400e;font-size:13px;font-weight:900}.best-staff-copy{display:grid;gap:1px}.best-staff-copy small{color:#b45309;font-size:8px;font-weight:800}.best-staff-copy strong{color:#78350f;font-size:10px}.best-staff-month-card>b{padding:4px 7px;border-radius:8px;background:#f59e0b;color:#fff;font-size:9px}
 
+/* کیف پول خلاصه مالی ماه: بدون قاب سفید؛ گوشهٔ چپ بالا هم‌راستا با دستیار آبی */
 .monthly-financial-summary{
-  min-height:44px;
+  min-height:0;
   display:flex;
   align-items:center;
-  padding:4px;
-  border:1px solid #e2e8f0;
-  border-radius:12px;
-  background:rgba(255,255,255,.92);
-  box-shadow:0 2px 8px rgba(15,23,42,.045);
+  gap:6px;
+  margin-right:auto;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
   direction:rtl;
   white-space:nowrap;
-  overflow:hidden;
-  transition:border-color .3s ease,box-shadow .3s ease,background .3s ease;
+  overflow:visible;
 }
 
 .monthly-financial-summary.is-open{
-  border-color:#d7e2ef;
-  background:rgba(255,255,255,.98);
-  box-shadow:0 9px 24px rgba(15,23,42,.08);
+  border:0;
+  background:transparent;
+  box-shadow:none;
 }
 
 .monthly-financial-toggle{
   position:relative;
   z-index:1;
-  width:34px;
-  height:34px;
-  flex:0 0 34px;
+  width:40px;
+  height:38px;
+  flex:0 0 40px;
   display:grid;
   place-items:center;
   padding:0;
-  border:0;
-  border-radius:9px;
-  background:transparent;
-  color:#64748b;
+  border:1px solid #bfdbfe;
+  border-radius:11px;
+  background:#eff6ff;
+  color:#2563eb;
   cursor:pointer;
-  box-shadow:none;
-  transition:color .2s ease,background .2s ease;
+  box-shadow:0 5px 13px rgba(37,99,235,.09);
+  transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .16s ease,box-shadow .16s ease;
 }
 
 .monthly-financial-toggle::after{display:none}
 
 .monthly-financial-toggle svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;transition:color .2s ease}
-.monthly-financial-toggle:hover{background:rgba(15,23,42,.04);color:#0f172a;transform:none;box-shadow:none}
-.monthly-financial-toggle:focus-visible{outline:2px solid rgba(15,23,42,.18);outline-offset:2px}
-.monthly-financial-summary.is-open .monthly-financial-toggle{background:transparent;color:#0f172a;box-shadow:none}
+.monthly-financial-toggle:hover{border-color:#60a5fa;background:#dbeafe;color:#1d4ed8;transform:translateY(-1px);box-shadow:0 8px 17px rgba(37,99,235,.14)}
+.monthly-financial-toggle:focus-visible{outline:0;box-shadow:0 0 0 3px rgba(59,130,246,.2)}
+.monthly-financial-summary.is-open .monthly-financial-toggle{border-color:#60a5fa;background:#dbeafe;color:#1d4ed8;box-shadow:0 5px 13px rgba(37,99,235,.12)}
 .monthly-financial-summary.is-open .monthly-financial-toggle svg{transform:none}
 
 .monthly-financial-content{
@@ -18460,6 +18462,12 @@ td.st-waiting-slot {
 
 .monthly-financial-summary.is-open .monthly-financial-content{
   max-width:480px;
+  min-height:44px;
+  padding:4px;
+  border:1px solid #e2e8f0;
+  border-radius:12px;
+  background:rgba(255,255,255,.98);
+  box-shadow:0 9px 24px rgba(15,23,42,.08);
   opacity:1;
   transform:translateX(0);
   pointer-events:auto;
@@ -18499,12 +18507,13 @@ td.st-waiting-slot {
 .monthly-financial-item em{color:#94a3b8;font-size:10px;font-style:normal;font-weight:700}
 
 /* خلاصهٔ مالی ماه در حالت شب */
-body.dark .monthly-financial-summary{border-color:#2c3038;background:rgba(26,28,34,.94);box-shadow:0 2px 8px rgba(0,0,0,.3)}
-body.dark .monthly-financial-summary.is-open{border-color:#3a3f4a;background:#1a1c22;box-shadow:0 9px 24px rgba(0,0,0,.4)}
-body.dark .monthly-financial-toggle{background:transparent;color:#9aa0a6;box-shadow:none}
-body.dark .monthly-financial-toggle:hover{background:rgba(255,255,255,.04);color:#e8eaed}
+body.dark .monthly-financial-summary{border:0;background:transparent;box-shadow:none}
+body.dark .monthly-financial-summary.is-open{border:0;background:transparent;box-shadow:none}
+body.dark .monthly-financial-toggle{border-color:#3a4d6b;background:#1e293b;color:#93c5fd;box-shadow:none}
+body.dark .monthly-financial-toggle:hover{border-color:#60a5fa;background:#243447;color:#dbeafe}
 body.dark .monthly-financial-toggle::after{display:none}
-body.dark .monthly-financial-summary.is-open .monthly-financial-toggle{background:transparent;color:#e8eaed;box-shadow:none}
+body.dark .monthly-financial-summary.is-open .monthly-financial-toggle{border-color:#60a5fa;background:#243447;color:#dbeafe;box-shadow:none}
+body.dark .monthly-financial-summary.is-open .monthly-financial-content{border-color:#2c3038;background:#1a1c22;box-shadow:0 9px 24px rgba(0,0,0,.4)}
 body.dark .monthly-financial-period{background:#22252d;color:#9aa0a6}
 body.dark .monthly-financial-item{color:#e8eaed}
 body.dark .monthly-financial-item + .monthly-financial-item{border-right-color:#2c3038}
@@ -21916,10 +21925,16 @@ html body.dark .monthly-financial-summary,
 html body.dark .monthly-financial-summary.is-open,
 html #app.dark .monthly-financial-summary,
 html #app.dark .monthly-financial-summary.is-open {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  color: #e8eaed !important;
+}
+html body.dark .monthly-financial-summary.is-open .monthly-financial-content,
+html #app.dark .monthly-financial-summary.is-open .monthly-financial-content {
   background: #22252d !important;
   border-color: #3a3f4a !important;
   box-shadow: none !important;
-  color: #e8eaed !important;
 }
 html body.dark .monthly-financial-period,
 html #app.dark .monthly-financial-period {
@@ -21944,14 +21959,16 @@ html #app.dark .monthly-financial-item + .monthly-financial-item {
 }
 html body.dark .monthly-financial-toggle,
 html #app.dark .monthly-financial-toggle {
-  background: transparent !important;
-  color: #9aa0a6 !important;
+  background: #1e293b !important;
+  border-color: #3a4d6b !important;
+  color: #93c5fd !important;
   box-shadow: none !important;
 }
 html body.dark .monthly-financial-summary.is-open .monthly-financial-toggle,
 html #app.dark .monthly-financial-summary.is-open .monthly-financial-toggle {
-  background: transparent !important;
-  color: #e8eaed !important;
+  background: #243447 !important;
+  border-color: #60a5fa !important;
+  color: #dbeafe !important;
   box-shadow: none !important;
 }
 </style>
