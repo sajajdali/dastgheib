@@ -285,6 +285,7 @@
         :open-service-followups-request="pendingOpenServiceFollowupsRequest"
         @open-appointments-timeline="openAppointmentsTimeline"
         @open-appointment="openAppointmentInTable"
+        @open-sms-settings="openSmsSettings"
       />
 
       <Notif

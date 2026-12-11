@@ -2094,7 +2094,15 @@
             <span class="completion-sms-empty-icon">📄</span>
             <div><strong>لندینگ فعالی نیست</strong><p>ابتدا در لندینگ‌ساز یک صفحه فعال بسازید.</p></div>
           </div>
-          <em v-if="landingPageSmsError" class="error landing-page-sms-error">{{ landingPageSmsError }}</em>
+          <em v-if="landingPageSmsError" class="error landing-page-sms-error">
+            {{ landingPageSmsError }}
+            <a
+              v-if="isLandingSmsSettingsError(landingPageSmsError)"
+              href="#"
+              class="sms-settings-link"
+              @click.prevent="$emit('open-sms-settings')"
+            >تنظیمات پیامک</a>
+          </em>
         </div>
         <footer>
           <button data-keep-enabled type="button" class="completion-sms-cancel" @click="closeLandingPageSmsModal">بستن</button>
@@ -7881,6 +7889,23 @@ export default {
       }
     },
 
+    isLandingSmsSettingsError(message) {
+      const text = String(message || "");
+      return /الگوی پیامک تنظیم نشده|الگوی SHSMS|نام الگو|تعریف نشده|غیرفعال است|لینک لندینگ/.test(text);
+    },
+
+    formatLandingSmsError(message) {
+      const text = String(message || "").trim();
+      if (!text) return "ارسال پیامک لندینگ انجام نشد.";
+      if (text.includes("غیرفعال است")) {
+        return "الگوی «لینک لندینگ» در تنظیمات پیامک غیرفعال است.";
+      }
+      if (/الگوی SHSMS|نام الگو|تعریف نشده|تنظیم نشده/.test(text)) {
+        return "نام الگوی پیامک تنظیم نشده. در تنظیمات پیامک، الگوی «لینک لندینگ» را وارد کنید.";
+      }
+      return text;
+    },
+
     async sendLandingPageSmsFromModal() {
       const targetRow = this.findLiveAppointmentRow(this.activeLandingPageSmsRow) || this.activeLandingPageSmsRow;
       if (!targetRow || this.landingPageSmsSending || !this.landingPageSmsDraft.length) return;
@@ -7903,8 +7928,11 @@ export default {
         let sentCount = 0;
         Object.entries(data?.results || {}).forEach(([slug, result]) => {
           if (result?.success) sentCount += 1;
-          else failures.push(result?.message || `ارسال «${slug}» انجام نشد.`);
+          else failures.push(this.formatLandingSmsError(result?.message || `ارسال «${slug}» انجام نشد.`));
         });
+        if (!sentCount && !failures.length) {
+          failures.push(this.formatLandingSmsError("نام الگوی پیامک تنظیم نشده"));
+        }
         this.landingPageSmsSending = false;
         if (sentCount && !failures.length) {
           this.closeLandingPageSmsModal();
@@ -7919,11 +7947,14 @@ export default {
         } else if (sentCount && failures.length) {
           this.landingPageSmsError = `بخشی از ارسال‌ها انجام شد. ${failures[0]}`;
         } else {
-          this.landingPageSmsError = failures[0] || "ارسال پیامک لندینگ انجام نشد.";
+          // نگه داشتن مودال باز تا خطای الگوی پیامک همان‌جا دیده شود
+          this.landingPageSmsError = failures[0] || this.formatLandingSmsError("نام الگوی پیامک تنظیم نشده");
         }
       } catch (err) {
         this.landingPageSmsSending = false;
-        this.landingPageSmsError = err?.response?.data?.message || "ارسال پیامک لینک لندینگ با خطا مواجه شد.";
+        this.landingPageSmsError = this.formatLandingSmsError(
+          err?.response?.data?.message || "ارسال پیامک لینک لندینگ با خطا مواجه شد."
+        );
       }
     },
 
