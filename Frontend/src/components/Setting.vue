@@ -1794,7 +1794,7 @@ const accessSections = ref([
   { title: "گزارش", permissions: ["کل گزارش", "سود و هزینه ها", "وقت دهی", "تبلیغات", "پرسنل", "پزشک", "مجموعه", "بدهکاران"], people: [{ name: "", selected_permissions: [] }] },
   { title: "خدمات", permissions: ["کل خدمات", "هزینه", "قیمت", "تعداد", "حداقل موجودی", "موجودی", "جدول"], people: [{ name: "", selected_permissions: [] }] },
   { title: "زیبایار", permissions: ["کل زیبایار", "ایجاد برنامه زیبایی", "فیلتر تاریخ", "مشاهده پرونده"], people: [{ name: "", selected_permissions: [] }] },
-  { title: "منابع", permissions: ["کل منابع", "پزشک", "پرسنل", "کانال ها"], people: [{ name: "", selected_permissions: [] }] },
+  { title: "منابع", permissions: ["کل منابع", "پزشک", "پرسنل", "مطب ها", "کانال ها"], people: [{ name: "", selected_permissions: [] }] },
   { title: "تیکت", permissions: ["کل تیکت", "افزودن تیکت", "تیکت های فعال", "تیکت های انجام شده", "تیکت های انجام نشده", "حذف تیکت"], people: [{ name: "", selected_permissions: [] }] },
   { title: "هزینه‌ها", permissions: [" کل هزینه‌ها"], people: [{ name: "", selected_permissions: [] }] },
   { title: "حضور غیاب", permissions: [" کل حضور غیاب", " افزودن پرسنل", " افزودن ماه", " تنظیمات ماه", " حذف ماه", " حذف مبلغ"], people: [{ name: "", selected_permissions: [] }] },

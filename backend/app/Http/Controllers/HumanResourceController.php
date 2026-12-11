@@ -184,7 +184,9 @@ class HumanResourceController extends Controller
 
     public function getDoctors()
     {
-        return response()->json(Doctor::query()->orderBy('name')->get());
+        return response()->json(
+            Doctor::query()->with('office:id,name')->orderBy('name')->get()
+        );
     }
 
     public function getChannels()
@@ -199,13 +201,25 @@ class HumanResourceController extends Controller
 
     public function saveDoctors(Request $request)
     {
-        $items = $request->input('items', $request->all());
+        $items = collect($request->input('items', $request->all()))
+            ->map(function ($doctor) {
+                if (! is_array($doctor)) {
+                    return $doctor;
+                }
+                if (array_key_exists('office_id', $doctor) && ($doctor['office_id'] === '' || $doctor['office_id'] === null)) {
+                    $doctor['office_id'] = null;
+                }
+
+                return $doctor;
+            })
+            ->all();
         $validated = validator($items, [
             '*' => ['array'],
             '*.id' => ['nullable', 'integer', 'exists:doctors,id'],
             '*.updated_at' => ['nullable', 'string'],
             '*.save_version' => ['nullable', 'string'],
             '*.user_id' => ['nullable', 'integer', 'exists:users,id', 'distinct'],
+            '*.office_id' => ['nullable', 'integer', 'exists:offices,id'],
             '*.name' => ['nullable', 'string', 'max:255'],
             '*.bonus' => ['nullable', 'numeric', 'min:0', 'max:100'],
             '*.commission_customer_scope' => ['nullable', 'in:new,existing,both,none'],
@@ -245,6 +259,9 @@ class HumanResourceController extends Controller
             $record ??= new Doctor();
             $values = [
                 'user_id' => $user?->id,
+                'office_id' => array_key_exists('office_id', $doctor)
+                    ? ($doctor['office_id'] ?: null)
+                    : $record->office_id,
                 'name' => $user?->name ?? ($doctor['name'] ?? $record->name),
                 'bonus' => $doctor['bonus'] ?? 0,
                 'commission_customer_scope' => in_array($doctor['commission_customer_scope'] ?? 'both', ['new', 'existing', 'both'], true) ? ($doctor['commission_customer_scope'] ?? 'both') : 'both',
@@ -283,7 +300,7 @@ class HumanResourceController extends Controller
 
         return response()->json([
             'message' => 'اطلاعات پزشکان با موفقیت به‌روزرسانی شد.',
-            'doctors' => Doctor::query()->orderBy('name')->get(),
+            'doctors' => Doctor::query()->with('office:id,name')->orderBy('name')->get(),
         ]);
     }
 

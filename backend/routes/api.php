@@ -23,6 +23,7 @@ use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InventoryBookingController;
 use App\Http\Controllers\ServiceFollowupController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\Api\SettingController;
 use App\Http\Controllers\Api\VoipIntegrationController;
 use App\Http\Controllers\Api\VoipCallEventController;
@@ -451,4 +452,9 @@ Route::get('/channels', [ChannelController::class, 'index']);
 Route::post('/channels', [ChannelController::class, 'store']);
 Route::post('/channels/{channel}/icon', [ChannelController::class, 'uploadIcon']);
 Route::delete('/channels/{id}', [ChannelController::class, 'destroy']);
+
+// مطب‌ها
+Route::get('/offices', [OfficeController::class, 'index'])->middleware('permission:resources.view|appointments.view|resources.offices');
+Route::post('/offices', [OfficeController::class, 'store'])->middleware('permission:resources.offices');
+Route::delete('/offices/{id}', [OfficeController::class, 'destroy'])->middleware('permission:resources.offices');
 });

@@ -15,7 +15,7 @@ final class AssistantCapabilityCatalog
         'beauty' => ['زیبایار، طرح درمان و عکس‌های مرتبط', 'beauty.view', 'beauty'],
         'photos' => ['عکس‌ها و مقایسه قبل و بعد', 'photos.view', 'gallery'],
         'services' => ['تعریف خدمات و خدمت‌یاب', 'services.view', 'finder'],
-        'resources' => ['پزشکان، پرسنل و کانال‌های جذب', 'resources.view', 'resources'],
+        'resources' => ['پزشکان، پرسنل، مطب‌ها و کانال‌های جذب', 'resources.view', 'resources'],
         'tickets' => ['تیکت‌ها و وضعیت رسیدگی', 'tickets.view', 'tickets'],
         'bills' => ['هزینه‌ها و صورتحساب‌ها', 'bills.view', 'bills'],
         'attendance' => ['حضور و غیاب', 'attendance.view', 'attendance'],

@@ -17,6 +17,7 @@ class Doctor extends Model
     protected $fillable = [
         'name',
         'user_id',
+        'office_id',
         'bonus',
         'commission_customer_scope',
         'new_customer_bonus',
@@ -71,5 +72,10 @@ class Doctor extends Model
     public function getAvatarUrlAttribute(): ?string
     {
         return $this->profile_thumbnail_url ?: $this->profile_photo_url;
+    }
+
+    public function office()
+    {
+        return $this->belongsTo(Office::class);
     }
 }

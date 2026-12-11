@@ -452,6 +452,7 @@ return [
             'items' => [
                 $toggle('resources.doctors', 'مدیریت پزشکان'),
                 $toggle('resources.staff', 'مدیریت پرسنل'),
+                $toggle('resources.offices', 'مدیریت مطب‌ها'),
                 $toggle('resources.channels', 'مدیریت کانال‌ها'),
             ],
         ],

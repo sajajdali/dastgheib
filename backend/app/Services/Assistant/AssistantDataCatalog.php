@@ -42,6 +42,7 @@ final class AssistantDataCatalog
         'patient_media' => ['رسانه‌های پرونده', PatientMedia::class, 'photos.view|patients.profile.photos.view', 'photos', ['patient_id'=>'شناسه بیمار','media_type'=>'نوع رسانه','comparison_stage'=>'مرحله قبل/بعد','photo_angle_label'=>'زاویه','original_name'=>'نام فایل','created_at'=>'تاریخ ثبت']],
         'service_followups' => ['پیگیری خدمت', ServiceFollowup::class, 'followups.view', 'service_followups', ['appointment_id'=>'شناسه نوبت','inventory_id'=>'شناسه خدمت','patient_name'=>'مراجع','service_name'=>'خدمت','due_date'=>'سررسید میلادی','status'=>'وضعیت']],
         'campaigns' => ['کمپین‌ها', Campaign::class, 'followups.view', 'followups', ['name'=>'نام','starts_on'=>'شروع','ends_on'=>'پایان','active'=>'فعال']],
+        'offices' => ['مطب‌ها', \App\Models\Office::class, 'resources.view|resources.offices', 'settings_offices', ['name'=>'نام']],
         'channels' => ['کانال‌ها', Channel::class, 'resources.view', 'settings_channels', ['name'=>'نام']],
         'expenses' => ['هزینه‌ها', Expense::class, 'bills.view', 'expenses', ['campaign_id'=>'شناسه کمپین','title'=>'عنوان','category'=>'دسته','amount'=>'مبلغ تومان','occurred_on'=>'تاریخ','payment_status'=>'وضعیت پرداخت','party'=>'طرف حساب']],
         'tickets' => ['تیکت‌ها', Ticket::class, 'tickets.view', 'tickets', ['subject'=>'عنوان','date'=>'تاریخ','owner'=>'مسئول','priority'=>'اولویت','status'=>'وضعیت']],

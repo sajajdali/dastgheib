@@ -4,6 +4,7 @@
     <div class="tabs">
       <button :class="{ active: activeTab === 'doctor' }" @click="activeTab = 'doctor'">پزشک</button>
       <button :class="{ active: activeTab === 'staff' }" @click="activeTab = 'staff'">پرسنل</button>
+      <button :class="{ active: activeTab === 'offices' }" @click="activeTab = 'offices'">مطب‌ها</button>
       <button :class="{ active: activeTab === 'channels' }" @click="activeTab = 'channels'">کانال‌ها</button>
     </div>
 
@@ -18,6 +19,7 @@
           <tr>
             <th>عکس</th>
             <th>نام</th>
+            <th>مطب</th>
             <th>تنظیمات حقوق و پرسنل</th>
             <th>قالب گزارش شخصی</th>
             <th>روزهای حضور</th>
@@ -50,6 +52,14 @@
         <option v-if="!doctorUserOptions.length" value="" disabled>کاربری با رول پزشک پیدا نشد</option>
       </select>
       <small v-if="row.name && row.user_id" class="legacy-resource-name">نام منابع: {{ row.name }}</small>
+    </td>
+
+    <td data-label="مطب">
+      <select v-model="row.office_id" class="resource-user-select" title="مطب متصل به این پزشک">
+        <option value="">بدون مطب</option>
+        <option v-for="office in namedOffices" :key="office.id" :value="office.id">{{ office.name }}</option>
+        <option v-if="!namedOffices.length" value="" disabled>ابتدا در تب مطب‌ها تعریف کنید</option>
+      </select>
     </td>
 
     <td class="doctor-settings-cell" data-label="تنظیمات حقوق و پرسنل">
@@ -311,6 +321,48 @@
     </div>
 
     <!-- تب کانال‌ها -->
+    <div v-if="activeTab === 'offices'" class="tab-content resource-content offices-content">
+      <div class="doctor-table-heading">
+        <h2>مدیریت مطب‌ها</h2>
+        <p>اتاق‌ها / مطب‌های فیزیکی کلینیک را با نام تعریف کنید؛ سپس در تب پزشک هر پزشک را به بخش‌های خدمات و یک مطب وصل کنید.</p>
+      </div>
+      <table>
+        <thead><tr><th>نام مطب</th><th>حذف / اضافه</th></tr></thead>
+        <tbody>
+          <tr v-for="(row, index) in officeRows" :key="row.id || `office-${index}`">
+            <td data-label="نام مطب">
+              <input v-model.trim="row.name" class="resource-name-input" type="text" placeholder="مثلاً مطب ۱ یا اتاق لیزر">
+            </td>
+            <td class="actions-cell" data-label="عملیات">
+              <button v-if="index === officeRows.length - 1" class="btn-add" type="button" title="اضافه کردن مطب" @click="addOfficeRow"><span>+</span><small>اضافه</small></button>
+              <button v-if="officeRows.length > 1" class="btn-remove" type="button" title="حذف مطب" @click="requestOfficeRemoval(index)"><span>−</span><small>حذف</small></button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="doctor-table-toolbar">
+        <span :class="{ dirty: officesDirty, success: officesSaveMessage && !officesSaveError, error: officesSaveError }">
+          {{ officesSaveMessage || (officesDirty ? 'تغییرات ذخیره‌نشده دارید.' : 'فهرست مطب‌ها به‌روز است.') }}
+        </span>
+        <button type="button" :disabled="savingOffices || !officesDirty" @click="saveOfficesManually">
+          {{ savingOffices ? 'در حال ذخیره...' : 'ذخیره مطب‌ها' }}
+        </button>
+      </div>
+    </div>
+
+    <div v-if="pendingOfficeRemoval" class="resource-modal-backdrop channel-delete-backdrop" @click.self="cancelOfficeRemoval">
+      <section class="channel-delete-modal" role="alertdialog" aria-modal="true" aria-labelledby="office-delete-title" aria-describedby="office-delete-description">
+        <div class="channel-delete-icon">!</div>
+        <span class="modal-eyebrow">حذف مطب</span>
+        <h3 id="office-delete-title">از حذف مطمئن هستید؟</h3>
+        <p id="office-delete-description">مطب <b>«{{ pendingOfficeRemoval.office.name || 'بدون نام' }}»</b> حذف می‌شود. پزشکان متصل فقط از این مطب جدا می‌شوند و حذف نمی‌شوند.</p>
+        <div class="channel-delete-actions">
+          <button type="button" class="channel-delete-cancel" @click="cancelOfficeRemoval">انصراف</button>
+          <button type="button" class="channel-delete-confirm" @click="confirmOfficeRemoval">بله، حذف کن</button>
+        </div>
+      </section>
+    </div>
+
     <div v-if="activeTab === 'channels'" class="tab-content resource-content channels-content">
       <div class="doctor-table-heading"><h2>مدیریت کانال‌ها</h2><p>کانال‌های تبلیغاتی و آیکون نمایشی آن‌ها را مدیریت کنید.</p></div>
       <table>
@@ -379,13 +431,19 @@ export default {
   },
   data() {
   return {
-    activeTab: ['doctor', 'staff', 'channels'].includes(this.initialTab) ? this.initialTab : 'doctor',
+    activeTab: ['doctor', 'staff', 'offices', 'channels'].includes(this.initialTab) ? this.initialTab : 'doctor',
     activeDoctorIndex: null,
     highlightedResourceKey: '',
     activeStaffIndex: null,
     activeReportTemplate: null,
     activeChannelIndex: null,
     pendingChannelRemoval: null,
+    pendingOfficeRemoval: null,
+    savingOffices: false,
+    officesDirty: false,
+    officesSaveMessage: '',
+    officesSaveError: false,
+    savedOfficesPayload: '[]',
 
     weekDays: [
       "شنبه",
@@ -399,6 +457,7 @@ export default {
 
     doctorRows: [{
       user_id: '',
+      office_id: '',
       name: '',
       bonus: 0,
       commission_customer_scope: 'both',
@@ -417,6 +476,8 @@ export default {
       profile_thumbnail_url: null,
       avatar_url: null
     }],
+
+    officeRows: [{ name: '', sort_order: 0 }],
 
     staffRows: [{
       _staffKey: `staff-${++staffRowSequence}`,
@@ -452,6 +513,7 @@ export default {
     channelSaveTimeout: null,
     isSyncingResourceRows: false,
     isSyncingChannelRows: false,
+    isSyncingOfficeRows: false,
     doctorRowsRevision: 0,
     staffRowsRevision: 0,
     staffLoadToken: 0,
@@ -521,11 +583,23 @@ export default {
       },
       deep: true
     },
+    officeRows: {
+      handler() {
+        if (this.isSyncingOfficeRows) return;
+        this.officesDirty = this.officesPayload() !== this.savedOfficesPayload;
+        this.officesSaveMessage = '';
+        this.officesSaveError = false;
+      },
+      deep: true
+    },
   },
 
   computed: {
     activeDoctor() {
       return this.activeDoctorIndex === null ? null : this.doctorRows[this.activeDoctorIndex];
+    },
+    namedOffices() {
+      return this.officeRows.filter(row => row.id && String(row.name || '').trim());
     },
     // درخت بخش‌های خدمات به همان ترتیب صفحهٔ خدمات: هر بخش اصلی با زیربخش‌هایش.
     doctorServiceTree() {
@@ -866,6 +940,7 @@ export default {
       return {
         ...row,
         user_id: row.user_id || '',
+        office_id: row.office_id || '',
         commission_customer_scope: row.commission_customer_scope || 'both',
         ...this.customerPercentFields(row),
         commission_after_materials: Boolean(row.commission_after_materials),
@@ -899,8 +974,12 @@ export default {
         'commission_after_materials', 'sales_bonus_enabled', 'sales_bonus_tiers', 'referral_commission_type', 'referral_commission_value', 'salary',
         'hourly_rate', 'overtime_hourly_rate', 'shortage_hourly_deduction', 'absence_deduction',
         'allowed_shortage_hours', 'profile_photo_path', 'profile_thumbnail_path'];
-      if (type === 'doctor') fields.push('available_days', 'service_section_ids');
-      return Object.fromEntries(fields.filter(field => row[field] !== undefined).map(field => [field, row[field]]));
+      if (type === 'doctor') fields.push('available_days', 'service_section_ids', 'office_id');
+      const payload = Object.fromEntries(fields.filter(field => row[field] !== undefined).map(field => [field, row[field]]));
+      if (type === 'doctor' && (payload.office_id === '' || payload.office_id === undefined)) {
+        payload.office_id = null;
+      }
+      return payload;
     },
 
     syncResourceUser(row, type) {
@@ -1050,6 +1129,19 @@ export default {
           }));
         }
 
+        const officesResponse = await fetch('/api/offices', { headers: { Accept: 'application/json' } });
+        if (officesResponse.ok) {
+          const officesData = await officesResponse.json();
+          this.isSyncingOfficeRows = true;
+          this.officeRows = Array.isArray(officesData) && officesData.length
+            ? officesData.map(row => ({ ...row, name: row.name || '', sort_order: Number(row.sort_order || 0) }))
+            : [{ name: '', sort_order: 0 }];
+          this.savedOfficesPayload = this.officesPayload();
+          this.officesDirty = false;
+          await this.$nextTick();
+          this.isSyncingOfficeRows = false;
+        }
+
       } catch (error) {
         console.error('خطا در بارگذاری اولیه اطلاعات:', error);
       }
@@ -1058,6 +1150,7 @@ export default {
     addDoctorRow() {
       this.doctorRows.push({
         user_id: '',
+        office_id: '',
         name: '',
         bonus: 0,
         commission_customer_scope: 'both', new_customer_bonus: null, existing_customer_bonus: null, commission_after_materials: false, sales_bonus_enabled: false, sales_bonus_tiers: [],
@@ -1099,6 +1192,101 @@ export default {
       this.staffRows.splice(index, 1);
       if (this.activeStaffIndex === index) this.activeStaffIndex = null;
       else if (this.activeStaffIndex > index) this.activeStaffIndex -= 1;
+    },
+
+    addOfficeRow() {
+      this.officeRows.push({ name: '', sort_order: this.officeRows.length });
+    },
+    requestOfficeRemoval(index) {
+      const office = this.officeRows[index];
+      if (!office) return;
+      this.pendingOfficeRemoval = { office, index };
+    },
+    cancelOfficeRemoval() {
+      this.pendingOfficeRemoval = null;
+    },
+    async confirmOfficeRemoval() {
+      const pending = this.pendingOfficeRemoval;
+      if (!pending) return;
+      this.pendingOfficeRemoval = null;
+      const index = this.officeRows.indexOf(pending.office);
+      if (index >= 0) await this.removeOfficeRow(index);
+    },
+    async removeOfficeRow(index) {
+      const office = this.officeRows[index];
+      if (!office) return;
+      this.officeRows.splice(index, 1);
+      if (!office.id) return;
+      try {
+        const response = await fetch(`/api/offices/${office.id}`, {
+          method: 'DELETE',
+          headers: { Accept: 'application/json' },
+        });
+        if (!response.ok) throw new Error('حذف مطب انجام نشد.');
+        this.doctorRows.forEach((row) => {
+          if (String(row.office_id) === String(office.id)) row.office_id = '';
+        });
+        this.savedOfficesPayload = this.officesPayload();
+        this.officesDirty = false;
+      } catch (error) {
+        this.isSyncingOfficeRows = true;
+        this.officeRows.splice(index, 0, office);
+        this.$nextTick(() => { this.isSyncingOfficeRows = false; });
+        alert(error.message || 'حذف مطب انجام نشد.');
+      }
+    },
+    officesPayload() {
+      return JSON.stringify(
+        this.officeRows
+          .filter(row => String(row.name || '').trim())
+          .map((row, index) => ({
+            id: row.id || null,
+            name: String(row.name || '').trim(),
+            sort_order: Number(row.sort_order ?? index),
+          }))
+      );
+    },
+    async saveOfficesManually() {
+      const valid = this.officeRows.filter(row => String(row.name || '').trim());
+      if (!valid.length) {
+        this.officesSaveError = true;
+        this.officesSaveMessage = 'حداقل یک مطب با نام وارد کنید.';
+        return [];
+      }
+      this.savingOffices = true;
+      this.officesSaveError = false;
+      this.officesSaveMessage = '';
+      try {
+        const response = await fetch('/api/offices', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(valid.map((row, index) => ({
+            id: row.id || null,
+            name: String(row.name || '').trim(),
+            sort_order: Number(row.sort_order ?? index),
+          }))),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || data.error || 'ذخیره مطب‌ها انجام نشد.');
+        this.isSyncingOfficeRows = true;
+        const unsaved = this.officeRows.filter(row => !row.id && !String(row.name || '').trim());
+        this.officeRows = [
+          ...(Array.isArray(data) ? data : []),
+          ...unsaved,
+        ];
+        if (!this.officeRows.length) this.officeRows = [{ name: '', sort_order: 0 }];
+        this.savedOfficesPayload = this.officesPayload();
+        this.officesDirty = false;
+        this.officesSaveMessage = 'مطب‌ها ذخیره شد.';
+        this.$nextTick(() => { this.isSyncingOfficeRows = false; });
+        return this.officeRows;
+      } catch (error) {
+        this.officesSaveError = true;
+        this.officesSaveMessage = error.message || 'ذخیره مطب‌ها انجام نشد.';
+        return [];
+      } finally {
+        this.savingOffices = false;
+      }
     },
 
     addChannelRow() {

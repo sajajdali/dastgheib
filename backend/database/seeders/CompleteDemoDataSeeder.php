@@ -10,6 +10,7 @@ use App\Models\AttendanceMonth;
 use App\Models\Doctor;
 use App\Models\Inventory;
 use App\Models\InventorySection;
+use App\Models\Office;
 use App\Models\Patient;
 use App\Models\ResourceEarningLine;
 use App\Models\Staff;
@@ -87,10 +88,20 @@ class CompleteDemoDataSeeder extends Seeder
 
     private function resources(): array
     {
+        $officeMain = Office::query()->updateOrCreate(
+            ['name' => 'مطب اصلی'],
+            ['sort_order' => 0]
+        );
+        $officeLaser = Office::query()->updateOrCreate(
+            ['name' => 'مطب لیزر'],
+            ['sort_order' => 1]
+        );
+
         $doctorA = Doctor::query()->updateOrCreate(
             ['name' => 'دکتر نازنین رضایی'],
             [
                 'user_id' => User::query()->where('mobile', '09121234571')->value('id'),
+                'office_id' => $officeMain->id,
                 'bonus' => 14,
                 'commission_customer_scope' => 'both',
                 'commission_after_materials' => true,
@@ -108,6 +119,7 @@ class CompleteDemoDataSeeder extends Seeder
             ['name' => 'دکتر آرمان کاویانی'],
             [
                 'user_id' => User::query()->where('mobile', '09121234572')->value('id'),
+                'office_id' => $officeLaser->id,
                 'bonus' => 11,
                 'commission_customer_scope' => 'new',
                 'commission_after_materials' => false,

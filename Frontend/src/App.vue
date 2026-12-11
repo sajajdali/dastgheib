@@ -1748,7 +1748,7 @@ export default {
         settings_sms: 'sms', settings_payments: 'payments', settings_voip: 'voip',
         settings_roles: 'roles', settings_storage: 'storage',
         settings_resources: 'resources', settings_doctors: 'resources',
-        settings_staff: 'resources', settings_channels: 'resources',
+        settings_staff: 'resources', settings_offices: 'resources', settings_channels: 'resources',
       };
       if (page === 'settings_report_target') {
         this.reportInitialView = 'reports';
@@ -1757,7 +1757,10 @@ export default {
       }
       if (internalAccordions[page] || settingsSections[page]) {
         const section = settingsSections[page] || 'internal';
-        this.settingsInitialResourceTab = page === 'settings_staff' ? 'staff' : page === 'settings_channels' ? 'channels' : 'doctor';
+        this.settingsInitialResourceTab = page === 'settings_staff' ? 'staff'
+          : page === 'settings_offices' ? 'offices'
+          : page === 'settings_channels' ? 'channels'
+          : 'doctor';
         this.settingsHighlightResource = resource_id ? { type: resource_type === 'staff' ? 'staff' : 'doctor', id: resource_id, requestedAt: Date.now() } : null;
         this.changePage('Setting', section).then(() => {
           if (this.currentPage === 'Setting') this.settingsInitialAccordion = internalAccordions[page] || '';

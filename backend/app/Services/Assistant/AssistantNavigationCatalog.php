@@ -45,6 +45,7 @@ final class AssistantNavigationCatalog
         'settings_resources' => ['تنظیمات ← منابع ← پزشک', 'settings.resources.view'],
         'settings_doctors' => ['تنظیمات ← منابع ← پزشک؛ افزودن و مدیریت پزشکان', 'settings.resources.view'],
         'settings_staff' => ['تنظیمات ← منابع ← پرسنل؛ افزودن و مدیریت پرسنل', 'settings.resources.view'],
+        'settings_offices' => ['تنظیمات ← منابع ← مطب‌ها؛ تعریف و نام‌گذاری مطب‌ها', 'settings.resources.view'],
         'settings_channels' => ['تنظیمات ← منابع ← کانال‌ها؛ افزودن و مدیریت کانال‌ها', 'settings.resources.view'],
     ];
 
