@@ -344,6 +344,76 @@ class CampaignLeadsPaginationTest extends TestCase
         $this->assertSame('پاسخ داد', CampaignLead::query()->where('local_id', 'row-1')->value('status'));
     }
 
+    /** تداخل کاذب notes وقتی فقط landingSms عوض شده (با یادداشت بدون author روی سرور). */
+    public function test_sync_landing_sms_alone_does_not_false_conflict_on_notes(): void
+    {
+        $campaign = $this->seedHeavyCampaign(3);
+        $baseRow = [
+            '_localId' => 'row-1',
+            'fullName' => 'خاطره یحیایی',
+            'phone' => '09120000001',
+            'status' => '',
+            'interest' => '',
+            'followUpDate' => now()->toDateString(),
+            'consultant' => 'سارا',
+            'description' => 'یادداشت قبلی',
+            'notes' => [[
+                'id' => 'note-legacy-1',
+                'text' => 'یادداشت قبلی',
+                'created_at' => '1970-01-01T00:00:00+00:00',
+                'updated_at' => '1970-01-01T00:00:00+00:00',
+                'author' => null,
+            ]],
+            'landingSms' => [],
+            'landingSmsSent' => [],
+        ];
+
+        app(CampaignController::class)->syncLeads($this->request([
+            'upserts' => [$baseRow],
+            'base_rows' => [[
+                '_localId' => 'row-1',
+                'fullName' => 'مراجع 1',
+                'phone' => '09120000001',
+                'status' => '',
+                'interest' => '',
+                'followUpDate' => now()->toDateString(),
+                'consultant' => 'سارا',
+            ]],
+        ], 'POST'), $campaign);
+
+        // پایهٔ مخفی‌شده مثل hideRows (بدون notes) + upsert فقط با لندینگ
+        $hiddenBase = [
+            '_localId' => 'row-1',
+            'fullName' => 'خاطره یحیایی',
+            'phone' => '09120000001',
+            'status' => '',
+            'interest' => '',
+            'followUpDate' => now()->toDateString(),
+            'consultant' => 'سارا',
+            'description' => '',
+            'notes' => [],
+            'landingSms' => [],
+            'landingSmsSent' => [],
+        ];
+        $upsert = array_merge($hiddenBase, [
+            'description' => 'یادداشت قبلی',
+            'notes' => $baseRow['notes'],
+            'landingSms' => ['bac4'],
+            'landingSmsSent' => ['bac4' => '2026-04-21T12:00:00+00:00'],
+        ]);
+
+        $response = app(CampaignController::class)->syncLeads($this->request([
+            'upserts' => [$upsert],
+            'base_rows' => [$hiddenBase],
+        ], 'POST'), $campaign)->getData(true);
+
+        $this->assertSame([], $response['conflicts']);
+        $lead = CampaignLead::query()->where('campaign_id', $campaign->id)->where('local_id', 'row-1')->firstOrFail();
+        $payload = is_array($lead->payload) ? $lead->payload : [];
+        $this->assertSame(['bac4'], $payload['landingSms'] ?? null);
+        $this->assertSame('2026-04-21T12:00:00+00:00', $payload['landingSmsSent']['bac4'] ?? null);
+    }
+
     public function test_sync_leads_refuses_blank_row_overwrite_and_skips_empty_placeholders(): void
     {
         $campaign = $this->seedHeavyCampaign(5);

@@ -17,6 +17,7 @@
 #   SKIP_GIT=1        skip git pull
 #   SKIP_BUILD=1      skip frontend build (still copies dist if present)
 #   SKIP_MIGRATE=1    skip artisan migrations
+#   SKIP_BACKUP=1     skip MySQL dump (use when a fresh backup already exists)
 #
 # Safety: never drops databases or deletes tenant/app data.
 
@@ -246,10 +247,13 @@ main() {
   [[ "$(id -u)" -eq 0 ]] || log "warning: not running as root (MySQL/file perms may fail)"
   [[ -d "${APP_ROOT}" ]] || die "APP_ROOT not found: ${APP_ROOT}"
 
-  resolve_mysql_bins
-  require_cmd zip
-
-  backup_all_databases
+  if [[ "${SKIP_BACKUP:-0}" == "1" ]]; then
+    log "SKIP_BACKUP=1 — skipping MySQL dump (caller already has a backup)"
+  else
+    resolve_mysql_bins
+    require_cmd zip
+    backup_all_databases
+  fi
   git_pull
   frontend_build_and_publish
   run_migrations

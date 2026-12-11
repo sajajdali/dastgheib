@@ -150,9 +150,13 @@ class CampaignController extends Controller
 
         $upserts = FollowupLeadPhoneVisibility::restoreMaskedPhones($upserts, $serverRows);
         $baseRows = FollowupLeadPhoneVisibility::restoreMaskedPhones($baseRows, $serverRows);
+        // پایهٔ مخفی‌شده (مثلاً notes بدون مجوز مشاهده) را از سرور پر کن تا ادغام تداخل کاذب نسازد.
+        $baseRows = FollowupAccess::restoreHiddenFields($baseRows, $serverRows, $request->user());
         $upserts = FollowupAccess::enforceRows($request->user(), $upserts, $serverRows, $baseRows !== [] ? $baseRows : $upserts);
         if (! $request->user()?->can('followups.rows.delete')) $deletes = [];
-        $upserts = CampaignFollowupNotes::normalizePayloadRows($upserts, $request->user()?->name);
+        // نویسندهٔ یادداشت را اینجا stamp نکن: فرانت خودش author می‌گذارد؛
+        // stamp نام کاربر فقط روی upserts باعث تداخل کاذب notes با سرور می‌شد.
+        $upserts = CampaignFollowupNotes::normalizePayloadRows($upserts);
         $baseRows = CampaignFollowupNotes::normalizePayloadRows($baseRows);
 
         $result = $sync->applyBatch(
@@ -397,6 +401,7 @@ class CampaignController extends Controller
             }
             // کاربری که شمارهٔ بعضی ردیف‌ها را ماسک‌شده دیده، همان را برمی‌گرداند؛ پیش از ادغام بازیابی می‌شود.
             $baseRows = FollowupLeadPhoneVisibility::restoreMaskedPhones((array) $request->input('base_rows', []), $serverRows);
+            $baseRows = FollowupAccess::restoreHiddenFields($baseRows, $serverRows, $request->user());
             $result = app(CampaignRowMerger::class)->merge(
                 $baseRows,
                 $serverRows,

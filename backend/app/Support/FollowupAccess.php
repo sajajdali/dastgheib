@@ -46,6 +46,12 @@ class FollowupAccess
 
     public static function canEditColumn(?User $user, string $column): bool
     {
+        // ارسال پیامک لندینگ باید بتواند landingSms / landingSmsSent را ذخیره کند
+        // حتی اگر فقط followups.sms داشته باشد (بدون followups.update).
+        if ($column === 'landing_sms' && $user?->can('followups.sms')) {
+            return true;
+        }
+
         return (bool) $user?->can('followups.update') && (bool) $user?->can("followups.columns.{$column}.edit");
     }
 
@@ -61,6 +67,41 @@ class FollowupAccess
                 foreach ($fields as $field) {
                     if (! array_key_exists($field, $row)) continue;
                     $row[$field] = is_array($row[$field]) ? [] : (is_bool($row[$field]) ? false : '');
+                }
+            }
+
+            return $row;
+        }, $rows);
+    }
+
+    /**
+     * فیلدهایی که hideRows برای کاربر خالی کرده را از نسخهٔ واقعی سرور به base_rows برمی‌گرداند
+     * تا ادغام سه‌طرفه با پایهٔ جعلی خالی، تداخل کاذب نسازد.
+     *
+     * @param  array<int, mixed>  $rows
+     * @param  array<int, mixed>  $serverRows
+     * @return array<int, mixed>
+     */
+    public static function restoreHiddenFields(array $rows, array $serverRows, ?User $user): array
+    {
+        $hidden = collect(self::COLUMNS)->filter(fn ($fields, $column) => $fields !== [] && ! self::canViewColumn($user, $column));
+        if ($hidden->isEmpty()) return $rows;
+
+        $server = collect($serverRows)->filter(fn ($row) => is_array($row) && isset($row['_localId']))
+            ->keyBy(fn ($row) => (string) $row['_localId']);
+
+        return array_map(function ($row) use ($hidden, $server) {
+            if (! is_array($row)) return $row;
+            $id = (string) ($row['_localId'] ?? '');
+            $stored = $id !== '' ? $server->get($id) : null;
+            if (! is_array($stored)) return $row;
+            foreach ($hidden as $fields) {
+                foreach ($fields as $field) {
+                    if (array_key_exists($field, $stored)) {
+                        $row[$field] = $stored[$field];
+                    } else {
+                        unset($row[$field]);
+                    }
                 }
             }
 

@@ -1419,14 +1419,26 @@
                             <label
                               v-for="page in landingSmsOptions"
                               :key="landingPageKey(page)"
-                              :class="{ selected: landingSmsValues(row).includes(landingPageKey(page)), sent: landingSmsWasSent(row, landingPageKey(page)) }"
+                              :class="{
+                                selected: landingSmsValues(row).includes(landingPageKey(page)),
+                                sent: landingSmsWasSent(row, landingPageKey(page)) || landingSmsProgressStatus(landingPageKey(page)) === 'sent',
+                                sending: landingSmsProgressStatus(landingPageKey(page)) === 'sending',
+                                failed: landingSmsProgressStatus(landingPageKey(page)) === 'failed',
+                              }"
                             >
-                              <input type="checkbox" :checked="landingSmsValues(row).includes(landingPageKey(page))" @change="toggleLandingSms(row, landingPageKey(page))">
+                              <input
+                                type="checkbox"
+                                :checked="landingSmsValues(row).includes(landingPageKey(page))"
+                                :disabled="landingSmsSending"
+                                @change="toggleLandingSms(row, landingPageKey(page))"
+                              >
                               <span>
                                 <b>{{ landingPageTitle(page) }}</b>
-                                <small v-if="landingSmsWasSent(row, landingPageKey(page))">ارسال شد</small>
+                                <small v-if="landingSmsProgressLabel(row, landingPageKey(page))">{{ landingSmsProgressLabel(row, landingPageKey(page)) }}</small>
                               </span>
-                              <i v-if="landingSmsValues(row).includes(landingPageKey(page))">✓</i>
+                              <i v-if="landingSmsProgressStatus(landingPageKey(page)) === 'sending'">…</i>
+                              <i v-else-if="landingSmsProgressStatus(landingPageKey(page)) === 'failed'">!</i>
+                              <i v-else-if="landingSmsValues(row).includes(landingPageKey(page)) && (landingSmsWasSent(row, landingPageKey(page)) || landingSmsProgressStatus(landingPageKey(page)) === 'sent')">✓</i>
                             </label>
                           </template>
                           <div v-if="!landingSmsLoading && !landingSmsLoadError && !landingSmsOptions.length" class="landing-multi-empty">هنوز لندینگ فعالی در ماژول لندینگ‌ساز نیست.</div>
@@ -1722,6 +1734,36 @@
           </label>
         </div>
         <footer><button type="button" class="landing-sms-cancel" @click="bookedAutomaticSms = null">بستن</button></footer>
+      </section>
+    </div>
+
+    <div v-if="landingSmsBulkProgress" class="landing-sms-modal-overlay landing-sms-bulk-overlay">
+      <section class="landing-sms-modal landing-sms-bulk-modal" role="dialog" aria-modal="true" aria-live="polite">
+        <header>
+          <div>
+            <small>ارسال ترتیبی لینک لندینگ</small>
+            <h3>در حال ارسال پیامک</h3>
+            <p>{{ Number(landingSmsBulkProgress.completed || 0).toLocaleString('fa-IR') }} از {{ Number(landingSmsBulkProgress.total || 0).toLocaleString('fa-IR') }} لینک</p>
+          </div>
+        </header>
+        <div class="landing-sms-bulk-bar"><span :style="{ width: landingSmsBulkProgress.total ? `${(landingSmsBulkProgress.completed / landingSmsBulkProgress.total) * 100}%` : '0%' }"></span></div>
+        <div class="landing-sms-bulk-list">
+          <article
+            v-for="item in landingSmsBulkProgress.items"
+            :key="item.id"
+            :class="['landing-sms-bulk-item', item.status]"
+          >
+            <span>{{ item.status === 'sending' ? '…' : item.status === 'sent' ? '✓' : item.status === 'failed' ? '!' : '○' }}</span>
+            <div>
+              <strong>{{ item.label }}</strong>
+              <small>{{ item.row.fullName || item.row.phone || 'مخاطب' }}</small>
+              <em v-if="item.status === 'failed'">{{ item.message }}</em>
+              <em v-else-if="item.status === 'sent'">ارسال شد</em>
+              <em v-else-if="item.status === 'sending'">در حال ارسال...</em>
+              <em v-else>در صف</em>
+            </div>
+          </article>
+        </div>
       </section>
     </div>
 
@@ -2250,6 +2292,9 @@ export default {
       landingSmsDraft: [],
       landingSmsSending: false,
       landingSmsSendError: '',
+      /** وضعیت ارسال ترتیبی هر لندینگ: waiting | sending | sent | failed */
+      landingSmsSendProgress: {},
+      landingSmsBulkProgress: null,
       historyModalOpen: false,
       activeHistoryRow: null,
       followupProfileModalOpen: false,
@@ -3828,6 +3873,7 @@ export default {
     },
 
     closeLandingMenu() {
+      this.landingSmsSendProgress = {};
       this.activeLandingRowId = null;
       this.landingMenuStyle = {};
       this.landingSmsSendError = '';
@@ -5688,12 +5734,35 @@ export default {
       this.saveCampaignsToLocal();
       if (!this.activeCampaign?._serverPersisted) return;
       try {
-        await this.putCampaign(this.activeCampaign);
+        // از همان صف ذخیرهٔ کمپین استفاده کن تا با autosave موازی تداخل کاذب نسازد.
+        await this.flushPendingCampaignSave(this.activeCampaign);
         this.saveCampaignsToLocal();
       } catch (error) {
         if (error.response?.status === 409) return;
         console.warn('ذخیره وضعیت پیامک لندینگ روی سرور انجام نشد.', error);
       }
+    },
+
+    landingSmsProgressStatus(slug) {
+      return String(this.landingSmsSendProgress?.[slug]?.status || '');
+    },
+
+    landingSmsProgressLabel(row, slug) {
+      const status = this.landingSmsProgressStatus(slug);
+      if (status === 'sending') return 'در حال ارسال...';
+      if (status === 'sent') return 'ارسال شد';
+      if (status === 'failed') return this.landingSmsSendProgress?.[slug]?.message || 'ارسال نشد';
+      if (status === 'waiting') return 'در صف ارسال';
+      if (this.landingSmsWasSent(row, slug)) return 'ارسال شد';
+      return '';
+    },
+
+    resetLandingSmsSendProgress(slugs = []) {
+      const next = {};
+      (Array.isArray(slugs) ? slugs : []).forEach((slug) => {
+        next[slug] = { status: 'waiting', message: '' };
+      });
+      this.landingSmsSendProgress = next;
     },
 
     isLandingSmsSettingsError(message) {
@@ -5735,41 +5804,64 @@ export default {
       this.landingSmsSending = true;
       this.activeLandingSmsRow = row;
       this.landingSmsSendError = '';
+      this.resetLandingSmsSendProgress(slugs);
       const failures = [];
       let sentCount = 0;
       try {
-        const { data } = await axios.post('/api/sms/landing', {
-          landing_slugs: slugs,
-          patient_phone: phone,
-          patient_name: row.fullName || '',
-        });
-        row.landingSmsSent = { ...(row.landingSmsSent || {}) };
-        Object.entries(data?.results || {}).forEach(([slug, result]) => {
-          if (result?.success) {
-            row.landingSmsSent[slug] = result.sent_at || new Date().toISOString();
-            sentCount += 1;
-          } else {
-            failures.push(this.formatLandingSmsError(result?.message || `ارسال «${slug}» انجام نشد.`));
+        // هر لندینگ جدا و پشت‌سرهم؛ پیشرفت همان لحظه روی منو دیده می‌شود.
+        for (const slug of slugs) {
+          this.landingSmsSendProgress = {
+            ...this.landingSmsSendProgress,
+            [slug]: { status: 'sending', message: '' },
+          };
+          try {
+            const { data } = await axios.post('/api/sms/landing', {
+              landing_slugs: [slug],
+              patient_phone: phone,
+              patient_name: row.fullName || '',
+            });
+            const result = data?.results?.[slug] || Object.values(data?.results || {})[0];
+            if (result?.success) {
+              row.landingSmsSent = { ...(row.landingSmsSent || {}), [slug]: result.sent_at || new Date().toISOString() };
+              sentCount += 1;
+              this.landingSmsSendProgress = {
+                ...this.landingSmsSendProgress,
+                [slug]: { status: 'sent', message: '' },
+              };
+            } else {
+              const message = this.formatLandingSmsError(result?.message || `ارسال «${slug}» انجام نشد.`);
+              failures.push(message);
+              this.landingSmsSendProgress = {
+                ...this.landingSmsSendProgress,
+                [slug]: { status: 'failed', message },
+              };
+            }
+          } catch (error) {
+            const message = this.formatLandingSmsError(
+              error.response?.data?.message || `ارسال «${slug}» انجام نشد.`
+            );
+            failures.push(message);
+            this.landingSmsSendProgress = {
+              ...this.landingSmsSendProgress,
+              [slug]: { status: 'failed', message },
+            };
           }
-        });
+        }
         if (!sentCount && !failures.length) {
           failures.push(this.formatLandingSmsError('نام الگوی پیامک تنظیم نشده'));
         }
-        await this.persistLandingSmsState();
+        if (sentCount) {
+          await this.persistLandingSmsState();
+        }
         if (sentCount && !failures.length) {
           this.landingSmsSendError = '';
           this.notify(`لینک لندینگ برای «${row.fullName || phone}» ارسال شد.`, 'success');
           this.closeLandingMenu();
         } else if (sentCount && failures.length) {
-          // نگه داشتن منو باز تا خطا روی همان پنل دیده شود
           this.landingSmsSendError = `بخشی از ارسال انجام شد. ${failures[0]}`;
         } else {
           this.landingSmsSendError = failures[0] || this.formatLandingSmsError('نام الگوی پیامک تنظیم نشده');
         }
-      } catch (error) {
-        this.landingSmsSendError = this.formatLandingSmsError(
-          error.response?.data?.message || 'ارسال پیامک لندینگ انجام نشد.'
-        );
       } finally {
         this.landingSmsSending = false;
         this.activeLandingSmsRow = null;
@@ -5799,32 +5891,68 @@ export default {
 
       this.landingSmsSending = true;
       this.closeLandingMenu();
+      const queue = [];
+      targets.forEach((row) => {
+        this.landingSmsPendingSlugs(row).forEach((slug) => {
+          queue.push({
+            id: `${row._localId}:${slug}`,
+            row,
+            slug,
+            label: this.landingPageTitle({ slug, title: slug }) || slug,
+            status: 'waiting',
+            message: '',
+          });
+        });
+      });
+      this.landingSmsBulkProgress = {
+        total: queue.length,
+        completed: 0,
+        items: queue,
+      };
       const failures = [];
       let sentCount = 0;
       try {
-        for (const row of targets) {
-          const slugs = this.landingSmsPendingSlugs(row);
-          if (!slugs.length || !row.phone) continue;
+        for (const item of queue) {
+          item.status = 'sending';
+          this.landingSmsBulkProgress = {
+            ...this.landingSmsBulkProgress,
+            items: [...queue],
+          };
           try {
             const { data } = await axios.post('/api/sms/landing', {
-              landing_slugs: slugs,
-              patient_phone: row.phone,
-              patient_name: row.fullName || '',
+              landing_slugs: [item.slug],
+              patient_phone: item.row.phone,
+              patient_name: item.row.fullName || '',
             });
-            row.landingSmsSent = { ...(row.landingSmsSent || {}) };
-            Object.entries(data?.results || {}).forEach(([slug, result]) => {
-              if (result?.success) {
-                row.landingSmsSent[slug] = result.sent_at || new Date().toISOString();
-                sentCount += 1;
-              } else {
-                failures.push(`${row.fullName || row.phone}: ${result?.message || `ارسال «${slug}» انجام نشد.`}`);
-              }
-            });
+            const result = data?.results?.[item.slug] || Object.values(data?.results || {})[0];
+            if (result?.success) {
+              item.row.landingSmsSent = {
+                ...(item.row.landingSmsSent || {}),
+                [item.slug]: result.sent_at || new Date().toISOString(),
+              };
+              item.status = 'sent';
+              sentCount += 1;
+            } else {
+              item.status = 'failed';
+              item.message = this.formatLandingSmsError(result?.message || `ارسال «${item.slug}» انجام نشد.`);
+              failures.push(`${item.row.fullName || item.row.phone}: ${item.message}`);
+            }
           } catch (error) {
-            failures.push(`${row.fullName || row.phone}: ${error.response?.data?.message || 'ارسال انجام نشد.'}`);
+            item.status = 'failed';
+            item.message = this.formatLandingSmsError(
+              error.response?.data?.message || 'ارسال انجام نشد.'
+            );
+            failures.push(`${item.row.fullName || item.row.phone}: ${item.message}`);
           }
+          this.landingSmsBulkProgress = {
+            total: queue.length,
+            completed: queue.filter((entry) => entry.status === 'sent' || entry.status === 'failed').length,
+            items: [...queue],
+          };
         }
-        await this.persistLandingSmsState();
+        if (sentCount) {
+          await this.persistLandingSmsState();
+        }
         if (sentCount && !failures.length) {
           this.notify(`پیامک لندینگ برای ${sentCount.toLocaleString('fa-IR')} لینک ارسال شد.`, 'success');
         } else if (sentCount && failures.length) {
@@ -5834,6 +5962,7 @@ export default {
         }
       } finally {
         this.landingSmsSending = false;
+        this.landingSmsBulkProgress = null;
       }
     },
 
@@ -5867,6 +5996,7 @@ export default {
       };
       this.activeLandingRowId = rowId;
       this.landingSmsSendError = '';
+      this.landingSmsSendProgress = {};
       if ((!this.landingSmsOptions.length || this.landingSmsLoadError) && !this.landingSmsLoading) {
         this.loadLandingSmsTags();
       }
@@ -9028,8 +9158,9 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 }
 .report-filter-tabs{display:flex;align-items:center;gap:8px;margin:14px 0 10px;padding:6px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.report-filter-tabs button{height:40px;padding:0 18px;border:0;border-radius:10px;background:transparent;color:#64748b;font-family:inherit;font-weight:900;cursor:pointer}.report-filter-tabs button.active{background:#2563eb;color:#fff;box-shadow:0 7px 18px rgba(37,99,235,.2)}.report-filter-tabs>span{margin-right:auto;padding:5px 10px;border-radius:999px;background:#e2e8f0;color:#475569;font-size:11px;font-weight:900}.report-filter-panel{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px;border:1px solid #dbeafe;border-radius:16px;background:linear-gradient(135deg,#f8fbff,#f0fdf4)}.report-filter-group{min-width:0;display:flex;flex-direction:column;gap:8px}.report-filter-group.wide{grid-column:span 2}.report-filter-group>b{color:#334155;font-size:12px}.report-filter-group>input,.report-cost-range input{height:40px;padding:0 11px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;font-family:inherit;outline:none}.report-filter-group>input:focus,.report-cost-range input:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13)}.report-filter-chips{display:flex;gap:6px;flex-wrap:wrap}.report-filter-chips label{display:flex;align-items:center;gap:5px;padding:7px 10px;border:1px solid #dbe3ed;border-radius:999px;background:#fff;color:#475569;font-size:10px;font-weight:900;cursor:pointer}.report-filter-chips label.selected{border-color:#60a5fa;background:#dbeafe;color:#1d4ed8}.report-filter-chips input{display:none}.report-cost-range>div{display:grid;grid-template-columns:1fr 1fr;gap:7px}.report-filter-actions{grid-column:1/-1;display:flex;justify-content:flex-end;padding:8px 0}.report-filter-actions button{padding:8px 13px;border:1px solid #fecaca;border-radius:9px;background:#fff7f7;color:#b91c1c;font-family:inherit;font-size:11px;font-weight:900;cursor:pointer}.filtered-campaign-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;max-height:52vh;overflow:auto;padding:5px}.filtered-campaign-results article{padding:15px;border:1px solid #e2e8f0;border-radius:15px;background:#fff;box-shadow:0 6px 18px rgba(15,23,42,.06);cursor:pointer;transition:.18s}.filtered-campaign-results article:hover{transform:translateY(-2px);border-color:#93c5fd;box-shadow:0 12px 25px rgba(15,23,42,.1)}.filtered-campaign-results header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:13px}.filtered-campaign-results header strong{overflow:hidden;color:#0f172a;text-overflow:ellipsis;white-space:nowrap}.filtered-campaign-results header span{padding:4px 7px;border-radius:999px;font-size:9px;font-weight:900}.filtered-campaign-results article>div{display:grid;grid-template-columns:1fr 1fr;gap:8px}.filtered-campaign-results article>div span{display:flex;justify-content:space-between;padding:7px;border-radius:8px;background:#f8fafc;color:#64748b;font-size:10px}.filtered-campaign-results article>div b{color:#1e293b}@media(max-width:900px){.report-filter-panel,.filtered-campaign-results{grid-template-columns:1fr 1fr}}@media(max-width:640px){.report-filter-panel,.filtered-campaign-results{grid-template-columns:1fr}.report-filter-group.wide{grid-column:auto}.report-filter-tabs button{padding:0 10px}.report-filter-tabs>span{display:none}}
 .section-filter-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 2px 8px}.section-filter-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border:1px solid #c4b5fd;border-radius:999px;background:#f5f3ff;color:#5b21b6;font:inherit;font-size:11px;font-weight:800;cursor:pointer}.section-filter-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.section-filter-chip b{font-size:13px;line-height:1}.section-filter-clear-all{border:0;background:transparent;color:#7c3aed;font:inherit;font-size:11px;font-weight:800;cursor:pointer;padding:4px 6px}.section-picker-crumb{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.section-crumb{border:0;background:#f1f5f9;color:#475569;border-radius:999px;padding:3px 8px;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.section-crumb.active{background:#ede9fe;color:#5b21b6}.filter-tree-row{display:flex;align-items:center;gap:4px}.filter-tree-row .filter-option{flex:1;min-width:0}.filter-drill-btn{border:0;background:#f8fafc;color:#64748b;border-radius:8px;width:28px;height:28px;font:inherit;font-weight:900;cursor:pointer}.subsection-option.path-option span,.filter-option.path-option span,.subsection-option.service-option span{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:right}.subsection-option.path-option small,.subsection-option.service-option small,.filter-option.path-option small{color:#94a3b8;font-size:9px;font-weight:700}.subsection-option.select-level{background:#f5f3ff;color:#5b21b6}.subsection-menu-floating.hierarchical{max-height:min(420px,calc(100vh - 24px))}.subsection-cell{position:relative;overflow:visible!important}.subsection-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#94a3b8;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer}.subsection-trigger.active{border-color:#a78bfa;background:#f5f3ff;color:#5b21b6}.subsection-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.subsection-menu-floating{position:fixed!important;z-index:2147483575!important;display:flex;flex-direction:column;gap:6px;max-height:min(330px,calc(100vh - 24px));padding:8px;border:1px solid #ddd6fe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2);direction:rtl;box-sizing:border-box}.subsection-options{display:grid;gap:2px;overflow:auto;max-height:260px}.subsection-option{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:#334155;font-family:inherit;font-size:11px;font-weight:800;text-align:right;cursor:pointer}.subsection-option:hover,.subsection-option.selected{background:#f5f3ff;color:#5b21b6}.subsection-option.clear{color:#b91c1c}.subsection-option.clear:hover{background:#fee2e2}.subsection-option i{color:#16a34a;font-style:normal;font-weight:1000}.subsection-retry{margin-right:4px;border:0;background:none;color:#2563eb;font-family:inherit;font-weight:900;cursor:pointer}.filter-search-input{width:100%;height:32px;margin:0 0 6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-family:inherit;font-size:11px;box-sizing:border-box}.filter-search-input:focus{outline:none;border-color:#8b5cf6;background:#fff}.filter-empty{padding:9px 6px;color:#94a3b8;font-size:10px;font-weight:800;text-align:center}.filter-clear-btn{width:100%;margin-top:6px;padding:7px;border:0;border-radius:8px;background:#fee2e2;color:#b91c1c;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.date-filter-dropdown{min-width:230px!important}.date-filter-title{padding:2px 4px 8px;color:#334155;font-size:11px;font-weight:1000}.date-filter-field{display:grid;grid-template-columns:22px 1fr;align-items:center;gap:6px;margin-bottom:6px;color:#64748b;font-size:11px;font-weight:900}.date-filter-actions{display:flex;gap:6px;margin-top:4px}.date-filter-actions button{flex:1;padding:7px;border:0;border-radius:8px;background:#ede9fe;color:#5b21b6;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.date-filter-actions button.danger{background:#fee2e2;color:#b91c1c}
-.landing-multi-cell{position:relative;overflow:visible!important}.landing-multi-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#64748b;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer}.landing-multi-trigger.active{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.landing-multi-trigger.pending,.landing-multi-cell.landing-sms-pending .landing-multi-trigger{border-color:#f87171;background:#fef2f2;color:#b91c1c}.landing-multi-trigger.sent,.landing-multi-cell.landing-sms-sent .landing-multi-trigger{border-color:#4ade80;background:#f0fdf4;color:#166534}.landing-multi-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.landing-sms-head .th-content{display:inline-flex;align-items:center;justify-content:center;gap:6px}.landing-sms-icon-btn{width:28px;height:28px;flex:0 0 28px;display:inline-grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#2563eb;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,.12)}.landing-sms-icon-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.landing-sms-icon-btn:hover:not(:disabled){border-color:#60a5fa;background:#eff6ff}.landing-sms-icon-btn:disabled{opacity:.42;cursor:not-allowed;color:#94a3b8;box-shadow:none}.landing-multi-menu{position:absolute;z-index:500;top:calc(100% + 5px);right:4px;width:230px;padding:8px;border:1px solid #dbeafe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2)}.landing-multi-menu-floating{position:fixed!important;z-index:2147483575!important;max-height:min(320px,calc(100vh - 24px));overflow:auto}.landing-multi-title{padding:5px 7px 9px;border-bottom:1px solid #eef2f7;color:#334155;font-size:11px;font-weight:1000}.landing-multi-menu label{display:flex;align-items:center;gap:8px;padding:9px 7px;border-radius:8px;color:#475569;font-size:11px;font-weight:800;cursor:pointer}.landing-multi-menu label:hover,.landing-multi-menu label.selected{background:#eff6ff;color:#1d4ed8}.landing-multi-menu label.sent{border:1px solid #bbf7d0;background:#f0fdf4}.landing-multi-menu input{width:16px!important;height:16px!important;accent-color:#2563eb}.landing-multi-menu label span{flex:1;display:grid;gap:2px;min-width:0}.landing-multi-menu label span b{font-size:11px;font-weight:900}.landing-multi-menu label span small{color:#16a34a;font-size:9px;font-weight:800}.landing-multi-menu label i{color:#16a34a;font-style:normal;font-weight:1000}.landing-multi-actions{display:flex;gap:6px;margin-top:5px}.landing-clear-btn,.landing-send-row-btn{flex:1;padding:8px;border:0;border-radius:8px;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.landing-clear-btn{background:#fee2e2;color:#b91c1c}.landing-send-row-btn{background:#2563eb;color:#fff}.landing-send-row-btn:disabled{opacity:.45;cursor:not-allowed}.landing-sms-inline-error{margin:8px 0 0;padding:8px 9px;border:1px solid #fecaca;border-radius:8px;background:#fff7f7;color:#b91c1c;font-size:10px;font-weight:900;line-height:1.7}.landing-sms-settings-link{display:inline;margin-right:6px;border:0;padding:0;background:none;color:#2563eb;font:inherit;font-size:10px;font-weight:1000;text-decoration:underline;cursor:pointer}
+.landing-multi-cell{position:relative;overflow:visible!important}.landing-multi-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#64748b;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer}.landing-multi-trigger.active{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.landing-multi-trigger.pending,.landing-multi-cell.landing-sms-pending .landing-multi-trigger{border-color:#f87171;background:#fef2f2;color:#b91c1c}.landing-multi-trigger.sent,.landing-multi-cell.landing-sms-sent .landing-multi-trigger{border-color:#4ade80;background:#f0fdf4;color:#166534}.landing-multi-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.landing-sms-head .th-content{display:inline-flex;align-items:center;justify-content:center;gap:6px}.landing-sms-icon-btn{width:28px;height:28px;flex:0 0 28px;display:inline-grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#2563eb;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,.12)}.landing-sms-icon-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.landing-sms-icon-btn:hover:not(:disabled){border-color:#60a5fa;background:#eff6ff}.landing-sms-icon-btn:disabled{opacity:.42;cursor:not-allowed;color:#94a3b8;box-shadow:none}.landing-multi-menu{position:absolute;z-index:500;top:calc(100% + 5px);right:4px;width:230px;padding:8px;border:1px solid #dbeafe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2)}.landing-multi-menu-floating{position:fixed!important;z-index:2147483575!important;max-height:min(320px,calc(100vh - 24px));overflow:auto}.landing-multi-title{padding:5px 7px 9px;border-bottom:1px solid #eef2f7;color:#334155;font-size:11px;font-weight:1000}.landing-multi-menu label{display:flex;align-items:center;gap:8px;padding:9px 7px;border-radius:8px;color:#475569;font-size:11px;font-weight:800;cursor:pointer}.landing-multi-menu label:hover,.landing-multi-menu label.selected{background:#eff6ff;color:#1d4ed8}.landing-multi-menu label.sent{border:1px solid #bbf7d0;background:#f0fdf4}.landing-multi-menu label.sending{border:1px solid #bfdbfe;background:#eff6ff}.landing-multi-menu label.failed{border:1px solid #fecaca;background:#fff7f7}.landing-multi-menu input{width:16px!important;height:16px!important;accent-color:#2563eb}.landing-multi-menu label span{flex:1;display:grid;gap:2px;min-width:0}.landing-multi-menu label span b{font-size:11px;font-weight:900}.landing-multi-menu label span small{color:#16a34a;font-size:9px;font-weight:800}.landing-multi-menu label.sending span small{color:#2563eb}.landing-multi-menu label.failed span small{color:#b91c1c}.landing-multi-menu label i{color:#16a34a;font-style:normal;font-weight:1000}.landing-multi-menu label.sending i{color:#2563eb}.landing-multi-menu label.failed i{color:#b91c1c}.landing-multi-actions{display:flex;gap:6px;margin-top:5px}.landing-clear-btn,.landing-send-row-btn{flex:1;padding:8px;border:0;border-radius:8px;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.landing-clear-btn{background:#fee2e2;color:#b91c1c}.landing-send-row-btn{background:#2563eb;color:#fff}.landing-send-row-btn:disabled{opacity:.45;cursor:not-allowed}.landing-sms-inline-error{margin:8px 0 0;padding:8px 9px;border:1px solid #fecaca;border-radius:8px;background:#fff7f7;color:#b91c1c;font-size:10px;font-weight:900;line-height:1.7}.landing-sms-settings-link{display:inline;margin-right:6px;border:0;padding:0;background:none;color:#2563eb;font:inherit;font-size:10px;font-weight:1000;text-decoration:underline;cursor:pointer}
 .landing-multi-empty{padding:13px 7px;color:#94a3b8;font-size:10px;font-weight:800;text-align:center}
+.landing-sms-bulk-overlay{z-index:2147483600}.landing-sms-bulk-modal{width:min(460px,94vw)}.landing-sms-bulk-bar{height:8px;margin:0 18px 12px;overflow:hidden;border-radius:999px;background:#e2e8f0}.landing-sms-bulk-bar>span{display:block;height:100%;background:linear-gradient(90deg,#2563eb,#22c55e);transition:width .25s ease}.landing-sms-bulk-list{display:grid;gap:8px;max-height:46vh;overflow:auto;padding:0 16px 16px}.landing-sms-bulk-item{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}.landing-sms-bulk-item>span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#e2e8f0;color:#475569;font-weight:1000}.landing-sms-bulk-item.sending{border-color:#bfdbfe;background:#eff6ff}.landing-sms-bulk-item.sending>span{background:#dbeafe;color:#1d4ed8}.landing-sms-bulk-item.sent{border-color:#bbf7d0;background:#f0fdf4}.landing-sms-bulk-item.sent>span{background:#dcfce7;color:#166534}.landing-sms-bulk-item.failed{border-color:#fecaca;background:#fff7f7}.landing-sms-bulk-item.failed>span{background:#fee2e2;color:#b91c1c}.landing-sms-bulk-item strong{display:block;color:#0f172a;font-size:12px}.landing-sms-bulk-item small,.landing-sms-bulk-item em{display:block;margin-top:2px;color:#64748b;font-size:10px;font-style:normal}.landing-sms-bulk-item.failed em{color:#b91c1c}
 
 /* Compact responsive follow-up header */
 .flwup-root{width:100%;max-width:100%;min-width:0;padding:clamp(12px,1.5vw,24px);overflow-x:hidden}
