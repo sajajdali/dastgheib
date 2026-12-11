@@ -62,7 +62,7 @@ class SettingController extends Controller
             ['id' => 'appointment-reminder', 'group' => 'ثبت نوبت', 'title' => 'یادآوری یک روز قبل', 'category' => 'appointment_reminder', 'parameters' => ['نام بیمار', 'تاریخ نوبت', 'ساعت نوبت']],
             ['id' => 'cancel', 'group' => 'ثبت نوبت', 'title' => 'پیامک کنسلی', 'category' => 'cancel', 'parameters' => ['نام بیمار', 'تاریخ نوبت', 'ساعت نوبت']],
             ['id' => 'patient-file-landing', 'group' => 'ثبت نوبت', 'title' => 'لینک تکمیل پرونده', 'category' => 'patient_file_landing', 'parameters' => ['نام و نام خانوادگی بیمار', 'نام کلینیک', 'لینک تکمیل پرونده']],
-            ['id' => 'landing-page', 'group' => 'پیگیری', 'title' => 'لینک لندینگ کمپین', 'category' => 'landing_page', 'parameters' => ['نام مخاطب', 'عنوان لندینگ', 'لینک لندینگ']],
+            ['id' => 'landing-page', 'group' => 'پیگیری / نوبت‌دهی', 'title' => 'لینک لندینگ', 'category' => 'landing_page', 'parameters' => ['نام مخاطب', 'عنوان لندینگ', 'لینک لندینگ']],
             ['id' => 'welcome', 'group' => 'پیامک‌های پس از انجام درمان', 'title' => 'نظرسنجی', 'category' => 'welcome', 'parameters' => ['نام و نام خانوادگی بیمار', 'نام کلینیک', 'لینک رضایت‌مندی']],
             ['id' => 'referral-credit', 'group' => 'پیامک‌های پس از انجام درمان', 'title' => 'واریز مبلغ برای معرف', 'category' => 'referral_credit', 'parameters' => ['نام بیمار', 'مبلغ واریزی', 'مانده اعتبار معرف']],
             ['id' => 'treatment-care', 'group' => 'پیامک‌های پس از انجام درمان', 'title' => 'توصیه‌های بعد از درمان', 'category' => 'treatment_care', 'parameters' => ['نام بیمار', 'لینک راهنمای درمان']],

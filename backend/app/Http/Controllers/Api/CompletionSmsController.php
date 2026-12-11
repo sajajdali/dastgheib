@@ -255,7 +255,7 @@ class CompletionSmsController extends Controller
         if (\App\Support\PatientPhoneVisibility::looksMasked($data['patient_phone'])) {
             return response()->json(['message' => 'شمارهٔ این مراجع برای شما مخفی است؛ پیامک فقط توسط مشاور همین ردیف ارسال می‌شود.'], 422);
         }
-        if (! $this->sms->hasCredentials()) {
+        if (! $this->sms->hasCredentials() && ! $this->sms->isSandbox()) {
             return response()->json(['message' => 'اتصال SHSMS برای این کلینیک تنظیم نشده است. توکن API را از تنظیمات پیامک وارد کنید.'], 422);
         }
 
@@ -565,6 +565,48 @@ class CompletionSmsController extends Controller
             ->map(fn ($domain) => trim((string) $domain))
             ->filter()
             ->values() ?? collect();
+
+        $tenantHosts = $tenantDomains->map(function (string $domain): string {
+            $host = parse_url(str_contains($domain, '://') ? $domain : 'http://'.$domain, PHP_URL_HOST);
+
+            return strtolower((string) ($host ?: $domain));
+        })->filter()->values();
+
+        // Prefer Origin/Referer so local Vite ports (e.g. demo.localhost:5175) survive
+        // the API proxy rewriting Host without a port.
+        foreach (['Origin', 'Referer'] as $header) {
+            $candidate = trim((string) $request->headers->get($header));
+            if ($candidate === '') {
+                continue;
+            }
+            $parts = parse_url($candidate) ?: [];
+            $host = strtolower((string) ($parts['host'] ?? ''));
+            if ($host === '' || empty($parts['scheme'])) {
+                continue;
+            }
+            $matchesTenant = $tenantHosts->contains($host);
+            $matchesRequest = $host === $requestHost;
+            if (! $matchesTenant && ! $matchesRequest) {
+                continue;
+            }
+            $port = $parts['port'] ?? null;
+
+            return $parts['scheme'].'://'.$host.($port ? ':'.$port : '');
+        }
+
+        // FRONTEND_URLS / cors.allowed_origins may list the live local SPA URL with the correct Vite port.
+        $allowedFrontends = collect(config('cors.allowed_origins', []))
+            ->map(fn ($url) => trim((string) $url))
+            ->filter()
+            ->values();
+        $fromAllowed = $allowedFrontends->first(function (string $url) use ($requestHost, $tenantHosts): bool {
+            $host = strtolower((string) (parse_url($url, PHP_URL_HOST) ?: ''));
+
+            return $host !== '' && ($host === $requestHost || $tenantHosts->contains($host));
+        });
+        if ($fromAllowed) {
+            return rtrim($fromAllowed, '/');
+        }
 
         $tenantDomain = $tenantDomains->first(function (string $domain) use ($requestHost): bool {
             $host = parse_url(str_contains($domain, '://') ? $domain : 'http://'.$domain, PHP_URL_HOST);
