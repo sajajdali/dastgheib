@@ -9,6 +9,10 @@
     <section v-if="!profileViewOpen && !openingRequestedProfile && can('patients.create')" class="card create-card">
       <div class="section-header">
         <h3>تشکیل پرونده</h3>
+        <button type="button" class="patient-import-entry" @click="showPatientImportWizard = true">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.6"/><path d="M14 3v5h5M9 13h6M9 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          ورود از اکسل
+        </button>
       </div>
 
       <div class="create-grid">
@@ -1759,6 +1763,12 @@
       </div>
     </div>
 
+    <PatientImportWizard
+      v-if="showPatientImportWizard"
+      @close="onPatientImportClosed"
+      @done="onPatientImportDone"
+    />
+
   </div>
 </template>
 
@@ -1776,6 +1786,7 @@ import { lockControls } from '../utils/lockControls'
 import PatientAvatar from './PatientAvatar.vue'
 import LoadingImage from './LoadingImage.vue'
 import ElectronicPrescription from './ElectronicPrescription.vue'
+import PatientImportWizard from './PatientImportWizard.vue'
 
 const normalizePersianText = value => String(value || '')
   .replace(/ي/g, 'ی')
@@ -1813,6 +1824,7 @@ export default {
     PatientAvatar,
     LoadingImage,
     ElectronicPrescription,
+    PatientImportWizard,
   },
 
   props: {
@@ -1833,6 +1845,7 @@ export default {
   data() {
     return {
       openingRequestedProfile: Boolean(this.openPatientRequest && !this.openPatientRequest.create),
+      showPatientImportWizard: false,
       // آبجکت فیلدهای انتخابی که از سمت دیتابیس ست می‌شود
       activeProfileFields: {
         national_id: false,
@@ -5262,6 +5275,16 @@ export default {
       return Boolean(result.isConfirmed)
     },
 
+    onPatientImportClosed(payload = {}) {
+      this.showPatientImportWizard = false
+      if (payload?.refresh) {
+        this.fetchNextFileNumber()
+      }
+    },
+    onPatientImportDone() {
+      this.fetchNextFileNumber()
+    },
+
     async submitForm() {
       const requiredFields = { ...this.patientRequiredFields, file_number: true }
       const missingFields = Object.entries(requiredFields)
@@ -5471,6 +5494,31 @@ export default {
 .section-header span {
   font-size: 12px;
   color: #64748b;
+}
+
+.patient-import-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 11px;
+  border: 1px solid #99f6e4;
+  background: linear-gradient(135deg, #ecfdf5, #ecfeff);
+  color: #0f766e;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform .15s ease, box-shadow .15s ease;
+}
+.patient-import-entry svg {
+  width: 16px;
+  height: 16px;
+}
+.patient-import-entry:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px rgba(15, 118, 110, .12);
 }
 
 .create-grid,
