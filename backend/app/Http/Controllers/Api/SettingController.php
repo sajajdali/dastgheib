@@ -166,8 +166,71 @@ class SettingController extends Controller
             ? filter_var($stored['sms_enabled'], FILTER_VALIDATE_BOOLEAN)
             : $settings['sms_template_name'] !== '';
         $settings['sms_template'] = $this->plainSmsTemplate($settings['sms_template'] ?? '');
+        $incomingOverrides = is_array($settings['service_overrides'] ?? null) ? $settings['service_overrides'] : [];
+        $settings['service_overrides'] = $this->sanitizeWalletServiceOverrides($incomingOverrides);
+        // خدمت حذف‌شده در overrides ذخیره‌شده باعث خطای exists هنگام ذخیرهٔ برنامه روزها می‌شود؛
+        // همان لحظهٔ خواندن، نسخهٔ تمیز را در دیتابیس هم جایگزین می‌کنیم.
+        if (json_encode($incomingOverrides, JSON_UNESCAPED_UNICODE) !== json_encode($settings['service_overrides'], JSON_UNESCAPED_UNICODE)) {
+            $persist = $settings;
+            AppSetting::updateOrCreate(['key' => 'referral_wallet_settings'], [
+                'value' => json_encode($persist, JSON_UNESCAPED_UNICODE),
+            ]);
+        }
 
         return $settings;
+    }
+
+    /**
+     * قوانین پاداش خدمت‌محور که به inventories.id ناموجود اشاره می‌کنند را حذف می‌کند
+     * (مثلاً بعد از حذف/بازساخت خدمت). ورودی ناقص هم دور ریخته می‌شود.
+     *
+     * @param  mixed  $overrides
+     * @return array<int, array{service_id:int,service_name:string,type:string,value:float|int|string}>
+     */
+    private function sanitizeWalletServiceOverrides(mixed $overrides): array
+    {
+        if (! is_array($overrides) || $overrides === []) {
+            return [];
+        }
+
+        $normalized = [];
+        foreach ($overrides as $rule) {
+            if (! is_array($rule)) {
+                continue;
+            }
+            $serviceId = (int) ($rule['service_id'] ?? 0);
+            $serviceName = trim((string) ($rule['service_name'] ?? ''));
+            $type = (string) ($rule['type'] ?? '');
+            if ($serviceId <= 0 || $serviceName === '' || ! in_array($type, ['percent', 'fixed'], true)) {
+                continue;
+            }
+            if (! array_key_exists('value', $rule) || ! is_numeric($rule['value'])) {
+                continue;
+            }
+            $normalized[] = [
+                'service_id' => $serviceId,
+                'service_name' => $serviceName,
+                'type' => $type,
+                'value' => $rule['value'],
+            ];
+        }
+
+        if ($normalized === []) {
+            return [];
+        }
+
+        $existingIds = Inventory::query()
+            ->whereIn('id', collect($normalized)->pluck('service_id')->unique()->all())
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
+        $existingLookup = array_fill_keys($existingIds, true);
+
+        return collect($normalized)
+            ->filter(fn (array $rule) => isset($existingLookup[$rule['service_id']]))
+            ->unique('service_id')
+            ->values()
+            ->all();
     }
 
     private function plainSmsTemplate(mixed $template): string
@@ -603,6 +666,16 @@ class SettingController extends Controller
         }
 
         if ($request->has('wallet_settings')) {
+            // قبل از exists: شناسه‌های خدمت حذف‌شده را از overrides حذف می‌کنیم تا ذخیرهٔ
+            // برنامهٔ نوبت‌دهی (که همراه wallet_settings می‌آید) با خطای validation نشکند.
+            $incomingWallet = $request->input('wallet_settings');
+            if (is_array($incomingWallet)) {
+                $incomingWallet['service_overrides'] = $this->sanitizeWalletServiceOverrides(
+                    $incomingWallet['service_overrides'] ?? []
+                );
+                $request->merge(['wallet_settings' => $incomingWallet]);
+            }
+
             $wallet = $request->validate([
                 'wallet_settings.enabled' => ['required', 'boolean'],
                 'wallet_settings.default_type' => ['required', 'in:percent,fixed'],
