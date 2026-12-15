@@ -17481,53 +17481,46 @@ td.row-action-col {
   background-color: #f9f9f9;
 }
 
-/* رنگ‌بندی وضعیت — بدون fill؛ تشخیص با رنگ متن و حاشیه */
+/* رنگ‌بندی وضعیت — بدون fill؛ رنگ فقط روی کپسول/متن (نه لبهٔ سلول) */
 .st-given {
   background-color: transparent !important;
   color: #1e3a8a !important;
-  border-color: #93c5fd !important;
   font-weight: 800;
 }
 
 .st-arrived {
   background-color: transparent !important;
   color: #14532d !important;
-  border-color: #86efac !important;
   font-weight: 800;
 }
 
 .st-cancel {
   background-color: transparent !important;
   color: #b91c1c !important;
-  border-color: #f87171 !important;
   font-weight: 800;
 }
 
 .st-noans {
   background-color: transparent !important;
   color: #9f1239 !important;
-  border-color: #fda4af !important;
   font-weight: 800;
 }
 
 .st-follow {
   background-color: transparent !important;
   color: #1d4ed8 !important;
-  border-color: #93c5fd !important;
   font-weight: 800;
 }
 
 .st-transferred {
   background-color: transparent !important;
   color: #5b21b6 !important;
-  border-color: #c4b5fd !important;
   font-weight: 800;
 }
 
 .st-waiting-slot {
   background-color: transparent !important;
   color: #854d0e !important;
-  border-color: #facc15 !important;
   font-weight: 800;
 }
 
@@ -17581,7 +17574,11 @@ td.row-action-col {
   border-color: #86efac !important;
   font-weight: 800;
 }
-/* وضعیت روی TD — بدون fill */
+/* وضعیت روی TD — بدون fill و بدون خط رنگی لبهٔ ستون */
+.main-schedule-table td[class*="st-"] {
+  border-left-color: #edf1f5 !important;
+  border-bottom-color: #e5e7eb !important;
+}
 .main-schedule-table td.st-given {
   background-color: transparent !important;
   color: #1e3a8a !important;
