@@ -22243,7 +22243,9 @@ html #app.dark .financial-transaction-delete {
   height: 48px;
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) minmax(0, max-content) minmax(max-content, 1fr);
+  /* تاریخ/نشان‌ها می‌توانند جمع شوند؛ درآمد/سود روز همیشه max-content می‌ماند
+     تا با overflow:hidden شل جدول (DCU-260) از چپ بریده نشود. */
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) max-content;
   align-items: center;
   gap: 14px;
   margin: 0 10px;
@@ -22252,6 +22254,7 @@ html #app.dark .financial-transaction-delete {
   background: var(--day-bar-bg);
   color: #fff !important;
   font-weight: 800;
+  overflow: visible;
   box-shadow: 0 6px 18px var(--day-bar-glow), inset 0 1px 0 rgba(255, 255, 255, .08);
   transition: filter .18s ease, box-shadow .18s ease, transform .18s ease;
 }
@@ -22279,9 +22282,11 @@ html #app.dark .financial-transaction-delete {
 .day-head-main {
   justify-self: start;
   min-width: 0;
+  max-width: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
+  overflow: hidden;
 }
 .day-toggle-chevron {
   width: 22px;
@@ -22320,12 +22325,17 @@ html #app.dark .financial-transaction-delete {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   white-space: nowrap;
 }
 .day-label-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 14px;
   font-weight: 900;
   letter-spacing: -.1px;
+  white-space: nowrap;
 }
 .time-page.table-view-active .day-separator-row .today-badge,
 .time-page.table-view-active .day-separator-row .day-capacity-full,
@@ -22409,6 +22419,8 @@ html #app.dark .financial-transaction-delete {
   flex-direction: row-reverse;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
+  min-width: max-content;
 }
 .time-page.table-view-active .day-separator-row .mini-btn {
   width: 32px !important;
@@ -22438,6 +22450,7 @@ html #app.dark .financial-transaction-delete {
   height: 16px;
 }
 .time-page.table-view-active .day-separator-row .day-summary-left {
+  flex: 0 0 auto;
   height: 32px;
   gap: 4px;
   margin: 0;
@@ -22447,12 +22460,16 @@ html #app.dark .financial-transaction-delete {
   background: rgba(255, 255, 255, .08);
   font-size: 11.5px;
   font-weight: 800;
+  color: #fff;
+  white-space: nowrap;
 }
 .time-page.table-view-active .day-separator-row .day-summary-left span {
+  flex: 0 0 auto;
   padding: 0 8px;
   border-radius: 7px;
   line-height: 24px;
   background: rgba(255, 255, 255, .08);
+  white-space: nowrap;
 }
 
 /* ---------- سربرگ ستون‌ها ---------- */
