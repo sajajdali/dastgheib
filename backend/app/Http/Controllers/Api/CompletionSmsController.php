@@ -11,6 +11,7 @@ use App\Services\ShsmsService;
 use Illuminate\Support\Str;
 use App\Support\ActivityLogger;
 use App\Support\AppointmentStatuses;
+use App\Support\SmsLinkSafety;
 use App\Support\SatisfactionIntegration;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -463,77 +464,42 @@ class CompletionSmsController extends Controller
     {
         return match($type) {
             'appointment' => [$values['name'] ?? '', $values['date'] ?? '', $values['time'] ?? '', $values['doctor'] ?? '', $values['clinic'] ?? ''],
-            'info' => [$values['name'] ?? '', $values['clinic_address'] ?? '', $values['clinic_instagram_url'] ?? '', $values['clinic_phone'] ?? '', $values['clinic_location_url'] ?? ''],
+            // Instagram + maps URLs: sanitize slots; pad short names for legacy URL-last SHSMS bodies.
+            'info' => [
+                SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
+                $values['clinic_address'] ?? '',
+                SmsLinkSafety::httpsLink($values['clinic_instagram_url'] ?? ''),
+                $values['clinic_phone'] ?? '',
+                SmsLinkSafety::httpsLink($values['clinic_location_url'] ?? ''),
+            ],
             'cancel', 'appointment_reminder' => [$values['name'] ?? '', $values['date'] ?? '', $values['time'] ?? ''],
-            // Empty/short RTL intros + trailing https URL often straddle a UCS-2 multipart
-            // boundary (67 chars), so Android Messages never linkifies the URL.
             'patient_file_landing' => [
-                $this->smsRtlLinkSafeName($values['name'] ?? ''),
+                SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
                 AppSetting::clinicName(),
-                $this->smsSafeHttpsLink($values['link'] ?? ''),
+                SmsLinkSafety::httpsLink($values['link'] ?? ''),
             ],
             'landing_page' => [
-                $this->smsRtlLinkSafeName($values['name'] ?? ''),
+                SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
                 $values['title'] ?? AppSetting::clinicName(),
-                $this->smsSafeHttpsLink($values['link'] ?? ''),
+                SmsLinkSafety::httpsLink($values['link'] ?? ''),
             ],
             'welcome' => [
-                $this->smsRtlLinkSafeName($values['name'] ?? ''),
+                SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
                 AppSetting::clinicName(),
-                $this->smsSafeHttpsLink($values['link'] ?? ''),
+                SmsLinkSafety::httpsLink($values['link'] ?? ''),
             ],
             'referral_credit' => [$values['name'] ?? '', $values['amount'] ?? '', $values['balance'] ?? ''],
-            'treatment_care' => [$values['name'] ?? '', $this->smsSafeHttpsLink($values['link'] ?? '')],
+            'treatment_care' => [
+                SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
+                SmsLinkSafety::httpsLink($values['link'] ?? ''),
+            ],
             'payment_link' => [
-                $this->smsRtlLinkSafeName($values['name'] ?? ''),
-                $this->smsSafeHttpsLink($values['link'] ?? ''),
+                SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
+                SmsLinkSafety::httpsLink($values['link'] ?? ''),
                 $values['amount'] ?? '',
             ],
             default => array_values($values),
         };
-    }
-
-    /** Strip bidi/format controls that break SMS auto-link (LRI/PDI/LRM/ZW*, etc.). */
-    private function stripSmsFormatChars(string $value): string
-    {
-        return preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{FEFF}]/u', '', $value) ?? $value;
-    }
-
-    private function smsSafeHttpsLink(string $link): string
-    {
-        $link = trim($this->stripSmsFormatChars($link));
-        if ($link === '') {
-            return '';
-        }
-
-        // Keep only the first whitespace-delimited token so Persian/glue cannot stick to the URL.
-        if (preg_match('/^https?:\/\/\S+/i', $link, $match) === 1) {
-            return $match[0];
-        }
-
-        return $link;
-    }
-
-    /**
-     * Pad empty/short Persian names so common URL-last SHSMS bodies place the whole
-     * https link after the first UCS-2 multipart boundary (67 chars) instead of across it.
-     */
-    private function smsRtlLinkSafeName(string $name): string
-    {
-        $name = trim($this->stripSmsFormatChars($name));
-        if (mb_strlen($name) >= 18) {
-            return $name;
-        }
-        if ($name === '') {
-            return 'مراجعه‌کننده گرامی';
-        }
-
-        $prefixed = 'مراجعه‌کننده '.$name;
-        if (mb_strlen($prefixed) >= 18) {
-            return $prefixed;
-        }
-
-        return trim($name.' مراجعه‌کننده گرامی');
     }
 
     private function satisfactionLink(Request $request, int $appointmentId): string

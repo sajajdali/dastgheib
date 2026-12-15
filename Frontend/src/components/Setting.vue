@@ -1262,7 +1262,7 @@ const leadAlertDefinitions = [
 ];
 const smsTemplateTextSamples = {
   appointment: "سلام %param1%\nنوبت شما در تاریخ %param2% ساعت %param3% با پزشک %param4% در کلینیک %param5% ثبت شد.",
-  info: "سلام %param1%\nآدرس مرکز: %param2%\nلینک اینستاگرام: %param3%\nشماره تماس: %param4%\nلوکیشن: %param5%\nبا تشکر",
+  info: "%param3%\n%param5%\nسلام %param1%\nآدرس مرکز: %param2%\nشماره تماس: %param4%\nبا تشکر",
   appointment_reminder: "خانم/آقای %param1%، جهت یادآوری، فردا در تاریخ %param2% ساعت %param3% در خدمت شما هستیم.",
   cancel: "خانم/آقای %param1%، نوبت شما در تاریخ %param2% ساعت %param3% لغو شده است.",
   // URL first: Persian+https UCS-2 SMS is multipart (67 chars/seg). A trailing URL

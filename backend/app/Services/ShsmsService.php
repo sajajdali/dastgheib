@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use App\Support\SmsLinkSafety;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
@@ -37,7 +38,7 @@ class ShsmsService
             'template' => $template,
         ];
 
-        foreach ($params as $parameter) {
+        foreach (SmsLinkSafety::sanitizeParams($params) as $parameter) {
             $query['param'][] = $parameter;
         }
 
