@@ -16170,26 +16170,28 @@ smsColor(val) {
 }
 
 .time-page.table-view-active {
-  --table-shell-bottom-gap: 118px;
+  /* نوار ماه داخل ستون flex است → فاصلهٔ رزرو ثابت لازم نیست. */
+  --table-shell-bottom-gap: 0px;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  /* شل #app/.page-container در حالت جدول padding/margin افقی (و عمودی) صفر است → پر کردن viewport */
-  height: 100dvh;
-  max-height: 100dvh;
-  min-height: 320px;
+  /* پر کردن باقی‌ماندهٔ viewport زیر منو (شل #app ستون flex صددرصد است). */
+  flex: 1 1 auto;
+  height: auto;
+  max-height: none;
+  min-height: 0;
   width: 100%;
   max-width: none;
   margin: 0;
-  /* جدول لب‌به‌لب viewport (RTL: راست=شروع، چپ=پایان)؛ فاصلهٔ کناری فقط روی نوار ابزار بماند. */
-  padding: 0 0 var(--table-shell-bottom-gap);
+  /* جدول لب‌به‌لب؛ نوار ماه در جریان flex پایین صفحه می‌نشیند. */
+  padding: 0;
   overflow: hidden;
 }
 
 /* فقط وقتی نوبت‌دهی واقعاً فعال است — Time با v-show در DOM می‌ماند. */
 html:has(#app.booking-page-active .time-page.table-view-active),
 body:has(#app.booking-page-active .time-page.table-view-active) {
-  overflow-x: hidden;
+  overflow: hidden;
 }
 
 /* کمربند ایمنی: padding/margin شل #app فقط روی صفحهٔ فعال نوبت‌دهی صفر شود.
@@ -16197,11 +16199,27 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
    تا بعد از خروج از نوبت‌دهی منوی صفحات دیگر نشکند. */
 #app.booking-page-active:has(.time-page.table-view-active) {
   padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+#app.booking-page-active:has(.time-page.table-view-active) > .menu {
+  flex: 0 0 auto !important;
 }
 
 #app.booking-page-active:has(.time-page.table-view-active) .page-container {
   margin: 0 !important;
   padding: 0 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
 }
 
 .appointment-patient-name {
@@ -18199,6 +18217,21 @@ td.st-waiting-slot {
   width: auto;
 }
 
+/* جدول: نوار ماه داخل ستون flex می‌نشیند تا لیست روزها تا بالای آن کش بیاید. */
+.table-view-active .fixed-bottom-bar {
+  position: relative;
+  bottom: auto;
+  left: auto;
+  right: auto;
+  transform: none;
+  flex: 0 0 auto;
+  align-self: center;
+  width: auto;
+  max-width: min(96%, 1100px);
+  margin: 6px auto 8px;
+  z-index: 1400;
+}
+
 .schedule-year-picker {
   height: 34px;
   flex: 0 0 auto;
@@ -19686,7 +19719,8 @@ td.st-arrived select {
 @media(max-width:600px){
   .section-filter-menu{position:fixed;top:70px;right:12px;left:12px;width:auto;max-height:calc(100vh - 90px)}
   .fixed-bottom-bar{right:8px;bottom:8px;left:8px;transform:none;display:grid;grid-template-columns:auto 38px minmax(0,1fr) 38px;gap:6px;width:auto;max-width:none;padding:7px;border-radius:18px}
-  .time-page.table-view-active{height:100dvh;max-height:100dvh;--table-shell-bottom-gap:128px}
+  .time-page.table-view-active{flex:1 1 auto;height:auto;max-height:none;min-height:0;--table-shell-bottom-gap:0px;padding:0}
+  .table-view-active .fixed-bottom-bar{position:relative;right:auto;bottom:auto;left:auto;transform:none;width:calc(100% - 16px);max-width:none;margin:6px 8px 8px;align-self:stretch}
   .table-view-active .table-container::-webkit-scrollbar{width:11px;height:13px}
   .schedule-year-picker{padding:0 6px}.schedule-year-picker svg{display:none}.schedule-year-picker select{width:52px;font-size:10px}
   .month-action-btn{width:38px!important;min-width:38px!important;height:38px!important;padding:0!important}

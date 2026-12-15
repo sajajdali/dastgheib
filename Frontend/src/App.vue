@@ -2220,14 +2220,32 @@ body.central-host #app {
 
 /* جدول نوبت‌دهی: شل اپ بدون gutter خاکستری — فقط وقتی صفحهٔ نوبت‌دهی فعال است.
    Time با v-show در DOM می‌ماند؛ :has بدون booking-page-active بعد از خروج
-   padding را صفر نگه می‌داشت و منوی بالای صفحات دیگر می‌شکست. */
+   padding را صفر نگه می‌داشت و منوی بالای صفحات دیگر می‌شکست.
+   منوی نوبت‌دهی relative است؛ #app را ستون flex صددرصد viewport می‌کنیم تا
+   page-container/time-page باقی‌مانده را پر کند (نه 100dvh جدا که زیر منو جا بماند). */
 #app.booking-page-active:has(.time-page.table-view-active) {
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100dvh;
+  max-height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#app.booking-page-active:has(.time-page.table-view-active) > .menu {
+  flex: 0 0 auto;
 }
 
 #app.booking-page-active:has(.time-page.table-view-active) .page-container {
   margin: 0;
   padding: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 /* دکمه دارک مود */
