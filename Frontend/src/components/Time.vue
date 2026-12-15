@@ -19396,14 +19396,17 @@ tr.data-row td {
   transition: background-color .28s ease;
 }
 
-/* رنگ نهایی وضعیت «آمد»؛ سبز روشن هم‌تراز با Timeline */
+/* وضعیت «آمد»: بدون fill/لبهٔ رنگی روی TD؛ رنگ فقط روی کپسول/متن (مثل سایر وضعیت‌ها) */
 .main-schedule-table td.st-arrived,
 .main-schedule-table td.st-arrived select,
 td.st-arrived,
 td.st-arrived select {
-  background: #bbf7d0 !important;
+  background: transparent !important;
   color: #14532d !important;
-  border-color: #86efac !important;
+}
+.main-schedule-table td.st-arrived {
+  border-left-color: #edf1f5 !important;
+  border-bottom-color: #e5e7eb !important;
 }
 
 /* پیامک‌های ارسال‌شده در پنجرهٔ پایان درمان */
