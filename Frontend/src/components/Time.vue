@@ -715,17 +715,6 @@
                     data-keep-enabled
                     @click.stop="openCreatePatientFile(row)"
                   >+</button>
-                  <button
-                    v-if="can.has('appointments.sms') && canViewPatientPhone && row.appointmentId"
-                    type="button"
-                    class="send-landing-sms-btn"
-                    title="ارسال لینک لندینگ"
-                    aria-label="ارسال لینک لندینگ"
-                    data-keep-enabled
-                    @click.stop="openLandingPageSmsModal(row)"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5 12 12l8-5.5V18a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18V6.5Z"/><path d="m4 7 8 5.5L20 7"/></svg>
-                  </button>
                 </div>
               </td>
 
@@ -2063,60 +2052,6 @@
       </section>
     </div>
 
-    <div v-if="landingPageSmsModalOpen" class="completion-sms-overlay" @click.self="closeLandingPageSmsModal">
-      <section class="completion-sms-modal patient-file-sms-modal landing-page-sms-modal" @click.stop>
-        <header>
-          <div>
-            <span>نوبت‌دهی</span>
-            <h3>ارسال لینک لندینگ</h3>
-            <p>{{ activeLandingPageSmsRow?.lastname || 'مراجعه‌کننده' }} — {{ displayPatientPhone(activeLandingPageSmsRow?.phone) || 'بدون شماره' }}</p>
-          </div>
-          <button data-keep-enabled type="button" @click="closeLandingPageSmsModal">×</button>
-        </header>
-        <div class="completion-sms-list landing-page-sms-list">
-          <div v-if="landingPageSmsLoading" class="completion-sms-empty"><span class="completion-sms-empty-icon">…</span><div><strong>در حال دریافت لندینگ‌ها...</strong></div></div>
-          <div v-else-if="landingPageSmsLoadError" class="completion-sms-empty"><span class="completion-sms-empty-icon">!</span><div><strong>{{ landingPageSmsLoadError }}</strong></div></div>
-          <label
-            v-for="page in landingPageSmsOptions"
-            v-else
-            :key="page.slug"
-            class="completion-sms-card"
-            :class="{ sent: landingPageSmsDraft.includes(page.slug) }"
-          >
-            <input type="checkbox" :value="page.slug" v-model="landingPageSmsDraft">
-            <span class="completion-sms-card-icon">🔗</span>
-            <span class="completion-sms-card-content">
-              <strong>{{ page.title || page.slug }}</strong>
-              <small dir="ltr">/l/{{ page.slug }}</small>
-            </span>
-          </label>
-          <div v-if="!landingPageSmsLoading && !landingPageSmsLoadError && !landingPageSmsOptions.length" class="completion-sms-empty">
-            <span class="completion-sms-empty-icon">📄</span>
-            <div><strong>لندینگ فعالی نیست</strong><p>ابتدا در لندینگ‌ساز یک صفحه فعال بسازید.</p></div>
-          </div>
-          <em v-if="landingPageSmsError" class="error landing-page-sms-error">
-            {{ landingPageSmsError }}
-            <a
-              v-if="isLandingSmsSettingsError(landingPageSmsError)"
-              href="#"
-              class="sms-settings-link"
-              @click.prevent="$emit('open-sms-settings')"
-            >تنظیمات پیامک</a>
-          </em>
-        </div>
-        <footer>
-          <button data-keep-enabled type="button" class="completion-sms-cancel" @click="closeLandingPageSmsModal">بستن</button>
-          <button
-            type="button"
-            class="completion-sms-send"
-            :disabled="landingPageSmsSending || !landingPageSmsDraft.length"
-            @click="sendLandingPageSmsFromModal"
-          >{{ landingPageSmsSending ? 'در حال ارسال...' : `ارسال ${landingPageSmsDraft.length || ''} لینک` }}</button>
-        </footer>
-      </section>
-    </div>
-
-
     <Teleport to="body">
       <div
         v-if="activeServicePopupRow"
@@ -3388,14 +3323,6 @@ export default {
       enabledCompletionSmsTypes: [],
       patientFileLandingSuggestEnabled: true,
       patientFileSmsModalOpen: false,
-      landingPageSmsModalOpen: false,
-      activeLandingPageSmsRow: null,
-      landingPageSmsOptions: [],
-      landingPageSmsDraft: [],
-      landingPageSmsLoading: false,
-      landingPageSmsLoadError: "",
-      landingPageSmsSending: false,
-      landingPageSmsError: "",
       activePatientFileSmsRow: null,
       patientFileSmsSelected: false,
       patientFileSmsSending: false,
@@ -7841,120 +7768,6 @@ export default {
       } catch (err) {
         this.patientFileSmsSending = false;
         this.patientFileSmsError = err?.response?.data?.message || "ارسال پیامک لینک تکمیل پرونده با خطا مواجه شد.";
-      }
-    },
-
-    async openLandingPageSmsModal(row) {
-      if (!this.can.has("appointments.sms") || !this.canViewPatientPhone) return;
-      const targetRow = this.findLiveAppointmentRow(row) || row;
-      if (!targetRow?.appointmentId) return;
-      this.activeLandingPageSmsRow = targetRow;
-      this.landingPageSmsDraft = [];
-      this.landingPageSmsError = "";
-      this.landingPageSmsSending = false;
-      this.landingPageSmsModalOpen = true;
-      if (!this.landingPageSmsOptions.length) {
-        await this.loadLandingPageSmsOptions();
-      }
-    },
-
-    closeLandingPageSmsModal() {
-      if (this.landingPageSmsSending) return;
-      this.landingPageSmsModalOpen = false;
-      this.activeLandingPageSmsRow = null;
-      this.landingPageSmsDraft = [];
-      this.landingPageSmsError = "";
-    },
-
-    async loadLandingPageSmsOptions() {
-      this.landingPageSmsLoading = true;
-      this.landingPageSmsLoadError = "";
-      try {
-        const { data } = await axios.get("/api/sms/landing-options");
-        const pages = Array.isArray(data?.pages) ? data.pages : (Array.isArray(data) ? data : []);
-        this.landingPageSmsOptions = pages
-          .filter((page) => page && String(page.slug || "").trim())
-          .map((page) => ({
-            id: page.id,
-            slug: String(page.slug).trim(),
-            title: page.title || page.slug,
-          }));
-      } catch (error) {
-        this.landingPageSmsOptions = [];
-        this.landingPageSmsLoadError = error.response?.status === 403
-          ? "دسترسی به لندینگ‌ها ندارید."
-          : (error.response?.data?.message || "دریافت لندینگ‌های فعال انجام نشد.");
-      } finally {
-        this.landingPageSmsLoading = false;
-      }
-    },
-
-    isLandingSmsSettingsError(message) {
-      const text = String(message || "");
-      return /الگوی پیامک تنظیم نشده|الگوی SHSMS|نام الگو|تعریف نشده|غیرفعال است|لینک لندینگ/.test(text);
-    },
-
-    formatLandingSmsError(message) {
-      const text = String(message || "").trim();
-      if (!text) return "ارسال پیامک لندینگ انجام نشد.";
-      if (text.includes("غیرفعال است")) {
-        return "الگوی «لینک لندینگ» در تنظیمات پیامک غیرفعال است.";
-      }
-      if (/الگوی SHSMS|نام الگو|تعریف نشده|تنظیم نشده/.test(text)) {
-        return "نام الگوی پیامک تنظیم نشده. در تنظیمات پیامک، الگوی «لینک لندینگ» را وارد کنید.";
-      }
-      return text;
-    },
-
-    async sendLandingPageSmsFromModal() {
-      const targetRow = this.findLiveAppointmentRow(this.activeLandingPageSmsRow) || this.activeLandingPageSmsRow;
-      if (!targetRow || this.landingPageSmsSending || !this.landingPageSmsDraft.length) return;
-
-      const phone = this.normalizePhoneDigits(targetRow.phone);
-      if (!/^09\d{9}$/.test(phone)) {
-        this.landingPageSmsError = "برای ارسال پیامک، شماره موبایل ۱۱ رقمی (با ۰۹) را در ردیف نوبت وارد کنید.";
-        return;
-      }
-
-      this.landingPageSmsSending = true;
-      this.landingPageSmsError = "";
-      try {
-        const { data } = await axios.post("/api/sms/landing", {
-          landing_slugs: this.landingPageSmsDraft,
-          patient_phone: phone,
-          patient_name: String(targetRow.lastname || "").trim(),
-        });
-        const failures = [];
-        let sentCount = 0;
-        Object.entries(data?.results || {}).forEach(([slug, result]) => {
-          if (result?.success) sentCount += 1;
-          else failures.push(this.formatLandingSmsError(result?.message || `ارسال «${slug}» انجام نشد.`));
-        });
-        if (!sentCount && !failures.length) {
-          failures.push(this.formatLandingSmsError("نام الگوی پیامک تنظیم نشده"));
-        }
-        this.landingPageSmsSending = false;
-        if (sentCount && !failures.length) {
-          this.closeLandingPageSmsModal();
-          Swal.fire({
-            toast: true,
-            position: "top-end",
-            icon: "success",
-            title: "لینک لندینگ با موفقیت پیامک شد",
-            timer: 2600,
-            showConfirmButton: false,
-          });
-        } else if (sentCount && failures.length) {
-          this.landingPageSmsError = `بخشی از ارسال‌ها انجام شد. ${failures[0]}`;
-        } else {
-          // نگه داشتن مودال باز تا خطای الگوی پیامک همان‌جا دیده شود
-          this.landingPageSmsError = failures[0] || this.formatLandingSmsError("نام الگوی پیامک تنظیم نشده");
-        }
-      } catch (err) {
-        this.landingPageSmsSending = false;
-        this.landingPageSmsError = this.formatLandingSmsError(
-          err?.response?.data?.message || "ارسال پیامک لینک لندینگ با خطا مواجه شد."
-        );
       }
     },
 
@@ -17186,60 +16999,6 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   border-color: #1d4ed8;
 }
 
-.send-landing-sms-btn {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid #86efac;
-  border-radius: 4px;
-  background: #f0fdf4;
-  color: #15803d;
-  cursor: pointer;
-}
-
-.send-landing-sms-btn svg {
-  width: 10px;
-  height: 10px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.send-landing-sms-btn:hover {
-  background: #16a34a;
-  color: #fff;
-  border-color: #16a34a;
-}
-
-.landing-page-sms-list {
-  max-height: min(52vh, 420px);
-  overflow: auto;
-}
-
-.landing-page-sms-error {
-  display: block;
-  margin: 4px 18px 12px;
-  padding: 10px 12px;
-  border: 1px solid #fecaca;
-  border-radius: 10px;
-  background: #fff7f7;
-  color: #b91c1c;
-  font-size: 12px;
-  font-weight: 800;
-  font-style: normal;
-  line-height: 1.7;
-}
-
-.landing-page-sms-error .sms-settings-link {
-  margin-right: 6px;
-  font-size: 11px;
-}
-
 .sticky-header.filtered-header {
   background: #bbdefb !important;
 }
@@ -20416,12 +20175,6 @@ body.dark .no-patient-file,
   background: #1e293b;
   border-color: #334155;
   color: #64748b;
-}
-body.dark .send-landing-sms-btn,
-#app.dark .send-landing-sms-btn {
-  background: #14532d !important;
-  border-color: #166534 !important;
-  color: #86efac !important;
 }
 
 body.dark .create-patient-file-btn,
