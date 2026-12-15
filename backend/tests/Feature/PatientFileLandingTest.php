@@ -168,12 +168,63 @@ class PatientFileLandingTest extends TestCase
         $this->assertCount(1, $fakeSms->sent);
         $this->assertSame('09123456789', $fakeSms->sent[0]['recipient']);
         $this->assertSame('patient_file_tpl', $fakeSms->sent[0]['templateName']);
-        $this->assertSame(['سارا محمدی', 'کلینیک روشا', $first['link']], $fakeSms->sent[0]['params']);
+        // Short Persian names are padded so URL-last SHSMS bodies do not split https across UCS-2 segments.
+        $this->assertSame(['مراجعه‌کننده سارا محمدی', 'کلینیک روشا', $first['link']], $fakeSms->sent[0]['params']);
 
         // Second send for same appointment reuses the same token.
         $second = $controller->sendPatientFileLanding($request)->getData(true);
         $this->assertSame($first['token'], $second['token']);
         $this->assertSame(1, PatientFileInvitation::count());
+    }
+
+    public function test_patient_file_sms_strips_bidi_marks_and_pads_empty_name_for_linkify(): void
+    {
+        AppSetting::create([
+            'key' => 'sms_templates',
+            'value' => json_encode([
+                ['id' => 'patient-file-landing', 'category' => 'patient_file_landing', 'content' => 'patient_file_tpl', 'active' => true],
+            ], JSON_UNESCAPED_UNICODE),
+        ]);
+
+        $appointment = Appointment::create([
+            'lastname' => '',
+            'phone' => '09120001122',
+            'status' => 'آمد',
+        ]);
+
+        $captured = [];
+        $fakeSms = new class($captured) extends ShsmsService
+        {
+            public array $sent = [];
+
+            public function __construct(private array &$ref)
+            {
+            }
+
+            public function hasCredentials(): bool
+            {
+                return true;
+            }
+
+            public function sendTemplate(string $recipient, string $template, array $params = []): void
+            {
+                $this->sent[] = ['recipient' => $recipient, 'templateName' => $template, 'params' => $params];
+                $this->ref = $this->sent;
+            }
+        };
+
+        $controller = new CompletionSmsController($fakeSms);
+        $request = Request::create('http://demo.localhost:5175/api/sms/patient-file-landing', 'POST', [
+            'appointment_id' => $appointment->id,
+            'patient_phone' => '09120001122',
+            'patient_name' => '',
+        ]);
+
+        $result = $controller->sendPatientFileLanding($request)->getData(true);
+        $this->assertTrue($result['success']);
+        $this->assertSame('مراجعه‌کننده گرامی', $fakeSms->sent[0]['params'][0]);
+        $this->assertSame($result['link'], $fakeSms->sent[0]['params'][2]);
+        $this->assertDoesNotMatchRegularExpression('/[\x{2066}-\x{2069}]/u', $fakeSms->sent[0]['params'][2]);
     }
 
     public function test_link_endpoint_creates_reusable_8_char_invite_without_sending_sms(): void
