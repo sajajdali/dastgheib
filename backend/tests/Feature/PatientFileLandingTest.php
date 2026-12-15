@@ -601,11 +601,16 @@ class PatientFileLandingTest extends TestCase
         $service->decorateAppointmentsCompleteness($all);
 
         $this->assertTrue($apptCompleteByFile->patient_file_complete);
+        $this->assertTrue($apptCompleteByFile->has_patient_file);
+        $this->assertSame($completePatient->id, (int) $apptCompleteByFile->patient_id);
+        $this->assertSame('silver', $apptCompleteByFile->customer_level);
         $this->assertTrue($apptCompleteByPersianPhone->patient_file_complete);
         $this->assertTrue($apptMissingRequired->patient_file_complete);
         $this->assertFalse($apptNoFileNumber->patient_file_complete);
         $this->assertFalse($apptDeletedPatient->patient_file_complete);
         $this->assertFalse($apptNoPatient->patient_file_complete);
+        $this->assertFalse($apptNoPatient->has_patient_file);
+        $this->assertNull($apptNoPatient->patient_id);
 
         // 2) Enable national_id (toggleable) + mark national_id and disabled address as required:
         //    national_id is enforced, disabled toggleable address is ignored.
@@ -642,5 +647,8 @@ class PatientFileLandingTest extends TestCase
         $refreshed = $apptMissingRequired->fresh();
         $service->decorateAppointmentsCompleteness([$refreshed]);
         $this->assertTrue($refreshed->patient_file_complete);
+        $this->assertTrue($refreshed->has_patient_file);
+        $this->assertSame($incompletePatient->id, (int) $refreshed->patient_id);
+        $this->assertSame('silver', $refreshed->customer_level);
     }
 }

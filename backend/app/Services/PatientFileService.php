@@ -265,7 +265,8 @@ class PatientFileService
     }
 
     /**
-     * Attach live `has_patient_file` and `patient_file_complete` booleans to a batch of appointments
+     * Attach live patient-file flags plus identity meta used by نوبت‌دهی rows
+     * (`has_patient_file`, `patient_file_complete`, `patient_id`, photo URLs, CIP level)
      * using normalized `file_number`, normalized `phone`, and linked invitations.
      *
      * @param  iterable<mixed>  $appointments
@@ -285,9 +286,7 @@ class PatientFileService
             || ! Schema::hasColumn('patients', 'file_number')
             || ! Schema::hasColumn('patients', 'phone')
         ) {
-            $list->each(fn (Appointment $appointment) => $appointment
-                ->setAttribute('has_patient_file', false)
-                ->setAttribute('patient_file_complete', false));
+            $list->each(fn (Appointment $appointment) => $this->clearAppointmentPatientMeta($appointment));
 
             return;
         }
@@ -371,12 +370,39 @@ class PatientFileService
                 ?? ($normPhone !== '' ? $byPhone->get($normPhone) : null)
                 ?? ($appointment->getKey() ? $byAppointmentId->get((int) $appointment->getKey()) : null);
 
-            $appointment->setAttribute('has_patient_file', $patient !== null);
-            $appointment->setAttribute(
-                'patient_file_complete',
+            $this->applyAppointmentPatientMeta(
+                $appointment,
+                $patient,
                 $this->isPatientFileComplete($patient, $requiredKeys)
             );
         }
+    }
+
+    /**
+     * Clear patient-linked display fields when no matching پرونده exists.
+     */
+    private function clearAppointmentPatientMeta(Appointment $appointment): void
+    {
+        $this->applyAppointmentPatientMeta($appointment, null, false);
+    }
+
+    /**
+     * Copy live پرونده identity onto an appointment for list/show/realtime payloads.
+     */
+    private function applyAppointmentPatientMeta(
+        Appointment $appointment,
+        ?Patient $patient,
+        bool $patientFileComplete
+    ): void {
+        $appointment->setAttribute('has_patient_file', $patient !== null);
+        $appointment->setAttribute('patient_file_complete', $patientFileComplete);
+        $appointment->setAttribute('patient_id', $patient?->id);
+        $appointment->setAttribute('profile_thumbnail_url', $patient?->profile_thumbnail_url);
+        $appointment->setAttribute('profile_photo_url', $patient?->profile_photo_url);
+        $appointment->setAttribute('avatar_url', $patient?->avatar_url);
+        $appointment->setAttribute('customer_level', $patient?->customer_level ?? 'silver');
+        $appointment->setAttribute('wallet_balance', $patient?->wallet_balance ?? 0);
+        $appointment->setAttribute('patient_outstanding_debt', $patient?->outstanding_debt ?? 0);
     }
 
     public function normalizeRequestDigits(Request $request): void
