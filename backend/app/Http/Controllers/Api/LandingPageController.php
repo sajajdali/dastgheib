@@ -13,6 +13,7 @@ use App\Models\LandingWheelSpin;
 use App\Services\ModuleSubscriptionService;
 use App\Services\TenantStorageService;
 use App\Support\ActivityLogger;
+use App\Support\CarePages;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,9 +42,11 @@ class LandingPageController extends Controller
     ) {
     }
 
-    public function index(): JsonResponse
+    public function index(Request $request): JsonResponse
     {
-        $pages = LandingPage::query()
+        $kind = $this->requestKind($request);
+        $this->authorizeKind($request, $kind, 'view');
+        $pages = $this->ofKind(LandingPage::query(), $kind)
             ->orderBy('sort_order')->orderByDesc('id')
             ->get(['id', 'title', 'slug', 'is_active', 'is_suggested', 'settings', 'content', 'updated_at', 'created_at']);
 
@@ -66,16 +69,19 @@ class LandingPageController extends Controller
                 'leads' => (int) ($leads[$page->id] ?? 0),
                 'updated_at' => $page->updated_at?->toIso8601String(),
             ])->values(),
-            'quota' => $this->quota(),
+            'quota' => $this->quota($kind),
         ]);
     }
 
-    public function show(LandingPage $landingPage): JsonResponse
+    public function show(Request $request, LandingPage $landingPage): JsonResponse
     {
+        $kind = $this->pageKind($landingPage);
+        $this->authorizeKind($request, $kind, 'view');
+
         return response()->json([
             'page' => $this->present($landingPage),
-            'quota' => $this->quota(),
-            'context' => $this->context(),
+            'quota' => $this->quota($kind),
+            'context' => $this->context($kind),
         ]);
     }
 
@@ -85,8 +91,10 @@ class LandingPageController extends Controller
             'title' => ['required', 'string', 'max:120'],
             'settings' => ['nullable', 'array'],
         ]);
+        $kind = $this->requestKind($request);
+        $this->authorizeKind($request, $kind, 'manage');
 
-        $quota = $this->quota();
+        $quota = $this->quota($kind);
         if ($quota['limit'] !== null && $quota['used'] >= $quota['limit']) {
             return response()->json([
                 'message' => "سقف ساخت صفحه ({$quota['limit']} صفحه) پر شده است. برای صفحات بیشتر ماژول را ارتقا دهید.",
@@ -98,15 +106,16 @@ class LandingPageController extends Controller
         $page = LandingPage::create([
             'title' => $data['title'],
             'slug' => LandingPage::generateSlug(),
+            ...(CarePages::supported() ? ['kind' => $kind] : []),
             'content' => ['containers' => []],
             'settings' => $this->sanitizeSettings($data['settings'] ?? []),
             'is_active' => true,
             'created_by' => $request->user()?->id,
             'sort_order' => (int) LandingPage::max('sort_order') + 1,
         ]);
-        ActivityLogger::manual('created', 'لندینگ', $page, [], ['title' => $page->title]);
+        ActivityLogger::manual('created', $this->logSection($kind), $page, [], ['title' => $page->title]);
 
-        return response()->json(['page' => $this->present($page), 'quota' => $this->quota()], 201);
+        return response()->json(['page' => $this->present($page), 'quota' => $this->quota($kind)], 201);
     }
 
     public function update(Request $request, LandingPage $landingPage): JsonResponse
@@ -119,6 +128,8 @@ class LandingPageController extends Controller
             'is_suggested' => ['sometimes', 'boolean'],
             'updated_at' => ['nullable', 'string'],
         ]);
+        $kind = $this->pageKind($landingPage);
+        $this->authorizeKind($request, $kind, 'manage');
 
         // دو نفر هم‌زمان: اگر نسخهٔ سرور جدیدتر است، ذخیره رد می‌شود تا کار دیگری پاک نشود.
         if (! empty($data['updated_at']) && array_key_exists('content', $data)
@@ -130,7 +141,7 @@ class LandingPageController extends Controller
         }
 
         if (array_key_exists('content', $data)) {
-            $data['content'] = $this->sanitizeContent($data['content']);
+            $data['content'] = $this->sanitizeContent($data['content'], $kind);
         }
         if (array_key_exists('settings', $data)) {
             $data['settings'] = $this->sanitizeSettings($data['settings']);
@@ -140,7 +151,7 @@ class LandingPageController extends Controller
         $wasActive = $landingPage->is_active;
         $landingPage->fill($data)->save();
         if (array_key_exists('is_active', $data) && $wasActive !== $landingPage->is_active) {
-            ActivityLogger::manual('updated', 'لندینگ', $landingPage, ['is_active' => $wasActive], ['is_active' => $landingPage->is_active]);
+            ActivityLogger::manual('updated', $this->logSection($kind), $landingPage, ['is_active' => $wasActive], ['is_active' => $landingPage->is_active]);
         }
         if ($this->cleanupOrphanMedia($landingPage)) {
             $this->reconcileStorage();
@@ -151,7 +162,9 @@ class LandingPageController extends Controller
 
     public function duplicate(Request $request, LandingPage $landingPage): JsonResponse
     {
-        $quota = $this->quota();
+        $kind = $this->pageKind($landingPage);
+        $this->authorizeKind($request, $kind, 'manage');
+        $quota = $this->quota($kind);
         if ($quota['limit'] !== null && $quota['used'] >= $quota['limit']) {
             return response()->json(['message' => 'سقف ساخت صفحه پر شده است.', 'code' => 'landing_limit', 'quota' => $quota], 422);
         }
@@ -159,6 +172,7 @@ class LandingPageController extends Controller
         $copy = LandingPage::create([
             'title' => mb_substr($landingPage->title.' (کپی)', 0, 120),
             'slug' => LandingPage::generateSlug(),
+            ...(CarePages::supported() ? ['kind' => $kind] : []),
             'content' => $landingPage->content,
             'settings' => $landingPage->settings,
             'is_active' => false,
@@ -173,15 +187,21 @@ class LandingPageController extends Controller
             }
         }
 
-        return response()->json(['page' => $this->present($copy), 'quota' => $this->quota()], 201);
+        return response()->json(['page' => $this->present($copy), 'quota' => $this->quota($kind)], 201);
     }
 
-    public function destroy(LandingPage $landingPage): JsonResponse
+    public function destroy(Request $request, LandingPage $landingPage): JsonResponse
     {
+        $kind = $this->pageKind($landingPage);
+        $this->authorizeKind($request, $kind, 'manage');
         $paths = LandingMedia::where('landing_page_id', $landingPage->id)->pluck('path');
         $leadPhotos = LandingLead::where('landing_page_id', $landingPage->id)->get()
             ->flatMap(fn (LandingLead $lead) => $lead->storedPhotoPaths());
-        ActivityLogger::manual('deleted', 'لندینگ', $landingPage, ['title' => $landingPage->title]);
+        ActivityLogger::manual('deleted', $this->logSection($kind), $landingPage, ['title' => $landingPage->title]);
+        if ($kind === CarePages::KIND && \Illuminate\Support\Facades\Schema::hasColumn('inventories', 'care_page_id')) {
+            // خدمتی که این صفحه را داشت، دیگر صفحهٔ مراقبتی ندارد (لینک مرده پیامک نشود).
+            \App\Models\Inventory::query()->where('care_page_id', $landingPage->id)->update(['care_page_id' => null]);
+        }
         $landingPage->delete();
 
         foreach ($paths as $path) {
@@ -194,14 +214,16 @@ class LandingPageController extends Controller
         }
         $this->reconcileStorage();
 
-        return response()->json(['ok' => true, 'quota' => $this->quota()]);
+        return response()->json(['ok' => true, 'quota' => $this->quota($kind)]);
     }
 
     public function reorder(Request $request): JsonResponse
     {
         $ids = $request->validate(['ids' => ['required', 'array'], 'ids.*' => ['integer']])['ids'];
+        $kind = $this->requestKind($request);
+        $this->authorizeKind($request, $kind, 'manage');
         foreach (array_values($ids) as $index => $id) {
-            LandingPage::whereKey($id)->update(['sort_order' => $index + 1]);
+            $this->ofKind(LandingPage::whereKey($id), $kind)->update(['sort_order' => $index + 1]);
         }
 
         return response()->json(['ok' => true]);
@@ -209,6 +231,7 @@ class LandingPageController extends Controller
 
     public function upload(Request $request, LandingPage $landingPage): JsonResponse
     {
+        $this->authorizeKind($request, $this->pageKind($landingPage), 'manage');
         $request->validate([
             'file' => ['required', 'file'],
             'kind' => ['required', 'in:image,video,audio'],
@@ -261,6 +284,7 @@ class LandingPageController extends Controller
 
     public function stats(Request $request, LandingPage $landingPage): JsonResponse
     {
+        $this->authorizeKind($request, $this->pageKind($landingPage), 'report');
         $days = max(1, min(365, (int) $request->query('days', 30)));
         $from = now()->subDays($days)->startOfDay();
 
@@ -333,7 +357,7 @@ class LandingPageController extends Controller
             'leads' => $leads,
             'new_count' => LandingLead::where('status', 'new')
                 ->whereHas('landingPage', fn ($q) => $q->where('is_active', true))->count(),
-            'pages' => LandingPage::orderBy('sort_order')->get(['id', 'title', 'is_active']),
+            'pages' => $this->ofKind(LandingPage::query(), LandingPage::KIND_LANDING)->orderBy('sort_order')->get(['id', 'title', 'is_active']),
         ]);
     }
 
@@ -393,6 +417,7 @@ class LandingPageController extends Controller
             'id' => $page->id,
             'title' => $page->title,
             'slug' => $page->slug,
+            'kind' => $this->pageKind($page),
             'content' => $page->content ?: ['containers' => []],
             'settings' => $page->settings ?: (object) [],
             'is_active' => $page->is_active,
@@ -404,10 +429,12 @@ class LandingPageController extends Controller
     }
 
     /** اطلاعات لازم ویرایشگر: ماژول وقت‌دهی، شمارهٔ مرکز، موقعیت مرکز. */
-    private function context(): array
+    private function context(string $kind = LandingPage::KIND_LANDING): array
     {
         return [
-            'booking_enabled' => $this->moduleOn('booking'),
+            'kind' => $kind,
+            'allowed_elements' => $kind === CarePages::KIND ? CarePages::ELEMENTS : null,
+            'booking_enabled' => $kind !== CarePages::KIND && $this->moduleOn('booking'),
             'clinic_name' => AppSetting::clinicName(),
             'clinic_phone' => (string) AppSetting::getByKey('clinic_phone', ''),
             'clinic_latitude' => (string) AppSetting::getByKey('clinic_latitude', ''),
@@ -418,9 +445,13 @@ class LandingPageController extends Controller
         ];
     }
 
-    public function quota(): array
+    public function quota(string $kind = LandingPage::KIND_LANDING): array
     {
-        $used = LandingPage::count();
+        $used = $this->ofKind(LandingPage::query(), $kind)->count();
+        // سقف «هر ۴ صفحه» فقط مال ماژول لندینگ خدمات است؛ صفحه‌های مراقبتی با خرید ماژول مراقبت‌ها محدودیت تعداد ندارند.
+        if ($kind === CarePages::KIND) {
+            return ['used' => $used, 'limit' => null, 'units' => null, 'per_unit' => null];
+        }
         $override = (int) AppSetting::getByKey('landing_page_limit', 0);
         if ($override > 0) {
             return ['used' => $used, 'limit' => $override, 'units' => null, 'per_unit' => self::PAGES_PER_UNIT];
@@ -480,7 +511,7 @@ class LandingPageController extends Controller
      * محتوای ویرایشگر JSON است و در فرانت فقط با متن (نه HTML) رندر می‌شود؛
      * اینجا ساختار و اندازه کنترل و لینک‌های خطرناک (javascript:) حذف می‌شوند.
      */
-    private function sanitizeContent(array $content): array
+    private function sanitizeContent(array $content, string $kind = LandingPage::KIND_LANDING): array
     {
         $json = json_encode($content, JSON_UNESCAPED_UNICODE);
         if ($json === false || strlen($json) > 1_500_000) {
@@ -501,7 +532,43 @@ class LandingPageController extends Controller
             }
         });
 
-        return ['containers' => $containers];
+        return ['containers' => $kind === CarePages::KIND ? CarePages::filterContent($containers) : $containers];
+    }
+
+    private function requestKind(Request $request): string
+    {
+        return CarePages::kindOf($request->input('kind', $request->query('kind')));
+    }
+
+    private function pageKind(LandingPage $page): string
+    {
+        return CarePages::supported() ? CarePages::kindOf($page->kind) : LandingPage::KIND_LANDING;
+    }
+
+    private function ofKind($query, string $kind)
+    {
+        return CarePages::supported() ? $query->where('kind', $kind) : $query;
+    }
+
+    private function logSection(string $kind): string
+    {
+        return $kind === CarePages::KIND ? 'مراقبت‌ها' : 'لندینگ';
+    }
+
+    /**
+     * لندینگ و مراقبت‌ها دو بخش جدا در دسترسی‌ها هستند؛ صفحهٔ مراقبتی علاوه بر دسترسی، ماژول خریداری‌شده می‌خواهد.
+     */
+    private function authorizeKind(Request $request, string $kind, string $ability): void
+    {
+        $permission = $kind === CarePages::KIND
+            ? ($ability === 'manage' ? 'care.manage' : 'care.view')
+            : 'landing.'.$ability;
+        if (! $request->user()?->can($permission)) {
+            abort(response()->json(['message' => 'دسترسی به این بخش ندارید.'], 403));
+        }
+        if ($kind === CarePages::KIND && ! CarePages::enabled()) {
+            abort(response()->json(['message' => 'ماژول «مراقبت‌ها» برای این مجموعه فعال نیست.', 'code' => 'care_module_disabled'], 403));
+        }
     }
 
     private function sanitizeSettings(array $settings): array

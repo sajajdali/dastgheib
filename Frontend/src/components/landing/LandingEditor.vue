@@ -27,10 +27,10 @@
           <button type="button" class="le-ibtn sm" aria-label="بستن" @click="closeSheet"><LIcon name="close" :size="18" /></button>
         </div>
         <div class="le-palette__scroll">
-          <section v-for="group in ELEMENT_GROUPS" :key="group.key" class="le-palette__group">
+          <section v-for="group in paletteGroups" :key="group.key" class="le-palette__group">
             <h4>{{ group.label }}</h4>
             <button
-              v-for="el in ELEMENTS.filter((e) => e.group === group.key)"
+              v-for="el in paletteElements.filter((e) => e.group === group.key)"
               :key="el.type"
               type="button"
               class="le-tool"
@@ -269,6 +269,14 @@ export default {
     }
   },
   computed: {
+    // صفحهٔ مراقبتی فقط ابزارهای مجاز سرور (کاور، عکس، ویدیو، صدا، متن، پرسش و پاسخ، دکمه) را نشان می‌دهد.
+    paletteElements() {
+      const allowed = this.context.allowed_elements
+      return Array.isArray(allowed) ? this.ELEMENTS.filter((e) => allowed.includes(e.type)) : this.ELEMENTS
+    },
+    paletteGroups() {
+      return this.ELEMENT_GROUPS.filter((g) => this.paletteElements.some((e) => e.group === g.key))
+    },
     containers: {
       get() { return this.page.content.containers },
       set(v) { this.page.content.containers = v },
@@ -294,7 +302,7 @@ export default {
     inspectorTitle() {
       if (this.selection.kind === 'element') return `تنظیمات ${this.labelOf(this.selectedElement?.type)}`
       if (this.selection.kind === 'container') return 'تنظیمات کانتینر'
-      return 'تنظیمات کلی لندینگ'
+      return this.context.kind === 'care' ? 'تنظیمات کلی صفحهٔ مراقبتی' : 'تنظیمات کلی لندینگ'
     },
     canUndo() { return this.history.length > 1 },
     canRedo() { return this.future.length > 0 },
@@ -470,6 +478,7 @@ export default {
     // ---------------- المان
     addElement(type) {
       const def = elementDef(type)
+      if (!this.paletteElements.some((e) => e.type === type)) return
       if (def?.module === 'booking' && !this.context.booking_enabled) {
         this.lockedModule()
         return

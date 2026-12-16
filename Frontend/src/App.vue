@@ -346,6 +346,16 @@
         @open-store="buyServiceModule"
       />
 
+      <!-- مراقبت‌ها: همان لندینگ‌ساز با نوع «care»، ابزارهای محدود و ماژول جدا -->
+      <LandingBuilder
+        v-if="currentPage === 'Care' && can('care.view')"
+        key="care-builder"
+        kind="care"
+        :permissions="user.permissions || []"
+        :dark="isDark"
+        @open-store="buyServiceModule"
+      />
+
       <!-- وظایف پرسنل (قالب استاتیک) -->
       <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
@@ -1474,7 +1484,7 @@ export default {
         dermatracker: 'beauty', Photos: 'gallery', Gozaresh: 'report',
         Anbar: 'inventory', Ticket: 'tickets', Products: 'finder',
         Automation: 'automation', Bills: 'bills', HRtimes: 'attendance', Setting: 'settings', Satisfaction: 'satisfaction', AutomaticSms: null,
-        StaffTasks: 'staff_tasks'
+        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms'
       };
       const feature = featureMap[page];
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return false;
@@ -1768,7 +1778,7 @@ export default {
         });
         return;
       }
-      const pages = { landing: 'Landing', appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
+      const pages = { landing: 'Landing', care: 'Care', appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
       if (page === 'reports' || page === 'report_builder') this.reportInitialView = page === 'report_builder' ? 'builder' : 'reports';
       if (page === 'report_builder' && report) this.pendingAssistantReport = { ...report, requestedAt: Date.now() };
       if (page === 'service_followups') this.pendingOpenServiceFollowupsRequest = { requestedAt: Date.now() };
@@ -1815,6 +1825,7 @@ export default {
         Payroll: null,
         StaffTasks: 'staff_tasks',
         Landing: 'service_landing',
+        Care: 'care_sms',
         Store: null,
         Setting: 'settings',
         Satisfaction: 'satisfaction',
@@ -2083,6 +2094,9 @@ export default {
 </script>
 
 <style>
+/* واحد پول کنار عنوان‌ها: کوچک و کم‌رنگ تا معلوم باشد مبالغ به تومان است. */
+.toman-unit{display:inline;margin-inline-start:3px;font-size:.78em!important;font-weight:500!important;opacity:.72;white-space:nowrap;letter-spacing:0;text-transform:none}
+
 /* هشدار انقضای اشتراک: چسبیده به زنگوله در سمت چپ، نه گوشهٔ راست */
 .subscription-status-alert {
   position: fixed;

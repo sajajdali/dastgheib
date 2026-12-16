@@ -200,6 +200,11 @@ class ModuleCatalogService
             ->where('enabled', false)
             ->whereColumn('updated_at', 'created_at')
             ->update(['enabled' => true]);
+        // «پیامک مراقبت ها» به ماژول «مراقبت‌ها» تبدیل شد؛ فقط اگر مدیر کل نام را عوض نکرده، نام قدیمی اصلاح می‌شود.
+        CentralModuleCatalog::query()
+            ->where('module_key', 'care_sms')
+            ->where('name', 'پیامک مراقبت ها')
+            ->update(['name' => 'مراقبت‌ها']);
     }
 
     private function normalizeIncomingModule(array $module, int $index): array

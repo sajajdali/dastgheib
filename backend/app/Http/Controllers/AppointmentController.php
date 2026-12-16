@@ -943,12 +943,153 @@ class AppointmentController extends Controller
         }
     }
 
+    /**
+     * Booking settings of the services on an appointment, keyed by inventory id.
+     * Services are matched by inventory_id, and by name for older rows without it.
+     *
+     * @return array<int, \App\Models\InventoryBookingSetting>
+     */
+    private function appointmentServiceBookingSettings(array $services): array
+    {
+        $ids = [];
+        $names = [];
+        foreach ($services as $service) {
+            if (! is_array($service)) continue;
+            $id = (int) ($service['inventory_id'] ?? 0);
+            if ($id > 0) {
+                $ids[] = $id;
+            } elseif (trim((string) ($service['name'] ?? '')) !== '') {
+                $names[] = trim((string) $service['name']);
+            }
+        }
+        if ($names !== []) {
+            $ids = array_merge($ids, Inventory::query()->whereIn('name', array_unique($names))->pluck('id')->all());
+        }
+        $ids = array_values(array_unique(array_filter($ids)));
+        if ($ids === []) return [];
+        $this->bookingSettingsTableExists ??= Schema::hasTable('inventory_booking_settings');
+        if (! $this->bookingSettingsTableExists) return [];
+
+        $this->bookingSettingsCache ??= [];
+        $missing = array_diff($ids, array_keys($this->bookingSettingsCache));
+        if ($missing !== []) {
+            $found = \App\Models\InventoryBookingSetting::query()->whereIn('inventory_id', $missing)->get()->keyBy('inventory_id');
+            foreach ($missing as $id) {
+                $this->bookingSettingsCache[$id] = $found->get($id);
+            }
+        }
+
+        return array_filter(array_intersect_key($this->bookingSettingsCache, array_flip($ids)));
+    }
+
+    /** @var array<int, \App\Models\InventoryBookingSetting|null>|null */
+    private ?array $bookingSettingsCache = null;
+
+    private ?bool $bookingSettingsTableExists = null;
+
+    /**
+     * Clock range an appointment occupies: its stored (manually extended)
+     * duration or the booking duration of its services, whichever is longer.
+     *
+     * @return array{0:int,1:int,2:bool}|null [start, end, conflict-checked]
+     */
+    private function appointmentBookingWindow(array $values): ?array
+    {
+        $start = $this->appointmentTimeMinutes((string) ($values['time'] ?? ''));
+        if ($start === null) return null;
+
+        $services = $values['services'] ?? [];
+        if (is_string($services)) $services = json_decode($services, true) ?: [];
+        $settings = $this->appointmentServiceBookingSettings(is_array($services) ? $services : []);
+
+        $serviceMinutes = 0;
+        $guarded = false;
+        foreach ($settings as $setting) {
+            if (! $setting->booking_enabled) continue;
+            $serviceMinutes += max(0, (int) $setting->slot_interval_minutes);
+            $guarded = $guarded || (bool) $setting->conflict_check_enabled;
+        }
+        $duration = max(1, (int) ($values['duration_minutes'] ?? 0), $serviceMinutes);
+
+        return [$start, $start + $duration, $guarded];
+    }
+
+    /**
+     * «جلوگیری از تداخل»: when a service has conflict checking on, the same
+     * doctor/operator cannot hold two appointments whose time ranges overlap.
+     * Unlike the «same hour» prompt this cannot be confirmed past.
+     */
+    private function assertNoBookingResourceConflict(array $candidateValues, string $month, int $day, ?Appointment $previous): void
+    {
+        $candidateResources = $this->appointmentResourceKeys($candidateValues);
+        // No doctor/operator yet: nothing to compare. The check runs again once one is set.
+        if ($candidateResources === []) return;
+        $candidateWindow = $this->appointmentBookingWindow($candidateValues);
+        if ($candidateWindow === null) return;
+        [$candidateStart, $candidateEnd, $candidateGuarded] = $candidateWindow;
+
+        $others = Appointment::query()
+            ->where('month', $month)
+            ->where('day_num', $day)
+            ->when($previous, fn ($query) => $query->whereKeyNot($previous->getKey()))
+            ->where(fn ($query) => $query->whereNull('status')->orWhereNotIn('status', ['انتقال داده شده', 'کنسل شد']))
+            ->where(fn ($query) => $this->constrainToMeaningfulAppointments($query))
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($others as $other) {
+            $otherValues = $other->toArray();
+            $shared = array_intersect($candidateResources, $this->appointmentResourceKeys($otherValues));
+            if ($shared === []) continue;
+            $otherWindow = $this->appointmentBookingWindow($otherValues);
+            if ($otherWindow === null) continue;
+            [$otherStart, $otherEnd, $otherGuarded] = $otherWindow;
+            if (! $candidateGuarded && ! $otherGuarded) continue;
+            if ($candidateStart >= $otherEnd || $otherStart >= $candidateEnd) continue;
+
+            $resourceName = explode(':', (string) reset($shared), 2)[1] ?? '';
+            $fmt = fn (int $minutes) => sprintf('%02d:%02d', intdiv($minutes, 60) % 24, $minutes % 60);
+            $patient = trim((string) $other->lastname);
+            throw new \Illuminate\Http\Exceptions\HttpResponseException(response()->json([
+                'code' => 'booking_resource_conflict',
+                'message' => "«{$resourceName}» "
+                    .($otherEnd - $otherStart > 1
+                        ? "از ساعت {$fmt($otherStart)} تا {$fmt($otherEnd)}"
+                        : "ساعت {$fmt($otherStart)}")
+                    .($patient !== '' ? " نوبت «{$patient}» را دارد" : ' نوبت دارد')
+                    .' و این زمان پر است. ساعت یا پزشک/اپراتور دیگری انتخاب کنید.',
+                'month' => $month,
+                'day_num' => $day,
+                'time' => $fmt($candidateStart),
+                'conflict_appointment_id' => $other->id,
+            ], 422));
+        }
+    }
+
     /** Reject a new booking or move when another appointment owns the slot. */
     private function assertAppointmentSlotAvailable(array $incoming, string $month, ?Appointment $previous): void
     {
         $day = (int) ($incoming['day_num'] ?? 0);
         $time = trim((string) ($incoming['time'] ?? ''));
         $sortOrder = (int) ($incoming['sort_order'] ?? 0);
+
+        $candidateValues = $previous
+            ? array_replace($previous->toArray(), $incoming)
+            : $incoming;
+
+        // تداخل پزشک/اپراتور هم روی نوبت جدید و جابه‌جایی بررسی می‌شود و هم وقتی
+        // روی همان نوبت پزشک/اپراتور یا خدمت تازه انتخاب می‌شود (ثبت از جدول کلی
+        // اول نام و ساعت را ذخیره می‌کند و خدمت/اپراتور بعداً روی همان ردیف می‌آید).
+        $previousValues = $previous?->toArray();
+        $resourcesOrServicesChanged = ! $previous
+            || $this->appointmentResourceKeys($previousValues) !== $this->appointmentResourceKeys($candidateValues)
+            || $this->appointmentBookingWindow($previousValues) !== $this->appointmentBookingWindow($candidateValues)
+            || (string) $previous->month !== $month
+            || (int) $previous->day_num !== $day;
+        if ($resourcesOrServicesChanged
+            && ! in_array(trim((string) ($candidateValues['status'] ?? '')), ['انتقال داده شده', 'کنسل شد'], true)) {
+            $this->assertNoBookingResourceConflict($candidateValues, $month, $day, $previous);
+        }
 
         $sameSlot = $previous
             && (string) $previous->month === $month
@@ -961,9 +1102,6 @@ class AppointmentController extends Controller
         // guard applies when claiming a new slot or moving to another slot.
         if ($sameSlot) return;
 
-        $candidateValues = $previous
-            ? array_replace($previous->toArray(), $incoming)
-            : $incoming;
         $candidateResources = $this->appointmentResourceKeys($candidateValues);
 
         // A manually extended appointment owns every covered clock slot, even
@@ -2823,7 +2961,16 @@ class AppointmentController extends Controller
             $inventoryItem = ! empty($line['addon_definition_id'])
                 ? $addonDefinitionsById->get((int) $line['addon_definition_id'])
                 : (! empty($line['inventory_id']) ? $inventoryById->get((int) $line['inventory_id']) : null);
-            $lineAmount = (int) round((float) ($inventoryItem?->amount ?? $prices[$line['name'] ?? ''] ?? 0) * $quantity);
+            if (! empty($line['addon_definition_id'])) {
+                // جانبی‌ای که هنگام انتخاب «اضافه به مبلغ» نداشته، داخل مبلغ خدمت است.
+                // خط‌های قدیمیِ بدون این کلید همان رفتار قبلی (اضافه شدن) را نگه می‌دارند تا مبلغ نوبت‌های ثبت‌شده عوض نشود.
+                $line['charge_amount'] = array_key_exists('charge_amount', $line)
+                    ? filter_var($line['charge_amount'], FILTER_VALIDATE_BOOLEAN)
+                    : true;
+            }
+            $lineAmount = ($line['charge_amount'] ?? true)
+                ? (int) round((float) ($inventoryItem?->amount ?? $prices[$line['name'] ?? ''] ?? 0) * $quantity)
+                : 0;
             $adjustment = max(0, $this->signedMoneyToInteger($line['discount'] ?? 0));
             $line['adjustment_mode'] = ($line['adjustment_mode'] ?? '') === 'surcharge' ? 'surcharge' : 'discount';
             $line['surcharge_for_doctor_commission'] = $line['adjustment_mode'] === 'surcharge'

@@ -39,6 +39,7 @@ class PublicLandingController extends Controller
         $logo = (string) AppSetting::getByKey('company_logo', '');
         $suggested = LandingPage::query()
             ->where('is_active', true)->where('is_suggested', true)->whereKeyNot($page->id)
+            ->when(\App\Support\CarePages::supported(), fn ($q) => $q->where('kind', $page->kind ?: LandingPage::KIND_LANDING))
             ->orderBy('sort_order')->limit(12)->get(['id', 'title', 'slug', 'content', 'settings'])
             ->map(fn (LandingPage $item) => [
                 'title' => $item->title,

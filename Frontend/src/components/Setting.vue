@@ -519,7 +519,7 @@
                     type="text"
                     inputmode="numeric"
                     dir="ltr"
-                    placeholder="مبلغ را وارد کنید"
+                    placeholder="مبلغ را به تومان وارد کنید"
                     @input="setCustomerLevelAmount(`${level.key}_${criterion.setting}`, $event.target.value)"
                   >
                   <input v-else v-model.number="customerLevels[`${level.key}_${criterion.setting}`]" class="green-input" type="number" min="0" placeholder="تعداد را وارد کنید">

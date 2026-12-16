@@ -59,7 +59,16 @@ class InventoryController extends Controller
             'users' => User::query()->orderBy('name')->get(['id', 'name', 'mobile']),
             'service_tags' => app(HumanResourceController::class)->serviceTags(),
             'addons' => InventoryAddonDefinition::query()->orderBy('sort_order')->orderBy('name')->get(),
+            // ستون «مراقبت‌ها» در خدمات و گزینهٔ ارسال مراقبت فقط برای مراکزی که ماژول را دارند.
+            'care' => ['enabled' => \App\Support\CarePages::enabled(), 'pages' => \App\Support\CarePages::options()],
         ]);
+    }
+
+    private ?bool $addonChargeColumn = null;
+
+    private function addonChargeColumnExists(): bool
+    {
+        return $this->addonChargeColumn ??= Schema::hasColumn('inventory_addon_definitions', 'charge_patient');
     }
 
     public function storeAddonDefinitions(Request $request)
@@ -71,6 +80,7 @@ class InventoryController extends Controller
             'items.*.name' => ['required', 'string', 'max:255'],
             'items.*.amount' => ['nullable'],
             'items.*.price' => ['nullable'],
+            'items.*.charge_patient' => ['nullable', 'boolean'],
             'items.*.stock' => ['nullable', 'integer'],
             'items.*.track_stock' => ['nullable', 'boolean'],
             'items.*.min_stock' => ['nullable', 'integer', 'min:0'],
@@ -82,7 +92,7 @@ class InventoryController extends Controller
 
         $user = $request->user();
         $data['items'] = array_map(function (array $item) use ($user) {
-            foreach (['inventory.price.edit' => ['amount'], 'inventory.cost.edit' => ['price'],
+            foreach (['inventory.price.edit' => ['amount', 'charge_patient'], 'inventory.cost.edit' => ['price'],
                 'inventory.stock.edit' => ['stock', 'track_stock'], 'inventory.min_stock.edit' => ['min_stock', 'minStock']] as $permission => $fields) {
                 if (! $user?->can($permission)) foreach ($fields as $field) unset($item[$field]);
             }
@@ -114,6 +124,9 @@ class InventoryController extends Controller
                     'active' => $item['active'] ?? true,
                     'sort_order' => $item['sort_order'] ?? $index,
                 ]);
+                if (array_key_exists('charge_patient', $item) && $this->addonChargeColumnExists()) {
+                    $record->charge_patient = (bool) $item['charge_patient'];
+                }
                 if (! $record->exists || $record->isDirty()) $record->save();
                 $this->recordSetStockMovement($record, $previousStock);
             }
@@ -316,6 +329,16 @@ class InventoryController extends Controller
                         ->contains(fn ($alias) => array_key_exists($alias, $item)), ARRAY_FILTER_USE_KEY);
                 }
                 $inventory->fill($attributes);
+                if ((array_key_exists('care_page_id', $item) || array_key_exists('carePageId', $item))
+                    && \App\Support\CarePages::enabled() && Schema::hasColumn('inventories', 'care_page_id')) {
+                    $rawCarePage = $item['care_page_id'] ?? $item['carePageId'] ?? null;
+                    $carePageId = $rawCarePage ? (int) $rawCarePage : null;
+                    // فقط صفحهٔ مراقبتی واقعی؛ شناسهٔ لندینگ عادی یا حذف‌شده ذخیره نمی‌شود.
+                    if ($carePageId && ! \App\Models\LandingPage::query()->whereKey($carePageId)->where('kind', \App\Support\CarePages::KIND)->exists()) {
+                        $carePageId = null;
+                    }
+                    $inventory->care_page_id = $carePageId;
+                }
                 if (! $inventory->exists || $inventory->isDirty()) $inventory->save();
                 $this->recordSetStockMovement($inventory, $previousStock);
 

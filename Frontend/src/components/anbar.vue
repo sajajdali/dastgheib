@@ -286,7 +286,6 @@
         <div
           ref="inventoryTableWrap"
           class="table-wrap"
-          @scroll="onInventoryTableScroll"
         >
           <table aria-label="فهرست خدمات">
             <colgroup>
@@ -298,6 +297,7 @@
               <col class="stock-col">
               <col class="min-col">
               <col class="followup-col">
+              <col v-if="careModule.enabled" class="care-col">
               <col class="commission-col">
               <col class="active-col">
               <col class="qty-col">
@@ -309,11 +309,12 @@
                 <th>نام کالا / خدمت</th>
                 <th>نواحی</th>
                 <th title="جانبی‌های پیش‌فرض">جانبی‌ها</th>
-                <th v-if="fieldView('price')">قیمت کالا</th>
-                <th v-if="fieldView('cost')">هزینه مواد</th>
+                <th v-if="fieldView('price')">قیمت کالا <small class="toman-unit">(تومان)</small></th>
+                <th v-if="fieldView('cost')">هزینه مواد <small class="toman-unit">(تومان)</small></th>
                 <th v-if="fieldView('stock')">موجودی</th>
                 <th v-if="fieldView('min_stock')">حداقل</th>
                 <th>دوره پیگیری<br><small>(روز)</small></th>
+                <th v-if="careModule.enabled" title="صفحهٔ مراقبتی که بعد از «انجام شد» برای مراجعه‌کننده پیامک می‌شود">مراقبت‌ها</th>
                 <th v-if="fieldView('item_commission')">پورسانت کلی</th>
                 <th>فعال</th>
                 <th title="نمایش فیلد تعداد / سی‌سی در نوبت‌دهی">تعداد/سی‌سی</th>
@@ -385,6 +386,13 @@
                 </td>
                 <td v-if="fieldView('min_stock')" v-lock-controls="!fieldEdit('min_stock', row)" data-label="حداقل موجودی"><input v-model.number="row.minStock" type="number" min="0" step="1" @input="sanitizeStockInput($event, row, 'minStock')"></td>
                 <td v-lock-controls="!rowGeneralEditable(row)" data-label="دوره پیگیری (روز)"><input v-model.number="row.followupDays" type="number" min="0" placeholder="۰"></td>
+                <td v-if="careModule.enabled" v-lock-controls="!rowGeneralEditable(row)" data-label="مراقبت‌ها" class="care-cell">
+                  <select v-model="row.carePageId" class="care-select" :class="{ empty: !row.carePageId }" :title="carePageTitle(row.carePageId) || 'صفحهٔ مراقبتی انتخاب نشده'">
+                    <option value="">بدون مراقبت</option>
+                    <option v-for="page in careModule.pages" :key="page.id" :value="String(page.id)">{{ page.title }}</option>
+                    <option v-if="row.carePageId && !carePageTitle(row.carePageId)" :value="row.carePageId">صفحهٔ غیرفعال / حذف‌شده</option>
+                  </select>
+                </td>
                 <td v-if="fieldView('item_commission')" v-lock-controls="!fieldEdit('item_commission', row)" data-label="پورسانت کلی">
                   <div class="commission-cell">
                     <button
@@ -446,15 +454,6 @@
               </tr>
             </tbody>
           </table>
-        </div>
-        <div
-          v-show="inventoryTableNeedsHScroll"
-          ref="inventoryTableHScroll"
-          class="table-hscroll-bar"
-          aria-hidden="true"
-          @scroll="onInventoryHScrollBarScroll"
-        >
-          <div class="table-hscroll-spacer" :style="{ width: `${inventoryTableScrollWidth}px` }"></div>
         </div>
         </div>
       </section>
@@ -756,14 +755,14 @@
               <label class="bulk-price-check" :class="{ checked: bulkPriceModal.applyPrice, disabled: !can('inventory.price.edit') }">
                 <input v-model="bulkPriceModal.applyPrice" type="checkbox" :disabled="!can('inventory.price.edit')">
                 <span>
-                  <b>قیمت کالا / خدمت</b>
+                  <b>قیمت کالا / خدمت <small class="toman-unit">(تومان)</small></b>
                   <small>{{ can('inventory.price.edit') ? 'اعمال روی ستون قیمت فروش خدمات' : 'مجوز ویرایش قیمت ندارید' }}</small>
                 </span>
               </label>
               <label class="bulk-price-check" :class="{ checked: bulkPriceModal.applyCost, disabled: !can('inventory.cost.edit') }">
                 <input v-model="bulkPriceModal.applyCost" type="checkbox" :disabled="!can('inventory.cost.edit')">
                 <span>
-                  <b>هزینه مواد</b>
+                  <b>هزینه مواد <small class="toman-unit">(تومان)</small></b>
                   <small>{{ can('inventory.cost.edit') ? 'اعمال روی ستون هزینه مواد مصرفی' : 'مجوز ویرایش هزینه مواد ندارید' }}</small>
                 </span>
               </label>
@@ -782,8 +781,8 @@
               <thead>
                 <tr>
                   <th>خدمت</th>
-                  <th v-if="bulkPriceModal.applyPrice">قیمت کالا / خدمت</th>
-                  <th v-if="bulkPriceModal.applyCost">هزینه مواد</th>
+                  <th v-if="bulkPriceModal.applyPrice">قیمت کالا / خدمت <small class="toman-unit">(تومان)</small></th>
+                  <th v-if="bulkPriceModal.applyCost">هزینه مواد <small class="toman-unit">(تومان)</small></th>
                 </tr>
               </thead>
               <tbody>
@@ -842,8 +841,8 @@
                   <thead>
                     <tr>
                       <th>خدمت</th>
-                      <th v-if="entry.apply_price">قیمت کالا</th>
-                      <th v-if="entry.apply_cost">هزینه مواد</th>
+                      <th v-if="entry.apply_price">قیمت کالا <small class="toman-unit">(تومان)</small></th>
+                      <th v-if="entry.apply_cost">هزینه مواد <small class="toman-unit">(تومان)</small></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -900,8 +899,8 @@
                 <thead>
                   <tr>
                     <th>نام خدمت</th>
-                    <th v-if="bulkPriceModal.applyPrice">قیمت کالا / خدمت (قبل ← بعد)</th>
-                    <th v-if="bulkPriceModal.applyCost">هزینه مواد (قبل ← بعد)</th>
+                    <th v-if="bulkPriceModal.applyPrice">قیمت کالا / خدمت (قبل ← بعد) <small class="toman-unit">(تومان)</small></th>
+                    <th v-if="bulkPriceModal.applyCost">هزینه مواد (قبل ← بعد) <small class="toman-unit">(تومان)</small></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1141,7 +1140,7 @@
     </div>
 
     <div v-if="addonManager.open" class="modal-backdrop" @click.self="closeAddonManager">
-      <section v-lock-controls="!can('inventory.update')" class="commission-modal addon-manager-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>مدیریت جانبی‌ها</h3><p>برای هر جانبی قیمت، هزینه مواد و موجودی مستقل ثبت کنید.</p></div><button data-keep-enabled class="modal-close" type="button" @click="closeAddonManager">×</button></div><div class="addon-manager-table"><div class="addon-manager-row addon-manager-head"><span>نام جانبی</span><span>قیمت کالا</span><span>هزینه مواد</span><span>موجودی</span><span>حداقل</span><span>فعال</span><span></span></div><div v-for="(item,index) in addonManager.items" :key="item._key" class="addon-manager-row"><input v-model.trim="item.name" placeholder="مثلاً ژل بی‌حسی"><input v-model.number="item.amount" type="number" min="0"><input v-model.number="item.price" type="number" min="0"><div><input v-model.number="item.stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'stock')"><label><input v-model="item.track_stock" type="checkbox"> پیگیری موجودی</label></div><input v-model.number="item.min_stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'min_stock')"><label class="addon-active"><input v-model="item.active" type="checkbox"><span>فعال</span></label><button class="addon-delete" type="button" title="حذف" @click="addonManager.items.splice(index,1)">×</button></div><p v-if="!addonManager.items.length" class="inventory-addons-empty">هنوز جانبی تعریف نشده است.</p></div><button class="text-btn ghost addon-add-btn" type="button" @click="addAddonDefinition">+ افزودن جانبی</button><div class="modal-actions"><button data-keep-enabled class="text-btn ghost" type="button" @click="closeAddonManager">انصراف</button><button class="text-btn primary" type="button" @click="saveAddonManager">ذخیره جانبی‌ها</button></div></section>
+      <section v-lock-controls="!can('inventory.update')" class="commission-modal addon-manager-modal" role="dialog" aria-modal="true"><div class="modal-head"><div><h3>مدیریت جانبی‌ها</h3><p>برای هر جانبی قیمت، هزینه مواد و موجودی مستقل ثبت کنید. «اضافه به مبلغ» خاموش باشد، هزینهٔ جانبی داخل مبلغ خود خدمت حساب می‌شود و به مبلغ بیمار اضافه نمی‌شود.</p></div><button data-keep-enabled class="modal-close" type="button" @click="closeAddonManager">×</button></div><div class="addon-manager-table"><div class="addon-manager-row addon-manager-head"><span>نام جانبی</span><span>قیمت کالا <small class="toman-unit">(تومان)</small></span><span>اضافه به مبلغ</span><span>هزینه مواد <small class="toman-unit">(تومان)</small></span><span>موجودی</span><span>حداقل</span><span>فعال</span><span></span></div><div v-for="(item,index) in addonManager.items" :key="item._key" class="addon-manager-row"><input v-model.trim="item.name" placeholder="مثلاً ژل بی‌حسی"><input v-model.number="item.amount" type="number" min="0"><label class="addon-active addon-charge" :title="item.charge_patient ? 'مبلغ این جانبی جدا به مبلغ نوبت بیمار اضافه می‌شود' : 'مبلغ این جانبی داخل مبلغ خدمت است و اضافه نمی‌شود'"><input v-model="item.charge_patient" type="checkbox"><span>{{ item.charge_patient ? 'اضافه شود' : 'داخل خدمت' }}</span></label><input v-model.number="item.price" type="number" min="0"><div><input v-model.number="item.stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'stock')"><label><input v-model="item.track_stock" type="checkbox"> پیگیری موجودی</label></div><input v-model.number="item.min_stock" type="number" min="0" step="1" @input="sanitizeStockInput($event, item, 'min_stock')"><label class="addon-active"><input v-model="item.active" type="checkbox"><span>فعال</span></label><button class="addon-delete" type="button" title="حذف" @click="addonManager.items.splice(index,1)">×</button></div><p v-if="!addonManager.items.length" class="inventory-addons-empty">هنوز جانبی تعریف نشده است.</p></div><button class="text-btn ghost addon-add-btn" type="button" @click="addAddonDefinition">+ افزودن جانبی</button><div class="modal-actions"><button data-keep-enabled class="text-btn ghost" type="button" @click="closeAddonManager">انصراف</button><button class="text-btn primary" type="button" @click="saveAddonManager">ذخیره جانبی‌ها</button></div></section>
     </div>
 
     <div v-if="bookingModal.open" class="modal-backdrop" @click.self="closeBookingSettings">
@@ -1237,10 +1236,6 @@ export default {
       staff: [],
       users: [],
       inventoryView: "table",
-      inventoryTableScrollWidth: 0,
-      inventoryTableNeedsHScroll: false,
-      _inventoryScrollLock: false,
-      _inventoryTableResizeObserver: null,
       activeRootKey: "",
       activeSubKey: "",
       activeSectionKey: "",
@@ -1260,6 +1255,8 @@ export default {
       },
       defaultAddonsModal: { open: false, row: null, draftIds: [], query: '', globalMode: false, parentLocalId: '' },
       addonDefinitions: [],
+      // ماژول «مراقبت‌ها»: ستون انتخاب صفحهٔ مراقبتی هر خدمت فقط وقتی ماژول خریداری شده باشد.
+      careModule: { enabled: false, pages: [] },
       addonManager: { open: false, items: [] },
       showDefaultCommissionModal: false,
       commissionDeleting: false,
@@ -1748,21 +1745,8 @@ export default {
           if (row.stock !== normalizedStock) row.stock = normalizedStock
         })
         this.queueSave()
-        this.scheduleInventoryTableScrollMetrics()
       },
       deep: true
-    },
-
-    displayedRows() {
-      this.scheduleInventoryTableScrollMetrics()
-    },
-
-    inventoryView(view) {
-      if (view === 'table') this.scheduleInventoryTableScrollMetrics()
-    },
-
-    activeSectionKey() {
-      this.scheduleInventoryTableScrollMetrics()
     },
   },
 
@@ -1772,79 +1756,10 @@ export default {
       localStorage.removeItem('inventory-open-service-tags')
       this.inventoryView = 'service-tags'
     }
-    this._onInventoryTableWindowResize = () => this.updateInventoryTableScrollMetrics()
-    window.addEventListener('resize', this._onInventoryTableWindowResize)
-    this.bindInventoryTableScrollObserver()
     this.fetchData()
   },
 
-  beforeUnmount() {
-    clearTimeout(this._inventoryTableMetricsTimer)
-    window.removeEventListener('resize', this._onInventoryTableWindowResize)
-    this._inventoryTableResizeObserver?.disconnect?.()
-    this._inventoryTableResizeObserver = null
-  },
-
   methods: {
-    scheduleInventoryTableScrollMetrics() {
-      clearTimeout(this._inventoryTableMetricsTimer)
-      this._inventoryTableMetricsTimer = setTimeout(() => {
-        this.$nextTick(() => {
-          this.bindInventoryTableScrollObserver()
-          this.updateInventoryTableScrollMetrics()
-        })
-      }, 40)
-    },
-
-    bindInventoryTableScrollObserver() {
-      const wrap = this.$refs.inventoryTableWrap
-      if (!wrap || typeof ResizeObserver !== 'function') return
-      if (this._inventoryTableResizeObserver) {
-        this._inventoryTableResizeObserver.disconnect()
-      } else {
-        this._inventoryTableResizeObserver = new ResizeObserver(() => this.updateInventoryTableScrollMetrics())
-      }
-      this._inventoryTableResizeObserver.observe(wrap)
-      const table = wrap.querySelector('table')
-      if (table) this._inventoryTableResizeObserver.observe(table)
-    },
-
-    updateInventoryTableScrollMetrics() {
-      const wrap = this.$refs.inventoryTableWrap
-      if (!wrap || this.inventoryView !== 'table') {
-        this.inventoryTableScrollWidth = 0
-        this.inventoryTableNeedsHScroll = false
-        return
-      }
-      const width = Math.ceil(wrap.scrollWidth || 0)
-      this.inventoryTableScrollWidth = width
-      this.inventoryTableNeedsHScroll = width > Math.ceil(wrap.clientWidth || 0) + 1
-      const bar = this.$refs.inventoryTableHScroll
-      if (bar && !this._inventoryScrollLock) {
-        this._inventoryScrollLock = true
-        bar.scrollLeft = wrap.scrollLeft
-        requestAnimationFrame(() => { this._inventoryScrollLock = false })
-      }
-    },
-
-    onInventoryTableScroll(event) {
-      if (this._inventoryScrollLock) return
-      const bar = this.$refs.inventoryTableHScroll
-      if (!bar) return
-      this._inventoryScrollLock = true
-      bar.scrollLeft = event.target.scrollLeft
-      requestAnimationFrame(() => { this._inventoryScrollLock = false })
-    },
-
-    onInventoryHScrollBarScroll(event) {
-      if (this._inventoryScrollLock) return
-      const wrap = this.$refs.inventoryTableWrap
-      if (!wrap) return
-      this._inventoryScrollLock = true
-      wrap.scrollLeft = event.target.scrollLeft
-      requestAnimationFrame(() => { this._inventoryScrollLock = false })
-    },
-
     can(permission) {
       return (this.permissions || []).includes(permission);
     },
@@ -2197,6 +2112,8 @@ export default {
           ? contextRes.data.service_tags
           : []
         this.addonDefinitions = Array.isArray(contextRes.data.addons) ? contextRes.data.addons : []
+        const care = contextRes.data.care || {}
+        this.careModule = { enabled: Boolean(care.enabled), pages: Array.isArray(care.pages) ? care.pages : [] }
 
         const normalizedSections = this.normalizeInventorySections(contextRes.data.sections || [])
         this.sectionIdRedirects = normalizedSections.redirects
@@ -2278,7 +2195,6 @@ export default {
           this.hasUnsavedChanges = false
           this.saveState = "saved"
         }
-        this.scheduleInventoryTableScrollMetrics()
       }
       return loaded
     },
@@ -2343,6 +2259,7 @@ export default {
         active: item.active === undefined ? true : Boolean(item.active),
         showQuantity: item.show_quantity !== false && item.showQuantity !== false,
         followupDays: Math.max(0, Number(item.followup_days ?? item.followupDays ?? 0) || 0),
+        carePageId: item.care_page_id ? String(item.care_page_id) : '',
         sort_order: item.sort_order ?? index,
         defaultCommissionType: item.default_commission_type || "percent",
         defaultCommissionValue: Number(item.default_commission_value) || 0,
@@ -2422,11 +2339,16 @@ export default {
         active: row.active,
         show_quantity: row.showQuantity !== false,
         followup_days: row.followupDays,
+        ...(this.careModule.enabled ? { care_page_id: row.carePageId ? Number(row.carePageId) : null } : {}),
         sort_order: row.sort_order,
         default_commission_type: row.defaultCommissionType,
         default_commission_value: row.defaultCommissionValue,
         commissions: row.commissions
       }
+    },
+
+    carePageTitle(id) {
+      return id ? (this.careModule.pages.find(page => String(page.id) === String(id))?.title || '') : ''
     },
 
     changedItemPayload(item) {
@@ -3187,6 +3109,7 @@ export default {
         active: true,
         showQuantity: true,
         followupDays: 0,
+        carePageId: '',
         sort_order: this.rows.length,
         defaultCommissionType: "percent",
         defaultCommissionValue: 0,
@@ -3333,7 +3256,7 @@ export default {
     closeAddonManager() { this.addonManager.open = false },
 
     addAddonDefinition() {
-      this.addonManager.items.push({ _key: `addon-${Date.now()}-${Math.random()}`, name: '', amount: 0, price: 0, stock: 0, track_stock: false, min_stock: 5, active: true })
+      this.addonManager.items.push({ _key: `addon-${Date.now()}-${Math.random()}`, name: '', amount: 0, price: 0, charge_patient: false, stock: 0, track_stock: false, min_stock: 5, active: true })
     },
 
     addonDefinitionPayload(item) {
@@ -3344,6 +3267,7 @@ export default {
         name: String(item.name || '').trim(),
         amount: item.amount,
         price: item.price,
+        charge_patient: Boolean(item.charge_patient),
         stock: item.stock,
         track_stock: Boolean(item.track_stock),
         min_stock: item.min_stock,
@@ -3758,11 +3682,12 @@ export default {
 .bulk-price-confirm-summary{margin:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}.bulk-price-confirm-summary>div{padding:9px 11px;border:1px solid #fde68a;border-radius:9px;background:#fff}.bulk-price-confirm-summary dt{color:#92400e;font-size:10px;font-weight:800;margin-bottom:3px}.bulk-price-confirm-summary dd{margin:0;color:#0f172a;font-size:12px;font-weight:900}.bulk-price-confirm-summary dd span{display:block;margin-top:2px;color:#64748b;font-size:10px;font-weight:700}
 .bulk-price-confirm-preview{display:grid;gap:6px}
 .bulk-price-history{margin-top:18px;padding-top:14px;border-top:1px solid #e2e8f0;display:grid;gap:9px}.bulk-price-history-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.bulk-price-history-head strong{color:#334155;font-size:12px}.bulk-price-history-head small{color:#64748b;font-size:10px}.bulk-price-history-empty{margin:0;color:#94a3b8;font-size:11px}.bulk-price-history-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}.bulk-price-history-list li{padding:9px 11px;border:1px solid #e2e8f0;border-radius:9px;background:#f8fafc}.bulk-price-history-row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.bulk-price-history-row b{color:#047857;font-size:12px;margin-left:7px}.bulk-price-history-row span{color:#334155;font-size:11px;font-weight:700}.bulk-price-history-meta{display:flex;align-items:center;gap:8px}.bulk-price-history-meta small{color:#64748b;font-size:10px}.bulk-price-history-toggle{border:1px solid #bfdbfe;border-radius:7px;background:#eff6ff;color:#1d4ed8;padding:3px 8px;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}
-@media(max-width:640px){.bulk-price-columns,.bulk-price-confirm-summary{grid-template-columns:1fr}}.addon-manager-row{display:grid;grid-template-columns:minmax(170px,1.7fr) repeat(4,minmax(90px,1fr)) 72px 34px;gap:8px;align-items:center;padding:9px;border-bottom:1px solid #edf2f7}.addon-manager-row:last-child{border-bottom:0}.addon-manager-head{background:#f8fafc;color:#475569;font-size:11px;font-weight:900}.addon-manager-row input[type="number"],.addon-manager-row input[type="text"]{width:100%;box-sizing:border-box;height:35px;border:1px solid #cbd5e1;border-radius:7px;padding:0 8px;font-family:inherit;text-align:right}.addon-active{display:flex;align-items:center;justify-content:center;gap:5px;color:#475569;font-size:11px;font-weight:800}.addon-active input{width:16px;height:16px;accent-color:#2563eb}.addon-delete{width:30px;height:30px;border:0;border-radius:7px;background:#fee2e2;color:#dc2626;font-size:18px;cursor:pointer}.addon-add-btn{margin-top:12px}@media(max-width:760px){.addon-manager-row{min-width:760px}}
+@media(max-width:640px){.bulk-price-columns,.bulk-price-confirm-summary{grid-template-columns:1fr}}.addon-manager-row{display:grid;grid-template-columns:minmax(170px,1.7fr) minmax(90px,1fr) 92px repeat(3,minmax(90px,1fr)) 72px 34px;gap:8px;align-items:center;padding:9px;border-bottom:1px solid #edf2f7}.addon-manager-row:last-child{border-bottom:0}.addon-manager-head{background:#f8fafc;color:#475569;font-size:11px;font-weight:900}.addon-manager-row input[type="number"],.addon-manager-row input[type="text"]{width:100%;box-sizing:border-box;height:35px;border:1px solid #cbd5e1;border-radius:7px;padding:0 8px;font-family:inherit;text-align:right}.addon-active{display:flex;align-items:center;justify-content:center;gap:5px;color:#475569;font-size:11px;font-weight:800}.addon-active input{width:16px;height:16px;accent-color:#2563eb}.addon-delete{width:30px;height:30px;border:0;border-radius:7px;background:#fee2e2;color:#dc2626;font-size:18px;cursor:pointer}.addon-add-btn{margin-top:12px}@media(max-width:760px){.addon-manager-row{min-width:860px}}.addon-charge span{white-space:nowrap}
 
 .inventory-page {
   display: grid;
-  grid-template-columns: minmax(420px, 520px) minmax(0, 1fr);
+  /* ستون ساختار خدمات باریک‌تر تا جدول آیتم‌ها جای بیشتری بگیرد. */
+  grid-template-columns: minmax(330px, 390px) minmax(0, 1fr);
   direction: rtl;
   gap: 18px;
   padding: 18px 26px 28px;
@@ -4702,55 +4627,49 @@ tbody tr.row-flash td {
   min-width: 0;
 }
 
+/* جدول خدمات ارتفاع محدود به صفحه دارد تا اسکرول چپ/راست همیشه پایین همان کادرِ دیده‌شده باشد،
+   نه انتهای جدول؛ سربرگ ستون‌ها هم هنگام پیمایش بالا می‌چسبد. */
 .table-wrap {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: calc(100vh - 150px);
+  max-height: calc(100dvh - 150px);
+  min-height: 260px;
   border: 1px solid #e7edf5;
   border-radius: 8px;
   background: #fff;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+  overscroll-behavior: contain;
 }
 
-.table-wrap::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-  display: none;
-}
-
-/* Sticky dual scrollbar: always reachable while browsing long inventories. */
-.table-hscroll-bar {
+.table-wrap > table > thead th {
   position: sticky;
-  bottom: 8px;
-  z-index: 6;
-  overflow-x: auto;
-  overflow-y: hidden;
+  top: 0;
+  z-index: 3;
+  box-shadow: inset 0 -1px 0 #e2e8f0;
+}
+
+/* اسکرول‌بار همیشه دیده شود (حتی در مک که اسکرول‌بارها پنهان‌اند). */
+.table-wrap::-webkit-scrollbar {
+  width: 12px;
   height: 14px;
-  margin-top: -1px;
-  border: 1px solid #e7edf5;
-  border-radius: 0 0 8px 8px;
-  background: rgba(255, 255, 255, .96);
-  box-shadow: 0 -6px 16px rgba(15, 23, 42, .06);
-  scrollbar-width: thin;
-  scrollbar-color: #94a3b8 #e2e8f0;
 }
 
-.table-hscroll-bar::-webkit-scrollbar {
-  height: 12px;
-}
-
-.table-hscroll-bar::-webkit-scrollbar-track {
-  background: #e2e8f0;
+.table-wrap::-webkit-scrollbar-track {
+  background: #eef2f7;
   border-radius: 999px;
 }
 
-.table-hscroll-bar::-webkit-scrollbar-thumb {
+.table-wrap::-webkit-scrollbar-thumb {
   background: #94a3b8;
+  border: 3px solid #eef2f7;
   border-radius: 999px;
 }
 
-.table-hscroll-spacer {
-  height: 1px;
-  pointer-events: none;
+.table-wrap::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
+
+.table-wrap::-webkit-scrollbar-corner {
+  background: #eef2f7;
 }
 
 table {
@@ -5931,12 +5850,9 @@ tr.selected.stock-low-row td {
 
   .table-section .table-wrap {
     overflow: visible;
+    max-height: none;
+    min-height: 0;
     border: 0;
-    scrollbar-width: auto;
-  }
-
-  .table-section .table-hscroll-bar {
-    display: none !important;
   }
 
   .table-section .table-wrap table,
@@ -6415,6 +6331,12 @@ html body.dark .inventory-page .table-section,
 html body.dark .inventory-page .commission-panel,
 html body.dark .inventory-page .chart-section,
 html body.dark .inventory-page .inventory-toolbar,
+html body.dark .inventory-page .table-wrap::-webkit-scrollbar-track,
+html body.dark .inventory-page .table-wrap::-webkit-scrollbar-corner,
+html #app.dark .inventory-page .table-wrap::-webkit-scrollbar-track,
+html #app.dark .inventory-page .table-wrap::-webkit-scrollbar-corner { background: #1a1c22; }
+html body.dark .inventory-page .table-wrap::-webkit-scrollbar-thumb,
+html #app.dark .inventory-page .table-wrap::-webkit-scrollbar-thumb { background: #5f6673; border-color: #1a1c22; }
 html body.dark .inventory-page .table-wrap,
 html body.dark .inventory-page .movement-page,
 html body.dark .inventory-page .inventory-view-switch,
@@ -6967,5 +6889,10 @@ html #app.dark .inventory-page .low-stock-toggle.active {
   background: #3a3420 !important;
   color: #facc15 !important;
 }
+.care-col{width:150px}
+.care-cell .care-select{width:100%;min-width:0;height:34px;padding:0 8px;border:1px solid #ddd6fe;border-radius:8px;background:#faf5ff;color:#5b21b6;font:inherit;font-size:11.5px;font-weight:800;text-overflow:ellipsis}
+.care-cell .care-select.empty{border-color:#e2e8f0;background:#fff;color:#94a3b8;font-weight:600}
+html body.dark .care-cell .care-select,html #app.dark .care-cell .care-select{background:#2a2340;border-color:#4c3d78;color:#d8ccff}
+html body.dark .care-cell .care-select.empty,html #app.dark .care-cell .care-select.empty{background:transparent;border-color:#3a3f4b;color:#8b93a1}
 </style>
 

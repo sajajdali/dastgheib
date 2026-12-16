@@ -323,6 +323,15 @@ return [
             ],
         ],
         [
+            'key' => 'care',
+            'label' => 'مراقبت‌ها',
+            'feature' => 'care_sms',
+            'permission' => 'care.view',
+            'items' => [
+                $toggle('care.manage', 'ساخت، ویرایش و حذف صفحهٔ مراقبتی'),
+            ],
+        ],
+        [
             'key' => 'leads',
             'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
             'feature' => null,

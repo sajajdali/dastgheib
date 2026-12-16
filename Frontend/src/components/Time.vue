@@ -129,7 +129,7 @@
         <div id="table-monthly-financial-content" class="monthly-financial-content" :aria-hidden="!monthlyFinancialSummaryOpen">
           <span class="monthly-financial-period">{{ currentScheduleMonthLabel }}</span>
           <span v-if="canViewMonthlyIncome" class="monthly-financial-item cashbox">
-            <small>درآمد ماه</small>
+            <small>درآمد ماه <small class="toman-unit">(تومان)</small></small>
             <strong>{{ formatDisplayMoney(monthlyCashboxTotal) }}</strong>
             <em>تومان</em>
           </span>
@@ -404,7 +404,7 @@
               :style="{ width: columnWidths.amount + 'px' }"
               :class="{ 'filtered-header': amountFilterActive }"
             >
-              <div class="header-with-filter"><span>مبلغ</span><button type="button" class="filter-btn" :class="{ active: amountFilterActive }" title="فیلتر مبلغ پرداخت‌شده" @click.stop="openAmountFilterModal"><b v-if="amountFilterActive">✓</b><template v-else><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></template></button></div>
+              <div class="header-with-filter"><span>مبلغ <small class="toman-unit">(تومان)</small></span><button type="button" class="filter-btn" :class="{ active: amountFilterActive }" title="فیلتر مبلغ پرداخت‌شده" @click.stop="openAmountFilterModal"><b v-if="amountFilterActive">✓</b><template v-else><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></template></button></div>
 
               <div
                 class="resize-handle"
@@ -439,7 +439,7 @@
         </thead>
 
         <tbody
-          v-for="day in visibleScheduleDays"
+          v-for="day in tableScheduleDays"
           :key="day.id"
           :data-day-number="day.dayNum"
           :data-day-rows-key="dayRowsKey(day)"
@@ -1149,7 +1149,7 @@
         <div id="timeline-monthly-financial-content" class="monthly-financial-content" :aria-hidden="!monthlyFinancialSummaryOpen">
           <span class="monthly-financial-period">{{ currentScheduleMonthLabel }}</span>
           <span v-if="canViewMonthlyIncome" class="monthly-financial-item cashbox">
-            <small>درآمد ماه</small>
+            <small>درآمد ماه <small class="toman-unit">(تومان)</small></small>
             <strong>{{ formatDisplayMoney(monthlyCashboxTotal) }}</strong>
             <em>تومان</em>
           </span>
@@ -1993,7 +1993,7 @@
           <label v-for="option in availableCompletionSmsOptions" :key="option.key" :class="['completion-sms-card', { sent: completionSmsWasSent(option.key), failed: completionSmsErrors[option.key] }]">
             <input v-model="selectedCompletionSms" type="checkbox" :value="option.key">
             <span class="completion-sms-card-icon">{{ option.icon }}</span>
-            <span class="completion-sms-card-content"><strong>{{ option.title }}</strong><small>{{ option.description }}</small><em v-if="completionSmsWasSent(option.key)">ارسال شده — برای ارسال مجدد انتخاب کنید</em><em v-else-if="completionSmsErrors[option.key]" class="error">{{ completionSmsErrors[option.key] }} <a v-if="isSmsSettingsDisabled(completionSmsErrors[option.key])" href="#" class="sms-settings-link" @click.prevent="$emit('open-sms-settings')">تنظیمات پیامک</a></em></span>
+            <span class="completion-sms-card-content"><strong>{{ option.title }}</strong><small :class="{ 'care-missing': option.carePagesMissing }">{{ option.description }}</small><em v-if="completionSmsWasSent(option.key)">ارسال شده — برای ارسال مجدد انتخاب کنید</em><em v-else-if="completionSmsErrors[option.key]" class="error">{{ completionSmsErrors[option.key] }} <a v-if="isSmsSettingsDisabled(completionSmsErrors[option.key])" href="#" class="sms-settings-link" @click.prevent="$emit('open-sms-settings')">تنظیمات پیامک</a></em></span>
           </label>
         </div>
         <section v-else class="completion-sms-empty">
@@ -2389,7 +2389,7 @@
 
                       <span class="service-price-chip">{{ service.name ? `قیمت: ${formatDisplayMoney(serviceLinePrice(service))} تومان` : 'قیمت خدمت' }}</span>
                   <div class="service-discount-wrap" :class="{ surcharge: service.adjustment_mode === 'surcharge' }">
-                    <input v-model="service.discount" type="text" inputmode="numeric" placeholder="مبلغ" class="service-discount-input" @input="handleServiceDiscountInput(service, activeServicePopupRow)">
+                    <input v-model="service.discount" type="text" inputmode="numeric" placeholder="مبلغ (تومان)" class="service-discount-input" @input="handleServiceDiscountInput(service, activeServicePopupRow)">
                     <span>{{ service.adjustment_mode === 'surcharge' ? 'مازاد' : 'تخفیف' }}</span><button type="button" title="تغییر حالت" aria-label="تغییر حالت تخفیف یا مازاد" @click.stop="toggleServiceAdjustment(service, activeServicePopupRow)">↻</button>
                   </div>
                   <label v-if="service.adjustment_mode === 'surcharge'" class="surcharge-commission-toggle"><input v-model="service.surcharge_for_doctor_commission" type="checkbox"> پورسانت پزشک</label>
@@ -2407,14 +2407,14 @@
 
                       <div v-if="expandedAddonServices.has(service)" class="service-addons-panel">
                         <div class="service-addons-title"><span>جانبی‌های {{ service.name }}</span><small>{{ service.addons.length }} مورد انتخاب شده</small></div>
-                        <div class="service-addon-head" aria-hidden="true"><span>نام جانبی</span><span>تعداد</span><span>مبلغ</span><span>تخفیف / مازاد</span><span></span></div>
+                        <div class="service-addon-head" aria-hidden="true"><span>نام جانبی</span><span>تعداد</span><span>مبلغ <small class="toman-unit">(تومان)</small></span><span>تخفیف / مازاد <small class="toman-unit">(تومان)</small></span><span></span></div>
                         <div v-for="(addon, addonIndex) in service.addons" :key="addon._key || addonIndex" class="service-addon-row">
                           <Multiselect v-model="addon.name" :options="serviceAddonOptions(service, addon)" :multiple="false" :searchable="true" :close-on-select="true" :allow-empty="true" placeholder="انتخاب جانبی از انبار" select-label="" selected-label="" deselect-label="" class="service-multiselect service-addon-multiselect" @select="onAddonChanged(service, addon, activeServicePopupRow)" @remove="onAddonChanged(service, addon, activeServicePopupRow)" />
                           <input v-model="addon.cc" type="text" inputmode="numeric" placeholder="تعداد/سی‌سی" class="cc-input addon-cc-input" @input="sanitizeServiceQuantity(addon, activeServicePopupRow)">
-                          <span class="service-price-chip addon-price-chip">{{ formatDisplayMoney(serviceLinePrice(addon)) }} تومان</span>
+                          <span class="service-price-chip addon-price-chip" :class="{ 'is-included': !addonLineCharged(addon) }" :title="addonLineCharged(addon) ? 'به مبلغ نوبت اضافه می‌شود' : 'داخل مبلغ خدمت؛ به مبلغ بیمار اضافه نمی‌شود'">{{ addonLineCharged(addon) ? formatDisplayMoney(serviceLinePrice(addon)) + ' تومان' : 'داخل مبلغ خدمت' }}</span>
                           <div class="addon-adjustment-cell">
                             <div class="service-discount-wrap addon-discount-wrap" :class="{ surcharge: addon.adjustment_mode === 'surcharge' }">
-                              <input v-model="addon.discount" type="text" inputmode="numeric" placeholder="مبلغ" class="service-discount-input" @input="handleServiceDiscountInput(addon, activeServicePopupRow)">
+                              <input v-model="addon.discount" type="text" inputmode="numeric" placeholder="مبلغ (تومان)" class="service-discount-input" @input="handleServiceDiscountInput(addon, activeServicePopupRow)">
                               <span>{{ addon.adjustment_mode === 'surcharge' ? 'مازاد' : 'تخفیف' }}</span><button type="button" title="تغییر حالت" aria-label="تغییر حالت تخفیف یا مازاد" @click.stop="toggleServiceAdjustment(addon, activeServicePopupRow)">↻</button>
                             </div>
                             <select v-if="addon.adjustment_mode !== 'surcharge'" v-bind:value="addon.discount_source || 'shared'" class="discount-source-select addon-discount-source" :class="{ 'is-discount-source-disabled': !hasDiscountAmount(addon) }" :disabled="!hasDiscountAmount(addon)" :title="discountSourceHint(addon)" @change="addon.discount_source = $event.target.value; calculateRowAmount(activeServicePopupRow)">
@@ -2562,7 +2562,7 @@
             <section class="daily-report-panel daily-report-panel-wide">
               <h4>پزشک‌ها</h4>
               <table class="daily-report-table">
-                <thead><tr><th>نام</th><th>تعداد</th><th>مبلغ خدمات</th><th>پورسانت %</th><th>پورسانت</th></tr></thead>
+                <thead><tr><th>نام</th><th>تعداد</th><th>مبلغ خدمات <small class="toman-unit">(تومان)</small></th><th>پورسانت %</th><th>پورسانت <small class="toman-unit">(تومان)</small></th></tr></thead>
                 <tbody>
                   <tr v-for="item in activeDailyReport.stats.doctorItems" :key="item.label">
                     <td>{{ item.label }}</td>
@@ -2579,7 +2579,7 @@
             <section class="daily-report-panel daily-report-panel-wide">
               <h4>مشاورها</h4>
               <table class="daily-report-table">
-                <thead><tr><th>نام</th><th>تعداد</th><th>مبلغ خدمات</th><th>پورسانت %</th><th>پورسانت</th></tr></thead>
+                <thead><tr><th>نام</th><th>تعداد</th><th>مبلغ خدمات <small class="toman-unit">(تومان)</small></th><th>پورسانت %</th><th>پورسانت <small class="toman-unit">(تومان)</small></th></tr></thead>
                 <tbody>
                   <tr v-for="item in activeDailyReport.stats.consultantItems" :key="item.label">
                     <td>{{ item.label }}</td>
@@ -2608,7 +2608,7 @@
             <section class="daily-report-panel daily-report-panel-wide">
               <h4>بخش‌های خدمات</h4>
               <table class="daily-report-table">
-                <thead><tr><th>بخش</th><th>تعداد انجام‌شده</th><th>درآمد</th><th>سود کلینیک</th></tr></thead>
+                <thead><tr><th>بخش</th><th>تعداد انجام‌شده</th><th>درآمد <small class="toman-unit">(تومان)</small></th><th>سود کلینیک <small class="toman-unit">(تومان)</small></th></tr></thead>
                 <tbody>
                   <tr v-for="item in activeDailyReport.stats.sectionItems" :key="item.label">
                     <td>{{ item.label }}</td>
@@ -2686,11 +2686,11 @@
           <button data-keep-enabled type="button" title="بستن" aria-label="بستن" @click="closeFinancialPanel">×</button>
         </header>
         <div class="financial-summary">
-          <article><span>مبلغ این جلسه</span><strong>{{ formatDisplayMoney(moneyToNumber(activeFinancialRow?.amount)) }}</strong></article>
+          <article><span>مبلغ این جلسه <small class="toman-unit">(تومان)</small></span><strong>{{ formatDisplayMoney(moneyToNumber(activeFinancialRow?.amount)) }}</strong></article>
           <article class="paid"><span>پرداخت ثبت‌شده</span><strong>{{ formatDisplayMoney(financialDraftPaymentTotal()) }}</strong></article>
           <article class="session-debt" :class="{ 'is-pending-visit': !isCompletedAppointmentDone(activeFinancialRow?.done) }"><span>{{ isCompletedAppointmentDone(activeFinancialRow?.done) ? 'بدهی همین جلسه' : 'مانده تا انجام نوبت (بدهی نیست)' }}</span><strong>{{ formatDisplayMoney(financialRemainingDebtPreview()) }}</strong></article>
-          <article class="debt"><span>بدهی قبلی</span><strong>{{ formatDisplayMoney(financialTotalDebtPreview()) }}</strong></article>
-          <article class="deposit"><span>بیعانه قبلی</span><strong>{{ formatDisplayMoney(activeFinancialRow?.walletBalance || 0) }}</strong></article>
+          <article class="debt"><span>بدهی قبلی <small class="toman-unit">(تومان)</small></span><strong>{{ formatDisplayMoney(financialTotalDebtPreview()) }}</strong></article>
+          <article class="deposit"><span>بیعانه قبلی <small class="toman-unit">(تومان)</small></span><strong>{{ formatDisplayMoney(activeFinancialRow?.walletBalance || 0) }}</strong></article>
         </div>
         <div class="financial-balance-actions">
           <button v-if="patientDebtAmount(activeFinancialRow) > 0" type="button" class="debt-action" @click="openDebtPaymentDetails"><span>پرداخت بدهی قبلی</span><b>{{ formatDisplayMoney(patientDebtAmount(activeFinancialRow)) }} تومان</b></button>
@@ -2720,7 +2720,7 @@
         <section class="financial-invoice-card">
           <button type="button" class="financial-accordion-head" @click="financialServicesOpen = !financialServicesOpen"><span>خدمات انتخابی</span><b>{{ financialServicesOpen ? '⌃' : '⌄' }}</b></button>
           <div v-if="financialServicesOpen" class="financial-invoice-table-wrap">
-            <table><thead><tr><th>خدمت</th><th>تعداد</th><th>مبلغ</th><th>تخفیف</th><th>خالص</th></tr></thead><tbody>
+            <table><thead><tr><th>خدمت</th><th>تعداد</th><th>مبلغ <small class="toman-unit">(تومان)</small></th><th>تخفیف <small class="toman-unit">(تومان)</small></th><th>خالص <small class="toman-unit">(تومان)</small></th></tr></thead><tbody>
               <tr v-for="line in financialInvoiceLines" :key="line.key"><td>{{ line.isAddon ? '↳ ' : '' }}{{ line.service }}<small>{{ [line.section,line.subsection].filter(Boolean).join(' / ') }}</small></td><td>{{ line.quantity }}</td><td>{{ formatDisplayMoney(line.grossAmount) }}</td><td>{{ formatDisplayMoney(line.discountAmount) }}</td><td>{{ formatDisplayMoney(line.netAmount) }}</td></tr>
               <tr v-if="!financialInvoiceLines.length"><td colspan="5">خدمتی برای این نوبت ثبت نشده است.</td></tr>
             </tbody></table>
@@ -2747,7 +2747,7 @@
           <p v-if="!financialDebtLines.length" class="financial-deposit-empty">برای این نوبت هنوز خدمتی انتخاب نشده است.</p>
           <div v-else class="financial-debt-line" v-for="line in financialDebtLines" :key="line.key">
             <div class="financial-deposit-identity"><small>{{ line.is_addon ? 'خدمت جانبی' : 'خدمت' }}</small><b>{{ line.service }}</b><span>{{ [line.section, line.subsection, line.parent_service].filter(Boolean).join(' / ') }}</span></div>
-            <label class="financial-debt-line-amount"><span>بدهی این خدمت</span><BufferedInput v-model="line.amount" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatFinancialDebtLine(line)" /></label>
+            <label class="financial-debt-line-amount"><span>بدهی این خدمت <small class="toman-unit">(تومان)</small></span><BufferedInput v-model="line.amount" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatFinancialDebtLine(line)" /></label>
             <label class="financial-debt-line-reason"><span>توضیحات</span><BufferedInput :model-value="line.reason" multiline rows="2" maxlength="1000" placeholder="توضیحات بدهی این خدمت" @update:model-value="line.reason = String($event || '').trim()" /></label>
           </div>
           <small v-if="financialRemainingDebtPreview() > 0" class="financial-debt-preview">مانده محاسبه‌شده از مبلغ جلسه و پرداخت‌ها:<b>{{ formatDisplayMoney(financialRemainingDebtPreview()) }} تومان</b></small>
@@ -2759,7 +2759,7 @@
         <section class="financial-deposit-meta">
           <header><div><strong>ثبت بیعانه / اعتبار بیمار</strong><small>بدون خدمت هم قابل ثبت است و تا مصرف در نوبت بعدی فقط اعتبار می‌ماند</small></div><b>{{ formatDisplayMoney(financialDepositTotal()) }} تومان</b></header>
           <div class="financial-deposit-meta-grid">
-            <label>مبلغ بیعانه (اعتبار)<BufferedInput v-model="financialDepositCredit" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatFinancialDepositCredit" /></label>
+            <label>مبلغ بیعانه (اعتبار) <small class="toman-unit">(تومان)</small><BufferedInput v-model="financialDepositCredit" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatFinancialDepositCredit" /></label>
             <label>تاریخ بیعانه
               <date-picker
                 v-model="financialDepositDate"
@@ -2799,7 +2799,7 @@
               <span>{{ [line.section, line.subsection, line.parentService].filter(Boolean).join(' / ') }}</span>
             </div>
             <label class="financial-deposit-amount">
-              <span>بیعانه این خدمت</span>
+              <span>بیعانه این خدمت <small class="toman-unit">(تومان)</small></span>
               <BufferedInput v-model="line.amount" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatFinancialDepositLine(line)" />
             </label>
           </div>
@@ -2859,7 +2859,7 @@
         </div>
         <div class="financial-payment-grid">
           <div v-for="line in financialPaymentLines" :key="line.method" class="financial-configured-payment">
-            <label>مبلغ {{ line.method }}<BufferedInput v-model="line.amount" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatConfiguredPaymentLine(line)" /></label>
+            <label>مبلغ {{ line.method }} <small class="toman-unit">(تومان)</small><BufferedInput v-model="line.amount" type="text" inputmode="numeric" placeholder="۰" :format="formatMoneyDraft" @commit="formatConfiguredPaymentLine(line)" /></label>
             <label v-if="isCashPaymentMethod(line.method)">حساب واریز<span class="financial-cash-account" :title="'پرداخت نقدی حساب نمی‌خواهد'">{{ paymentOptions.cashAccount }}</span></label>
             <label v-else>حساب واریز<select v-model="line.account">
               <option value="">انتخاب حساب واریز</option>
@@ -2973,8 +2973,8 @@
                   <th>پرداخت</th>
                   <th>وضعیت</th>
                   <th>انجام کار</th>
-                  <th>مبلغ</th>
-                  <th>بدهی</th>
+                  <th>مبلغ <small class="toman-unit">(تومان)</small></th>
+                  <th>بدهی <small class="toman-unit">(تومان)</small></th>
                   <th>توضیحات</th>
                 </tr>
               </thead>
@@ -3068,6 +3068,7 @@
 </template>
 
 <script>
+import { computed as vueComputed } from 'vue';
 import axios from "axios";
 import DatePicker from "vue3-persian-datetime-picker";
 import JalaliDateInput from "./JalaliDateInput.vue";
@@ -3417,6 +3418,7 @@ export default {
       timelineScheduleLoadingTimer: null,
       timelineSlotFilter: "all",
       addonDefinitions: [],
+      careModule: { enabled: false, pages: [] },
       activeServiceTagPicker: null,
       editingPatientNameRowId: null,
 
@@ -3878,6 +3880,13 @@ export default {
       return Boolean(this.activeTimelineDay) && this.isDayReadonly(this.activeTimelineDay);
     },
 
+    // با فیلتر بخش/خدمت/پزشک‌واپراتور، روزهایی که نه ساعت حضور دارند و نه نوبت
+    // مرتبط، در جدول هم مثل تایم‌لاین نمایش داده نمی‌شوند.
+    tableScheduleDays() {
+      if (!this.bookingTimelineFilterActive || this.appliedSearchQuery.trim()) return this.visibleScheduleDays;
+      return this.visibleScheduleDays.filter(day => this.getFilteredRows(day).length);
+    },
+
     timelineDays() {
       return this.visibleScheduleDays
         .map(day => {
@@ -3954,15 +3963,31 @@ export default {
       return this.days.reduce((sum, day) => sum + this.getDayClinicProfit(day), 0);
     },
 
+    // با ماژول «مراقبت‌ها»، گزینهٔ «توصیه‌های بعد از درمان» لینک صفحهٔ مراقبتیِ خدمت‌های همین نوبت را می‌فرستد.
+    decoratedCompletionSmsOptions() {
+      if (!this.careModule.enabled) return this.completionSmsOptions;
+      const pages = this.carePagesForRow(this.activeCompletionSmsRow);
+      return this.completionSmsOptions.map(option => option.key !== 'treatment_care' ? option : {
+        ...option,
+        icon: '💜',
+        title: 'ارسال مراقبت‌ها',
+        description: pages.length
+          ? `لینک صفحهٔ مراقبتی: ${pages.map(page => `«${page.title}»`).join('، ')}`
+          : 'برای خدمات این نوبت در «خدمات» صفحهٔ مراقبتی انتخاب نشده است.',
+        carePagesMissing: !pages.length,
+      });
+    },
+
     sentCompletionSmsOptions() {
       const statuses = this.activeCompletionSmsRow?.completionSmsStatuses || {};
-      return this.completionSmsOptions
+      return this.decoratedCompletionSmsOptions
         .filter(option => statuses[option.key])
         .map(option => ({ ...option, sentAt: statuses[option.key] }));
     },
 
     availableCompletionSmsOptions() {
-      return this.completionSmsOptions.filter(option => this.enabledCompletionSmsTypes.includes(option.key));
+      return this.decoratedCompletionSmsOptions.filter(option => this.enabledCompletionSmsTypes.includes(option.key)
+        || (option.key === 'treatment_care' && this.careModule.enabled));
     },
 
     pendingSmsQueue() {
@@ -4787,7 +4812,7 @@ export default {
             ...this.serviceMeta(service),
             _lastSavedCc: parseInt(service.cc) || 0,
             addons: Array.isArray(service.addons) ? service.addons.map((addon, index) => ({
-              name: addon.name || '', addon_definition_id: addon.addon_definition_id || null,
+              name: addon.name || '', addon_definition_id: addon.addon_definition_id || null, charge_amount: addon.charge_amount,
               cc: addon.cc || '', discount: addon.discount ? this.formatDisplayMoney(addon.discount) : '',
               adjustment_mode: addon.adjustment_mode || 'discount',
               surcharge_for_doctor_commission: Boolean(addon.surcharge_for_doctor_commission),
@@ -8636,6 +8661,8 @@ export default {
         staff.data.map(s => s.name);
 
       this.inventoryItems = inventory.data;
+      const care = inventoryContext.data.care || {};
+      this.careModule = { enabled: Boolean(care.enabled), pages: Array.isArray(care.pages) ? care.pages : [] };
       this.addonDefinitions = Array.isArray(inventoryContext.data.addons)
         ? inventoryContext.data.addons
         : [];
@@ -8785,7 +8812,7 @@ export default {
                 surcharge_for_doctor_commission: Boolean(s.surcharge_for_doctor_commission),
                 ...this.serviceMeta(s),
                 _lastSavedCc: parseInt(s.cc) || 0
-                ,addons: (s.addons || []).map((addon, index) => ({ name:addon.name || '', addon_definition_id:addon.addon_definition_id || null, cc:addon.cc || '', discount:addon.discount ? this.formatDisplayMoney(addon.discount) : '', adjustment_mode:addon.adjustment_mode || 'discount', discount_source:addon.discount_source || 'shared', surcharge_for_doctor_commission:Boolean(addon.surcharge_for_doctor_commission), _key:`addon-loaded-${index}-${Date.now()}` }))
+                ,addons: (s.addons || []).map((addon, index) => ({ name:addon.name || '', addon_definition_id:addon.addon_definition_id || null, charge_amount:addon.charge_amount, cc:addon.cc || '', discount:addon.discount ? this.formatDisplayMoney(addon.discount) : '', adjustment_mode:addon.adjustment_mode || 'discount', discount_source:addon.discount_source || 'shared', surcharge_for_doctor_commission:Boolean(addon.surcharge_for_doctor_commission), _key:`addon-loaded-${index}-${Date.now()}` }))
               }))
             : [{
                 name: "",
@@ -8989,6 +9016,20 @@ export default {
 
       row.amount =
         this.formatDisplayMoney(finalAmount);
+    },
+
+    // صفحه‌های مراقبتی فعالِ خدمت‌های یک ردیف (ستون «مراقبت‌ها» در خدمات)، بدون تکرار.
+    carePagesForRow(row) {
+      if (!row || !this.careModule.enabled) return [];
+      const pagesById = new Map(this.careModule.pages.map(page => [String(page.id), page]));
+      const seen = new Set();
+      return (row.services || []).map(service => {
+        const item = this.getServiceData(service);
+        const pageId = item?.care_page_id ? String(item.care_page_id) : '';
+        if (!pageId || seen.has(pageId) || !pagesById.has(pageId)) return null;
+        seen.add(pageId);
+        return pagesById.get(pageId);
+      }).filter(Boolean);
     },
 
     getServiceData(service) {
@@ -9777,7 +9818,7 @@ this.calculateFinalAmount(row)
                       adjustment_mode: s.adjustment_mode || 'discount',
                       surcharge_for_doctor_commission: Boolean(s.surcharge_for_doctor_commission),
                       ...this.serviceMeta(s),
-                      addons: (s.addons || []).map(addon => ({ name:addon.name || '', addon_definition_id:addon.addon_definition_id || null, cc:addon.cc || '', discount:this.moneyToNumber(addon.discount), adjustment_mode: addon.adjustment_mode || 'discount', discount_source: addon.discount_source || 'shared', surcharge_for_doctor_commission: Boolean(addon.surcharge_for_doctor_commission) }))
+                      addons: (s.addons || []).map(addon => ({ name:addon.name || '', addon_definition_id:addon.addon_definition_id || null, ...(addon.charge_amount === undefined || addon.charge_amount === null ? {} : { charge_amount: Boolean(addon.charge_amount) }), cc:addon.cc || '', discount:this.moneyToNumber(addon.discount), adjustment_mode: addon.adjustment_mode || 'discount', discount_source: addon.discount_source || 'shared', surcharge_for_doctor_commission: Boolean(addon.surcharge_for_doctor_commission) }))
                     }))
 
                 });
@@ -10402,7 +10443,15 @@ this.calculateFinalAmount(row)
       const item = this.getServiceData(service);
       // مبلغ نوبت از «قیمت کالا»ی انبار (فیلد amount) خوانده می‌شود؛
       // فیلد price فقط هزینه مواد است و در مبلغ دریافتی بیمار دخالت ندارد.
-      return item ? Number(item.amount || 0) * Math.max(Number(service?.cc || 0), 0) : 0;
+      if (!item || !this.addonLineCharged(service)) return 0;
+      return Number(item.amount || 0) * Math.max(Number(service?.cc || 0), 0);
+    },
+
+    // جانبی (سرنگ، گاز استریل و…) فقط وقتی تیک «اضافه به مبلغ» داشته جدا حساب می‌شود؛
+    // وگرنه داخل مبلغ خدمت است. خط‌های قدیمی بدون این کلید مثل قبل اضافه می‌شوند.
+    addonLineCharged(line) {
+      if (!line?.addon_definition_id) return true;
+      return line.charge_amount === undefined || line.charge_amount === null ? true : Boolean(line.charge_amount);
     },
 
     serviceNetAmount(service, grossAmount = this.serviceLinePrice(service)) {
@@ -10592,7 +10641,7 @@ this.calculateFinalAmount(row)
 
       const { value: form } = await Swal.fire({
         title: 'ثبت پرداخت بدهی',
-        html: `<p style="margin:0 0 12px;color:#64748b;font-size:13px">مانده بدهی: <b>${this.formatDisplayMoney(outstanding)} تومان</b></p><input id="debt-payment-amount" class="swal2-input" inputmode="numeric" placeholder="مبلغ پرداختی"><select id="debt-payment-method" class="swal2-select"><option value="">روش پرداخت</option>${this.paymentOptions.methods.map(item => `<option>${this.financialSafeHtml(item)}</option>`).join('')}</select><select id="debt-payment-account" class="swal2-select"><option value="">حساب واریز</option>${this.paymentOptions.accounts.map(item => `<option>${this.financialSafeHtml(item)}</option>`).join('')}</select>`,
+        html: `<p style="margin:0 0 12px;color:#64748b;font-size:13px">مانده بدهی: <b>${this.formatDisplayMoney(outstanding)} تومان</b></p><input id="debt-payment-amount" class="swal2-input" inputmode="numeric" placeholder="مبلغ پرداختی (تومان)"><select id="debt-payment-method" class="swal2-select"><option value="">روش پرداخت</option>${this.paymentOptions.methods.map(item => `<option>${this.financialSafeHtml(item)}</option>`).join('')}</select><select id="debt-payment-account" class="swal2-select"><option value="">حساب واریز</option>${this.paymentOptions.accounts.map(item => `<option>${this.financialSafeHtml(item)}</option>`).join('')}</select>`,
         showCancelButton: true,
         confirmButtonText: 'ثبت پرداخت',
         cancelButtonText: 'انصراف',
@@ -10671,7 +10720,7 @@ this.calculateFinalAmount(row)
       }).join('');
       // سقف استفاده = مانده قابل پرداخت این جلسه؛ بدهی پیش‌فرض خودش مانده است و نباید سقف را صفر کند.
       const available = Math.min(Number(this.activeFinancialRow?.walletBalance || 0), Math.max(0, this.moneyToNumber(this.activeFinancialRow?.amount) - this.financialOriginalRecordedPayment));
-      const result = await Swal.fire({ title: 'بیعانه‌های گذشته', html: `<div class="swal-financial-details">${history || '<p>جزئیات بیعانه‌ای ثبت نشده است.</p>'}</div><label style="display:grid;gap:7px;margin-top:12px;text-align:right">مبلغ استفاده در این جلسه<input id="wallet-use-amount" class="swal2-input" style="width:100%;margin:0" value="${available ? this.formatDisplayMoney(available) : ''}"></label>`, showCancelButton: true, showConfirmButton: available > 0, confirmButtonText: 'کسر از پرداخت این جلسه', cancelButtonText: 'بستن', confirmButtonColor: '#16a34a', width: 680, preConfirm: () => { const amount = this.moneyToNumber(document.getElementById('wallet-use-amount')?.value); if (!amount || amount > available) return Swal.showValidationMessage(`حداکثر مبلغ قابل استفاده ${this.formatDisplayMoney(available)} تومان است.`); return amount; } });
+      const result = await Swal.fire({ title: 'بیعانه‌های گذشته', html: `<div class="swal-financial-details">${history || '<p>جزئیات بیعانه‌ای ثبت نشده است.</p>'}</div><label style="display:grid;gap:7px;margin-top:12px;text-align:right">مبلغ استفاده در این جلسه (تومان)<input id="wallet-use-amount" class="swal2-input" style="width:100%;margin:0" value="${available ? this.formatDisplayMoney(available) : ''}"></label>`, showCancelButton: true, showConfirmButton: available > 0, confirmButtonText: 'کسر از پرداخت این جلسه', cancelButtonText: 'بستن', confirmButtonColor: '#16a34a', width: 680, preConfirm: () => { const amount = this.moneyToNumber(document.getElementById('wallet-use-amount')?.value); if (!amount || amount > available) return Swal.showValidationMessage(`حداکثر مبلغ قابل استفاده ${this.formatDisplayMoney(available)} تومان است.`); return amount; } });
       if (result.isConfirmed) {
         this.financialWalletApplied = Number(result.value || 0);
         this.syncFinancialPaymentsWithDebt();
@@ -13158,6 +13207,7 @@ this.calculateFinalAmount(row)
     newAddonFromInventory(item, service) {
       return {
         name: item.name || '', cc: '1', discount: '', addon_definition_id: item.id || null,
+        charge_amount: Boolean(item.charge_patient),
         parent_service: service.name || '',
         adjustment_mode: 'discount', surcharge_for_doctor_commission: false,
         _key: `addon-default-${item.id || Date.now()}-${Math.random()}`
@@ -13191,6 +13241,7 @@ this.calculateFinalAmount(row)
     onAddonChanged(service, addon, row) {
       const definition = this.addonDefinitions.find(item => item.name === addon.name);
       addon.addon_definition_id = definition?.id || null;
+      addon.charge_amount = Boolean(definition?.charge_patient);
       addon.parent_service = service.name || '';
       if (!addon.name) addon.cc = '';
       this.calculateRowAmount(row);
@@ -14148,7 +14199,9 @@ this.calculateFinalAmount(row)
       });
       const bookingResourceOk = !this.bookingResourceFilter || keepEmptyBookingSlot || this.bookingRowMatchesSelectedResource(row);
       const timelineSlotOk = this.timelineSlotFilter === 'all' || (this.timelineSlotFilter === 'empty' ? !hasAppointment : hasAppointment);
-      const bookingScheduleOk = !forSearch || !day ? true : this.bookingScheduleAllowsRow(day, row);
+      // ساعت‌های خالی خارج از روز/ساعت حضور پزشک یا اپراتورِ فیلترشده نمایش داده نشوند.
+      // (در جست‌وجو ردیف خالی اصلاً مطابق نیست، پس این بررسی فقط خارج از جست‌وجو لازم است.)
+      const bookingScheduleOk = forSearch || !day ? true : this.bookingScheduleAllowsRow(day, row);
       const bookingCapacityOk = forSearch || !day
         ? true
         : (!this.manualDurationSlotIsOccupied(day, row) && !this.bookingSlotIsOccupied(day, row));
@@ -14163,7 +14216,23 @@ this.calculateFinalAmount(row)
       return statusOk && sourceOk && doneOk && genderOk && customerLevelOk && appointmentSmsOk && infoSmsOk && beforePhotoOk && afterPhotoOk && sectionOk && doctorOk && consultantOk && subsectionOk && amountOk && cardOk && debtorOk && emptyTimeOk && bookingRootSectionOk && bookingServiceOk && bookingResourceOk && timelineSlotOk && bookingScheduleOk && bookingCapacityOk;
     },
 
+    // نتیجهٔ فیلتر هر روز در یک computed جدا نگه داشته می‌شود؛ فقط وقتی ردیف‌های
+    // همان روز یا فیلترها عوض شوند دوباره حساب می‌شود. قبلاً هر رندر (مثلاً
+    // اسکرول با روزهای باز) فیلتر سنگین همهٔ روزها را از نو اجرا می‌کرد و با
+    // «باز کردن همه روزها» در ماه پرنوبت صفحه گیر می‌کرد.
     getFilteredRows(day) {
+      if (!day || typeof day !== 'object') return [];
+      if (!this._filteredRowsCache) this._filteredRowsCache = new WeakMap();
+      let cached = this._filteredRowsCache.get(day);
+      if (!cached) {
+        // روی خودِ شیء روز (نه پراکسی) نگه داشته می‌شود تا با عوض شدن ماه آزاد شود.
+        cached = vueComputed(() => this.computeFilteredRows(day));
+        this._filteredRowsCache.set(day, cached);
+      }
+      return cached.value;
+    },
+
+    computeFilteredRows(day) {
       const appointmentSearch = this.normalizeAppointmentSearchText(this.appliedSearchQuery);
       const currentMonthKey = this.months[this.currentMonth] || null;
 
@@ -22743,4 +22812,7 @@ html #app.dark select.sms-wait,
 html #app.dark select.sms-sent {
   background-color: transparent !important;
 }
+.service-price-chip.addon-price-chip.is-included{background:#f8fafc;border-color:#e2e8f0;border-style:dashed;color:#64748b}
+html body.dark .service-price-chip.addon-price-chip.is-included,html #app.dark .service-price-chip.addon-price-chip.is-included{background:transparent;border-color:#475569;color:#94a3b8}
+.completion-sms-card-content small.care-missing{color:#b45309;font-weight:800}
 </style>

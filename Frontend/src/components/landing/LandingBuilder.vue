@@ -7,7 +7,7 @@
       :initial-page="editing"
       :context="context"
       :dark="dark"
-      :can-report="can('landing.report')"
+      :can-report="isCare ? can('care.view') : can('landing.report')"
       @back="closeEditor"
       @saved="onSaved"
       @open-stats="statsPage = $event"
@@ -15,35 +15,35 @@
       @open-store="$emit('open-store', $event)"
     />
 
-    <LandingLeads v-else-if="view === 'leads'" :dark="dark" :can-delete="can('landing.manage')" @back="view = 'list'" />
+    <LandingLeads v-else-if="view === 'leads' && !isCare" :dark="dark" :can-delete="canManage" @back="view = 'list'" />
 
     <!-- لیست لندینگ‌ها -->
     <template v-else>
       <header class="lb__head">
         <div>
-          <h1>لندینگ‌ها</h1>
+          <h1>{{ isCare ? 'مراقبت‌ها' : 'لندینگ‌ها' }}</h1>
           <p>{{ quotaText }}</p>
         </div>
         <div class="lb__head-actions">
-          <button v-if="can('landing.leads')" type="button" class="lb__pill" @click="view = 'leads'"><LIcon name="users" :size="16" /> پیگیری لندینگ</button>
-          <button type="button" class="lb__pill" @click="winnersFor = null; winnersOpen = true"><LIcon name="trophy" :size="16" /> برنده‌های گردونه</button>
-          <button v-if="can('landing.manage')" type="button" class="lb__primary" @click="createPage"><LIcon name="plus" :size="17" /> صفحهٔ جدید</button>
+          <button v-if="!isCare && can('landing.leads')" type="button" class="lb__pill" @click="view = 'leads'"><LIcon name="users" :size="16" /> پیگیری لندینگ</button>
+          <button v-if="!isCare" type="button" class="lb__pill" @click="winnersFor = null; winnersOpen = true"><LIcon name="trophy" :size="16" /> برنده‌های گردونه</button>
+          <button v-if="canManage" type="button" class="lb__primary" @click="createPage"><LIcon name="plus" :size="17" /> صفحهٔ جدید</button>
         </div>
       </header>
 
       <div v-if="quota.limit !== null && quota.limit !== undefined" class="lb__quota">
         <div class="lb__quota-bar"><i :style="{ width: `${quotaPercent}%` }"></i></div>
         <span>مجاز به طراحی {{ fa(quota.limit) }} صفحه — {{ fa(quota.used) }} صفحه ساخته شده</span>
-        <button type="button" @click="$emit('open-store', 'service_landing')"><LIcon name="sparkle" :size="15" /> ارتقا</button>
+        <button type="button" @click="$emit('open-store', storeModule)"><LIcon name="sparkle" :size="15" /> ارتقا</button>
       </div>
 
       <div v-if="loading && !pages.length" class="lb__empty">در حال بارگذاری…</div>
       <div v-else-if="error" class="lb__empty err">{{ error }} <button type="button" @click="load">تلاش دوباره</button></div>
       <div v-else-if="!pages.length" class="lb__empty big">
         <LIcon name="desktop" :size="40" />
-        <b>هنوز لندینگی نساخته‌اید</b>
-        <span>برای هر خدمت یک صفحهٔ اختصاصی بسازید و لینک کوتاهش را پیامک کنید.</span>
-        <button v-if="can('landing.manage')" type="button" class="lb__primary" @click="createPage"><LIcon name="plus" :size="17" /> ساخت اولین لندینگ</button>
+        <b>{{ isCare ? 'هنوز صفحهٔ مراقبتی نساخته‌اید' : 'هنوز لندینگی نساخته‌اید' }}</b>
+        <span>{{ isCare ? 'برای هر خدمت یک صفحهٔ مراقبت بعد از درمان بسازید؛ در «خدمات» به خدمت وصلش کنید تا بعد از «انجام شد» پیامک شود.' : 'برای هر خدمت یک صفحهٔ اختصاصی بسازید و لینک کوتاهش را پیامک کنید.' }}</span>
+        <button v-if="canManage" type="button" class="lb__primary" @click="createPage"><LIcon name="plus" :size="17" /> {{ isCare ? 'ساخت اولین صفحهٔ مراقبتی' : 'ساخت اولین لندینگ' }}</button>
       </div>
 
       <div v-else class="lb__grid">
@@ -58,7 +58,7 @@
                 type="button"
                 class="lb__light"
                 :class="{ on: page.is_active }"
-                :disabled="!can('landing.manage')"
+                :disabled="!canManage"
                 :title="page.is_active ? 'فعال — در پیگیری دیده می‌شود' : 'غیرفعال — لینک بسته است'"
                 @click="toggleActive(page)"
               ><i></i>{{ page.is_active ? 'فعال' : 'خاموش' }}</button>
@@ -70,23 +70,23 @@
             </button>
             <div class="lb__stats">
               <span><LIcon name="eye" :size="14" /> {{ fa(page.views) }} بازدید</span>
-              <span><LIcon name="users" :size="14" /> {{ fa(page.leads) }} لید</span>
-              <span v-if="page.is_suggested" class="sug"><LIcon name="star" :size="13" /> پیشنهادی</span>
+              <span v-if="!isCare"><LIcon name="users" :size="14" /> {{ fa(page.leads) }} لید</span>
+              <span v-if="page.is_suggested && !isCare" class="sug"><LIcon name="star" :size="13" /> پیشنهادی</span>
             </div>
           </div>
           <div class="lb__actions">
-            <button v-if="can('landing.manage')" type="button" class="main" @click="openEditor(page)"><LIcon name="gear" :size="15" /> ویرایش</button>
+            <button v-if="canManage" type="button" class="main" @click="openEditor(page)"><LIcon name="gear" :size="15" /> ویرایش</button>
             <a :href="`/l/${page.slug}`" target="_blank" rel="noopener" :class="{ disabled: !page.is_active }" @click="!page.is_active && previewInactive($event)"><LIcon name="eye" :size="15" /> پیش‌نمایش</a>
-            <button v-if="can('landing.report')" type="button" aria-label="گزارش" title="گزارش" @click="statsPage = page"><LIcon name="chart" :size="15" /></button>
-            <button v-if="can('landing.manage')" type="button" aria-label="کپی صفحه" title="ساخت کپی" @click="duplicate(page)"><LIcon name="copy" :size="15" /></button>
-            <button v-if="can('landing.manage')" type="button" class="danger" aria-label="حذف" title="حذف" @click="remove(page)"><LIcon name="trash" :size="15" /></button>
+            <button v-if="isCare ? can('care.view') : can('landing.report')" type="button" aria-label="گزارش" title="گزارش" @click="statsPage = page"><LIcon name="chart" :size="15" /></button>
+            <button v-if="canManage" type="button" aria-label="کپی صفحه" title="ساخت کپی" @click="duplicate(page)"><LIcon name="copy" :size="15" /></button>
+            <button v-if="canManage" type="button" class="danger" aria-label="حذف" title="حذف" @click="remove(page)"><LIcon name="trash" :size="15" /></button>
           </div>
         </article>
       </div>
     </template>
 
     <LandingStats v-if="statsPage" :page="statsPage" :dark="dark" @close="statsPage = null" />
-    <LandingWinners v-if="winnersOpen" :initial-page-id="winnersFor" :pages="pages" :dark="dark" @close="winnersOpen = false" />
+    <LandingWinners v-if="winnersOpen && !isCare" :initial-page-id="winnersFor" :pages="pages" :dark="dark" @close="winnersOpen = false" />
   </div>
 </template>
 
@@ -105,6 +105,8 @@ export default {
   components: { LIcon, LandingEditor, LandingLeads, LandingStats, LandingWinners },
   props: {
     permissions: { type: Array, default: () => [] },
+    // «care» = ماژول مراقبت‌ها روی همین لندینگ‌ساز؛ فهرست، دسترسی و ابزارهایش جداست.
+    kind: { type: String, default: 'landing' },
     dark: Boolean,
     initialView: { type: String, default: 'list' },
   },
@@ -124,6 +126,10 @@ export default {
     }
   },
   computed: {
+    isCare() { return this.kind === 'care' },
+    urlParam() { return this.isCare ? 'care' : 'landing' },
+    canManage() { return this.can(this.isCare ? 'care.manage' : 'landing.manage') },
+    storeModule() { return this.isCare ? 'care_sms' : 'service_landing' },
     quotaPercent() { return this.quota.limit ? Math.min(100, Math.round((this.quota.used * 100) / this.quota.limit)) : 0 },
     quotaText() {
       if (this.quota.limit === null || this.quota.limit === undefined) return `${fa(this.pages.length)} صفحه`
@@ -132,7 +138,7 @@ export default {
   },
   mounted() {
     this.load()
-    const id = Number(new URLSearchParams(window.location.search).get('landing') || 0)
+    const id = Number(new URLSearchParams(window.location.search).get(this.urlParam) || 0)
     if (id) this.openEditor({ id })
   },
   methods: {
@@ -148,11 +154,14 @@ export default {
       this.loading = true
       this.error = ''
       try {
-        const { data } = await axios.get('/api/landing-pages')
+        const { data } = await axios.get('/api/landing-pages', { params: { kind: this.kind } })
         this.pages = data.pages
         this.quota = data.quota
       } catch (e) {
-        this.error = e.response?.status === 403 ? 'دسترسی به لندینگ‌ها ندارید.' : 'لیست لندینگ‌ها بارگذاری نشد.'
+        const msg = e.response?.data?.message
+        this.error = e.response?.status === 403
+          ? (msg || (this.isCare ? 'دسترسی به مراقبت‌ها ندارید.' : 'دسترسی به لندینگ‌ها ندارید.'))
+          : (this.isCare ? 'لیست صفحه‌های مراقبتی بارگذاری نشد.' : 'لیست لندینگ‌ها بارگذاری نشد.')
       } finally {
         this.loading = false
       }
@@ -163,9 +172,9 @@ export default {
         return
       }
       const { value: title } = await Swal.fire({
-        title: 'لندینگ جدید',
+        title: this.isCare ? 'صفحهٔ مراقبتی جدید' : 'لندینگ جدید',
         input: 'text',
-        inputLabel: 'نام صفحه (مثلاً: لیزر موهای زائد)',
+        inputLabel: this.isCare ? 'نام صفحه (مثلاً: مراقبت بعد از بوتاکس)' : 'نام صفحه (مثلاً: لیزر موهای زائد)',
         inputPlaceholder: 'نام خدمت یا کمپین',
         showCancelButton: true,
         confirmButtonText: 'ساخت صفحه',
@@ -177,6 +186,7 @@ export default {
       if (!title) return
       try {
         const { data } = await axios.post('/api/landing-pages', {
+          kind: this.kind,
           title: title.trim(),
           content: emptyContent(),
           settings: defaultSettings(this.context),
@@ -200,7 +210,7 @@ export default {
         confirmButtonColor: '#2563eb',
         reverseButtons: true,
       })
-      if (res.isConfirmed) this.$emit('open-store', 'service_landing')
+      if (res.isConfirmed) this.$emit('open-store', this.storeModule)
     },
     async openEditor(page) {
       try {
@@ -222,8 +232,8 @@ export default {
     },
     syncUrl(id) {
       const url = new URL(window.location.href)
-      if (id) url.searchParams.set('landing', id)
-      else url.searchParams.delete('landing')
+      if (id) url.searchParams.set(this.urlParam, id)
+      else url.searchParams.delete(this.urlParam)
       window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
     },
     onSaved(page) {
@@ -236,7 +246,9 @@ export default {
       } else {
         const res = await Swal.fire({
           icon: 'question', title: 'خاموش کردن صفحه',
-          text: 'لینک صفحه برای مشتری‌ها بسته می‌شود و لیدهای آن در «پیگیری لندینگ» دیده نمی‌شود.',
+          text: this.isCare
+            ? 'لینک صفحه برای مراجعه‌کننده‌ها بسته می‌شود و بعد از «انجام شد» هم پیامک نمی‌شود.'
+            : 'لینک صفحه برای مشتری‌ها بسته می‌شود و لیدهای آن در «پیگیری لندینگ» دیده نمی‌شود.',
           showCancelButton: true, confirmButtonText: 'خاموش کن', cancelButtonText: 'انصراف', confirmButtonColor: '#2563eb', reverseButtons: true,
         })
         if (!res.isConfirmed) return
@@ -275,7 +287,9 @@ export default {
     async remove(page) {
       const res = await Swal.fire({
         icon: 'warning', title: `حذف «${page.title}»`,
-        html: 'صفحه، رسانه‌ها، لیدها، آمار و برنده‌های گردونهٔ آن <b>برای همیشه</b> حذف می‌شوند و لینک کوتاه دیگر کار نمی‌کند.',
+        html: this.isCare
+          ? 'صفحه، رسانه‌ها و آمار آن <b>برای همیشه</b> حذف می‌شوند، لینک کوتاه دیگر کار نمی‌کند و از خدمت‌هایی که به آن وصل بودند جدا می‌شود.'
+          : 'صفحه، رسانه‌ها، لیدها، آمار و برنده‌های گردونهٔ آن <b>برای همیشه</b> حذف می‌شوند و لینک کوتاه دیگر کار نمی‌کند.',
         input: 'text', inputPlaceholder: 'برای تأیید «حذف» را بنویسید',
         showCancelButton: true, confirmButtonText: 'حذف دائمی', cancelButtonText: 'انصراف', confirmButtonColor: '#dc2626', reverseButtons: true,
         inputValidator: (v) => (v?.trim() !== 'حذف' ? 'برای حذف، کلمهٔ «حذف» را بنویسید.' : undefined),

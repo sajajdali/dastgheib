@@ -74,22 +74,25 @@
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px" data-screen-label="باکس‌های کلی">
             <template v-for="(kp, kpI) in v.kpis" :key="kpI">
               <div
-                :style="'background:' + (kp.bg) + ';border:1px solid ' + (kp.bd) + ';border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:16px;display:flex;flex-direction:column;gap:8px;justify-content:center;grid-column:' + (kp.sp)"
+                class="kpi-tile"
+                :style="'--kpi-a:' + kp.ca + ';--kpi-b:' + kp.cb + ';grid-column:' + (kp.sp)"
               >
-                <span :style="'font-size:' + (kp.ts) + ';font-weight:600;color:' + (kp.tc)">{{ kp.t }}</span>
-                <span class="rpt-money" :style="'font-size:' + (kp.vs) + ';font-weight:800;color:#0f172a;white-space:nowrap'">{{ kp.v }}</span>
+                <span class="kpi-tile__icon" aria-hidden="true"><svg viewBox="0 0 24 24" v-html="kpiIcons[kp.ic]"></svg></span>
+                <span class="kpi-tile__title" :style="'font-size:' + (kp.ts)">{{ kp.t }}</span>
+                <span class="rpt-money kpi-tile__value" :style="'font-size:' + (kp.vs)">{{ kp.v }}</span>
                 <button
                   v-if="kp.open"
                   type="button"
-                  class="kpi-detail-btn"
+                  class="kpi-detail-btn kpi-detail-btn--on-dark"
                   @click.stop="kp.open()"
                   :aria-label="'جزئیات ' + kp.t"
                 >جزئیات</button>
               </div>
             </template>
-            <div style="background:linear-gradient(135deg,#1d4ed8,#2563eb);border-radius:16px;box-shadow:0 4px 14px rgba(37,99,235,0.35);padding:16px;display:flex;flex-direction:column;gap:8px;color:#ffffff">
-              <span style="font-size:12px;font-weight:600;opacity:0.85">تخمین درآمد آینده</span>
-              <span class="rpt-money" style="font-size:clamp(14px,1.3vw,18px);font-weight:800;white-space:nowrap">{{ v.estV }}</span>
+            <div class="kpi-tile" style="--kpi-a:#6366f1;--kpi-b:#4338ca">
+              <span class="kpi-tile__icon" aria-hidden="true"><svg viewBox="0 0 24 24" v-html="kpiIcons.forecast"></svg></span>
+              <span class="kpi-tile__title" style="font-size:12px">تخمین درآمد آینده</span>
+              <span class="rpt-money kpi-tile__value" style="font-size:clamp(14px,1.3vw,18px)">{{ v.estV }}</span>
               <button
                 v-if="v.estOpen"
                 type="button"
@@ -1176,6 +1179,21 @@ import SalesTimelineChart from './reports/SalesTimelineChart.vue'
 import { subscribeReportWidgetProgress } from '../services/presence'
 import { appointmentDoneChartColor, appointmentStatusChartColor } from '../utils/appointmentStatusColors'
 
+// آیکون‌های باکس‌های شاخص‌های کلیدی (متن ثابت داخلی؛ ورودی کاربر نیست).
+const KPI_ICONS = {
+  revenue: '<path d="M4 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2h12"/><path d="M15 13h5"/>',
+  profit: '<path d="m3 17 6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+  debt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  ads: '<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1z"/><path d="M17 9a4 4 0 0 1 0 6"/>',
+  doctor: '<path d="M6 3v6a5 5 0 0 0 10 0V3"/><path d="M11 14v2a4 4 0 0 0 8 0v-2"/><circle cx="19" cy="12" r="2"/>',
+  staff: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 3.5 6"/>',
+  materials: '<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>',
+  expenses: '<rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18M7 15h3"/>',
+  discount: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/>',
+  visitors: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  forecast: '<path d="M4 19h16"/><path d="M6 15l4-4 3 3 5-6"/><path d="M18 4l.8 1.7L20.5 6.5l-1.7.8L18 9l-.8-1.7-1.7-.8 1.7-.8z"/>',
+};
+
 export default {
   name: 'ClinicReport',
   components: {
@@ -1255,6 +1273,9 @@ export default {
     };
   },
   computed: {
+    kpiIcons() {
+      return KPI_ICONS;
+    },
     salesTimelineReady() {
       const summary = this.s.reportSummary;
       return Number(summary?.schema_version || 0) >= 6 && Array.isArray(summary?.sales_timeline);
@@ -1390,21 +1411,22 @@ export default {
     const dashboardKpis = S.reportSummary?.kpis || {};
     const kpiMoney = value => dashboardReady ? reportMoney(Number(value || 0) / 1000000) : '--';
     const kpis = [
-      {t:'درآمد کل', v:dashboardReady ? actualRevenueText : '--', bg:dark?'#1e3a5f':'#eff6ff', bd:dark?'#3b82f6':'#bfdbfe', tc:dark?'#93c5fd':'#1d4ed8', ...lg},
-      {t:'سود خالص', v:kpiMoney(netProfit), bg:dark?'#14352a':'#f0fdf4', bd:dark?'#22c55e':'#bbf7d0', tc:dark?'#86efac':'#15803d', ...lg},
-      {t:'بدهی بیماران', v:kpiMoney(dashboardKpis.receivables), open: dashboardReady ? () => this.openKpiDetail('receivables') : null, bg:dark?'#3a2e14':'#fefce8', bd:dark?'#eab308':'#fde047', tc:dark?'#fde68a':'#a16207', ...sm},
-      {t:'تبلیغات', v:kpiMoney(advertisingCost), open: dashboardReady ? () => this.openKpiDetail('advertising') : null, bg:dark?'#3a2414':'#fff7ed', bd:dark?'#fb923c':'#fed7aa', tc:dark?'#fdba74':'#c2410c', ...sm},
-      {t:'هزینه پزشک', v:kpiMoney(dashboardKpis.doctor_cost), bg:dark?'#0c4a6e':'#f0f9ff', bd:dark?'#38bdf8':'#bae6fd', tc:dark?'#7dd3fc':'#0369a1', ...sm},
-      {t:'حقوق پرسنل', v:kpiMoney(dashboardKpis.staff_cost), bg:dark?'#2e1065':'#faf5ff', bd:dark?'#a78bfa':'#e9d5ff', tc:dark?'#c4b5fd':'#7c3aed', ...sm},
-      {t:'مواد مصرفی', v:kpiMoney(dashboardKpis.materials_cost), bg:dark?'#3a2e14':'#fffbeb', bd:dark?'#fbbf24':'#fde68a', tc:dark?'#fcd34d':'#b45309', ...sm},
+      {t:'درآمد کل', v:dashboardReady ? actualRevenueText : '--', ca:'#3b82f6', cb:'#1d4ed8', ic:'revenue', ...lg},
+      // سود منفی با رنگ قرمز نمایش داده می‌شود تا زیان در نگاه اول دیده شود.
+      {t:'سود خالص', v:kpiMoney(netProfit), ca:Number(netProfit) < 0 && dashboardReady ? '#f43f5e' : '#10b981', cb:Number(netProfit) < 0 && dashboardReady ? '#be123c' : '#047857', ic:'profit', ...lg},
+      {t:'بدهی بیماران', v:kpiMoney(dashboardKpis.receivables), open: dashboardReady ? () => this.openKpiDetail('receivables') : null, ca:'#fbbf24', cb:'#d97706', ic:'debt', ...sm},
+      {t:'تبلیغات', v:kpiMoney(advertisingCost), open: dashboardReady ? () => this.openKpiDetail('advertising') : null, ca:'#fb923c', cb:'#ea580c', ic:'ads', ...sm},
+      {t:'هزینه پزشک', v:kpiMoney(dashboardKpis.doctor_cost), ca:'#38bdf8', cb:'#0284c7', ic:'doctor', ...sm},
+      {t:'حقوق پرسنل', v:kpiMoney(dashboardKpis.staff_cost), ca:'#a78bfa', cb:'#7c3aed', ic:'staff', ...sm},
+      {t:'مواد مصرفی', v:kpiMoney(dashboardKpis.materials_cost), ca:'#eab308', cb:'#a16207', ic:'materials', ...sm},
       {
         t:'سایر هزینه‌ها',
         v:kpiMoney(dashboardKpis.expenses),
         open: dashboardReady ? () => this.openOtherExpensesDetail() : null,
-        bg:dark?'#3a1d1d':'#fff1f2', bd:dark?'#fb7185':'#fecdd3', tc:dark?'#fda4af':'#be123c', ...sm
+        ca:'#fb7185', cb:'#e11d48', ic:'expenses', ...sm
       },
-      {t:'تخفیف‌ها', v:kpiMoney(dashboardKpis.discount_total), open: dashboardReady ? () => this.openKpiDetail('discount_total') : null, bg:dark?'#4a044e':'#fdf2f8', bd:dark?'#f472b6':'#fbcfe8', tc:dark?'#f9a8d4':'#be185d', ...sm},
-      {t:'تعداد مراجعین', v:dashboardReady ? fa(dashboardKpis.visitors_count || 0)+' نفر' : '--', bg:dark?'#134e4a':'#f0fdfa', bd:dark?'#2dd4bf':'#99f6e4', tc:dark?'#5eead4':'#0d9488', ...sm}
+      {t:'تخفیف‌ها', v:kpiMoney(dashboardKpis.discount_total), open: dashboardReady ? () => this.openKpiDetail('discount_total') : null, ca:'#f472b6', cb:'#db2777', ic:'discount', ...sm},
+      {t:'تعداد مراجعین', v:dashboardReady ? fa(dashboardKpis.visitors_count || 0)+' نفر' : '--', ca:'#2dd4bf', cb:'#0f766e', ic:'visitors', ...sm}
     ];
 
     // فاکتورهای type=expense از ماژول هزینه‌ها؛ فیلتر تاریخ روی occurred_on.
@@ -4012,5 +4034,82 @@ html #app.dark .nsr textarea {
   border-color: #3a3f4a !important;
   color: #f1f3f4 !important;
   -webkit-text-fill-color: #f1f3f4 !important;
+}
+</style>
+
+<style>
+/* باکس‌های رنگی شاخص‌های کلیدی (طرح داشبورد رنگی) */
+.nsr .kpi-tile {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--kpi-a) 0%, var(--kpi-b) 100%);
+  color: #fff;
+  box-shadow: 0 8px 20px -8px color-mix(in srgb, var(--kpi-b) 70%, transparent);
+  transition: transform .18s ease, box-shadow .18s ease;
+}
+.nsr .kpi-tile:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px -10px color-mix(in srgb, var(--kpi-b) 80%, transparent);
+}
+/* هالهٔ تزئینی گوشهٔ باکس */
+.nsr .kpi-tile::before,
+.nsr .kpi-tile::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .12);
+  pointer-events: none;
+}
+.nsr .kpi-tile::before { width: 120px; height: 120px; left: -36px; bottom: -56px; }
+.nsr .kpi-tile::after { width: 70px; height: 70px; left: 40px; top: -40px; background: rgba(255, 255, 255, .08); }
+.nsr .kpi-tile > * { position: relative; z-index: 1; }
+.nsr .kpi-tile__icon {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .2);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+}
+.nsr .kpi-tile__icon svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.nsr .kpi-tile__title {
+  padding-left: 40px;
+  color: rgba(255, 255, 255, .9);
+  font-weight: 700;
+}
+.nsr .kpi-tile__value {
+  color: #fff;
+  font-weight: 900;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+}
+html body.dark .nsr .kpi-tile .kpi-detail-btn,
+html #app.dark .nsr .kpi-tile .kpi-detail-btn {
+  background: rgba(255, 255, 255, .16) !important;
+  border-color: rgba(255, 255, 255, .28) !important;
+  color: #fff !important;
+}
+html body.dark .nsr .kpi-tile,
+html #app.dark .nsr .kpi-tile {
+  filter: saturate(.92) brightness(.92);
 }
 </style>

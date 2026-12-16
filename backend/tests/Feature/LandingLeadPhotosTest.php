@@ -76,7 +76,7 @@ class LandingLeadPhotosTest extends TestCase
 
     public function test_new_landing_page_starts_empty(): void
     {
-        $user = User::query()->create(['name' => 'مدیر', 'email' => 'admin@test.local', 'password' => 'secret']);
+        $user = $this->landingManager();
         $request = Request::create('/api/landing-pages', 'POST', [
             'title' => 'لیزر',
             'content' => ['containers' => [['id' => 'c1', 'columns' => [[]]]]],
@@ -197,6 +197,8 @@ class LandingLeadPhotosTest extends TestCase
         $request = Request::create('/api/landing-pages/'.$page->id.'/media', 'POST', ['kind' => 'image'], [], [
             'file' => UploadedFile::fake()->image('cover.jpg', 300, 300),
         ]);
+        $manager = $this->landingManager();
+        $request->setUserResolver(fn () => $manager);
 
         try {
             app(LandingPageController::class)->upload($request, $page);
@@ -224,6 +226,16 @@ class LandingLeadPhotosTest extends TestCase
                 ]],
             ],
         ]);
+    }
+
+    /** کنترلر علاوه بر مسیر، دسترسی لندینگ را خودش هم چک می‌کند (مسیر کاربران «مراقبت‌ها» را هم راه می‌دهد). */
+    private function landingManager(): User
+    {
+        $user = User::query()->firstOrCreate(['email' => 'admin@test.local'], ['name' => 'مدیر', 'password' => 'secret']);
+        $user->givePermissionTo(\Spatie\Permission\Models\Permission::findOrCreate('landing.manage', 'web'));
+        app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+
+        return $user->fresh();
     }
 
     private function actAsTenant(string $id): void

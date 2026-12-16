@@ -211,6 +211,9 @@ class AppointmentConcurrencyTest extends TestCase
         Schema::create('inventory_addon_definitions', function (Blueprint $table) {
             $table->id();
             $table->string('name');
+            $table->string('amount')->nullable();
+            $table->boolean('charge_patient')->default(false);
+            $table->boolean('active')->default(true);
             $table->integer('stock')->nullable();
             $table->boolean('track_stock')->default(false);
             $table->timestamps();
@@ -748,6 +751,112 @@ class AppointmentConcurrencyTest extends TestCase
             'services' => [],
         ]);
         $missingFile->assertOk()->assertJsonPath('appointment.patient_file_complete', false);
+    }
+
+    /**
+     * «جلوگیری از تداخل»: فیشیال ۱۰:۰۰ تا ۱۱:۰۰ برای مینو ثبت است؛ نوبت دیگری برای همان
+     * اپراتور داخل این بازه (حتی با تأیید «ساعت پر است») نباید ثبت شود.
+     */
+    private function facialBookedForMino(bool $conflictCheck = true): int
+    {
+        Schema::create('inventory_booking_settings', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('inventory_id')->unique();
+            $table->boolean('booking_enabled')->default(false);
+            $table->unsignedSmallInteger('slot_interval_minutes')->nullable();
+            $table->boolean('conflict_check_enabled')->default(true);
+            $table->timestamps();
+        });
+        $facialId = DB::table('inventories')->insertGetId(['name' => 'فیشیال', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('inventory_booking_settings')->insert([
+            'inventory_id' => $facialId, 'booking_enabled' => true, 'slot_interval_minutes' => 60,
+            'conflict_check_enabled' => $conflictCheck, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        Appointment::create([
+            'month' => '1405-06', 'day_num' => 22, 'sort_order' => 0, 'lastname' => 'مراجع اول',
+            'time' => '10:00', 'consultant' => 'مینو', 'lock_version' => 1,
+            'services' => [['name' => 'فیشیال', 'inventory_id' => $facialId, 'consultant' => 'مینو']],
+        ]);
+
+        return $facialId;
+    }
+
+    private function rowFor(string $time, ?string $consultant, array $services = [], array $extra = []): array
+    {
+        return array_merge([
+            'month' => '1405-06', 'day_num' => 22, 'sort_order' => 1,
+            'lastname' => 'مراجع دوم', 'time' => $time, 'consultant' => $consultant, 'services' => $services,
+        ], $extra);
+    }
+
+    public function test_same_operator_cannot_be_booked_inside_a_conflict_checked_service(): void
+    {
+        $this->actingAs($this->user());
+        $this->facialBookedForMino();
+
+        $this->postJson('/api/appointments/row', $this->rowFor('10:30', 'مینو'))
+            ->assertStatus(422)->assertJsonPath('code', 'booking_resource_conflict');
+        // «ساعت پر است، مطمئنید؟» تأیید شود هم تداخل همان اپراتور مجاز نیست.
+        $this->postJson('/api/appointments/row', $this->rowFor('10:00', 'مینو', [], ['confirm_occupied_slot' => true]))
+            ->assertStatus(422)->assertJsonPath('code', 'booking_resource_conflict');
+        $this->assertSame(1, Appointment::query()->count());
+    }
+
+    public function test_conflict_check_allows_other_operator_later_time_or_disabled_setting(): void
+    {
+        $this->actingAs($this->user());
+        $this->facialBookedForMino();
+
+        $this->postJson('/api/appointments/row', $this->rowFor('10:30', 'سارا'))->assertOk();
+        $this->postJson('/api/appointments/row', $this->rowFor('11:00', 'مینو', [], ['sort_order' => 2]))->assertOk();
+    }
+
+    public function test_conflict_check_disabled_keeps_previous_behaviour(): void
+    {
+        $this->actingAs($this->user());
+        $this->facialBookedForMino(false);
+
+        $this->postJson('/api/appointments/row', $this->rowFor('10:30', 'مینو'))->assertOk();
+    }
+
+    public function test_assigning_operator_later_on_the_same_row_is_checked(): void
+    {
+        $this->actingAs($this->user());
+        $facialId = $this->facialBookedForMino();
+
+        // ثبت از جدول کلی: اول نام و ساعت، بعد اپراتور و خدمت روی همان ردیف.
+        $created = $this->postJson('/api/appointments/row', $this->rowFor('10:30', null))->assertOk()->json('appointment');
+
+        $this->postJson('/api/appointments/row', $this->rowFor('10:30', 'مینو', [
+            ['name' => 'فیشیال', 'inventory_id' => $facialId, 'consultant' => 'مینو'],
+        ], ['appointment_id' => $created['id'], 'lock_version' => $created['lock_version']]))
+            ->assertStatus(422)->assertJsonPath('code', 'booking_resource_conflict');
+        $this->assertDatabaseHas('appointments', ['id' => $created['id'], 'consultant' => null]);
+    }
+
+    public function test_addon_amount_is_added_only_when_charge_is_enabled(): void
+    {
+        $this->actingAs($this->user());
+        $botoxId = DB::table('inventories')->insertGetId(['name' => 'بوتاکس', 'amount' => 10000000, 'created_at' => now(), 'updated_at' => now()]);
+        $syringe = DB::table('inventory_addon_definitions')->insertGetId(['name' => 'سرنگ', 'amount' => '100000', 'charge_patient' => false, 'created_at' => now(), 'updated_at' => now()]);
+        $gel = DB::table('inventory_addon_definitions')->insertGetId(['name' => 'ژل', 'amount' => '50000', 'charge_patient' => true, 'created_at' => now(), 'updated_at' => now()]);
+
+        $save = fn (int $sort, array $addons) => $this->postJson('/api/appointments/row', [
+            'month' => '1405-06', 'day_num' => 3, 'sort_order' => $sort, 'lastname' => 'مراجع '.$sort, 'time' => '10:0'.$sort,
+            'services' => [['name' => 'بوتاکس', 'inventory_id' => $botoxId, 'cc' => 1, 'addons' => $addons]],
+        ])->assertOk()->json('appointment');
+
+        // سرنگ داخل مبلغ خدمت است؛ ژل تیک «اضافه به مبلغ» دارد.
+        $row = $save(1, [
+            ['name' => 'سرنگ', 'addon_definition_id' => $syringe, 'cc' => 1, 'charge_amount' => false],
+            ['name' => 'ژل', 'addon_definition_id' => $gel, 'cc' => 1, 'charge_amount' => true],
+        ]);
+        $this->assertEquals(10050000, (float) $row['original_amount']);
+        $this->assertFalse($row['services'][0]['addons'][0]['charge_amount']);
+
+        // نوبت‌های قدیمیِ بدون این کلید مبلغشان تغییر نمی‌کند.
+        $legacy = $save(2, [['name' => 'سرنگ', 'addon_definition_id' => $syringe, 'cc' => 1]]);
+        $this->assertEquals(10100000, (float) $legacy['original_amount']);
     }
 
     private function user(): User

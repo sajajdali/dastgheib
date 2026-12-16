@@ -27,7 +27,7 @@
           <tr>
 
             <th class="center-title">نام کالا</th>
-            <th class="center-title">مبلغ</th>
+            <th class="center-title">مبلغ <small class="toman-unit">(تومان)</small></th>
             <th class="center-title">شماره فکتور</th>
             <th class="center-title date-col">تاریخ فاکتور</th>
             <th class="center-title party-col">طرف حساب</th>

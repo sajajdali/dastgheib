@@ -4,7 +4,7 @@
     <template v-if="kind === 'page'">
       <LField label="نام صفحه"><input v-model="page.title" class="li-input" type="text" maxlength="120"></LField>
       <LField label="توضیح کوتاه" hint="در لیست «خدمات پیشنهادی» زیر عنوان صفحه نمایش داده می‌شود."><textarea v-model="settings.description" class="li-input" rows="2" maxlength="160"></textarea></LField>
-      <LField label="نوع صفحه"><div class="li-chip"><LIcon name="desktop" :size="15" /> صفحهٔ لندینگ</div></LField>
+      <LField label="نوع صفحه"><div class="li-chip"><LIcon name="desktop" :size="15" /> {{ context.kind === 'care' ? 'صفحهٔ مراقبتی' : 'صفحهٔ لندینگ' }}</div></LField>
       <LField label="لینک کوتاه صفحه" hint="لینک کوتاه است تا در پیامک خراب نشود؛ روی دامنهٔ اختصاصی کلینیک شما باز می‌شود.">
         <div class="li-link"><b dir="ltr">{{ shortUrl }}</b><button type="button" @click="$emit('copy-link')"><LIcon name="copy" :size="15" /> کپی</button></div>
       </LField>
@@ -13,14 +13,14 @@
       <LField label="فونت صفحه"><SegField v-model="settings.font" :options="FONTS" /></LField>
       <div class="li-sep"></div>
       <ToggleField v-model="page.is_active" label="صفحه فعال است" hint="اگر خاموش باشد لینک باز نمی‌شود و لیدهایش در پیگیری نمی‌آید تا آمار اشتباه نشود." />
-      <ToggleField v-model="page.is_suggested" label="نمایش در خدمات پیشنهادی" hint="این صفحه زیر سایر لندینگ‌ها به مشتری پیشنهاد می‌شود." />
+      <ToggleField v-if="context.kind !== 'care'" v-model="page.is_suggested" label="نمایش در خدمات پیشنهادی" hint="این صفحه زیر سایر لندینگ‌ها به مشتری پیشنهاد می‌شود." />
       <ToggleField v-model="settings.floatingCall" label="دکمهٔ تماس شناور" hint="گوشهٔ پایین راست صفحه دکمهٔ تماس با مرکز می‌آید." />
       <LField v-if="settings.floatingCall" label="شمارهٔ تماس" :hint="context.clinic_phone ? `شمارهٔ ثبت‌شده در تنظیمات مرکز: ${context.clinic_phone}` : 'شمارهٔ مرکز در تنظیمات ثبت نشده است.'">
         <input v-model.trim="settings.callPhone" class="li-input" type="tel" inputmode="tel" dir="ltr" :placeholder="context.clinic_phone || '021xxxxxxxx'">
       </LField>
       <ToggleField v-model="settings.motion" label="موشن ملایم هنگام اسکرول" hint="متن‌ها و تصاویر هنگام اسکرول با حرکت نرم ظاهر می‌شوند." />
       <ToggleField v-model="settings.autosave" label="ذخیرهٔ خودکار" hint="چند ثانیه بعد از هر تغییر، صفحه خودکار ذخیره می‌شود." />
-      <LField label="پیام تشکر بعد از ارسال فرم"><textarea v-model="settings.thankYou" class="li-input" rows="3" maxlength="400"></textarea></LField>
+      <LField v-if="context.kind !== 'care'" label="پیام تشکر بعد از ارسال فرم"><textarea v-model="settings.thankYou" class="li-input" rows="3" maxlength="400"></textarea></LField>
       <div class="li-usage">
         <span>حجم رسانه‌های این صفحه</span>
         <div class="li-usage__bar"><i :style="{ width: `${usagePercent}%`, background: usagePercent > 85 ? '#dc2626' : '#2563eb' }"></i></div>

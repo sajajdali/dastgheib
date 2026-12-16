@@ -82,6 +82,10 @@ class CompletionSmsController extends Controller
                 $link = $type === 'payment_link'
                     ? (string) ($data['payment_link'] ?? '')
                     : (string) config('services.shsms.treatment_link');
+                if ($type === 'treatment_care' && \App\Support\CarePages::enabled()) {
+                    $results[$type] = $this->sendCarePages($request, $data);
+                    continue;
+                }
                 if ($type === 'welcome') {
                     if (empty($data['appointment_id'])) throw new \RuntimeException('شناسه نوبت برای ساخت لینک رضایت‌مندی موجود نیست.');
                     $link = $this->satisfactionLink($request, (int) $data['appointment_id']);
@@ -111,6 +115,80 @@ class CompletionSmsController extends Controller
             }
         }
         return response()->json(['results'=>$results]);
+    }
+
+    /**
+     * ماژول «مراقبت‌ها»: برای هر صفحهٔ مراقبتیِ خدمت‌های این نوبت (ستون «مراقبت‌ها» در خدمات) یک پیامک
+     * «توصیه‌های بعد از درمان» با لینک همان صفحه ارسال می‌شود.
+     */
+    private function sendCarePages(Request $request, array $data): array
+    {
+        try {
+            if (empty($data['appointment_id'])) throw new \RuntimeException('شناسه نوبت برای پیدا کردن صفحهٔ مراقبتی موجود نیست.');
+            $pages = $this->carePagesForAppointment(Appointment::findOrFail((int) $data['appointment_id']));
+            if ($pages->isEmpty()) {
+                throw new \RuntimeException('برای خدمات این نوبت صفحهٔ مراقبتی انتخاب نشده است. در «خدمات»، ستون «مراقبت‌ها» را تنظیم کنید.');
+            }
+            $template = $this->activeTemplate('treatment_care');
+            $base = rtrim($this->tenantFrontendUrl($request), '/');
+            $links = [];
+            foreach ($pages as $page) {
+                $link = $base.'/l/'.$page->slug;
+                $this->sendTemplateSms($data['patient_phone'], $template, $this->paramsFor('treatment_care', [
+                    'name' => $data['patient_name'] ?? '',
+                    'link' => $link,
+                ]));
+                $links[] = $link;
+            }
+            ActivityLogger::manual('sms_sent', 'پیامک', null, [], [
+                'type' => 'treatment_care',
+                'recipient' => $data['patient_phone'],
+                'patient_name' => $data['patient_name'] ?? '',
+                'reference' => $data['reference'] ?? null,
+                'care_pages' => $pages->pluck('title')->all(),
+                'links' => $links,
+            ]);
+
+            return ['success' => true, 'sent_at' => now()->format('Y-m-d H:i:s'), 'pages' => $pages->pluck('title')->all()];
+        } catch (\Throwable $e) {
+            ActivityLogger::manual('sms_failed', 'پیامک', null, [], [
+                'type' => 'treatment_care',
+                'recipient' => $data['patient_phone'] ?? '',
+                'patient_name' => $data['patient_name'] ?? '',
+                'reference' => $data['reference'] ?? null,
+                'message' => $e->getMessage(),
+            ]);
+
+            return ['success' => false, 'message' => $e->getMessage()];
+        }
+    }
+
+    /** صفحه‌های مراقبتی فعالِ خدمت‌های نوبت، بدون تکرار و به ترتیب خدمت‌ها. */
+    private function carePagesForAppointment(Appointment $appointment)
+    {
+        $services = collect(is_array($appointment->services) ? $appointment->services : [])->filter(fn ($s) => is_array($s));
+        $ids = $services->pluck('inventory_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        $names = $services->pluck('name')->map(fn ($n) => trim((string) $n))->filter()->unique()->values();
+        if ($ids->isEmpty() && $names->isEmpty()) return collect();
+
+        $inventories = \App\Models\Inventory::query()
+            ->where(fn ($q) => $q->whereIn('id', $ids)->orWhereIn('name', $names))
+            ->whereNotNull('care_page_id')
+            ->get(['id', 'name', 'care_page_id']);
+        $pageIds = $services->map(function ($service) use ($inventories) {
+            $item = ! empty($service['inventory_id'])
+                ? $inventories->firstWhere('id', (int) $service['inventory_id'])
+                : $inventories->firstWhere('name', trim((string) ($service['name'] ?? '')));
+
+            return $item?->care_page_id;
+        })->filter()->unique()->values();
+        if ($pageIds->isEmpty()) return collect();
+
+        $pages = \App\Models\LandingPage::query()->whereIn('id', $pageIds)
+            ->where('kind', \App\Support\CarePages::KIND)->where('is_active', true)
+            ->get(['id', 'title', 'slug'])->keyBy('id');
+
+        return $pageIds->map(fn ($id) => $pages->get($id))->filter()->values();
     }
 
     public function sendPaymentLink(Request $request)
@@ -218,6 +296,7 @@ class CompletionSmsController extends Controller
     {
         $pages = \App\Models\LandingPage::query()
             ->where('is_active', true)
+            ->when(\App\Support\CarePages::supported(), fn ($q) => $q->where('kind', \App\Models\LandingPage::KIND_LANDING))
             ->orderBy('sort_order')
             ->orderByDesc('id')
             ->get(['id', 'title', 'slug']);

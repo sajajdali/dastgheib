@@ -120,20 +120,20 @@ Route::middleware(['tenant.module:group_chat', 'permission:group_chat.view'])->p
 });
 // لندینگ‌ساز
 Route::prefix('landing-pages')->group(function () {
-    Route::get('/', [LandingPageController::class, 'index'])->middleware('permission:landing.view');
-    Route::post('/', [LandingPageController::class, 'store'])->middleware('permission:landing.manage');
-    Route::post('/reorder', [LandingPageController::class, 'reorder'])->middleware('permission:landing.manage');
+    Route::get('/', [LandingPageController::class, 'index'])->middleware('permission:landing.view|care.view');
+    Route::post('/', [LandingPageController::class, 'store'])->middleware('permission:landing.manage|care.manage');
+    Route::post('/reorder', [LandingPageController::class, 'reorder'])->middleware('permission:landing.manage|care.manage');
     Route::get('/leads', [LandingPageController::class, 'leads'])->middleware('permission:landing.leads');
     Route::patch('/leads/{landingLead}', [LandingPageController::class, 'updateLead'])->middleware('permission:landing.leads');
     Route::delete('/leads/{landingLead}', [LandingPageController::class, 'destroyLead'])->middleware('permission:landing.manage');
     Route::get('/spins', [LandingPageController::class, 'spins'])->middleware('permission:landing.view|landing.leads');
     Route::patch('/spins/{landingWheelSpin}', [LandingPageController::class, 'redeemSpin'])->middleware('permission:landing.view|landing.leads');
-    Route::get('/{landingPage}', [LandingPageController::class, 'show'])->middleware('permission:landing.view');
-    Route::put('/{landingPage}', [LandingPageController::class, 'update'])->middleware('permission:landing.manage');
-    Route::delete('/{landingPage}', [LandingPageController::class, 'destroy'])->middleware('permission:landing.manage');
-    Route::post('/{landingPage}/duplicate', [LandingPageController::class, 'duplicate'])->middleware('permission:landing.manage');
-    Route::post('/{landingPage}/media', [LandingPageController::class, 'upload'])->middleware('permission:landing.manage');
-    Route::get('/{landingPage}/stats', [LandingPageController::class, 'stats'])->middleware('permission:landing.report');
+    Route::get('/{landingPage}', [LandingPageController::class, 'show'])->middleware('permission:landing.view|care.view');
+    Route::put('/{landingPage}', [LandingPageController::class, 'update'])->middleware('permission:landing.manage|care.manage');
+    Route::delete('/{landingPage}', [LandingPageController::class, 'destroy'])->middleware('permission:landing.manage|care.manage');
+    Route::post('/{landingPage}/duplicate', [LandingPageController::class, 'duplicate'])->middleware('permission:landing.manage|care.manage');
+    Route::post('/{landingPage}/media', [LandingPageController::class, 'upload'])->middleware('permission:landing.manage|care.manage');
+    Route::get('/{landingPage}/stats', [LandingPageController::class, 'stats'])->middleware('permission:landing.report|care.view');
 });
 Route::get('/storage/status', [StorageQuotaController::class, 'status']);
 Route::get('/storage', [StorageQuotaController::class, 'show'])->middleware('permission:settings.storage.view');

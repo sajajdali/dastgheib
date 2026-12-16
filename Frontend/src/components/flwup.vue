@@ -550,7 +550,7 @@
           <div class="report-filter-group wide"><b>جست‌وجوی کمپین</b><input v-model="reportSearchDraft" placeholder="نام کمپین یا منبع تبلیغ..." @input="onReportSearchInput" /></div>
           <div class="report-filter-group"><b>منبع کمپین</b><div class="report-filter-chips"><label v-for="source in reportCampaignSourceOptions" :key="source" :class="{ selected: reportCampaignSources.includes(source) }"><input v-model="reportCampaignSources" type="checkbox" :value="source">{{ source }}</label><small v-if="!reportCampaignSourceOptions.length">منبعی ثبت نشده است</small></div></div>
           <div class="report-filter-group"><b>کیفیت تبلیغ</b><div class="report-filter-chips"><label v-for="quality in campaignQualityOptions" :key="quality" :class="{ selected: reportCampaignQualities.includes(quality) }"><input v-model="reportCampaignQualities" type="checkbox" :value="quality">{{ quality }}</label></div></div>
-          <div class="report-filter-group report-cost-range"><b>بازه هزینه</b><div><input v-model.number="reportCostMin" type="number" min="0" placeholder="از مبلغ"><input v-model.number="reportCostMax" type="number" min="0" placeholder="تا مبلغ"></div></div>
+          <div class="report-filter-group report-cost-range"><b>بازه هزینه <small class="toman-unit">(تومان)</small></b><div><input v-model.number="reportCostMin" type="number" min="0" placeholder="از مبلغ (تومان)"><input v-model.number="reportCostMax" type="number" min="0" placeholder="تا مبلغ (تومان)"></div></div>
           <div class="report-filter-actions"><button type="button" @click="resetAdvancedReportFilters">پاک کردن همه فیلترها</button></div>
         </section>
 
@@ -1412,12 +1412,37 @@
                           @click.stop
                           @mousedown.stop
                         >
-                          <div class="landing-multi-title">صفحات لندینگ فعال</div>
+                          <div class="landing-multi-head">
+                            <div v-if="!landingSmsSearchOpen" class="landing-multi-title">صفحات لندینگ فعال</div>
+                            <label v-else class="landing-multi-search">
+                              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+                              <input
+                                ref="landingSmsSearchInput"
+                                v-model="landingSmsQuery"
+                                type="text"
+                                autocomplete="off"
+                                placeholder="جست‌وجوی لندینگ..."
+                                aria-label="جست‌وجوی لندینگ"
+                                @keydown.esc.stop.prevent="closeLandingSmsSearch"
+                              >
+                            </label>
+                            <button
+                              type="button"
+                              class="landing-multi-search-btn"
+                              :class="{ active: landingSmsSearchOpen }"
+                              :title="landingSmsSearchOpen ? 'بستن جست‌وجو' : 'جست‌وجوی لندینگ'"
+                              :aria-label="landingSmsSearchOpen ? 'بستن جست‌وجو' : 'جست‌وجوی لندینگ'"
+                              @click.stop="landingSmsSearchOpen ? closeLandingSmsSearch() : openLandingSmsSearch()"
+                            >
+                              <svg v-if="!landingSmsSearchOpen" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+                              <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+                            </button>
+                          </div>
                           <div v-if="landingSmsLoading" class="landing-multi-empty">در حال دریافت لندینگ‌ها...</div>
                           <div v-else-if="landingSmsLoadError" class="landing-multi-empty">{{ landingSmsLoadError }}</div>
                           <template v-else>
                             <label
-                              v-for="page in landingSmsOptions"
+                              v-for="page in filteredLandingSmsOptions"
                               :key="landingPageKey(page)"
                               :class="{
                                 selected: landingSmsValues(row).includes(landingPageKey(page)),
@@ -1442,6 +1467,7 @@
                             </label>
                           </template>
                           <div v-if="!landingSmsLoading && !landingSmsLoadError && !landingSmsOptions.length" class="landing-multi-empty">هنوز لندینگ فعالی در ماژول لندینگ‌ساز نیست.</div>
+                          <div v-else-if="!landingSmsLoading && !landingSmsLoadError && !filteredLandingSmsOptions.length" class="landing-multi-empty">لندینگی با «{{ landingSmsQuery.trim() }}» پیدا نشد.</div>
                           <p v-if="landingSmsSendError && String(activeLandingRowId || '') === String(row._localId || '')" class="landing-sms-inline-error">
                             {{ landingSmsSendError }}
                             <button
@@ -2320,6 +2346,8 @@ export default {
       bannerUploadLoading: false,
       bannerUploadError: "",
       landingSmsOptions: [],
+      landingSmsQuery: '',
+      landingSmsSearchOpen: false,
       landingSmsLoading: false,
       landingSmsLoadError: "",
 
@@ -2396,6 +2424,16 @@ export default {
   },
 
   computed: {
+    // جست‌وجوی منوی لندینگ روی عنوان و نامک؛ ی/ک عربی و فارسی یکسان حساب می‌شوند.
+    filteredLandingSmsOptions() {
+      const normalize = (value) => String(value || '')
+        .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/\u200c/g, ' ')
+        .replace(/\s+/g, ' ').trim().toLowerCase();
+      const query = normalize(this.landingSmsQuery);
+      const options = this.landingSmsOptions || [];
+      if (!query) return options;
+      return options.filter((page) => normalize(`${this.landingPageTitle(page)} ${this.landingPageKey(page)}`).includes(query));
+    },
     // «پیگیری لندینگ» فقط وقتی ماژول لندینگ فعال و کاربر مجوز لیدها را دارد.
     landingLeadsEnabled() {
       const moduleOn = !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_landing');
@@ -3934,7 +3972,21 @@ export default {
       }));
     },
 
+    openLandingSmsSearch() {
+      this.landingSmsSearchOpen = true;
+      this.$nextTick(() => {
+        const input = this.$refs.landingSmsSearchInput;
+        (Array.isArray(input) ? input[0] : input)?.focus();
+      });
+    },
+
+    closeLandingSmsSearch() {
+      this.landingSmsSearchOpen = false;
+      this.landingSmsQuery = '';
+    },
+
     closeLandingMenu() {
+      this.closeLandingSmsSearch();
       this.landingSmsSendProgress = {};
       this.activeLandingRowId = null;
       this.landingMenuStyle = {};
@@ -9237,6 +9289,18 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 .section-filter-chips{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 2px 8px}.section-filter-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 8px;border:1px solid #c4b5fd;border-radius:999px;background:#f5f3ff;color:#5b21b6;font:inherit;font-size:11px;font-weight:800;cursor:pointer}.section-filter-chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.section-filter-chip b{font-size:13px;line-height:1}.section-filter-clear-all{border:0;background:transparent;color:#7c3aed;font:inherit;font-size:11px;font-weight:800;cursor:pointer;padding:4px 6px}.section-picker-crumb{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.section-crumb{border:0;background:#f1f5f9;color:#475569;border-radius:999px;padding:3px 8px;font:inherit;font-size:10px;font-weight:800;cursor:pointer}.section-crumb.active{background:#ede9fe;color:#5b21b6}.filter-tree-row{display:flex;align-items:center;gap:4px}.filter-tree-row .filter-option{flex:1;min-width:0}.filter-drill-btn{border:0;background:#f8fafc;color:#64748b;border-radius:8px;width:28px;height:28px;font:inherit;font-weight:900;cursor:pointer}.subsection-option.path-option span,.filter-option.path-option span,.subsection-option.service-option span{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:right}.subsection-option.path-option small,.subsection-option.service-option small,.filter-option.path-option small{color:#94a3b8;font-size:9px;font-weight:700}.subsection-option.select-level{background:#f5f3ff;color:#5b21b6}.subsection-menu-floating.hierarchical{max-height:min(420px,calc(100vh - 24px))}.subsection-cell{position:relative;overflow:visible!important}.subsection-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#94a3b8;font-family:inherit;font-size:11px;font-weight:800;cursor:pointer}.subsection-trigger.active{border-color:#a78bfa;background:#f5f3ff;color:#5b21b6}.subsection-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.subsection-menu-floating{position:fixed!important;z-index:2147483575!important;display:flex;flex-direction:column;gap:6px;max-height:min(330px,calc(100vh - 24px));padding:8px;border:1px solid #ddd6fe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2);direction:rtl;box-sizing:border-box}.subsection-options{display:grid;gap:2px;overflow:auto;max-height:260px}.subsection-option{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:8px 9px;border:0;border-radius:8px;background:transparent;color:#334155;font-family:inherit;font-size:11px;font-weight:800;text-align:right;cursor:pointer}.subsection-option:hover,.subsection-option.selected{background:#f5f3ff;color:#5b21b6}.subsection-option.clear{color:#b91c1c}.subsection-option.clear:hover{background:#fee2e2}.subsection-option i{color:#16a34a;font-style:normal;font-weight:1000}.subsection-retry{margin-right:4px;border:0;background:none;color:#2563eb;font-family:inherit;font-weight:900;cursor:pointer}.filter-search-input{width:100%;height:32px;margin:0 0 6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc;color:#0f172a;font-family:inherit;font-size:11px;box-sizing:border-box}.filter-search-input:focus{outline:none;border-color:#8b5cf6;background:#fff}.filter-empty{padding:9px 6px;color:#94a3b8;font-size:10px;font-weight:800;text-align:center}.filter-clear-btn{width:100%;margin-top:6px;padding:7px;border:0;border-radius:8px;background:#fee2e2;color:#b91c1c;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.date-filter-dropdown{min-width:230px!important}.date-filter-title{padding:2px 4px 8px;color:#334155;font-size:11px;font-weight:1000}.date-filter-field{display:grid;grid-template-columns:22px 1fr;align-items:center;gap:6px;margin-bottom:6px;color:#64748b;font-size:11px;font-weight:900}.date-filter-actions{display:flex;gap:6px;margin-top:4px}.date-filter-actions button{flex:1;padding:7px;border:0;border-radius:8px;background:#ede9fe;color:#5b21b6;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.date-filter-actions button.danger{background:#fee2e2;color:#b91c1c}
 .landing-multi-cell{position:relative;overflow:visible!important}.landing-multi-trigger{width:100%;height:36px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#64748b;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer}.landing-multi-trigger.active{border-color:#60a5fa;background:#eff6ff;color:#1d4ed8}.landing-multi-trigger.pending,.landing-multi-cell.landing-sms-pending .landing-multi-trigger{border-color:#f87171;background:#fef2f2;color:#b91c1c}.landing-multi-trigger.sent,.landing-multi-cell.landing-sms-sent .landing-multi-trigger{border-color:#4ade80;background:#f0fdf4;color:#166534}.landing-multi-trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.landing-sms-head .th-content{display:inline-flex;align-items:center;justify-content:center;gap:6px}.landing-sms-icon-btn{width:28px;height:28px;flex:0 0 28px;display:inline-grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#2563eb;cursor:pointer;box-shadow:0 2px 6px rgba(37,99,235,.12)}.landing-sms-icon-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}.landing-sms-icon-btn:hover:not(:disabled){border-color:#60a5fa;background:#eff6ff}.landing-sms-icon-btn:disabled{opacity:.42;cursor:not-allowed;color:#94a3b8;box-shadow:none}.landing-multi-menu{position:absolute;z-index:500;top:calc(100% + 5px);right:4px;width:230px;padding:8px;border:1px solid #dbeafe;border-radius:13px;background:#fff;box-shadow:0 18px 42px rgba(15,23,42,.2)}.landing-multi-menu-floating{position:fixed!important;z-index:2147483575!important;max-height:min(320px,calc(100vh - 24px));overflow:auto}.landing-multi-title{padding:5px 7px 9px;border-bottom:1px solid #eef2f7;color:#334155;font-size:11px;font-weight:1000}.landing-multi-menu label{display:flex;align-items:center;gap:8px;padding:9px 7px;border-radius:8px;color:#475569;font-size:11px;font-weight:800;cursor:pointer}.landing-multi-menu label:hover,.landing-multi-menu label.selected{background:#eff6ff;color:#1d4ed8}.landing-multi-menu label.sent{border:1px solid #bbf7d0;background:#f0fdf4}.landing-multi-menu label.sending{border:1px solid #bfdbfe;background:#eff6ff}.landing-multi-menu label.failed{border:1px solid #fecaca;background:#fff7f7}.landing-multi-menu input{width:16px!important;height:16px!important;accent-color:#2563eb}.landing-multi-menu label span{flex:1;display:grid;gap:2px;min-width:0}.landing-multi-menu label span b{font-size:11px;font-weight:900}.landing-multi-menu label span small{color:#16a34a;font-size:9px;font-weight:800}.landing-multi-menu label.sending span small{color:#2563eb}.landing-multi-menu label.failed span small{color:#b91c1c}.landing-multi-menu label i{color:#16a34a;font-style:normal;font-weight:1000}.landing-multi-menu label.sending i{color:#2563eb}.landing-multi-menu label.failed i{color:#b91c1c}.landing-multi-actions{display:flex;gap:6px;margin-top:5px}.landing-clear-btn,.landing-send-row-btn{flex:1;padding:8px;border:0;border-radius:8px;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer}.landing-clear-btn{background:#fee2e2;color:#b91c1c}.landing-send-row-btn{background:#2563eb;color:#fff}.landing-send-row-btn:disabled{opacity:.45;cursor:not-allowed}.landing-sms-inline-error{margin:8px 0 0;padding:8px 9px;border:1px solid #fecaca;border-radius:8px;background:#fff7f7;color:#b91c1c;font-size:10px;font-weight:900;line-height:1.7}.landing-sms-settings-link{display:inline;margin-right:6px;border:0;padding:0;background:none;color:#2563eb;font:inherit;font-size:10px;font-weight:1000;text-decoration:underline;cursor:pointer}
 .landing-multi-empty{padding:13px 7px;color:#94a3b8;font-size:10px;font-weight:800;text-align:center}
+.landing-multi-head{position:sticky;top:-8px;z-index:2;display:flex;align-items:center;gap:6px;margin:-8px -8px 4px;padding:8px 8px 7px;border-bottom:1px solid #eef2f7;background:inherit;border-radius:13px 13px 0 0}
+.landing-multi-head .landing-multi-title{flex:1;padding:5px 7px;border-bottom:0}
+.landing-multi-search-btn{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;padding:0;border:1px solid #e2e8f0;border-radius:8px;background:#fff;color:#64748b;cursor:pointer}
+.landing-multi-search-btn:hover,.landing-multi-search-btn.active{border-color:#93c5fd;background:#eff6ff;color:#2563eb}
+.landing-multi-search-btn svg,.landing-multi-search svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.landing-multi-menu label.landing-multi-search{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:30px;padding:0 9px;border:1px solid #93c5fd;border-radius:8px;background:#fff;color:#2563eb;cursor:text;box-shadow:0 0 0 3px rgba(59,130,246,.12)}
+.landing-multi-menu label.landing-multi-search:hover{background:#fff}
+.landing-multi-menu .landing-multi-search input{flex:1;min-width:0;width:auto!important;height:auto!important;padding:0;border:0;outline:0;background:transparent;color:#0f172a;font-family:inherit;font-size:11px;font-weight:800}
+html body.dark .landing-multi-search-btn,html #app.dark .landing-multi-search-btn{border-color:#334155;background:#1e293b;color:#94a3b8}
+html body.dark .landing-multi-menu label.landing-multi-search,html #app.dark .landing-multi-menu label.landing-multi-search{border-color:#3b82f6;background:#0f172a!important}
+html body.dark .landing-multi-search input,html #app.dark .landing-multi-search input{color:#e2e8f0}
+html body.dark .landing-multi-head,html #app.dark .landing-multi-head{border-bottom-color:#334155}
 .landing-sms-bulk-overlay{z-index:2147483600}.landing-sms-bulk-modal{width:min(460px,94vw)}.landing-sms-bulk-bar{height:8px;margin:0 18px 12px;overflow:hidden;border-radius:999px;background:#e2e8f0}.landing-sms-bulk-bar>span{display:block;height:100%;background:linear-gradient(90deg,#2563eb,#22c55e);transition:width .25s ease}.landing-sms-bulk-list{display:grid;gap:8px;max-height:46vh;overflow:auto;padding:0 16px 16px}.landing-sms-bulk-item{display:grid;grid-template-columns:28px 1fr;gap:10px;align-items:start;padding:10px 12px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc}.landing-sms-bulk-item>span{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#e2e8f0;color:#475569;font-weight:1000}.landing-sms-bulk-item.sending{border-color:#bfdbfe;background:#eff6ff}.landing-sms-bulk-item.sending>span{background:#dbeafe;color:#1d4ed8}.landing-sms-bulk-item.sent{border-color:#bbf7d0;background:#f0fdf4}.landing-sms-bulk-item.sent>span{background:#dcfce7;color:#166534}.landing-sms-bulk-item.failed{border-color:#fecaca;background:#fff7f7}.landing-sms-bulk-item.failed>span{background:#fee2e2;color:#b91c1c}.landing-sms-bulk-item strong{display:block;color:#0f172a;font-size:12px}.landing-sms-bulk-item small,.landing-sms-bulk-item em{display:block;margin-top:2px;color:#64748b;font-size:10px;font-style:normal}.landing-sms-bulk-item.failed em{color:#b91c1c}
 
 /* Compact responsive follow-up header */
@@ -9523,6 +9587,8 @@ html #app.dark .flwup-root .service-followups-panel.landing-leads-panel { backgr
 .followup-readonly-cell,.report-readonly-cell{display:block;width:100%;min-width:0;margin:0;padding:6px 8px;border:0;border-radius:7px;background:transparent;color:inherit;font:inherit;font-size:11px;font-weight:800;text-align:right;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .followup-readonly-cell:hover{background:#eff6ff;color:#1d4ed8}
 .report-readonly-cell{cursor:default}
+/* وقتی این کلاس روی خودِ td است نباید block شود؛ وگرنه سلول‌ها زیر هم می‌افتند و جدول فیلتر مشتری‌ها به هم می‌ریزد. */
+td.report-readonly-cell{display:table-cell;width:auto;border-radius:0;vertical-align:middle;max-width:0}
 .report-customers-status{margin-right:10px;font-size:11px;font-weight:800;color:#64748b}
 .report-customers-status.error{color:#b91c1c}
 .report-customers-pagination{margin-top:8px}

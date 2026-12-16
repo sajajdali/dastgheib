@@ -11,7 +11,7 @@ class LandingPage extends Model
     // تاریخچهٔ کامل محتوا لاگ نمی‌شود (ذخیرهٔ خودکار حجم سوابق را زیاد می‌کند)؛ کنترلر ایجاد/حذف را دستی ثبت می‌کند.
 
     protected $fillable = [
-        'title', 'slug', 'content', 'settings', 'is_active', 'is_suggested', 'sort_order', 'created_by', 'published_at',
+        'title', 'slug', 'kind', 'content', 'settings', 'is_active', 'is_suggested', 'sort_order', 'created_by', 'published_at',
     ];
 
     protected $casts = [
@@ -22,6 +22,7 @@ class LandingPage extends Model
         'published_at' => 'datetime',
     ];
 
+    public const KIND_LANDING = 'landing';
     public const DEFAULT_LEAD_PHOTO_MAX = 3;
     public const MAX_LEAD_PHOTO_MAX = 10;
 

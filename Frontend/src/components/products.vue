@@ -85,7 +85,7 @@
               <th class="select-col">روش پرداخت</th>
               <th class="select-col">نوع</th>
               <th class="select-col">وضعیت</th>
-              <th>قیمت فعلی</th><th>قیمت نهایی</th><th>USP</th><th>Cross</th><th>Upsell</th><th>FAB</th><th>مراقبت</th><th>بازار هدف</th><th class="row-action-col">عملیات</th>
+              <th>قیمت فعلی <small class="toman-unit">(تومان)</small></th><th>قیمت نهایی <small class="toman-unit">(تومان)</small></th><th>USP</th><th>Cross</th><th>Upsell</th><th>FAB</th><th>مراقبت</th><th>بازار هدف</th><th class="row-action-col">عملیات</th>
             </tr>
           </thead>
           <tbody>

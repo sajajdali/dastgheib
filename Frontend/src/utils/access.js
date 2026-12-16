@@ -54,6 +54,7 @@ export const PAGE_PERMISSIONS = {
   Payroll: "payroll.view",
   StaffTasks: "staff_tasks.view",
   Landing: "landing.view",
+  Care: "care.view",
   AutomaticSms: "automatic_sms.view",
   Store: "store.view",
   Setting: "settings.view",
