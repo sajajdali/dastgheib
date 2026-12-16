@@ -38,9 +38,23 @@
       <div class="inventory-structure-head">
         <button v-if="can('inventory.sections.create')" class="structure-add-root-btn" type="button" @click="addRootSection">
           <span>+</span>
-          خدمت جدید
+          ایجاد بخش
         </button>
-        <div class="structure-title-wrap"><h3>ساختار خدمات</h3></div>
+        <div class="structure-title-wrap">
+          <button
+            type="button"
+            class="structure-expand-all-btn"
+            :class="{ expanded: allTreeExpanded }"
+            :disabled="!expandableSectionKeys.length"
+            :title="allTreeExpanded ? 'بستن همهٔ بخش‌ها' : 'باز کردن همهٔ بخش‌ها'"
+            :aria-label="allTreeExpanded ? 'بستن همهٔ بخش‌ها' : 'باز کردن همهٔ بخش‌ها'"
+            :aria-expanded="String(allTreeExpanded)"
+            @click="toggleAllTreeNodes"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <h3>ساختار خدمات</h3>
+        </div>
       </div>
 
       <!-- درخت ارتفاع محدود و اسکرول دارد؛ بدون بزرگ‌نمایی/بازشدن روی هاور. -->
@@ -1494,6 +1508,17 @@ export default {
       }
       walk("", 1)
       return nodes
+    },
+
+    expandableSectionKeys() {
+      return this.sections
+        .filter(section => this.childSections(this.sectionKey(section)).length)
+        .map(section => this.sectionKey(section))
+    },
+
+    allTreeExpanded() {
+      const keys = this.expandableSectionKeys
+      return keys.length > 0 && keys.every(key => this.expandedSectionKeys.includes(key))
     },
 
     activeSection() {
@@ -3052,6 +3077,10 @@ export default {
       else this.expandedSectionKeys.push(key)
     },
 
+    toggleAllTreeNodes() {
+      this.expandedSectionKeys = this.allTreeExpanded ? [] : [...this.expandableSectionKeys]
+    },
+
     isLowStockRow(row) {
       return row.trackStock && ["stock-low", "stock-zero"].includes(this.stockClass(this.inventoryStockValue(row), this.inventoryMinStockValue(row)))
     },
@@ -4249,6 +4278,42 @@ p {
 .structure-add-root-btn span {
   font-size: 16px;
   line-height: 1;
+}
+
+.structure-expand-all-btn {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #dbe4ef;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  cursor: pointer;
+  flex: 0 0 40px;
+}
+.structure-expand-all-btn svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .16s ease;
+}
+.structure-expand-all-btn.expanded svg {
+  transform: rotate(90deg);
+}
+.structure-expand-all-btn:hover:not(:disabled) {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+.structure-expand-all-btn:disabled {
+  opacity: .4;
+  cursor: default;
 }
 
 .inventory-tree-frame {
@@ -6621,6 +6686,18 @@ html #app.dark .inventory-page .booking-table-cell.enabled:hover {
 html body.dark .inventory-page .inventory-structure-head,
 html #app.dark .inventory-page .inventory-structure-head {
   border-bottom-color: #2c3038 !important;
+}
+html body.dark .inventory-page .structure-expand-all-btn,
+html #app.dark .inventory-page .structure-expand-all-btn {
+  background: #22252d !important;
+  border-color: #2c3038 !important;
+  color: #e8eaed !important;
+}
+html body.dark .inventory-page .structure-expand-all-btn:hover:not(:disabled),
+html #app.dark .inventory-page .structure-expand-all-btn:hover:not(:disabled) {
+  background: #1e293b !important;
+  border-color: #3b82f6 !important;
+  color: #93c5fd !important;
 }
 html body.dark .inventory-page .inventory-addons-parent,
 html #app.dark .inventory-page .inventory-addons-parent {
