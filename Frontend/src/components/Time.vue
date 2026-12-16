@@ -500,6 +500,23 @@
 
                 <div class="day-btns-left">
 
+                  <!-- روز بعد اگر در برنامه نیست (مثلاً weekday غیرفعال)، با + دستی اضافه می‌شود. -->
+                  <button
+                    v-if="canAddNextScheduleDay(day)"
+                    type="button"
+                    class="add-next-day-btn"
+                    :class="{ busy: addingScheduleDayNum === Number(day.dayNum) + 1 }"
+                    :disabled="Boolean(addingScheduleDayNum)"
+                    :title="`افزودن ${nextScheduleDayLabel(day)} به نوبت‌دهی`"
+                    :aria-label="`افزودن ${nextScheduleDayLabel(day)} به نوبت‌دهی`"
+                    data-keep-enabled
+                    @click.stop="addNextScheduleDay(day)"
+                    @keydown.enter.stop
+                    @keydown.space.stop
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                  </button>
+
                   <button
                     v-if="can.has('appointments.day_report')"
                     class="mini-btn day-chart-trigger"
@@ -3165,6 +3182,9 @@ export default {
       monthEventsCache: {},
       monthAppointmentsCache: {},
       monthDaysCache: {},
+      // روزهای اضافه‌شده با «+» (خارج از weekdayهای فعال)، به تفکیک ماه: { '1405-09': [23] }
+      extraScheduleDays: {},
+      addingScheduleDayNum: null,
       searchMonthDaysCache: {},
 
       months: ["1405-01"],
@@ -7395,7 +7415,7 @@ export default {
         const count = moment.jDaysInMonth(year, monthNumber - 1);
         for (let day = 1; day <= count; day++) {
           const date = moment(year + '/' + monthNumber + '/' + day, 'jYYYY/jM/jD');
-          if (activeDays.has(this.clinicDayKey(date))) options[date.format('YYYY-MM-DD')] = date.format('jYYYY/jMM/jDD - dddd');
+          if (activeDays.has(this.clinicDayKey(date)) || this.isExtraScheduleDate(date)) options[date.format('YYYY-MM-DD')] = date.format('jYYYY/jMM/jDD - dddd');
         }
       });
       return options;
@@ -8564,7 +8584,7 @@ export default {
       const dayKey = this.clinicDayKey(date);
       const activeDays = new Set(this.clinicActiveWeekdayKeys());
 
-      if (!activeDays.has(dayKey)) {
+      if (!activeDays.has(dayKey) && !this.isExtraScheduleDate(date)) {
         return [this.createEmptyAppointmentRow()];
       }
 
@@ -8599,6 +8619,7 @@ export default {
       if (!year || !month) return;
       const daysInMonth = moment.jDaysInMonth(year, month - 1);
       const activeDays = new Set(this.clinicActiveWeekdayKeys());
+      const extraDays = new Set((this.extraScheduleDays[this.months[this.currentMonth]] || []).map(Number));
       const todayKey = moment().format('jYYYY-jMM-jDD');
       let changed = false;
 
@@ -8608,8 +8629,9 @@ export default {
         const dayKey = this.clinicDayKey(date);
         const dateKey = date.format('jYYYY-jMM-jDD');
 
-        if (dateKey < todayKey) continue;
-        if (!activeDays.has(dayKey)) continue;
+        // روزهای گذشته فقط اگر دستی با «+» اضافه شده باشند ساخته می‌شوند.
+        if (dateKey < todayKey && !extraDays.has(i)) continue;
+        if (!activeDays.has(dayKey) && !extraDays.has(i)) continue;
 
         const slots = this.generateClinicTimeSlots(dayKey);
         if (!slots.length) continue;
@@ -8736,6 +8758,9 @@ export default {
 
       // [] is truthy — an empty, dirty, or search-stub cached month must not
       // short-circuit and hydrate incomplete rows into the editable schedule.
+      await this.loadExtraScheduleDays(targetMonth, force);
+      if (this.months[this.currentMonth] !== targetMonth) return;
+
       const cachedDays = this.monthDaysCache[targetMonth];
       if (!force && this.isMonthDaysCacheUsable(cachedDays)) {
         this.isFetching = true;
@@ -12115,7 +12140,91 @@ this.calculateFinalAmount(row)
     isClinicActiveWeekdayDate(date) {
       if (!date?.isValid?.()) return false;
       const activeDays = new Set(this.clinicActiveWeekdayKeys());
-      return activeDays.has(this.clinicDayKey(date));
+      return activeDays.has(this.clinicDayKey(date)) || this.isExtraScheduleDate(date);
+    },
+
+    isExtraScheduleDate(date) {
+      if (!date?.isValid?.()) return false;
+      const days = this.extraScheduleDays[date.format('jYYYY-jMM')] || [];
+      return days.map(Number).includes(Number(date.format('jD')));
+    },
+
+    async loadExtraScheduleDays(month, force = false) {
+      if (!month || (!force && Array.isArray(this.extraScheduleDays[month]))) return;
+      try {
+        const { data } = await axios.get('/api/appointments/extra-days', { params: { month } });
+        this.extraScheduleDays = { ...this.extraScheduleDays, [month]: Array.isArray(data) ? data.map(Number) : [] };
+      } catch {
+        // بدون این فهرست فقط روزهای اضافه‌شده دیده نمی‌شوند؛ برنامهٔ عادی باید بالا بیاید.
+      }
+    },
+
+    nextScheduleDate(day) {
+      const date = this.scheduleDateForDay(day);
+      return date ? date.clone().add(1, 'day') : null;
+    },
+
+    nextScheduleDayLabel(day) {
+      return this.nextScheduleDate(day)?.format('dddd jD jMMMM') || 'روز بعد';
+    },
+
+    // «+» فقط وقتی روزِ بلافاصله بعد در همین ماه هنوز در برنامه نیست.
+    canAddNextScheduleDay(day) {
+      if (!this.can.has('appointments.create') && !this.can.has('appointments.update')) return false;
+      const next = this.nextScheduleDate(day);
+      if (!next || next.format('jYYYY-jMM') !== this.months[this.currentMonth]) return false;
+      // روز گذشته هم اضافه می‌شود، اما فقط برای نقشی که اجازهٔ ویرایش گذشته را دارد.
+      if (next.format('jYYYY-jMM-jDD') < moment().format('jYYYY-jMM-jDD') && this.pastAppointmentAccess !== 'edit') return false;
+      const nextNum = Number(next.format('jD'));
+      return !this.days.some(item => Number(item.dayNum) === nextNum);
+    },
+
+    async addNextScheduleDay(day) {
+      const next = this.nextScheduleDate(day);
+      const month = this.months[this.currentMonth];
+      if (!next || !month || this.addingScheduleDayNum) return;
+      const dayNum = Number(next.format('jD'));
+      this.addingScheduleDayNum = dayNum;
+      try {
+        const { data } = await axios.post('/api/appointments/extra-days', { month, day_num: dayNum });
+        this.extraScheduleDays = { ...this.extraScheduleDays, [month]: (data.extra_days || []).map(Number) };
+        if (this.months[this.currentMonth] !== month) return;
+
+        const wasClean = this.scheduleFingerprint() === this.lastPersistedScheduleFingerprint;
+        let added = null;
+        this.runWithAutosaveSuspended(() => {
+          added = this.days.find(item => Number(item.dayNum) === dayNum);
+          if (!added) {
+            added = this.createScheduleDay(dayNum, next);
+            this.days.push(added);
+          }
+          if (!Array.isArray(added.rows)) added.rows = [];
+          const existingTimes = new Set(added.rows.map(row => String(row.time || '').trim()).filter(Boolean));
+          const slots = this.generateClinicTimeSlots(this.clinicDayKey(next));
+          if (slots.length) {
+            slots.forEach(time => {
+              if (!existingTimes.has(time)) added.rows.push({ ...this.createEmptyAppointmentRow(), time });
+            });
+          } else if (!added.rows.length) {
+            added.rows.push(this.createEmptyAppointmentRow());
+          }
+          this.sortDayRowsByTime(added);
+          this.days.sort((a, b) => Number(a.dayNum) - Number(b.dayNum));
+          added.collapsed = false;
+          this.allCollapsed = false;
+        });
+        this.monthDaysCache[month] = this.days;
+        if (wasClean) this.lastPersistedScheduleFingerprint = this.scheduleFingerprint();
+
+        this.$nextTick(() => {
+          this.$el?.querySelector?.(`[data-day-number="${dayNum}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+        Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: `${next.format('dddd jD jMMMM')} به نوبت‌دهی اضافه شد`, showConfirmButton: false, timer: 2200 });
+      } catch (error) {
+        Swal.fire({ icon: 'error', title: 'روز اضافه نشد', text: error.response?.data?.message || 'دوباره تلاش کنید.' });
+      } finally {
+        this.addingScheduleDayNum = null;
+      }
     },
 
     canCreateBookingOnDay(day) {
@@ -22815,4 +22924,11 @@ html #app.dark select.sms-sent {
 .service-price-chip.addon-price-chip.is-included{background:#f8fafc;border-color:#e2e8f0;border-style:dashed;color:#64748b}
 html body.dark .service-price-chip.addon-price-chip.is-included,html #app.dark .service-price-chip.addon-price-chip.is-included{background:transparent;border-color:#475569;color:#94a3b8}
 .completion-sms-card-content small.care-missing{color:#b45309;font-weight:800}
+.day-btns-left .add-next-day-btn{width:28px;height:28px;flex:0 0 28px;display:grid;place-items:center;padding:0;margin:0;border:1.5px dashed #60a5fa;border-radius:9px;background:#eff6ff;color:#2563eb;cursor:pointer;transition:.16s ease}
+.day-btns-left .add-next-day-btn svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
+.day-btns-left .add-next-day-btn:hover:not(:disabled){border-style:solid;background:#2563eb;color:#fff;transform:translateY(-1px)}
+.day-btns-left .add-next-day-btn:disabled{opacity:.45;cursor:wait}
+.day-btns-left .add-next-day-btn.busy{opacity:1;animation:addNextDayPulse .9s ease-in-out infinite}
+@keyframes addNextDayPulse{50%{box-shadow:0 0 0 5px rgba(37,99,235,.16)}}
+html body.dark .day-btns-left .add-next-day-btn,html #app.dark .day-btns-left .add-next-day-btn{background:rgba(37,99,235,.14);border-color:#3b82f6;color:#93c5fd}
 </style>

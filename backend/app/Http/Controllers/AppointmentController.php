@@ -19,6 +19,7 @@ use App\Models\Inventory;
 use App\Models\InventorySection;
 use App\Models\InventoryAddonDefinition;
 use App\Models\ServiceFollowup;
+use App\Models\ExtraAppointmentDay;
 use App\Models\HiddenAppointmentDay;
 use App\Models\InventoryMovement;
 use App\Models\InventoryCommission;
@@ -174,6 +175,50 @@ class AppointmentController extends Controller
         $restored = HiddenAppointmentDay::query()->where($data)->delete() > 0;
 
         return response()->json(['restored' => $restored]);
+    }
+
+    /** روزهای اضافه‌شده با «+» در یک ماه (بیرون از weekdayهای فعال تنظیمات). */
+    public function extraDays(Request $request)
+    {
+        $data = $request->validate(['month' => ['required', 'string', 'regex:/^1[34]\d{2}-(0[1-9]|1[0-2])$/']]);
+
+        return response()->json(ClinicSchedule::extraDays($data['month']));
+    }
+
+    /**
+     * «+» کنار هر روز در نوبت‌دهی جدولی: فقط روزِ بلافاصله بعد از یک روز موجود اضافه می‌شود؛
+     * نوبت‌گرفتن روی آن مثل روزهای کاری عادی مجاز می‌شود.
+     */
+    public function addExtraDay(Request $request)
+    {
+        $data = $this->validateScheduleDay($request);
+        if (! $this->isRealJalaliDay($data['month'], (int) $data['day_num'])) {
+            return response()->json(['message' => 'این تاریخ در ماه انتخاب‌شده وجود ندارد.'], 422);
+        }
+        // روزهای گذشته هم مجازند، ولی فقط برای نقشی که اجازهٔ ویرایش نوبت‌های گذشته را دارد.
+        AppointmentPastAccess::assertCanEdit($request->user(), $data['month'], $data['day_num']);
+
+        // روز کاری گذشته بدون نوبت هم خودکار ساخته نمی‌شود؛ پس همیشه ثبت می‌شود تا بعد از بارگذاری بماند.
+        ExtraAppointmentDay::query()->firstOrCreate($data, ['created_by' => $request->user()?->id]);
+        HiddenAppointmentDay::query()->where($data)->delete();
+
+        return response()->json([
+            'message' => 'روز به برنامهٔ نوبت‌دهی اضافه شد.',
+            'extra_days' => ClinicSchedule::extraDays($data['month']),
+        ]);
+    }
+
+    /** تاریخ شمسی واقعی است (مثلاً ۳۱ مهر یا ۳۰ اسفندِ غیرکبیسه رد می‌شود). */
+    private function isRealJalaliDay(string $month, int $dayNum): bool
+    {
+        $jalali = sprintf('%s-%02d', $month, $dayNum);
+        $window = new \App\Reporting\DynamicReports\JalaliMonthWindow();
+
+        try {
+            return $window->date(\Carbon\Carbon::parse($window->toGregorian($jalali), 'Asia/Tehran')) === $jalali;
+        } catch (\Throwable) {
+            return false;
+        }
     }
 
     private function validateScheduleDay(Request $request): array

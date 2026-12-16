@@ -4,8 +4,10 @@ namespace App\Support;
 
 use App\Models\AppSetting;
 use App\Models\Appointment;
+use App\Models\ExtraAppointmentDay;
 use App\Reporting\DynamicReports\JalaliMonthWindow;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * روزهای کاری نوبت‌دهی از تنظیمات داخلی («برنامه نوبت‌دهی»)؛
@@ -93,12 +95,45 @@ final class ClinicSchedule
             return true;
         }
 
+        if (self::isExtraDay($month, $dayNum)) {
+            return true;
+        }
+
         $active = self::activeDays();
         if ($active === [] || ! (self::settings()['is_configured'] ?? false)) {
             return true;
         }
 
         return in_array($key, $active, true);
+    }
+
+    /** روزی که با «+» به‌صورت دستی به برنامهٔ نوبت‌دهی اضافه شده است. */
+    public static function isExtraDay(?string $month, mixed $dayNum): bool
+    {
+        if (! Schema::hasTable('extra_appointment_days')) {
+            return false;
+        }
+
+        return ExtraAppointmentDay::query()
+            ->where('month', (string) $month)
+            ->where('day_num', (int) $dayNum)
+            ->exists();
+    }
+
+    /** @return list<int> */
+    public static function extraDays(string $month): array
+    {
+        if (! Schema::hasTable('extra_appointment_days')) {
+            return [];
+        }
+
+        return ExtraAppointmentDay::query()
+            ->where('month', $month)
+            ->orderBy('day_num')
+            ->pluck('day_num')
+            ->map(fn ($day) => (int) $day)
+            ->values()
+            ->all();
     }
 
     /**

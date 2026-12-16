@@ -400,6 +400,8 @@ Route::get('/appointment-schedule-months', [AppointmentScheduleMonthController::
 Route::post('/appointment-schedule-months', [AppointmentScheduleMonthController::class, 'store'])->middleware('permission:appointments.create|appointments.update');
 Route::delete('/appointment-schedule-months/{month}', [AppointmentScheduleMonthController::class, 'destroy'])->middleware('permission:appointments.update');
 Route::get('/appointments/hidden-days', [AppointmentController::class, 'hiddenDays'])->middleware('permission:appointments.view');
+Route::get('/appointments/extra-days', [AppointmentController::class, 'extraDays'])->middleware('permission:appointments.view');
+Route::post('/appointments/extra-days', [AppointmentController::class, 'addExtraDay'])->middleware('permission:appointments.create|appointments.update');
 Route::get('/appointments/balance-audits', [AppointmentController::class, 'balanceAudits'])->middleware('permission:reports.financial');
 Route::get('/appointments/{appointment}/financial-context', [AppointmentController::class, 'financialContext'])->middleware('permission:appointments.columns.amount.view');
 Route::post('/appointments/{appointment}/financial-checkout', [AppointmentController::class, 'financialCheckout'])->middleware('permission:appointments.columns.amount.edit');
