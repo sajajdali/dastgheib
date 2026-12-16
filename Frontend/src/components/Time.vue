@@ -3382,6 +3382,8 @@ export default {
       financialDebtDraft: "",
       financialDebtDescriptionDraft: "",
       financialDebtLines: [],
+      // بدهی را کاربر خودش نوشته (یا از قبل ذخیره شده)؛ در این حالت پنل بدهی را خودکار عوض نمی‌کند.
+      financialDebtManual: false,
       financialOriginalRecordedPayment: 0,
       financialOpeningDebt: 0,
       financialDepositLines: [],
@@ -10762,6 +10764,7 @@ this.calculateFinalAmount(row)
       this.financialDebtDescriptionDraft = this.appointmentDebtDescription(row);
       this.financialInvoiceLines = this.financialLinesForRow(row);
       this.financialDebtLines = this.debtLinesForInvoice(this.financialInvoiceLines, 0, this.financialDebtDescriptionDraft);
+      this.financialDebtManual = false;
       this.financialDepositLines = this.depositLinesForRow(row);
       this.financialDepositCredit = "";
       this.financialDepositMethod = "";
@@ -10899,15 +10902,29 @@ this.calculateFinalAmount(row)
         // amount in payment totals or hand it to a newly selected method.
         this.financialPaymentLines.splice(index, 1);
       } else {
-        // Tick: start with an empty amount so a cleared method never transfers here.
+        // Tick: مبلغی که هنوز به هیچ روشی نرسیده (مثلاً بعد از برداشتن تیک کارتخوان) به این روش می‌آید.
+        // بدهی خودکار «پرداخت‌نشده» حساب نمی‌شود؛ فقط بدهی‌ای که کاربر خودش نوشته کم می‌شود.
+        const payable = Math.max(0, this.moneyToNumber(this.activeFinancialRow?.amount));
+        const otherPayments = this.financialPaymentLines.reduce((total, line) => total + Math.max(0, this.moneyToNumber(line.amount)), 0);
+        const manualDebt = this.financialDebtManual ? this.financialDebtLinesTotal() : 0;
+        const unassigned = this.isCompletedAppointmentDone(this.activeFinancialRow?.done)
+          ? Math.max(0, payable - this.financialOriginalRecordedPayment - Number(this.financialWalletApplied || 0) - otherPayments - manualDebt)
+          : 0;
         this.financialPaymentLines.push({
           method,
-          amount: '',
+          amount: unassigned ? this.formatDisplayMoney(unassigned) : '',
           account: '',
           reference_number: '',
           due_date: ''
         });
       }
+      this.syncAutoFinancialDebt();
+    },
+
+    // عوض کردن روش یا مبلغ پرداخت، بدهیِ نوشته‌شده توسط کاربر را دست نمی‌زند؛
+    // بدهی خودکار همیشه برابر کسری واقعی (مبلغ نوبت منهای پرداخت‌ها) است.
+    syncAutoFinancialDebt() {
+      if (this.financialDebtManual || !this.isCompletedAppointmentDone(this.activeFinancialRow?.done)) return;
       this.resetFinancialDebtLinesToRemaining();
     },
 
@@ -10930,6 +10947,7 @@ this.calculateFinalAmount(row)
     formatConfiguredPaymentLine(line) {
       const amount = this.moneyToNumber(line.amount);
       line.amount = amount ? this.formatDisplayMoney(amount) : '';
+      this.syncAutoFinancialDebt();
     },
 
     isCheckPaymentMethod(method) {
@@ -11005,6 +11023,7 @@ this.calculateFinalAmount(row)
     formatFinancialDebtLine(line) {
       const amount = this.moneyToNumber(line.amount);
       line.amount = amount ? this.formatDisplayMoney(amount) : '';
+      this.financialDebtManual = true;
       this.syncFinancialPaymentsWithDebt();
     },
 
@@ -11086,6 +11105,7 @@ this.calculateFinalAmount(row)
             line.amount = saved.amount ? this.formatDisplayMoney(saved.amount) : '';
             line.reason = saved.reason;
           });
+          this.financialDebtManual = true;
           this.syncFinancialPaymentsWithDebt();
         }
         if (this.activeFinancialRow) {
