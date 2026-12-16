@@ -9,9 +9,14 @@ use App\Models\LandingLead;
 use App\Models\LandingPage;
 use App\Models\LandingWheelSpin;
 use App\Services\ModuleSubscriptionService;
+use App\Services\PatientImageOptimizer;
+use App\Services\PatientPhotoSettings;
+use App\Services\TenantStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -19,8 +24,12 @@ use Illuminate\Validation\ValidationException;
  */
 class PublicLandingController extends Controller
 {
-    public function __construct(private ModuleSubscriptionService $modules)
-    {
+    public function __construct(
+        private ModuleSubscriptionService $modules,
+        private PatientImageOptimizer $imageOptimizer,
+        private PatientPhotoSettings $photoSettings,
+        private TenantStorageService $storage,
+    ) {
     }
 
     public function show(string $slug): JsonResponse
@@ -90,12 +99,17 @@ class PublicLandingController extends Controller
             'source' => ['nullable', 'in:form,booking'],
             'visitor' => ['nullable', 'string', 'max:40'],
             'photo' => ['nullable', 'file', 'max:8192', 'mimes:jpg,jpeg,png,webp,heic,heif'],
+            'photos' => ['nullable', 'array', 'max:'.LandingPage::MAX_LEAD_PHOTO_MAX],
+            'photos.*' => ['file', 'max:8192', 'mimes:jpg,jpeg,png,webp,heic,heif'],
         ], [
             'name.required' => 'نام را وارد کنید.',
             'phone.required' => 'شمارهٔ موبایل را وارد کنید.',
             'phone.regex' => 'شمارهٔ موبایل معتبر نیست.',
             'photo.max' => 'حجم عکس بیشتر از ۸ مگابایت است.',
             'photo.mimes' => 'فرمت عکس مجاز نیست.',
+            'photos.max' => 'تعداد عکس‌ها بیشتر از حد مجاز است.',
+            'photos.*.max' => 'حجم عکس بیشتر از ۸ مگابایت است.',
+            'photos.*.mimes' => 'فرمت عکس مجاز نیست.',
         ]);
 
         if (($data['source'] ?? 'form') === 'booking' && ! $this->bookingEnabled()) {
@@ -110,14 +124,24 @@ class PublicLandingController extends Controller
             return response()->json(['ok' => true, 'message' => $this->thankYou($page)]);
         }
 
-        $photoPath = $request->hasFile('photo') ? $request->file('photo')->store("landing/leads/{$page->id}", 'public') : null;
+        $photos = $this->incomingPhotos($request);
+        $photoLimit = $page->leadPhotoLimit();
+        if ($photos && $photoLimit < 1) {
+            throw ValidationException::withMessages(['photos' => 'این فرم عکس نمی‌پذیرد.']);
+        }
+        if (count($photos) > $photoLimit) {
+            throw ValidationException::withMessages(['photos' => "حداکثر {$photoLimit} عکس می‌توانید بفرستید."]);
+        }
+
+        $photoPaths = $this->storeLeadPhotos($page, $photos);
 
         LandingLead::create([
             'landing_page_id' => $page->id,
             'source' => $data['source'] ?? 'form',
             'name' => trim($data['name']),
             'phone' => $phone,
-            'photo_path' => $photoPath,
+            'photo_path' => $photoPaths[0] ?? null,
+            'photo_paths' => $photoPaths ?: null,
             'message' => $data['message'] ?? null,
             'preferred_date' => $data['preferred_date'] ?? null,
             'visitor' => $data['visitor'] ?? null,
@@ -203,6 +227,107 @@ class PublicLandingController extends Controller
     }
 
     // ----------------------------------------------------------------- helpers
+
+    /** @return list<UploadedFile> */
+    private function incomingPhotos(Request $request): array
+    {
+        $files = [];
+        foreach ((array) $request->file('photos', []) as $file) {
+            if ($file instanceof UploadedFile) {
+                $files[] = $file;
+            }
+        }
+        if ($request->hasFile('photo') && $request->file('photo') instanceof UploadedFile) {
+            $files[] = $request->file('photo');
+        }
+
+        return $files;
+    }
+
+    /**
+     * عکس‌های فرم با PatientImageOptimizer ذخیره می‌شوند و سهمیهٔ فضای همان tenant چک می‌شود.
+     *
+     * @param  list<UploadedFile>  $photos
+     * @return list<string>
+     */
+    private function storeLeadPhotos(LandingPage $page, array $photos): array
+    {
+        if (! $photos) {
+            return [];
+        }
+
+        $incoming = 0;
+        foreach ($photos as $file) {
+            $incoming += (int) $file->getSize();
+        }
+
+        $store = function () use ($page, $photos, $incoming) {
+            $this->assertLeadPhotoQuota($incoming);
+
+            $settings = $this->photoSettings->current();
+            $stored = [];
+            try {
+                foreach ($photos as $file) {
+                    $result = $this->imageOptimizer->store($file, "landing/leads/{$page->id}", $settings);
+                    $stored[] = $result['path'];
+                }
+            } catch (\Throwable $exception) {
+                foreach ($stored as $path) {
+                    Storage::disk('public')->delete($path);
+                }
+                throw $exception;
+            }
+
+            $this->reconcileLeadStorage();
+
+            return $stored;
+        };
+
+        $tenantId = $this->tenantId();
+        if ($tenantId === '') {
+            return $store();
+        }
+
+        $central = DB::connection(config('tenancy.database.central_connection'));
+        $this->storage->ensureRow($tenantId);
+
+        return $central->transaction(function () use ($central, $tenantId, $store) {
+            $central->table('central_tenant_storage')->where('tenant_id', $tenantId)->lockForUpdate()->first();
+
+            return $store();
+        });
+    }
+
+    private function tenantId(): string
+    {
+        return tenant() ? (string) tenant()->getTenantKey() : '';
+    }
+
+    private function assertLeadPhotoQuota(int $incoming): void
+    {
+        $tenantId = $this->tenantId();
+        if ($tenantId === '' || $incoming <= 0) {
+            return;
+        }
+
+        $summary = $this->storage->summary($tenantId);
+        if (! $summary['scanned_at']) {
+            $summary = $this->storage->reconcileCurrentTenant();
+        }
+        if ($summary['used_bytes'] >= $summary['quota_bytes'] || $summary['used_bytes'] + $incoming > $summary['quota_bytes']) {
+            throw ValidationException::withMessages([
+                'photos' => 'فضای ذخیره‌سازی این مرکز کافی نیست. می‌توانید فرم را بدون عکس ارسال کنید.',
+            ]);
+        }
+    }
+
+    private function reconcileLeadStorage(): void
+    {
+        if ($this->tenantId() === '') {
+            return;
+        }
+        $this->storage->reconcileCurrentTenant();
+    }
 
     private function findActive(string $slug): LandingPage
     {

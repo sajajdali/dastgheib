@@ -146,4 +146,16 @@ export async function uploadFile(pageId, kind, file, onProgress = () => {}) {
   }
 }
 
+/** فشرده‌سازی عکس فرم مشتری با همان compressImage لندینگ؛ HEIC را سرور تبدیل می‌کند. */
+export async function compressLeadPhoto(file) {
+  if (!file) return file
+  const heic = /\.(heic|heif)$/i.test(file.name || '') || /image\/hei[cf]/i.test(file.type || '')
+  if (heic) return file
+  try {
+    return await compressImage(file, 1600, 0.8)
+  } catch {
+    return file
+  }
+}
+
 export { compressImage }

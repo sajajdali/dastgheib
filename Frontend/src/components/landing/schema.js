@@ -116,7 +116,7 @@ export const ELEMENTS = [
   {
     type: 'button', label: 'دکمه', group: 'convert',
     hint: 'دکمه با لینک، تماس یا فرم ثبت اطلاعات؛ می‌تواند شناور پایین صفحه باشد.',
-    defaults: () => ({ text: 'دریافت مشاوره رایگان', action: 'form', link: '', color: '#2563eb', textColor: '#ffffff', floating: false, full: true, radius: 14, size: 'lg', formTitle: 'ثبت درخواست مشاوره', formNote: 'نام و شماره خود را وارد کنید تا با شما تماس بگیریم.', askPhoto: true, askMessage: false }),
+    defaults: () => ({ text: 'دریافت مشاوره رایگان', action: 'form', link: '', color: '#2563eb', textColor: '#ffffff', floating: false, full: true, radius: 14, size: 'lg', formTitle: 'ثبت درخواست مشاوره', formNote: 'نام و شماره خود را وارد کنید تا با شما تماس بگیریم.', askPhoto: true, photoMaxCount: 3, askMessage: false }),
   },
   {
     type: 'discount', label: 'باکس تخفیف', group: 'convert',
@@ -228,23 +228,26 @@ export function defaultSettings(context = {}) {
   }
 }
 
-/** قالب شروع صفحهٔ جدید تا کاربر با صفحهٔ خالی روبه‌رو نشود. */
-export function starterContent() {
-  const cover = createContainer('full')
-  cover.padding = 0
-  cover.gapTop = 0
-  cover.fullBleed = true
-  cover.columns[0].push(createElement('cover'))
+/** صفحهٔ جدید خالی ساخته می‌شود؛ کاربر خودش کانتینر و المان اضافه می‌کند. */
+export function emptyContent() {
+  return { containers: [] }
+}
 
-  const intro = createContainer('full')
-  intro.columns[0].push({ ...createElement('text'), props: { ...elementDef('text').defaults(), variant: 'h2', text: 'چرا ما را انتخاب کنید؟', size: 22, weight: 800 } })
-  intro.columns[0].push(createElement('text'))
+export const LEAD_PHOTO_MAX_DEFAULT = 3
+export const LEAD_PHOTO_MAX_LIMIT = 10
 
-  const cta = createContainer('full')
-  cta.columns[0].push(createElement('discount'))
-  cta.columns[0].push(createElement('button'))
+/** پیش‌فرض درخواست عکس روشن است مگر صریحاً خاموش شده باشد. */
+export function wantsLeadPhoto(config) {
+  if (!config || config.askPhoto == null) return true
+  return !(config.askPhoto === false || config.askPhoto === 0 || config.askPhoto === '0' || config.askPhoto === 'false')
+}
 
-  return { containers: [cover, intro, cta] }
+/** تعداد عکس مجاز فرم؛ پیش‌فرض ۳ و سقف ۱۰. */
+export function leadPhotoMaxCount(config) {
+  if (!wantsLeadPhoto(config)) return 0
+  const n = Number(config?.photoMaxCount)
+  if (!Number.isFinite(n) || n < 1) return LEAD_PHOTO_MAX_DEFAULT
+  return Math.max(1, Math.min(LEAD_PHOTO_MAX_LIMIT, Math.round(n)))
 }
 
 /** لینک امن: فقط http(s)، tel، mailto یا مسیر نسبی. */

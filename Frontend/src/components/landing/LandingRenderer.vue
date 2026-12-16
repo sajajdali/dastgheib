@@ -53,7 +53,7 @@
 import LandingElement from './LandingElement.vue'
 import LeadSheet from './LeadSheet.vue'
 import LIcon from './LIcon.vue'
-import { safeHref, toEnDigits } from './schema'
+import { leadPhotoMaxCount, safeHref, toEnDigits, wantsLeadPhoto } from './schema'
 
 /**
  * رندر کامل صفحه برای «پیش‌نمایش» و «صفحهٔ عمومی».
@@ -154,9 +154,9 @@ export default {
     track(type) { if (this.mode === 'public') this.api.track?.(type) },
     async submitLead(form) { return this.api.lead(form) },
     openForm(config = {}) {
-      // askPhoto پیش‌فرض روشن است مگر صریحاً false؛ تا تنظیم ویرایشگر روی فرم عمومی اعمال شود.
-      const askPhoto = !(config.askPhoto === false || config.askPhoto === 0 || config.askPhoto === '0' || config.askPhoto === 'false')
-      this.sheetConfig = { ...config, askPhoto }
+      // askPhoto پیش‌فرض روشن است مگر صریحاً false؛ تعداد عکس پیش‌فرض ۳ است.
+      const askPhoto = wantsLeadPhoto(config)
+      this.sheetConfig = { ...config, askPhoto, photoMaxCount: askPhoto ? leadPhotoMaxCount(config) : 0 }
       this.sheetOpen = true
     },
     call() {

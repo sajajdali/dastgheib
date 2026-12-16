@@ -19,23 +19,26 @@
             <label><span>شماره موبایل</span><input v-model.trim="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="09xxxxxxxxx" required></label>
             <label v-if="askMessage"><span>توضیحات</span><textarea v-model.trim="message" rows="3"></textarea></label>
             <div v-if="askPhoto" class="lp-sheet__photo">
-              <span>عکس ناحیهٔ مورد نظر</span>
-              <label class="lp-sheet__photo-pick">
-                <img v-if="preview" :src="preview" alt="">
-                <template v-else>
-                  <LIcon name="camera" :size="22" />
-                  <small>انتخاب یا گرفتن عکس</small>
-                </template>
+              <span>عکس ناحیهٔ مورد نظر <small v-if="photoMax > 1">حداکثر {{ photoMaxFa }} عکس</small></span>
+              <div v-if="photos.length" class="lp-sheet__thumbs">
+                <figure v-for="(item, i) in photos" :key="item.preview">
+                  <img :src="item.preview" alt="">
+                  <button type="button" :aria-label="`حذف عکس ${i + 1}`" @click="removePhoto(i)">×</button>
+                </figure>
+              </div>
+              <label v-if="photos.length < photoMax" class="lp-sheet__photo-pick">
+                <LIcon name="camera" :size="22" />
+                <small>{{ photos.length ? 'افزودن عکس دیگر' : 'انتخاب یا گرفتن عکس' }}</small>
                 <!-- بدون attribute hidden؛ روی iOS/Android کلیک برنامه‌ای روی input مخفی اغلب کار نمی‌کند -->
                 <input
                   ref="file"
                   class="lp-sheet__file"
                   type="file"
                   accept="image/*,image/heic,image/heif"
+                  :multiple="photoMax > 1"
                   @change="onPhoto"
                 >
               </label>
-              <button v-if="preview" type="button" class="lp-sheet__photo-clear" @click="clearPhoto">حذف عکس</button>
             </div>
             <p v-if="error" class="lp-sheet__err">{{ error }}</p>
             <button type="submit" class="lp-sheet__submit" :disabled="sending">{{ sending ? 'در حال ارسال…' : 'ارسال' }}</button>
@@ -48,23 +51,20 @@
 
 <script>
 import LIcon from './LIcon.vue'
-import { compressImage } from './media'
-
-function wantsPhoto(config) {
-  // پیش‌فرض: روشن (مگر صریحاً false). مقادیر ذخیره‌شدهٔ قدیمی/رشته‌ای هم پوشش داده می‌شود.
-  if (!config || config.askPhoto == null) return true
-  return !(config.askPhoto === false || config.askPhoto === 0 || config.askPhoto === '0' || config.askPhoto === 'false')
-}
+import { compressLeadPhoto } from './media'
+import { leadPhotoMaxCount, wantsLeadPhoto } from './schema'
 
 export default {
   name: 'LeadSheet',
   components: { LIcon },
   props: { open: Boolean, config: { type: Object, default: () => ({}) }, submitLead: { type: Function, required: true } },
   emits: ['close'],
-  data: () => ({ name: '', phone: '', message: '', photo: null, preview: '', sending: false, error: '', done: '' }),
+  data: () => ({ name: '', phone: '', message: '', photos: [], sending: false, error: '', done: '' }),
   computed: {
     color() { return this.config.color || '#2563eb' },
-    askPhoto() { return wantsPhoto(this.config) },
+    askPhoto() { return wantsLeadPhoto(this.config) },
+    photoMax() { return leadPhotoMaxCount(this.config) },
+    photoMaxFa() { return this.photoMax.toLocaleString('fa-IR') },
     askMessage() { return Boolean(this.config.askMessage) },
   },
   watch: {
@@ -73,20 +73,35 @@ export default {
       if (v) { this.error = ''; this.done = '' }
     },
   },
-  beforeUnmount() { document.documentElement.style.overflow = '' },
+  beforeUnmount() {
+    document.documentElement.style.overflow = ''
+    this.clearPhotos()
+  },
   methods: {
-    clearPhoto() {
-      if (this.preview) URL.revokeObjectURL(this.preview)
-      this.photo = null
-      this.preview = ''
+    clearPhotos() {
+      this.photos.forEach((item) => item.preview && URL.revokeObjectURL(item.preview))
+      this.photos = []
       if (this.$refs.file) this.$refs.file.value = ''
     },
+    removePhoto(index) {
+      const [item] = this.photos.splice(index, 1)
+      if (item?.preview) URL.revokeObjectURL(item.preview)
+    },
     async onPhoto(e) {
-      const file = e.target.files?.[0]
-      if (!file) return
-      try { this.photo = await compressImage(file, 1600, 0.8) } catch { this.photo = file }
-      if (this.preview) URL.revokeObjectURL(this.preview)
-      this.preview = URL.createObjectURL(this.photo)
+      const picked = Array.from(e.target.files || [])
+      if (this.$refs.file) this.$refs.file.value = ''
+      if (!picked.length) return
+      const room = Math.max(0, this.photoMax - this.photos.length)
+      if (!room) {
+        this.error = `حداکثر ${this.photoMaxFa} عکس می‌توانید بفرستید.`
+        return
+      }
+      this.error = ''
+      for (const file of picked.slice(0, room)) {
+        const compressed = await compressLeadPhoto(file)
+        this.photos.push({ file: compressed, preview: URL.createObjectURL(compressed) })
+      }
+      if (picked.length > room) this.error = `فقط ${this.photoMaxFa} عکس اول انتخاب شد.`
     },
     async submit() {
       this.error = ''
@@ -95,15 +110,15 @@ export default {
       form.append('name', this.name)
       form.append('phone', this.phone)
       if (this.message) form.append('message', this.message)
-      if (this.photo) {
-        const filename = this.photo.name || `photo-${Date.now()}.jpg`
-        form.append('photo', this.photo, filename)
-      }
+      this.photos.forEach((item, i) => {
+        const filename = item.file.name || `photo-${i + 1}-${Date.now()}.jpg`
+        form.append('photos[]', item.file, filename)
+      })
       this.sending = true
       try {
         this.done = await this.submitLead(form)
         this.name = ''; this.phone = ''; this.message = ''
-        this.clearPhoto()
+        this.clearPhotos()
       } catch (e) {
         this.error = e.message
       } finally {
@@ -125,12 +140,16 @@ h3 { margin: 6px 0 0; font-size: 18px; font-weight: 900; color: #0f172a; }
 .lp-sheet__note { margin: -4px 0 2px; font-size: 13px; color: #64748b; line-height: 1.9; }
 label { display: grid; gap: 6px; }
 label span, .lp-sheet__photo > span { font-size: 12.5px; color: #475569; font-weight: 600; }
+.lp-sheet__photo > span small { font-weight: 500; color: #64748b; margin-right: 6px; }
 input, textarea { box-sizing: border-box; width: 100%; border: 1px solid #e2e8f0; border-radius: 12px; padding: 13px 12px; font: inherit; font-size: 15px; background: #f8fafc; color: #0f172a; text-align: right; }
 input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--c) 40%, transparent); background: #fff; }
 .lp-sheet__photo { display: grid; gap: 8px; padding: 12px; border: 1px solid #bfdbfe; border-radius: 16px; background: #f8fbff; }
-.lp-sheet__photo-pick { position: relative; min-height: 128px; border: 1.5px dashed #93c5fd; border-radius: 14px; background: #eff6ff; color: #1d4ed8; display: grid; place-items: center; align-content: center; gap: 6px; font: inherit; cursor: pointer; overflow: hidden; padding: 0; }
+.lp-sheet__thumbs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lp-sheet__thumbs figure { position: relative; margin: 0; border-radius: 12px; overflow: hidden; background: #e2e8f0; aspect-ratio: 1; }
+.lp-sheet__thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.lp-sheet__thumbs button { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border: 0; border-radius: 50%; background: rgba(15,23,42,.72); color: #fff; font-size: 16px; line-height: 1; cursor: pointer; }
+.lp-sheet__photo-pick { position: relative; min-height: 96px; border: 1.5px dashed #93c5fd; border-radius: 14px; background: #eff6ff; color: #1d4ed8; display: grid; place-items: center; align-content: center; gap: 6px; font: inherit; cursor: pointer; overflow: hidden; padding: 0; }
 .lp-sheet__photo-pick small { font-size: 12.5px; font-weight: 700; }
-.lp-sheet__photo img { width: 100%; height: 128px; object-fit: cover; display: block; }
 .lp-sheet__file {
   position: absolute;
   inset: 0;
@@ -140,7 +159,6 @@ input:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--c) 40%
   cursor: pointer;
   font-size: 0;
 }
-.lp-sheet__photo-clear { border: 0; border-radius: 10px; padding: 9px 12px; background: #fee2e2; color: #b91c1c; font: inherit; font-size: 12px; font-weight: 800; cursor: pointer; }
 .lp-sheet__err { margin: 0; color: #dc2626; font-size: 12.5px; }
 .lp-sheet__submit { border: 0; border-radius: 14px; padding: 15px; background: var(--c); color: #fff; font: inherit; font-size: 15.5px; font-weight: 800; cursor: pointer; }
 .lp-sheet__submit:disabled { opacity: .6; }

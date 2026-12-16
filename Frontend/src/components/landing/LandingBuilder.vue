@@ -98,7 +98,7 @@ import LandingEditor from './LandingEditor.vue'
 import LandingLeads from './LandingLeads.vue'
 import LandingStats from './LandingStats.vue'
 import LandingWinners from './LandingWinners.vue'
-import { defaultSettings, fa, landingUrl, starterContent } from './schema'
+import { defaultSettings, emptyContent, fa, landingUrl } from './schema'
 
 export default {
   name: 'LandingBuilder',
@@ -178,7 +178,7 @@ export default {
       try {
         const { data } = await axios.post('/api/landing-pages', {
           title: title.trim(),
-          content: starterContent(),
+          content: emptyContent(),
           settings: defaultSettings(this.context),
         })
         this.quota = data.quota

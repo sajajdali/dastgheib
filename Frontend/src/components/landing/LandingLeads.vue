@@ -29,8 +29,9 @@
     <div v-else class="ll__grid">
       <article v-for="lead in leads" :key="lead.id" class="ll__card" :class="`st-${lead.status}`">
         <div class="ll__top">
-          <button type="button" class="ll__photo" :class="{ has: lead.photo_url }" :disabled="!lead.photo_url" :title="lead.photo_url ? 'مشاهدهٔ عکس' : 'بدون عکس'" @click="photo = lead.photo_url">
+          <button type="button" class="ll__photo" :class="{ has: leadPhotos(lead).length }" :disabled="!leadPhotos(lead).length" :title="leadPhotos(lead).length ? 'مشاهدهٔ عکس' : 'بدون عکس'" @click="openPhotos(lead)">
             <i></i><LIcon name="camera" :size="16" />
+            <small v-if="leadPhotos(lead).length > 1">{{ fa(leadPhotos(lead).length) }}</small>
           </button>
           <div class="ll__who">
             <strong>{{ lead.name || 'بدون نام' }}</strong>
@@ -69,8 +70,13 @@
     </div>
 
     <Teleport to="body">
-      <div v-if="photo" class="ll__lightbox" @click="photo = ''">
-        <img :src="photo" alt="عکس ارسالی مشتری">
+      <div v-if="photos.length" class="ll__lightbox" @click="closePhotos">
+        <img :src="photos[photoIndex]" alt="عکس ارسالی مشتری" @click.stop>
+        <div v-if="photos.length > 1" class="ll__lightbox-nav" @click.stop>
+          <button type="button" :disabled="photoIndex === 0" @click="photoIndex -= 1">قبلی</button>
+          <span>{{ fa(photoIndex + 1) }} / {{ fa(photos.length) }}</span>
+          <button type="button" :disabled="photoIndex === photos.length - 1" @click="photoIndex += 1">بعدی</button>
+        </div>
       </div>
     </Teleport>
   </section>
@@ -91,7 +97,7 @@ export default {
   data() {
     return {
       leads: [], pages: [], staff: [], newCount: 0, loading: true, error: '',
-      q: '', status: '', withPhoto: false, pageId: this.initialPageId, photo: '', timer: null,
+      q: '', status: '', withPhoto: false, pageId: this.initialPageId, photos: [], photoIndex: 0, timer: null,
     }
   },
   computed: {
@@ -106,9 +112,9 @@ export default {
     statusFilters() { return [{ value: '', label: 'همه', color: '#0f172a' }, ...this.statuses] },
   },
   watch: {
-    photo(v, old) { if (v && !old) hideAppChrome(); else if (!v && old) showAppChrome() },
+    photos(v, old) { if (v.length && !old.length) hideAppChrome(); else if (!v.length && old.length) showAppChrome() },
   },
-  beforeUnmount() { if (this.photo) showAppChrome() },
+  beforeUnmount() { if (this.photos.length) showAppChrome() },
   mounted() {
     this.load()
     axios.get('/api/staff').then(({ data }) => { this.staff = Array.isArray(data) ? data : [] }).catch(() => {})
@@ -117,6 +123,15 @@ export default {
     fa,
     date(v) { return v ? new Date(v).toLocaleString('fa-IR', { dateStyle: 'short', timeStyle: 'short' }) : '' },
     sourceLabel(s) { return { form: 'فرم', booking: 'درخواست نوبت', wheel: 'گردونه' }[s] || 'فرم' },
+    leadPhotos(lead) {
+      if (Array.isArray(lead?.photo_urls) && lead.photo_urls.length) return lead.photo_urls
+      return lead?.photo_url ? [lead.photo_url] : []
+    },
+    openPhotos(lead) {
+      this.photos = this.leadPhotos(lead)
+      this.photoIndex = 0
+    },
+    closePhotos() { this.photos = []; this.photoIndex = 0 },
     debounced() { clearTimeout(this.timer); this.timer = setTimeout(this.load, 300) },
     async load() {
       this.loading = true
@@ -190,6 +205,7 @@ export default {
 .ll__photo i { position: absolute; top: -2px; left: -2px; width: 11px; height: 11px; border-radius: 50%; background: #cbd5e1; border: 2px solid var(--bg); }
 .ll__photo.has { cursor: pointer; color: #16a34a; background: #f0fdf4; }
 .ll__photo.has i { background: #22c55e; box-shadow: 0 0 0 3px rgba(34,197,94,.25); }
+.ll__photo small { position: absolute; bottom: -4px; left: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 99px; background: #16a34a; color: #fff; font-size: 10px; font-weight: 800; line-height: 16px; }
 .ll__who { flex: 1; min-width: 0; }
 .ll__who strong { display: block; font-size: 14.5px; }
 .ll__who a { font-size: 12.5px; color: var(--muted); text-decoration: none; }
@@ -207,6 +223,9 @@ export default {
 .ll__actions .danger { flex: 0 0 40px; color: #dc2626; }
 .ll__empty { padding: 30px; text-align: center; color: var(--muted); font-size: 13px; border-radius: 16px; background: var(--bg); border: 1px dashed var(--border); }
 .ll__empty.err { color: #dc2626; }
-.ll__lightbox { position: fixed; inset: 0; z-index: 10060; background: rgba(2,6,23,.9); display: grid; place-items: center; padding: 16px; cursor: zoom-out; }
-.ll__lightbox img { max-width: 100%; max-height: 100%; border-radius: 12px; }
+.ll__lightbox { position: fixed; inset: 0; z-index: 10060; background: rgba(2,6,23,.9); display: grid; place-items: center; align-content: center; gap: 12px; padding: 16px; cursor: zoom-out; }
+.ll__lightbox img { max-width: 100%; max-height: calc(100% - 48px); border-radius: 12px; }
+.ll__lightbox-nav { display: flex; align-items: center; gap: 12px; color: #fff; font-size: 13px; }
+.ll__lightbox-nav button { border: 0; border-radius: 10px; padding: 8px 14px; background: #fff; color: #0f172a; font: inherit; font-weight: 700; cursor: pointer; }
+.ll__lightbox-nav button:disabled { opacity: .4; cursor: default; }
 </style>

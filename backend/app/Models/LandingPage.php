@@ -22,7 +22,44 @@ class LandingPage extends Model
         'published_at' => 'datetime',
     ];
 
+    public const DEFAULT_LEAD_PHOTO_MAX = 3;
+    public const MAX_LEAD_PHOTO_MAX = 10;
+
     public function leads(): HasMany { return $this->hasMany(LandingLead::class); }
+
+    /**
+     * حداکثر عکس فرم مشتری روی این صفحه.
+     * اگر چند دکمهٔ فرم باشد، سقف بالاتر اعمال می‌شود؛ فرم بدون درخواست عکس صفر است.
+     */
+    public function leadPhotoLimit(): int
+    {
+        $max = 0;
+        foreach (($this->content['containers'] ?? []) as $container) {
+            foreach (($container['columns'] ?? []) as $column) {
+                foreach ($column as $element) {
+                    if (($element['type'] ?? '') !== 'button') {
+                        continue;
+                    }
+                    $props = is_array($element['props'] ?? null) ? $element['props'] : [];
+                    if (($props['action'] ?? 'form') !== 'form') {
+                        continue;
+                    }
+                    $ask = $props['askPhoto'] ?? true;
+                    if ($ask === false || $ask === 0 || $ask === '0' || $ask === 'false') {
+                        continue;
+                    }
+                    $n = (int) ($props['photoMaxCount'] ?? self::DEFAULT_LEAD_PHOTO_MAX);
+                    if ($n < 1) {
+                        $n = self::DEFAULT_LEAD_PHOTO_MAX;
+                    }
+                    $max = max($max, min(self::MAX_LEAD_PHOTO_MAX, $n));
+                }
+            }
+        }
+
+        return $max;
+    }
+
     public function events(): HasMany { return $this->hasMany(LandingEvent::class); }
     public function media(): HasMany { return $this->hasMany(LandingMedia::class); }
     public function spins(): HasMany { return $this->hasMany(LandingWheelSpin::class); }

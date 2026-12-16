@@ -189,7 +189,10 @@
         <template v-if="p.action === 'form'">
           <LField label="عنوان فرم"><input v-model="p.formTitle" class="li-input" type="text"></LField>
           <LField label="توضیح فرم"><textarea v-model="p.formNote" class="li-input" rows="2"></textarea></LField>
-          <ToggleField :model-value="p.askPhoto !== false" label="درخواست عکس از مشتری" hint="مشتری می‌تواند عکس ناحیهٔ مورد نظر را بفرستد." @update:model-value="(v) => (p.askPhoto = !!v)" />
+          <ToggleField :model-value="p.askPhoto !== false" label="درخواست عکس از مشتری" hint="مشتری می‌تواند عکس ناحیهٔ مورد نظر را بفرستد." @update:model-value="setAskPhoto" />
+          <LField v-if="p.askPhoto !== false" label="حداکثر تعداد عکس" hint="مشتری حداکثر همین تعداد عکس می‌فرستد. پیش‌فرض ۳ است.">
+            <RangeField :model-value="photoMaxCount" :min="1" :max="10" unit="عکس" @update:model-value="(v) => (p.photoMaxCount = v)" />
+          </LField>
           <ToggleField :model-value="!!p.askMessage" label="فیلد توضیحات" @update:model-value="(v) => (p.askMessage = !!v)" />
         </template>
         <ToggleField v-model="p.floating" label="دکمهٔ شناور پایین صفحه" hint="دکمه همیشه پایین صفحه می‌ماند (فقط اولین دکمهٔ شناور نمایش داده می‌شود)." />
@@ -359,7 +362,7 @@ import RangeField from './controls/RangeField.vue'
 import SegField from './controls/SegField.vue'
 import ToggleField from './controls/ToggleField.vue'
 import UploadField from './controls/UploadField.vue'
-import { DISCOUNT_TEMPLATES, FEATURE_ICONS, FONTS, SOCIALS, elementDef, isEmptySegment, landingUrl, syncFeatureItems, videoEmbed } from './schema'
+import { DISCOUNT_TEMPLATES, FEATURE_ICONS, FONTS, SOCIALS, elementDef, isEmptySegment, landingUrl, leadPhotoMaxCount, syncFeatureItems, videoEmbed } from './schema'
 
 export default {
   name: 'LandingInspector',
@@ -408,6 +411,7 @@ export default {
     featureFacilityItems() {
       return (this.p.items || []).filter((item) => this.featureCatalogByKey[item.key]?.group !== 'mark')
     },
+    photoMaxCount() { return leadPhotoMaxCount(this.p) || 3 },
   },
   watch: {
     target: {
@@ -424,6 +428,10 @@ export default {
   beforeUnmount() { this.pickMap?.remove() },
   methods: {
     isEmptySegment,
+    setAskPhoto(v) {
+      this.p.askPhoto = !!v
+      if (v && !(Number(this.p.photoMaxCount) > 0)) this.p.photoMaxCount = 3
+    },
     objKey(item) {
       if (!this._keys) this._keys = new WeakMap()
       if (!this._keys.has(item)) this._keys.set(item, `k${(this._seq = (this._seq || 0) + 1)}`)

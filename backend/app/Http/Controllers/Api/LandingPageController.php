@@ -11,6 +11,7 @@ use App\Models\LandingMedia;
 use App\Models\LandingPage;
 use App\Models\LandingWheelSpin;
 use App\Services\ModuleSubscriptionService;
+use App\Services\TenantStorageService;
 use App\Support\ActivityLogger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -34,8 +35,10 @@ class LandingPageController extends Controller
     ];
     public const MAX_PAGE_BYTES = 120 * 1024 * 1024;
 
-    public function __construct(private ModuleSubscriptionService $modules)
-    {
+    public function __construct(
+        private ModuleSubscriptionService $modules,
+        private TenantStorageService $storage,
+    ) {
     }
 
     public function index(): JsonResponse
@@ -80,7 +83,6 @@ class LandingPageController extends Controller
     {
         $data = $request->validate([
             'title' => ['required', 'string', 'max:120'],
-            'content' => ['nullable', 'array'],
             'settings' => ['nullable', 'array'],
         ]);
 
@@ -96,7 +98,7 @@ class LandingPageController extends Controller
         $page = LandingPage::create([
             'title' => $data['title'],
             'slug' => LandingPage::generateSlug(),
-            'content' => $this->sanitizeContent($data['content'] ?? ['containers' => []]),
+            'content' => ['containers' => []],
             'settings' => $this->sanitizeSettings($data['settings'] ?? []),
             'is_active' => true,
             'created_by' => $request->user()?->id,
@@ -140,7 +142,9 @@ class LandingPageController extends Controller
         if (array_key_exists('is_active', $data) && $wasActive !== $landingPage->is_active) {
             ActivityLogger::manual('updated', 'لندینگ', $landingPage, ['is_active' => $wasActive], ['is_active' => $landingPage->is_active]);
         }
-        $this->cleanupOrphanMedia($landingPage);
+        if ($this->cleanupOrphanMedia($landingPage)) {
+            $this->reconcileStorage();
+        }
 
         return response()->json(['page' => $this->present($landingPage->fresh())]);
     }
@@ -175,7 +179,8 @@ class LandingPageController extends Controller
     public function destroy(LandingPage $landingPage): JsonResponse
     {
         $paths = LandingMedia::where('landing_page_id', $landingPage->id)->pluck('path');
-        $leadPhotos = LandingLead::where('landing_page_id', $landingPage->id)->whereNotNull('photo_path')->pluck('photo_path');
+        $leadPhotos = LandingLead::where('landing_page_id', $landingPage->id)->get()
+            ->flatMap(fn (LandingLead $lead) => $lead->storedPhotoPaths());
         ActivityLogger::manual('deleted', 'لندینگ', $landingPage, ['title' => $landingPage->title]);
         $landingPage->delete();
 
@@ -187,6 +192,7 @@ class LandingPageController extends Controller
         foreach ($leadPhotos as $path) {
             Storage::disk('public')->delete($path);
         }
+        $this->reconcileStorage();
 
         return response()->json(['ok' => true, 'quota' => $this->quota()]);
     }
@@ -231,6 +237,8 @@ class LandingPageController extends Controller
             throw ValidationException::withMessages(['file' => 'مجموع حجم رسانه‌های این صفحه از ۱۲۰ مگابایت بیشتر می‌شود. چند فایل را حذف یا سبک‌تر کنید تا صفحه سنگین نشود.']);
         }
 
+        $this->assertStorageAvailable($size, 'file');
+
         $path = $file->store("landing/{$landingPage->id}", 'public');
         $media = LandingMedia::create([
             'landing_page_id' => $landingPage->id,
@@ -239,6 +247,8 @@ class LandingPageController extends Controller
             'mime' => $mime,
             'size' => $size,
         ]);
+
+        $this->reconcileStorage();
 
         return response()->json([
             'url' => $media->url,
@@ -304,7 +314,13 @@ class LandingPageController extends Controller
             $query->where('consultant', $request->query('consultant'));
         }
         if ($request->boolean('with_photo')) {
-            $query->whereNotNull('photo_path');
+            $query->where(function ($q) {
+                $q->where(function ($legacy) {
+                    $legacy->whereNotNull('photo_path')->where('photo_path', '<>', '');
+                })->orWhere(function ($many) {
+                    $many->whereNotNull('photo_paths')->where('photo_paths', '<>', '[]')->where('photo_paths', '<>', '');
+                });
+            });
         }
         if ($request->filled('q')) {
             $term = '%'.trim((string) $request->query('q')).'%';
@@ -336,10 +352,11 @@ class LandingPageController extends Controller
 
     public function destroyLead(LandingLead $landingLead): JsonResponse
     {
-        if ($landingLead->photo_path) {
-            Storage::disk('public')->delete($landingLead->photo_path);
+        foreach ($landingLead->storedPhotoPaths() as $path) {
+            Storage::disk('public')->delete($path);
         }
         $landingLead->delete();
+        $this->reconcileStorage();
 
         return response()->json(['ok' => true]);
     }
@@ -495,7 +512,7 @@ class LandingPageController extends Controller
     }
 
     /** فایل‌هایی که دیگر در محتوای صفحه استفاده نمی‌شوند پاک می‌شوند تا فضای کلینیک پر نشود. */
-    private function cleanupOrphanMedia(LandingPage $page): void
+    private function cleanupOrphanMedia(LandingPage $page): bool
     {
         $json = json_encode($page->content, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         $stale = LandingMedia::where('landing_page_id', $page->id)
@@ -503,12 +520,48 @@ class LandingPageController extends Controller
             ->get()
             ->filter(fn (LandingMedia $media) => ! str_contains($json, $media->path));
 
+        $removed = false;
         foreach ($stale as $media) {
             $path = $media->path;
             $media->delete();
             if (! LandingMedia::where('path', $path)->exists()) {
                 Storage::disk('public')->delete($path);
+                $removed = true;
             }
         }
+
+        return $removed;
+    }
+
+    private function tenantId(): string
+    {
+        return tenant() ? (string) tenant()->getTenantKey() : '';
+    }
+
+    /** سهمیهٔ فضای همان tenant؛ میان‌افزار هم همین حساب را نگه می‌دارد. */
+    private function assertStorageAvailable(int $bytes, string $field): void
+    {
+        $tenantId = $this->tenantId();
+        if ($tenantId === '' || $bytes <= 0) {
+            return;
+        }
+
+        $summary = $this->storage->summary($tenantId);
+        if (! $summary['scanned_at']) {
+            $summary = $this->storage->reconcileCurrentTenant();
+        }
+        if ($summary['used_bytes'] + $bytes > $summary['quota_bytes']) {
+            throw ValidationException::withMessages([
+                $field => 'فضای ذخیره‌سازی سایت کافی نیست. فایل‌های قدیمی را حذف کنید یا فضای بیشتری درخواست دهید.',
+            ]);
+        }
+    }
+
+    private function reconcileStorage(): void
+    {
+        if ($this->tenantId() === '') {
+            return;
+        }
+        $this->storage->reconcileCurrentTenant();
     }
 }
