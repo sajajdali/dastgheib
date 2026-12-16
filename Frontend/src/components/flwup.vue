@@ -2441,7 +2441,7 @@ export default {
       return Array.isArray(campaign.rows) ? campaign.rows.length : 0;
     },
     regularCampaigns() {
-      return this.campaigns.filter(campaign => !this.isGeneralFollowupCampaign(campaign));
+      return this.dedupeCampaignsByName(this.campaigns).filter(campaign => !this.isGeneralFollowupCampaign(campaign));
     },
     archivedCampaigns() { return this.regularCampaigns.filter(c => this.isCampaignArchived(c)); },
     // تب کمپین‌ها جدا از لندینگ / انتظار وقت / دوره / نوبت‌ها
@@ -2453,8 +2453,7 @@ export default {
         && !this.showLandingLeads;
     },
     visibleCampaigns() {
-      return this.campaigns
-        .filter(c => !this.isGeneralFollowupCampaign(c))
+      return this.regularCampaigns
         .filter(c => this.showArchived ? this.isCampaignArchived(c) : !this.isCampaignArchived(c))
         .slice()
         .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
@@ -2661,7 +2660,7 @@ export default {
 
     filteredReportCampaigns() {
       const term = this.reportSearch.trim().toLowerCase();
-      return this.campaigns.filter(campaign => !this.isGeneralFollowupCampaign(campaign)).filter(campaign => {
+      return this.regularCampaigns.filter(campaign => {
         const searchMatch = !term || [campaign.title, campaign.sourceName, campaign.source]
           .filter(Boolean).some(value => String(value).toLowerCase().includes(term));
         const sourceMatch = !this.reportCampaignSources.length || this.reportCampaignSources.includes(campaign.source || campaign.sourceName || '');
@@ -3572,6 +3571,69 @@ export default {
     isGeneralFollowupCampaign(campaign) {
       return Boolean(campaign?.isGeneralFollowup);
     },
+    // نام کمپین برای تشخیص تکراری: فاصله‌های اضافه حذف می‌شود و ی/ک عربی و فارسی یکی حساب می‌شوند.
+    normalizeCampaignNameKey(campaignOrTitle) {
+      const raw = typeof campaignOrTitle === 'string'
+        ? campaignOrTitle
+        : (campaignOrTitle?.title || campaignOrTitle?.name || '');
+      return String(raw)
+        .replace(/ي/g, 'ی')
+        .replace(/ك/g, 'ک')
+        .replace(/\u200c/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    },
+    campaignDedupeScore(campaign) {
+      const persisted = campaign?._serverPersisted ? 0 : 1;
+      const id = Number(campaign?.id);
+      return {
+        persisted,
+        id: Number.isFinite(id) ? id : Number.MAX_SAFE_INTEGER,
+      };
+    },
+    campaignBeatsDuplicate(candidate, incumbent) {
+      const next = this.campaignDedupeScore(candidate);
+      const current = this.campaignDedupeScore(incumbent);
+      if (next.persisted !== current.persisted) return next.persisted < current.persisted;
+      return next.id < current.id;
+    },
+    // از هر نام فقط کمپین اصلی می‌ماند: اول ذخیره‌شده روی سرور، بعد کوچک‌ترین id. ردیف دیتابیس حذف نمی‌شود.
+    dedupeCampaignsByName(campaigns) {
+      const kept = [];
+      const indexByName = new Map();
+      (Array.isArray(campaigns) ? campaigns : []).forEach((campaign) => {
+        if (!campaign) return;
+        if (this.isGeneralFollowupCampaign(campaign)) {
+          kept.push(campaign);
+          return;
+        }
+        const key = this.normalizeCampaignNameKey(campaign);
+        if (!key) {
+          kept.push(campaign);
+          return;
+        }
+        if (!indexByName.has(key)) {
+          indexByName.set(key, kept.length);
+          kept.push(campaign);
+          return;
+        }
+        const index = indexByName.get(key);
+        if (this.campaignBeatsDuplicate(campaign, kept[index])) kept[index] = campaign;
+      });
+      return kept;
+    },
+    applyCampaignNameDedupe() {
+      this.campaigns = this.dedupeCampaignsByName(this.campaigns);
+    },
+    campaignNameTaken(title, exceptId = null) {
+      const key = this.normalizeCampaignNameKey(title);
+      if (!key) return false;
+      return this.campaigns.some((campaign) => {
+        if (!campaign || this.isGeneralFollowupCampaign(campaign)) return false;
+        if (exceptId != null && String(campaign.id) === String(exceptId)) return false;
+        return this.normalizeCampaignNameKey(campaign) === key;
+      });
+    },
     clearAlternateFollowupPanels({ keepArchived = false } = {}) {
       this.showMissedFollowups = false;
       this.showWaitingSlotList = false;
@@ -4278,6 +4340,11 @@ export default {
       const title = String(this.newCampaign.title || "").trim();
       if (!title) {
         this.campaignFormError = "موضوع تبلیغات را وارد کنید.";
+        return;
+      }
+
+      if (this.campaignNameTaken(title, this.editingCampaignId)) {
+        this.campaignFormError = 'کمپینی با این نام از قبل وجود دارد.';
         return;
       }
 
@@ -6810,6 +6877,9 @@ export default {
             try {
               if (campaign._serverPersisted) {
                 await this.putCampaign(campaign);
+              } else if (this.normalizeCampaignNameKey(campaign) && this.campaigns.some(other => other !== campaign && other._serverPersisted && !this.isGeneralFollowupCampaign(other) && this.normalizeCampaignNameKey(other) === this.normalizeCampaignNameKey(campaign))) {
+                // کمپین هم‌نام قبلاً روی سرور هست؛ نسخهٔ محلی دوباره POST نشود.
+                this.campaigns = this.campaigns.filter(item => item !== campaign);
               } else {
                 const previousKey = this.campaignStorageKey(campaign);
                 const { data } = await axios.post('/api/campaigns', this.campaignApiPayload(campaign));
@@ -7159,11 +7229,14 @@ export default {
             _serverPersisted: true,
           }));
           const serverIds = new Set(sharedCampaigns.map(campaign => String(campaign.id)));
+          const serverNames = new Set(sharedCampaigns.map(campaign => this.normalizeCampaignNameKey(campaign)).filter(Boolean));
           const unsyncedLocalCampaigns = localCampaigns.filter(campaign =>
-            !campaign._serverPersisted && !serverIds.has(String(campaign.id))
+            !campaign._serverPersisted
+            && !serverIds.has(String(campaign.id))
+            && !serverNames.has(this.normalizeCampaignNameKey(campaign))
           );
           unsyncedLocalCampaigns.forEach(campaign => this.normalizeCampaignRows(campaign));
-          this.campaigns = [...sharedCampaigns, ...unsyncedLocalCampaigns];
+          this.campaigns = this.dedupeCampaignsByName([...sharedCampaigns, ...unsyncedLocalCampaigns]);
           sharedCampaigns.forEach(campaign => this.rememberServerRows(campaign, []));
           this.markCampaignsPersisted(sharedCampaigns);
           this.saveCampaignsToLocal();
@@ -7171,17 +7244,20 @@ export default {
           return;
         }
 
-        this.campaigns = localCampaigns;
+        this.campaigns = this.dedupeCampaignsByName(localCampaigns);
       } catch (error) {
         console.error('Campaign server load error', error);
         this.loadCampaignsFromLocal();
+        this.applyCampaignNameDedupe();
       } finally {
         this.campaignsLoadingFromServer = false;
         // ردیفی که از همین پیگیری نوبت گرفته ولی تمایلش خالی مانده، «وقت داده شد» می‌شود.
         if (this.markBookedRowsInterest()) this.debouncedSaveLocal?.();
         this.loadFollowupAppointmentStatuses();
+        this.applyCampaignNameDedupe();
         if (this.campaigns.some(campaign => !campaign._serverPersisted)) {
           await this.saveCampaignsToServer();
+          this.applyCampaignNameDedupe();
           this.saveCampaignsToLocal();
         }
         // نتیجهٔ نوبتی که حین بارگذاری رسیده، حالا روی دادهٔ سرور اعمال می‌شود.
@@ -7271,6 +7347,7 @@ export default {
               }))
             : [],
         }));
+        this.applyCampaignNameDedupe();
       } catch (e) {
         console.error("Local campaigns load error", e);
       }
