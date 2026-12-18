@@ -117,7 +117,7 @@
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-7"/><path d="M15 8h5v5"/></svg>
           </button>
-          <div class="tree-color-picker"><button type="button" class="tree-color-btn" title="رنگ فعلی این آیتم؛ برای بازکردن پالت کلیک کنید" @click.stop="toggleSectionColorMenu(sectionKey(node.section))"><span :style="{ background: sectionColor(node.section) }"></span></button><div v-if="colorPickerSectionKey === sectionKey(node.section)" class="section-color-menu tree-color-menu" @click.stop><button v-for="color in sectionColorsList" :key="color" type="button" class="section-color-swatch" :style="{ background: color }" :title="`انتخاب رنگ ${color}`" @click="setSectionColorFor(sectionKey(node.section), color)"></button><button type="button" class="section-color-reset" @click="setSectionColorFor(sectionKey(node.section), '')">حذف رنگ</button></div></div>
+          <div class="tree-color-picker"><button type="button" class="tree-color-btn" title="رنگ فعلی این آیتم؛ برای بازکردن پالت کلیک کنید" @click.stop="toggleSectionColorMenu(sectionKey(node.section), $event)"><span :style="{ background: sectionColor(node.section) }"></span></button><div v-if="colorPickerSectionKey === sectionKey(node.section)" class="section-color-menu tree-color-menu" :style="colorMenuStyle" @click.stop><button v-for="color in sectionColorsList" :key="color" type="button" class="section-color-swatch" :style="{ background: color }" :title="`انتخاب رنگ ${color}`" @click="setSectionColorFor(sectionKey(node.section), color)"></button><button type="button" class="section-color-reset" @click="setSectionColorFor(sectionKey(node.section), '')">حذف رنگ</button></div></div>
           <span class="tree-count">{{ treeNodeCount(node.section).toLocaleString('fa-IR') }}</span>
           <span
             v-if="treeLowStock(node.section).count"
@@ -286,6 +286,7 @@
         <div
           ref="inventoryTableWrap"
           class="table-wrap"
+          @scroll="syncFloatingHScrollFromTable"
         >
           <table aria-label="فهرست خدمات">
             <colgroup>
@@ -455,6 +456,19 @@
             </tbody>
           </table>
         </div>
+        <!-- وقتی پایین جدول (و اسکرول افقی‌اش) بیرون از صفحه است، همین نوار پایین صفحه می‌ماند
+             تا برای چپ و راست کردن ردیف‌های بالا لازم نباشد تا ته جدول برویم. -->
+        <Teleport to="body">
+          <div
+            v-show="floatingHScroll.show"
+            ref="inventoryFloatingHScroll"
+            class="table-hscroll-float"
+            dir="rtl"
+            :style="floatingHScroll.style"
+            aria-hidden="true"
+            @scroll="syncTableFromFloatingHScroll"
+          ><div :style="{ width: floatingHScroll.contentWidth + 'px' }"></div></div>
+        </Teleport>
         </div>
       </section>
 
@@ -1245,6 +1259,8 @@ export default {
       expandedSectionKeys: [],
       sectionColors: {},
       colorPickerSectionKey: "",
+      floatingHScroll: { show: false, contentWidth: 0, style: {} },
+      colorMenuStyle: {},
       customSectionColor: "#2563eb",
       sectionIdRedirects: {},
       selectedRow: null,
@@ -1750,7 +1766,24 @@ export default {
     },
   },
 
+  beforeUnmount() {
+    window.removeEventListener('scroll', this.onWindowScrollForFloatingHScroll, true)
+    window.removeEventListener('resize', this.updateFloatingHScroll)
+    this._floatingHScrollObserver?.disconnect()
+    if (this._closeColorMenuOnScroll) {
+      window.removeEventListener('scroll', this._closeColorMenuOnScroll, true)
+      window.removeEventListener('resize', this._closeColorMenuOnScroll)
+    }
+  },
+
+  updated() {
+    this.observeFloatingHScroll()
+  },
+
   mounted() {
+    window.addEventListener('scroll', this.onWindowScrollForFloatingHScroll, true)
+    window.addEventListener('resize', this.updateFloatingHScroll)
+    this.$nextTick(() => this.observeFloatingHScroll())
     try { this.sectionColors = JSON.parse(localStorage.getItem(SERVICE_SECTION_COLORS_KEY) || "{}") || {} } catch { this.sectionColors = {} }
     if (localStorage.getItem('inventory-open-service-tags') === '1') {
       localStorage.removeItem('inventory-open-service-tags')
@@ -1794,8 +1827,93 @@ export default {
       }
       return "#cbd5e1"
     },
-    toggleSectionColorMenu(key) {
-      this.colorPickerSectionKey = this.colorPickerSectionKey === String(key) ? "" : String(key)
+    // پالت رنگ fixed است تا زیر لبهٔ کادرِ اسکرول‌دار «ساختار خدمات» بریده نشود.
+    // جدول عوض می‌شود (بخش دیگر، جستجو)؛ ResizeObserver همیشه روی کادر فعلی جدول باشد.
+    observeFloatingHScroll() {
+      const wrap = this.$refs.inventoryTableWrap
+      if (wrap === this._floatingHScrollTarget) return
+      this._floatingHScrollObserver?.disconnect()
+      this._floatingHScrollTarget = wrap || null
+      if (wrap && typeof ResizeObserver !== 'undefined') {
+        this._floatingHScrollObserver = new ResizeObserver(() => this.updateFloatingHScroll())
+        this._floatingHScrollObserver.observe(wrap)
+        const table = wrap.querySelector('table')
+        if (table) this._floatingHScrollObserver.observe(table)
+      }
+      this.updateFloatingHScroll()
+    },
+
+    // اسکرول خودِ جدول یا نوار شناور جای جدول را عوض نمی‌کند؛ فقط اسکرول صفحه/والدها مهم است.
+    onWindowScrollForFloatingHScroll(event) {
+      const target = event?.target
+      if (target && (target === this.$refs.inventoryTableWrap || target === this.$refs.inventoryFloatingHScroll)) return
+      this.updateFloatingHScroll()
+    },
+
+    updateFloatingHScroll() {
+      const wrap = this.$refs.inventoryTableWrap
+      if (!wrap || !wrap.isConnected) {
+        if (this.floatingHScroll.show) this.floatingHScroll = { show: false, contentWidth: 0, style: {} }
+        return
+      }
+      const rect = wrap.getBoundingClientRect()
+      const viewportBottom = window.innerHeight
+      const overflowing = wrap.scrollWidth > wrap.clientWidth + 1
+      // نوار خودِ جدول دیده نمی‌شود، ولی بخشی از جدول روی صفحه است.
+      const show = overflowing && rect.bottom > viewportBottom && rect.top < viewportBottom - 60
+      const style = { left: `${Math.round(rect.left + wrap.clientLeft)}px`, width: `${wrap.clientWidth}px` }
+      const next = { show, contentWidth: wrap.scrollWidth, style }
+      const appearing = show && !this.floatingHScroll.show
+      if (JSON.stringify(next) !== JSON.stringify(this.floatingHScroll)) this.floatingHScroll = next
+      if (appearing) this.$nextTick(() => this.alignFloatingHScrollOnAppear())
+    },
+
+    alignFloatingHScrollOnAppear() {
+      const wrap = this.$refs.inventoryTableWrap
+      const bar = this.$refs.inventoryFloatingHScroll
+      if (wrap && bar && Math.abs(bar.scrollLeft - wrap.scrollLeft) >= 1) bar.scrollLeft = wrap.scrollLeft
+    },
+
+    syncFloatingHScrollFromTable() {
+      const wrap = this.$refs.inventoryTableWrap
+      const bar = this.$refs.inventoryFloatingHScroll
+      // مقایسهٔ مقدار جلوی رفت‌وبرگشت بی‌پایان دو اسکرول را می‌گیرد.
+      if (!wrap || !bar || Math.abs(bar.scrollLeft - wrap.scrollLeft) < 1) return
+      bar.scrollLeft = wrap.scrollLeft
+    },
+
+    syncTableFromFloatingHScroll() {
+      const wrap = this.$refs.inventoryTableWrap
+      const bar = this.$refs.inventoryFloatingHScroll
+      if (!wrap || !bar || Math.abs(bar.scrollLeft - wrap.scrollLeft) < 1) return
+      wrap.scrollLeft = bar.scrollLeft
+    },
+
+    toggleSectionColorMenu(key, event) {
+      const next = this.colorPickerSectionKey === String(key) ? "" : String(key)
+      this.colorPickerSectionKey = next
+      if (!next) return
+      const rect = event?.currentTarget?.getBoundingClientRect?.()
+      if (!rect) { this.colorMenuStyle = {}; return }
+      const width = 190, height = 330, gap = 6, margin = 8
+      const left = Math.min(Math.max(margin, rect.left - 4), window.innerWidth - width - margin)
+      const below = rect.bottom + gap
+      const top = below + height > window.innerHeight - margin ? Math.max(margin, rect.top - gap - height) : below
+      this.colorMenuStyle = { position: 'fixed', top: `${top}px`, left: `${left}px`, right: 'auto', zIndex: 3000 }
+      // ارتفاع واقعی پالت بعد از رسم؛ وقتی بالای دکمه باز می‌شود دقیقاً به دکمه بچسبد.
+      this.$nextTick(() => {
+        const menu = this.$el?.querySelector?.('.tree-color-menu')
+        const actual = menu?.getBoundingClientRect?.().height
+        if (!actual || this.colorPickerSectionKey !== next) return
+        const fitsBelow = below + actual <= window.innerHeight - margin
+        const finalTop = fitsBelow ? below : Math.max(margin, rect.top - gap - actual)
+        this.colorMenuStyle = { ...this.colorMenuStyle, top: `${finalTop}px` }
+      })
+      if (!this._closeColorMenuOnScroll) {
+        this._closeColorMenuOnScroll = () => { this.colorPickerSectionKey = "" }
+        window.addEventListener('scroll', this._closeColorMenuOnScroll, true)
+        window.addEventListener('resize', this._closeColorMenuOnScroll)
+      }
     },
     setSectionColorFor(key, color) {
       if (!key) return
@@ -6894,5 +7012,14 @@ html #app.dark .inventory-page .low-stock-toggle.active {
 .care-cell .care-select.empty{border-color:#e2e8f0;background:#fff;color:#94a3b8;font-weight:600}
 html body.dark .care-cell .care-select,html #app.dark .care-cell .care-select{background:#2a2340;border-color:#4c3d78;color:#d8ccff}
 html body.dark .care-cell .care-select.empty,html #app.dark .care-cell .care-select.empty{background:transparent;border-color:#3a3f4b;color:#8b93a1}
+.table-hscroll-float{position:fixed;bottom:0;z-index:60;height:16px;overflow-x:auto;overflow-y:hidden;background:rgba(238,242,247,.96);border:1px solid #dbe4ef;border-bottom:0;border-radius:8px 8px 0 0;box-shadow:0 -6px 16px rgba(15,23,42,.08)}
+.table-hscroll-float>div{height:1px}
+.table-hscroll-float::-webkit-scrollbar{height:14px}
+.table-hscroll-float::-webkit-scrollbar-track{background:#eef2f7;border-radius:999px}
+.table-hscroll-float::-webkit-scrollbar-thumb{background:#94a3b8;border:3px solid #eef2f7;border-radius:999px}
+.table-hscroll-float::-webkit-scrollbar-thumb:hover{background:#64748b}
+html body.dark .table-hscroll-float,html #app.dark .table-hscroll-float{background:rgba(17,24,39,.96);border-color:#334155}
+html body.dark .table-hscroll-float::-webkit-scrollbar-track,html #app.dark .table-hscroll-float::-webkit-scrollbar-track{background:#1f2937}
+html body.dark .table-hscroll-float::-webkit-scrollbar-thumb,html #app.dark .table-hscroll-float::-webkit-scrollbar-thumb{background:#64748b;border-color:#1f2937}
 </style>
 

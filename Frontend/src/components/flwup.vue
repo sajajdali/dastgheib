@@ -1745,6 +1745,14 @@
           <p v-else-if="!automaticSmsScenarios.length" class="landing-sms-empty">سناریوی فعالی وجود ندارد. مدیر باید در «سناریوی پیامک خودکار» یک پروژه و سناریو را فعال کند.</p>
         </div>
         <p class="automatic-sms-hint">پیامک‌ها از امروز شمرده می‌شوند. با برداشتن تیک، پیامک‌های ارسال‌نشدهٔ آن سناریو لغو می‌شود.</p>
+        <div v-if="followupOfferPages.length" class="landing-sms-list followup-offer-list">
+          <small class="followup-offer-title">ارسال فرم و لندینگ</small>
+          <label v-for="page in followupOfferPages" :key="page.id" :class="{ sent: followupOfferSent[offerKey(page)] }" @click.prevent>
+            <i class="followup-offer-icon">{{ page.kind === 'form' ? '📝' : '🌐' }}</i>
+            <span><b>{{ page.title }}</b><small v-if="followupOfferErrors[page.id]" class="followup-offer-error">{{ followupOfferErrors[page.id] }}</small><small v-else-if="followupOfferSent[offerKey(page)]">ارسال شد</small><small v-else>ارسال لینک {{ page.kind === 'form' ? 'فرم' : 'لندینگ' }} با پیامک</small></span>
+            <button type="button" class="followup-offer-send" :disabled="followupOfferSending === page.id" @click.stop="sendFollowupOffer(page)">{{ followupOfferSending === page.id ? '…' : (followupOfferSent[offerKey(page)] ? 'ارسال مجدد' : 'ارسال') }}</button>
+          </label>
+        </div>
         <p v-if="automaticSmsError" class="landing-sms-error">{{ automaticSmsError }}</p>
         <footer><button type="button" class="landing-sms-cancel" @click="automaticSmsModalRow = null">بستن</button><button type="button" class="landing-sms-send" :disabled="automaticSmsSaving" @click="saveFollowupAutomaticSms">{{ automaticSmsSaving ? 'در حال ثبت...' : 'ثبت' }}</button></footer>
       </section>
@@ -2310,6 +2318,10 @@ export default {
       followupAppointmentStatusRequestId: 0,
       automaticSmsLoading: false,
       automaticSmsModalRow: null,
+      followupOffers: null,
+      followupOfferSending: null,
+      followupOfferErrors: {},
+      followupOfferSent: {},
       automaticSmsDraft: [],
       automaticSmsSaving: false,
       automaticSmsError: '',
@@ -2424,6 +2436,9 @@ export default {
   },
 
   computed: {
+    followupOfferPages() {
+      return (this.followupOffers || []).filter(page => page.offer?.followup);
+    },
     // جست‌وجوی منوی لندینگ روی عنوان و نامک؛ ی/ک عربی و فارسی یکسان حساب می‌شوند.
     filteredLandingSmsOptions() {
       const normalize = (value) => String(value || '')
@@ -4888,6 +4903,35 @@ export default {
       return [status, progress, next, by].filter(Boolean).join(' · ');
     },
 
+    async loadFollowupOffers() {
+      if (this.followupOffers) return;
+      try {
+        const { data } = await axios.get('/api/page-offers');
+        this.followupOffers = Array.isArray(data?.pages) ? data.pages : [];
+      } catch {
+        this.followupOffers = [];
+      }
+    },
+
+    offerKey(page) {
+      return `${this.normalizePhoneLookup(this.automaticSmsModalRow?.phone)}|${page.id}`;
+    },
+
+    async sendFollowupOffer(page) {
+      const row = this.automaticSmsModalRow;
+      if (!row || this.followupOfferSending) return;
+      this.followupOfferSending = page.id;
+      this.followupOfferErrors = { ...this.followupOfferErrors, [page.id]: '' };
+      try {
+        await axios.post(`/api/page-offers/${page.id}/send`, { phone: String(row.phone || ''), name: String(row.fullName || '').trim(), source: 'followup' });
+        this.followupOfferSent = { ...this.followupOfferSent, [this.offerKey(page)]: true };
+      } catch (error) {
+        this.followupOfferErrors = { ...this.followupOfferErrors, [page.id]: error.response?.data?.message || 'ارسال انجام نشد.' };
+      } finally {
+        this.followupOfferSending = null;
+      }
+    },
+
     async openFollowupAutomaticSms(row) {
       if (!Number(this.activeCampaign?.id)) {
         this.notify('ابتدا کمپین را ذخیره کنید، بعد سناریو را فعال کنید.');
@@ -4902,6 +4946,8 @@ export default {
         .filter(item => ['active', 'disabled'].includes(item.status))
         .map(item => Number(item.scenario_id));
       this.automaticSmsModalRow = row;
+      this.followupOfferErrors = {};
+      this.loadFollowupOffers();
       if (!this.automaticSmsScenarios.length) {
         this.automaticSmsLoading = true;
         try {
@@ -9696,7 +9742,7 @@ td.report-readonly-cell{display:table-cell;width:auto;border-radius:0;vertical-a
   /* پنجره‌های بازشونده از داخل جدول باید بالاتر از خود جدول باشند. */
   z-index: 2147483580 !important;
 }
-.automatic-sms-hint{margin:0 16px 12px!important;color:#64748b!important;font-size:10.5px!important;line-height:1.8}.automatic-sms-cell .landing-multi-trigger b{color:#7c3aed}.landing-sms-modal-overlay{position:fixed;inset:0;z-index:1000010;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.55);backdrop-filter:blur(4px)}.landing-sms-modal{width:min(520px,96vw);overflow:hidden;border-radius:19px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.35)}.landing-sms-modal header{display:flex;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #e2e8f0;background:#f8fbff}.landing-sms-modal header small{color:#2563eb;font-size:11px;font-weight:900}.landing-sms-modal h3{margin:4px 0;font-size:18px}.landing-sms-modal p{margin:0;color:#64748b;font-size:11px}.landing-sms-modal header button{width:34px;height:34px;border:0;border-radius:9px;background:#e2e8f0;color:#475569;font-size:22px;cursor:pointer}.landing-sms-list{display:grid;gap:8px;max-height:340px;overflow:auto;padding:16px}.landing-sms-list label{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:10px;padding:11px;border:1px solid #e2e8f0;border-radius:11px;cursor:pointer}.landing-sms-list label.selected{border-color:#93c5fd;background:#eff6ff}.landing-sms-list label.sent{border-color:#86efac;background:#f0fdf4}.landing-sms-list input{width:17px;height:17px;accent-color:#2563eb}.landing-sms-list span{display:grid;gap:3px}.landing-sms-list b{font-size:12px}.landing-sms-list small{color:#64748b;font-size:10px}.landing-sms-list i{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#16a34a;color:#fff;font-style:normal;font-weight:1000}.landing-sms-empty{padding:20px;text-align:center}.landing-sms-error{margin:0 16px 12px!important;padding:10px;border-radius:9px;background:#fef2f2;color:#b91c1c!important}.landing-sms-modal footer{display:flex;justify-content:flex-end;gap:8px;padding:14px;border-top:1px solid #e2e8f0}.landing-sms-modal footer button{height:39px;padding:0 15px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.landing-sms-cancel{background:#e2e8f0;color:#475569}.landing-sms-send{background:#2563eb;color:#fff}.landing-sms-send:disabled{opacity:.55;cursor:wait}.followup-appointment-overlay{position:fixed;inset:0;z-index:1000011;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.56);backdrop-filter:blur(5px)}.followup-appointment-modal{width:min(570px,96vw);overflow:visible;border-radius:19px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.35)}.followup-appointment-modal header{display:flex;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #e2e8f0;background:#f8fbff}.followup-appointment-modal header small{color:#2563eb;font-size:11px;font-weight:900}.followup-appointment-modal h3{margin:4px 0;font-size:18px}.followup-appointment-modal header p{margin:0;color:#64748b;font-size:11px}.followup-appointment-modal header button{width:34px;height:34px;border:0;border-radius:9px;background:#e2e8f0;color:#475569;font-size:22px;cursor:pointer}.followup-appointment-form{display:grid;grid-template-columns:1fr 1fr;gap:13px;padding:18px}.followup-appointment-form label{display:grid;gap:6px;color:#475569;font-size:11px;font-weight:900}.followup-appointment-form label.full{grid-column:1/-1}.followup-appointment-form input,.followup-appointment-form select,.followup-appointment-form textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1e293b;font:inherit;outline:0}.followup-appointment-form textarea{min-height:78px;resize:vertical}.followup-appointment-form input:focus,.followup-appointment-form select:focus,.followup-appointment-form textarea:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13)}.followup-appointment-modal :deep(.vpd-container){z-index:1000020!important}.followup-appointment-error{margin:0 18px 14px;padding:10px;border-radius:9px;background:#fef2f2;color:#b91c1c;font-size:11px;font-weight:800}.followup-appointment-modal footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;border-top:1px solid #e2e8f0}.followup-appointment-modal footer button{height:39px;padding:0 15px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.followup-appointment-cancel{background:#e2e8f0;color:#475569}.followup-appointment-save{background:#2563eb;color:#fff}.followup-appointment-save:disabled{opacity:.55;cursor:wait}@media(max-width:900px){.campaign-table-modal .contacts-table{min-width:1018px}}@media(max-width:540px){.followup-appointment-form{grid-template-columns:1fr}.followup-appointment-modal footer{padding:12px}.followup-appointment-modal footer button{flex:1}}</style>
+.automatic-sms-hint{margin:0 16px 12px!important;color:#64748b!important;font-size:10.5px!important;line-height:1.8}.automatic-sms-cell .landing-multi-trigger b{color:#7c3aed}.landing-sms-modal-overlay{position:fixed;inset:0;z-index:1000010;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.55);backdrop-filter:blur(4px)}.landing-sms-modal{width:min(520px,96vw);overflow:hidden;border-radius:19px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.35)}.landing-sms-modal header{display:flex;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #e2e8f0;background:#f8fbff}.landing-sms-modal header small{color:#2563eb;font-size:11px;font-weight:900}.landing-sms-modal h3{margin:4px 0;font-size:18px}.landing-sms-modal p{margin:0;color:#64748b;font-size:11px}.landing-sms-modal header button{width:34px;height:34px;border:0;border-radius:9px;background:#e2e8f0;color:#475569;font-size:22px;cursor:pointer}.landing-sms-list{display:grid;gap:8px;max-height:340px;overflow:auto;padding:16px}.landing-sms-list label{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:10px;padding:11px;border:1px solid #e2e8f0;border-radius:11px;cursor:pointer}.landing-sms-list label.selected{border-color:#93c5fd;background:#eff6ff}.landing-sms-list label.sent{border-color:#86efac;background:#f0fdf4}.landing-sms-list input{width:17px;height:17px;accent-color:#2563eb}.landing-sms-list span{display:grid;gap:3px}.landing-sms-list b{font-size:12px}.landing-sms-list small{color:#64748b;font-size:10px}.landing-sms-list i{width:22px;height:22px;display:grid;place-items:center;border-radius:50%;background:#16a34a;color:#fff;font-style:normal;font-weight:1000}.landing-sms-empty{padding:20px;text-align:center}.followup-offer-list{padding-top:0!important}.followup-offer-title{color:#64748b;font-size:11px;font-weight:900}.followup-offer-list label{cursor:default}.followup-offer-list .followup-offer-icon{background:none;width:auto;height:auto;font-size:17px;color:inherit}.followup-offer-send{height:32px;padding:0 13px;border:0;border-radius:9px;background:#2563eb;color:#fff;font:900 11px inherit;cursor:pointer}.followup-offer-send:disabled{opacity:.55;cursor:wait}.followup-offer-list .followup-offer-error{color:#dc2626}.landing-sms-error{margin:0 16px 12px!important;padding:10px;border-radius:9px;background:#fef2f2;color:#b91c1c!important}.landing-sms-modal footer{display:flex;justify-content:flex-end;gap:8px;padding:14px;border-top:1px solid #e2e8f0}.landing-sms-modal footer button{height:39px;padding:0 15px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.landing-sms-cancel{background:#e2e8f0;color:#475569}.landing-sms-send{background:#2563eb;color:#fff}.landing-sms-send:disabled{opacity:.55;cursor:wait}.followup-appointment-overlay{position:fixed;inset:0;z-index:1000011;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.56);backdrop-filter:blur(5px)}.followup-appointment-modal{width:min(570px,96vw);overflow:visible;border-radius:19px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.35)}.followup-appointment-modal header{display:flex;justify-content:space-between;gap:12px;padding:18px;border-bottom:1px solid #e2e8f0;background:#f8fbff}.followup-appointment-modal header small{color:#2563eb;font-size:11px;font-weight:900}.followup-appointment-modal h3{margin:4px 0;font-size:18px}.followup-appointment-modal header p{margin:0;color:#64748b;font-size:11px}.followup-appointment-modal header button{width:34px;height:34px;border:0;border-radius:9px;background:#e2e8f0;color:#475569;font-size:22px;cursor:pointer}.followup-appointment-form{display:grid;grid-template-columns:1fr 1fr;gap:13px;padding:18px}.followup-appointment-form label{display:grid;gap:6px;color:#475569;font-size:11px;font-weight:900}.followup-appointment-form label.full{grid-column:1/-1}.followup-appointment-form input,.followup-appointment-form select,.followup-appointment-form textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#1e293b;font:inherit;outline:0}.followup-appointment-form textarea{min-height:78px;resize:vertical}.followup-appointment-form input:focus,.followup-appointment-form select:focus,.followup-appointment-form textarea:focus{border-color:#60a5fa;box-shadow:0 0 0 3px rgba(96,165,250,.13)}.followup-appointment-modal :deep(.vpd-container){z-index:1000020!important}.followup-appointment-error{margin:0 18px 14px;padding:10px;border-radius:9px;background:#fef2f2;color:#b91c1c;font-size:11px;font-weight:800}.followup-appointment-modal footer{display:flex;justify-content:flex-end;gap:8px;padding:14px 18px;border-top:1px solid #e2e8f0}.followup-appointment-modal footer button{height:39px;padding:0 15px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.followup-appointment-cancel{background:#e2e8f0;color:#475569}.followup-appointment-save{background:#2563eb;color:#fff}.followup-appointment-save:disabled{opacity:.55;cursor:wait}@media(max-width:900px){.campaign-table-modal .contacts-table{min-width:1018px}}@media(max-width:540px){.followup-appointment-form{grid-template-columns:1fr}.followup-appointment-modal footer{padding:12px}.followup-appointment-modal footer button{flex:1}}</style>
 
 <style>
 /* پیش‌نمایش هاور عکس بیمار — Teleport به body؛ باید unscoped باشد (مثل نوبت‌دهی جدولی). */

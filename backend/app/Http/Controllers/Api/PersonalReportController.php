@@ -56,7 +56,14 @@ class PersonalReportController extends Controller
             ->orderBy('month')->get();
         $advanceDeduction = -(float) $advanceInstallments->sum('amount');
         $salary = $this->portal->salaryForRange($resource, $from, $to);
-        $total = $salary + $serviceCommission + $inventoryCommission + $referralCommission + $salesBonus
+        $window = new \App\Reporting\DynamicReports\JalaliMonthWindow;
+        $quiz = \App\Support\FormPages::payrollScoresBetween(
+            $resource->user_id ? (int) $resource->user_id : null,
+            $window->toGregorian($from),
+            \Illuminate\Support\Carbon::parse($window->toGregorian($to))->addDay()->toDateString(),
+        );
+        $quizScore = (float) $quiz['total'];
+        $total = $quizScore + $salary + $serviceCommission + $inventoryCommission + $referralCommission + $salesBonus
             + $overtime + $shortage + $absence + $manualBonus + $manualDeduction + $advanceDeduction;
 
         $leaves = EmployeeLeaveRequest::query()->where('resource_type', $type)->where('resource_id', $resource->id)
@@ -68,6 +75,7 @@ class PersonalReportController extends Controller
             'sales_bonus' => round($salesBonus), 'manual_bonus' => round($manualBonus),
             'overtime' => round($overtime), 'shortage' => round($shortage), 'absence' => round($absence),
             'manual_deduction' => round($manualDeduction), 'advance_deduction' => round($advanceDeduction),
+            'quiz_score' => round($quizScore),
             'total_earned' => round($total),
         ];
 

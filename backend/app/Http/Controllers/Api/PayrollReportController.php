@@ -97,6 +97,9 @@ class PayrollReportController extends Controller
             : collect();
         $advanceDeduction = -(float) $advanceInstallments->sum('amount');
         $salary = (float) ($resource->salary ?? 0);
+        // امتیاز آزمون‌های فرم‌ساز (ارزش هر امتیاز در تنظیمات همان فرم؛ پیش‌فرض ۰ یعنی بی‌اثر).
+        $quiz = \App\Support\FormPages::payrollScores($resource->user_id ? (int) $resource->user_id : null, $data['month']);
+        $quizScore = $quiz['total'];
         // فروش تارگت: همهٔ خدمات انجام‌شدهٔ این نفر در ماه، بعد از تخفیف و کسر مواد.
         $appointments = app(AppointmentController::class);
         $targetSales = (float) ($appointments->monthlyTargetSales($data['month'])[$data['resource_type'].'-'.$resource->id] ?? 0);
@@ -119,8 +122,9 @@ class PayrollReportController extends Controller
                 'manual_deduction' => round($manualDeduction),
                 'task_impact_total' => round($taskImpactTotal),
                 'advance_deduction' => round($advanceDeduction),
+                'quiz_score' => round($quizScore),
                 'total_commission' => round($serviceCommission + $inventoryCommission),
-                'total_earned' => round($salary + $serviceCommission + $inventoryCommission + $referralCommission + $salesBonus + $attendanceAdjustment + $manualBonus + $manualDeduction + $advanceDeduction),
+                'total_earned' => round($salary + $serviceCommission + $inventoryCommission + $referralCommission + $salesBonus + $attendanceAdjustment + $manualBonus + $manualDeduction + $advanceDeduction + $quizScore),
                 'target_sales' => round($targetSales),
                 'reached_tier' => $reachedTier,
             ],
@@ -132,6 +136,7 @@ class PayrollReportController extends Controller
             'adjustments' => $adjustments,
             'task_impacts' => $taskImpacts->values(),
             'advance_installments' => $advanceInstallments,
+            'quiz_scores' => $quiz['items'],
         ]);
     }
 

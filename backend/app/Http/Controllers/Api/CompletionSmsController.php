@@ -311,6 +311,108 @@ class CompletionSmsController extends Controller
         ]);
     }
 
+    /**
+     * لینک کوتاه یک لندینگ، صفحهٔ مراقبتی یا فرم به یک یا چند شماره (ارسال تکی یا گروهی از کارت/ویرایشگر).
+     */
+    public function sendPageLinks(Request $request, \App\Models\LandingPage $landingPage)
+    {
+        $kind = \App\Support\CarePages::supported() ? \App\Support\CarePages::kindOf($landingPage->kind) : 'landing';
+        $user = $request->user();
+        $allowed = match ($kind) {
+            \App\Support\FormPages::KIND => \App\Support\FormPages::allows(\App\Support\FormPages::levelOf($user, $landingPage), 'view'),
+            \App\Support\CarePages::KIND => $user?->can('care.view'),
+            default => $user?->can('landing.view'),
+        };
+        abort_unless($allowed, 403, 'دسترسی ارسال این صفحه را ندارید.');
+        abort_unless($landingPage->is_active, 422, 'این صفحه خاموش است؛ اول روشنش کنید.');
+
+        $data = $request->validate([
+            'phones' => ['required', 'array', 'min:1', 'max:500'],
+            'phones.*' => ['string', 'max:30'],
+            'name' => ['nullable', 'string', 'max:120'],
+        ]);
+        if (! $this->sms->hasCredentials() && ! $this->sms->isSandbox()) {
+            return response()->json(['message' => 'اتصال SHSMS برای این کلینیک تنظیم نشده است. توکن API را از تنظیمات پیامک وارد کنید.'], 422);
+        }
+
+        $phones = collect($data['phones'])
+            ->map(fn ($p) => preg_replace('/\D+/', '', strtr((string) $p, ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9'])))
+            ->map(fn ($p) => preg_match('/^(?:98|0)?(9\d{9})$/', $p, $m) ? '0'.$m[1] : null)
+            ->filter()->unique()->values();
+        if ($phones->isEmpty()) {
+            return response()->json(['message' => 'هیچ شمارهٔ موبایل معتبری وارد نشده است.'], 422);
+        }
+
+        [$sent, $failed, $link] = $this->deliverPageLink($request, $landingPage, $phones->all(), $data['name'] ?? '', $kind);
+
+        return response()->json([
+            'sent' => $sent,
+            'failed' => $failed,
+            'invalid' => count($data['phones']) - $phones->count(),
+            'link' => $link,
+        ], $sent === 0 ? 422 : 200);
+    }
+
+    /** @return array{int, array, string} */
+    private function deliverPageLink(Request $request, \App\Models\LandingPage $landingPage, array $phones, string $name, string $kind, array $logExtra = []): array
+    {
+        $link = rtrim($this->tenantFrontendUrl($request), '/').'/l/'.$landingPage->slug;
+        $template = $this->activeTemplate('landing_page');
+        $sent = 0;
+        $failed = [];
+        foreach ($phones as $phone) {
+            try {
+                $this->sendTemplateSms($phone, $template, $this->paramsFor('landing_page', [
+                    'name' => $name,
+                    'title' => $landingPage->title,
+                    'link' => $link,
+                ]));
+                $sent++;
+            } catch (\Throwable $e) {
+                $failed[] = ['phone' => $phone, 'message' => $e->getMessage()];
+            }
+        }
+        ActivityLogger::manual('sms_sent', 'ارسال لینک صفحه', $landingPage, [], [
+            'type' => $kind, 'count' => $sent, 'failed' => count($failed), 'link' => $link, ...$logExtra,
+        ]);
+
+        return [$sent, $failed, $link];
+    }
+
+    public function pageOffers()
+    {
+        return response()->json(['pages' => \App\Support\PageOffers::active()]);
+    }
+
+    /** ارسال لینک فرم/لندینگ از ستون‌های نوبت‌دهی یا پیامک اتوماتیک پیگیری. */
+    public function sendPageOffer(Request $request, \App\Models\LandingPage $landingPage)
+    {
+        $data = $request->validate([
+            'phone' => ['required', 'string', 'max:30'],
+            'name' => ['nullable', 'string', 'max:120'],
+            'appointment_id' => ['nullable', 'integer'],
+            'source' => ['nullable', 'string', 'in:status,done,followup'],
+        ]);
+        $offered = collect(\App\Support\PageOffers::active())->firstWhere('id', $landingPage->id);
+        abort_unless($offered, 422, 'این صفحه برای ارسال از نوبت‌دهی/پیگیری تنظیم نشده یا خاموش است.');
+        if (! $this->sms->hasCredentials() && ! $this->sms->isSandbox()) {
+            return response()->json(['message' => 'اتصال SHSMS برای این کلینیک تنظیم نشده است. توکن API را از تنظیمات پیامک وارد کنید.'], 422);
+        }
+        $digits = preg_replace('/\D+/', '', strtr($data['phone'], ['۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4', '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9']));
+        if (! preg_match('/^(?:98|0)?(9\d{9})$/', $digits, $m)) {
+            return response()->json(['message' => 'شمارهٔ موبایل معتبر نیست.'], 422);
+        }
+
+        [$sent, $failed, $link] = $this->deliverPageLink($request, $landingPage, ['0'.$m[1]], $data['name'] ?? '', $offered['kind'], [
+            'source' => $data['source'] ?? null, 'appointment_id' => $data['appointment_id'] ?? null,
+        ]);
+        if (! $sent) {
+            return response()->json(['message' => $failed[0]['message'] ?? 'ارسال پیامک انجام نشد.'], 422);
+        }
+
+        return response()->json(['sent' => true, 'link' => $link, 'sent_at' => now()->toDateTimeString()]);
+    }
+
     public function sendLanding(Request $request)
     {
         $data = $request->validate([

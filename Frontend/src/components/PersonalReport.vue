@@ -145,6 +145,7 @@ export default {
       {key:'overtime',label:'اضافه‌کاری',icon:'↑',value:s.overtime},{key:'shortage',label:'کسری ساعت',icon:'↓',value:s.shortage},
       {key:'absence',label:'کسر غیبت',icon:'!',value:s.absence},{key:'manual_deduction',label:'کسورات دیگر',icon:'−',value:s.manual_deduction},
       {key:'advance_deduction',label:'کسر مساعده',icon:'﷼',value:s.advance_deduction},
+      ...(Number(s.quiz_score || 0) ? [{key:'quiz_score',label:'امتیاز آزمون‌ها',icon:'✓',value:s.quiz_score}] : []),
     ]},
   },
   mounted() { this.loadAll(); if (this.tab === 'messages') this.loadMessages(); this.messageTimer = window.setInterval(() => { if (this.tab === 'messages') this.loadMessages(false); this.loadNotifications() }, 20000) },
@@ -177,7 +178,7 @@ export default {
       leaves:'M6 3v3M18 3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1m4 9 2 2 4-4',
       advances:'M3 7h18v12H3zM16 11h5M6 7V5h12v2',
       messages:'M4 5h16v12H8l-4 4z',
-      salary:'M3 7h18v12H3zM16 11h5M6 7V5h12v2',service_commission:'M12 2v20M7 7h10M7 17h10',inventory_commission:'M4 7 12 3l8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10',referral_commission:'M5 12h12M13 7l5 5-5 5',sales_bonus:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',manual_bonus:'M12 5v14M5 12h14',overtime:'M12 19V5m-5 5 5-5 5 5',shortage:'M12 5v14m5-5-5 5-5-5',absence:'M12 8v5m0 4h.01M10 3h4l8 17H2z',manual_deduction:'M5 12h14',advance_deduction:'M3 7h18v12H3zM16 11h5'
+      salary:'M3 7h18v12H3zM16 11h5M6 7V5h12v2',service_commission:'M12 2v20M7 7h10M7 17h10',inventory_commission:'M4 7 12 3l8 4-8 4zM4 7v10l8 4 8-4V7M12 11v10',referral_commission:'M5 12h12M13 7l5 5-5 5',sales_bonus:'m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z',manual_bonus:'M12 5v14M5 12h14',overtime:'M12 19V5m-5 5 5-5 5 5',shortage:'M12 5v14m5-5-5 5-5-5',absence:'M12 8v5m0 4h.01M10 3h4l8 17H2z',manual_deduction:'M5 12h14',advance_deduction:'M3 7h18v12H3zM16 11h5',quiz_score:'m5 12 5 5L20 7'
     }[key]||'M5 4h14v16H5z')},
     async submitLeave(){ this.saving=true;try{const p={...this.leaveForm};if(p.leave_type==='hourly')p.end_date=p.start_date;await axios.post('/api/employee-portal/leaves',p);this.leaveFormOpen=false;this.leaveForm={leave_type:'daily',start_date:'',end_date:'',start_time:'09:00',end_time:'12:00',reason:''};await this.loadLeaves();this.toast('درخواست مرخصی ارسال شد.')}catch(e){this.toast(this.err(e,'ثبت درخواست ممکن نشد.'),'error')}finally{this.saving=false} },
     async cancelLeave(item){ if(!(await this.confirm('درخواست مرخصی لغو شود؟')))return;await axios.patch(`/api/employee-portal/leaves/${item.id}/cancel`);await this.loadLeaves() },

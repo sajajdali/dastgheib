@@ -72,6 +72,7 @@
             <article><span>کسورات دستی</span><strong>{{ money(report.summary.manual_deduction) }}</strong></article>
             <article v-if="Number(report.summary.task_impact_total || 0)"><span>تأثیر وظایف</span><strong :class="{ positive: Number(report.summary.task_impact_total) > 0, negative: Number(report.summary.task_impact_total) < 0 }">{{ money(report.summary.task_impact_total) }}</strong></article>
             <article><span>کسر مساعده</span><strong>{{ money(report.summary.advance_deduction) }}</strong></article>
+            <article v-if="Number(report.summary.quiz_score || 0) || (report.quiz_scores || []).length"><span>امتیاز آزمون‌ها</span><strong :class="{ positive: Number(report.summary.quiz_score) > 0, negative: Number(report.summary.quiz_score) < 0 }">{{ money(report.summary.quiz_score) }}</strong></article>
           </section>
 
           <section v-if="(report.task_impacts || []).length" class="payroll-table-wrap" style="margin-bottom:14px">
@@ -90,6 +91,30 @@
                   <td>{{ item.title || item.reason }}</td>
                   <td>{{ item.description || '—' }}</td>
                   <td>{{ item.occurred_on || item.month }}</td>
+                  <td :class="{ positive: Number(item.amount) > 0, negative: Number(item.amount) < 0 }">{{ money(item.amount) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+
+          <section v-if="(report.quiz_scores || []).length" class="payroll-table-wrap" style="margin-bottom:14px">
+            <h3 style="margin:0 0 10px;font-size:14px">امتیاز آزمون‌های فرم‌ساز</h3>
+            <table class="payroll-table">
+              <thead>
+                <tr>
+                  <th>آزمون</th>
+                  <th>زمان تکمیل</th>
+                  <th>امتیاز</th>
+                  <th>ارزش هر امتیاز</th>
+                  <th>مبلغ</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="item in report.quiz_scores" :key="item.id">
+                  <td>{{ item.title }}</td>
+                  <td>{{ formatDateTime(item.created_at) }}</td>
+                  <td>{{ Number(item.score).toLocaleString('fa-IR') }} از {{ Number(item.max_score).toLocaleString('fa-IR') }}</td>
+                  <td>{{ money(item.score_value) }}</td>
                   <td :class="{ positive: Number(item.amount) > 0, negative: Number(item.amount) < 0 }">{{ money(item.amount) }}</td>
                 </tr>
               </tbody>
