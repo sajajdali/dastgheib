@@ -19,15 +19,19 @@
           <button v-for="p in pages" :key="p.id" type="button" :class="{ on: pageId === p.id }" @click="pageId = p.id; load()">{{ p.title }}</button>
         </div>
 
-        <div v-if="exact" class="lw__exact" :class="{ used: exact.redeemed_at, lose: isLose(exact) }">
-          <b>{{ isLose(exact) ? 'این کد مربوط به یک چرخش پوچ است' : (exact.redeemed_at ? 'این کد قبلاً استفاده شده است' : 'کد معتبر و استفاده‌نشده است') }}</b>
-          <span>{{ exact.name }} — {{ exact.prize }}</span>
+        <div class="lw__filter">
+          <button v-for="f in validityFilters" :key="f.key" type="button" :class="{ on: validity === f.key }" @click="validity = f.key">{{ f.label }} <small>{{ fa(countOf(f.key)) }}</small></button>
+        </div>
+
+        <div v-if="exact" class="lw__exact" :class="{ used: exact.redeemed_at, lose: isLose(exact), expired: statusOf(exact) === 'expired' }">
+          <b>{{ exactText(exact) }}</b>
+          <span>{{ exact.name }} — {{ exact.prize }}<template v-if="exact.expires_at"> — انقضا: {{ date(exact.expires_at) }}</template></span>
         </div>
 
         <div v-if="loading" class="lw__empty">در حال بارگذاری…</div>
-        <div v-else-if="!spins.length" class="lw__empty">موردی پیدا نشد.</div>
+        <div v-else-if="!visibleSpins.length" class="lw__empty">موردی پیدا نشد.</div>
         <div v-else class="lw__list">
-          <article v-for="s in spins" :key="s.id" class="lw__item" :class="{ lose: isLose(s), used: s.redeemed_at }">
+          <article v-for="s in visibleSpins" :key="s.id" class="lw__item" :class="{ lose: isLose(s), used: s.redeemed_at, expired: statusOf(s) === 'expired' }">
             <div class="lw__main">
               <strong>{{ s.name || 'بدون نام' }}</strong>
               <a :href="`tel:${s.phone}`" dir="ltr">{{ s.phone }}</a>
@@ -37,10 +41,13 @@
               <code v-if="!isLose(s)" dir="ltr">{{ s.code }}</code>
             </div>
             <div class="lw__meta">
-              <span>{{ weekday(s.created_at) }} {{ date(s.created_at) }}</span>
+              <span>برنده‌شدن: {{ weekday(s.created_at) }} {{ date(s.created_at) }}</span>
+              <span v-if="!isLose(s)">انقضا: {{ s.expires_at ? date(s.expires_at) : 'بدون انقضا' }}</span>
+              <span v-if="!isLose(s)" class="lw__status" :class="`st-${statusOf(s)}`">{{ statusLabel(statusOf(s)) }}</span>
               <span v-if="s.landing_page">{{ s.landing_page.title }}</span>
             </div>
-            <button v-if="!isLose(s)" type="button" class="lw__redeem" :class="{ on: s.redeemed_at }" @click="toggleRedeem(s)">
+            <p v-if="statusOf(s) === 'expired'" class="lw__expired">مهلت این جایزه تمام شده و قابل استفاده نیست.</p>
+            <button v-else-if="!isLose(s)" type="button" class="lw__redeem" :class="{ on: s.redeemed_at }" @click="toggleRedeem(s)">
               <LIcon :name="s.redeemed_at ? 'check' : 'gift'" :size="15" />
               {{ s.redeemed_at ? 'استفاده شد' : 'ثبت استفاده' }}
             </button>
@@ -61,8 +68,12 @@ export default {
   components: { LIcon },
   props: { initialPageId: { type: Number, default: null }, pages: { type: Array, default: () => [] }, dark: Boolean },
   emits: ['close'],
-  data() { return { q: '', pageId: this.initialPageId, spins: [], loading: true, timer: null } },
+  data() { return { q: '', pageId: this.initialPageId, spins: [], loading: true, timer: null, validity: 'all', now: Date.now() } },
   computed: {
+    validityFilters() {
+      return [{ key: 'all', label: 'همه' }, { key: 'valid', label: 'معتبر' }, { key: 'used', label: 'استفاده‌شده' }, { key: 'expired', label: 'منقضی‌شده' }]
+    },
+    visibleSpins() { return this.validity === 'all' ? this.spins : this.spins.filter((s) => this.statusOf(s) === this.validity) },
     exact() {
       const code = this.q.toUpperCase()
       return code.length >= 5 ? this.spins.find((s) => s.code === code || s.code === `X${code}`) || null : null
@@ -71,6 +82,23 @@ export default {
   mounted() { hideAppChrome(); this.load() },
   beforeUnmount() { showAppChrome() },
   methods: {
+    fa(v) { return Number(v || 0).toLocaleString('fa-IR') },
+    // وضعیت اعتبار: با گذشت زمان در همین صفحه هم به‌روز می‌شود (نه فقط با پاسخ سرور).
+    statusOf(s) {
+      if (this.isLose(s)) return 'lose'
+      if (s.redeemed_at) return 'used'
+      if (s.expires_at && new Date(s.expires_at).getTime() < this.now) return 'expired'
+      return 'valid'
+    },
+    statusLabel(st) { return { valid: 'معتبر', used: 'استفاده‌شده', expired: 'منقضی شده', lose: 'پوچ' }[st] },
+    countOf(key) { return key === 'all' ? this.spins.length : this.spins.filter((s) => this.statusOf(s) === key).length },
+    exactText(s) {
+      const st = this.statusOf(s)
+      if (st === 'lose') return 'این کد مربوط به یک چرخش پوچ است'
+      if (st === 'used') return 'این کد قبلاً استفاده شده است'
+      if (st === 'expired') return 'این جایزه منقضی شده و قابل استفاده نیست'
+      return 'کد معتبر و استفاده‌نشده است'
+    },
     isLose(s) { return typeof s.is_win === 'boolean' ? !s.is_win : /^X.{6}$/.test(String(s.code || '')) },
     date(v) { return v ? new Date(v).toLocaleDateString('fa-IR') : '' },
     weekday(v) { return v ? new Date(v).toLocaleDateString('fa-IR', { weekday: 'long' }) : '' },
@@ -80,13 +108,19 @@ export default {
       try {
         const { data } = await axios.get('/api/landing-pages/spins', { params: { q: this.q || undefined, landing_page_id: this.pageId || undefined } })
         this.spins = data.spins
+        this.now = Date.now()
       } finally {
         this.loading = false
       }
     },
     async toggleRedeem(s) {
-      const { data } = await axios.patch(`/api/landing-pages/spins/${s.id}`, { redeemed: !s.redeemed_at })
-      s.redeemed_at = data.spin.redeemed_at
+      try {
+        const { data } = await axios.patch(`/api/landing-pages/spins/${s.id}`, { redeemed: !s.redeemed_at })
+        s.redeemed_at = data.spin.redeemed_at
+      } catch (e) {
+        window.alert(e.response?.data?.message || 'ثبت انجام نشد.')
+        this.load()
+      }
     },
   },
 }
@@ -109,6 +143,14 @@ export default {
 .lw__filter button.on { background: #2563eb; color: #fff; border-color: #2563eb; }
 .lw__exact { display: grid; gap: 2px; padding: 12px; border-radius: 14px; background: #f0fdf4; color: #166534; font-size: 13px; }
 .lw__exact.used { background: #fff7ed; color: #9a3412; }
+.lw__exact.expired { background: #fef2f2; color: #991b1b; }
+.lw__item.expired { border-right-color: #dc2626; }
+.lw__status { font-weight: 800; }
+.lw__status.st-valid { color: #16a34a; }
+.lw__status.st-used { color: #d97706; }
+.lw__status.st-expired { color: #dc2626; }
+.lw__expired { grid-column: 1 / -1; margin: 0; padding: 8px; border-radius: 10px; background: #fef2f2; color: #b91c1c; font-size: 12px; font-weight: 700; text-align: center; }
+.lw__filter button small { opacity: .75; }
 .lw__exact.lose { background: var(--soft); color: var(--muted); }
 .lw__list { flex: 1; overflow-y: auto; display: grid; gap: 8px; align-content: start; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
 .lw__item { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; padding: 12px; border-radius: 16px; border: 1px solid var(--border); border-right: 4px solid #16a34a; }

@@ -58,8 +58,24 @@ export default {
   emits: ['close'],
   data: () => ({ days: 30, data: null, loading: true, error: '' }),
   computed: {
-    m() { return this.data?.metrics || {} },
+    m() {
+      const m = { ...(this.data?.metrics || {}) }
+      if (this.data && this.data.responses !== undefined) {
+        m.responses = this.data.responses
+        m.completion = m.visitors ? Math.min(100, Math.round((this.data.responses * 100) / m.visitors)) : 0
+      }
+      return m
+    },
     cards() {
+      // فرم: بازدید و تکمیل جدا نشان داده می‌شود.
+      if (this.data && this.data.responses !== undefined) {
+        return [
+          { key: 'views', label: 'بازدید فرم', icon: 'eye', color: '#2563eb' },
+          { key: 'visitors', label: 'بازدیدکنندهٔ یکتا', icon: 'users', color: '#7c3aed' },
+          { key: 'responses', label: 'تکمیل و ارسال', icon: 'check', color: '#16a34a' },
+          { key: 'completion', label: 'درصد تکمیل', icon: 'chart', color: '#ea580c' },
+        ]
+      }
       return [
         { key: 'views', label: 'کل بازدیدها', icon: 'eye', color: '#2563eb' },
         { key: 'video_plays', label: 'پخش ویدیو', icon: 'video', color: '#7c3aed' },

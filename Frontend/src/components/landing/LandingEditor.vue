@@ -51,6 +51,7 @@
       <!-- بوم -->
       <main class="le-canvas" @click="clearSelection">
         <div class="le-frame" :class="`d-${device}`" :style="pageStyle">
+          <div v-if="page.settings.bgImage" class="le-frame__bg" :style="{ backgroundImage: `url('${page.settings.bgImage}')`, opacity: Math.max(5, Math.min(100, Number(page.settings.bgOpacity ?? 35))) / 100 }"></div>
           <draggable v-model="containers" item-key="id" handle=".le-c__drag" :animation="200" ghost-class="le-ghost" @start="dragging = true" @end="dragging = false">
             <template #item="{ element: container, index: ci }">
               <div class="le-c-wrap">
@@ -243,6 +244,10 @@ export default {
     const page = clone(this.initialPage)
     page.settings = { ...defaultSettings(this.context), ...(Array.isArray(page.settings) ? {} : page.settings || {}) }
     page.content = page.content && Array.isArray(page.content.containers) ? page.content : { containers: [] }
+    page.password_protected = !!page.password_protected
+    page.has_password = !!page.has_password
+    page.passwordDraft = ''
+    page.clearPassword = false
     return {
       ELEMENTS,
       ELEMENT_GROUPS,
@@ -368,7 +373,18 @@ export default {
   },
   methods: {
     labelOf(type) { return elementDef(type)?.label || 'المان' },
-    snapshot() { return JSON.stringify({ title: this.page.title, content: this.page.content, settings: this.page.settings, is_active: this.page.is_active, is_suggested: this.page.is_suggested }) },
+    snapshot() {
+      return JSON.stringify({
+        title: this.page.title,
+        content: this.page.content,
+        settings: this.page.settings,
+        is_active: this.page.is_active,
+        is_suggested: this.page.is_suggested,
+        password_protected: !!this.page.password_protected,
+        passwordDraft: this.page.passwordDraft || '',
+        clearPassword: !!this.page.clearPassword,
+      })
+    },
     containerStyle(c) {
       return {
         marginTop: `${Number(c.gapTop ?? 16)}px`,
@@ -578,16 +594,24 @@ export default {
       this.saving = true
       const snap = this.snapshot()
       try {
-        const { data } = await axios.put(`/api/landing-pages/${this.page.id}`, {
+        const payload = {
           title: this.page.title || 'بدون نام',
           content: this.page.content,
           settings: this.page.settings,
           is_active: this.page.is_active,
           is_suggested: this.page.is_suggested,
+          password_protected: !!this.page.password_protected,
           updated_at: this.page.updated_at,
-        })
+        }
+        if (this.page.passwordDraft) payload.password = this.page.passwordDraft
+        if (this.page.clearPassword) payload.clear_password = true
+        const { data } = await axios.put(`/api/landing-pages/${this.page.id}`, payload)
         this.page.updated_at = data.page.updated_at
         this.page.media_bytes = data.page.media_bytes
+        this.page.password_protected = !!data.page.password_protected
+        this.page.has_password = !!data.page.has_password
+        this.page.passwordDraft = ''
+        this.page.clearPassword = false
         this.lastSnapshot = this.snapshot()
         if (snap === this.lastSnapshot) this.dirty = false
         this.savedAt = new Date().toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' })
@@ -718,6 +742,9 @@ export default {
 .le-canvas { min-width: 0; overflow-y: auto; padding: 18px 16px 120px; overscroll-behavior: contain; }
 .le-frame { margin: 0 auto; min-height: 100%; container-type: inline-size; box-shadow: 0 20px 60px rgba(15,23,42,.12); border-radius: 26px; overflow: hidden; padding-bottom: 24px; transition: max-width .3s; }
 .le-frame.d-mobile { max-width: 410px; }
+.le-frame { position: relative; }
+.le-frame__bg { position: absolute; inset: 0; z-index: 0; background: top center/cover no-repeat; pointer-events: none; }
+.le-frame > :not(.le-frame__bg) { position: relative; z-index: 1; }
 .le-frame.d-desktop { max-width: 1040px; border-radius: 14px; }
 
 .le-c-wrap { position: relative; }

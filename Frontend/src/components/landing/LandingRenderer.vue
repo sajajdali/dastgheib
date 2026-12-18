@@ -1,5 +1,6 @@
 <template>
   <div class="lp-page" :class="{ 'has-float': floatingButton, motion: motionOn, 'is-mobile-only': mode === 'public' }" :style="pageStyle" dir="rtl">
+    <div v-if="settings.bgImage" class="lp-page__bg" :style="{ backgroundImage: `url('${settings.bgImage}')`, opacity: Math.max(5, Math.min(100, Number(settings.bgOpacity ?? 35))) / 100 }"></div>
     <div class="lp-page__inner">
       <section
         v-for="container in containers"
@@ -187,7 +188,9 @@ export default {
 <style scoped>
 .lp-page { min-height: 100%; box-sizing: border-box; container-type: inline-size; padding-bottom: 32px; -webkit-font-smoothing: antialiased; }
 .lp-page.has-float { padding-bottom: 104px; }
-.lp-page__inner { max-width: 1040px; margin: 0 auto; }
+.lp-page__inner { position: relative; z-index: 1; max-width: 1040px; margin: 0 auto; }
+.lp-page { position: relative; }
+.lp-page__bg { position: fixed; inset: 0; z-index: 0; background: center/cover no-repeat; pointer-events: none; }
 /* صفحهٔ عمومی همیشه ستون موبایل (بازدیدکننده‌ها عمدتاً موبایلی‌اند؛ دسکتاپ هم همان چیدمان) */
 .lp-page.is-mobile-only .lp-page__inner { max-width: 430px; width: 100%; }
 .lp-page.is-mobile-only .is-split.stack .lp-c__grid { grid-template-columns: 1fr; }

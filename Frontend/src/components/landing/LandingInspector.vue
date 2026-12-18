@@ -9,6 +9,10 @@
         <div class="li-link"><b dir="ltr">{{ shortUrl }}</b><button type="button" @click="$emit('copy-link')"><LIcon name="copy" :size="15" /> کپی</button></div>
       </LField>
       <LField label="رنگ پس‌زمینهٔ صفحه"><ColorField v-model="settings.bgColor" :colors="['#f5f7fb', '#ffffff', '#fdf2f8', '#f0fdf4', '#eff6ff', '#fff7ed', '#0f172a', '#1e1b4b']" /></LField>
+      <LField label="تصویر پس‌زمینه" hint="پشت همهٔ بخش‌ها و هنگام اسکرول ثابت می‌ماند.">
+        <UploadField v-model="settings.bgImage" kind="image" :page-id="page.id" label="آپلود تصویر پس‌زمینه" />
+      </LField>
+      <LField v-if="settings.bgImage" label="شفافیت تصویر پس‌زمینه"><RangeField v-model.number="settings.bgOpacity" :min="5" :max="100" unit="٪" /></LField>
       <LField label="رنگ متن پیش‌فرض"><ColorField v-model="settings.textColor" :colors="['#1e293b', '#0f172a', '#334155', '#ffffff', '#1e3a8a']" /></LField>
       <LField label="فونت صفحه"><SegField v-model="settings.font" :options="FONTS" /></LField>
       <div class="li-sep"></div>
@@ -20,6 +24,14 @@
       </LField>
       <ToggleField v-model="settings.motion" label="موشن ملایم هنگام اسکرول" hint="متن‌ها و تصاویر هنگام اسکرول با حرکت نرم ظاهر می‌شوند." />
       <ToggleField v-model="settings.autosave" label="ذخیرهٔ خودکار" hint="چند ثانیه بعد از هر تغییر، صفحه خودکار ذخیره می‌شود." />
+      <div class="li-sep"></div>
+      <ToggleField v-model="page.password_protected" label="محافظت از صفحه با رمز عبور" hint="بازدیدکننده قبل از دیدن محتوا باید رمز را وارد کند؛ مناسب استوری اینستاگرام، مسابقه و تخفیف اختصاصی." />
+      <template v-if="page.password_protected">
+        <LField :label="page.has_password ? 'تغییر رمز عبور' : 'رمز عبور صفحه'" :hint="page.has_password ? 'رمز فعلی ذخیره شده و نمایش داده نمی‌شود. برای تغییر، رمز جدید بنویسید.' : 'یک رمز دلخواه بگذارید؛ بدون رمز، محافظت هنگام ذخیره خاموش می‌ماند.'">
+          <input v-model="page.passwordDraft" class="li-input" type="password" maxlength="120" dir="ltr" autocomplete="new-password" :placeholder="page.has_password ? 'رمز جدید (اختیاری)' : 'مثلاً story1404'">
+        </LField>
+        <button v-if="page.has_password" type="button" class="li-link-btn" @click="clearStoredPassword">پاک کردن رمز ذخیره‌شده</button>
+      </template>
       <LField v-if="context.kind !== 'care'" label="پیام تشکر بعد از ارسال فرم"><textarea v-model="settings.thankYou" class="li-input" rows="3" maxlength="400"></textarea></LField>
       <div class="li-usage">
         <span>حجم رسانه‌های این صفحه</span>
@@ -242,6 +254,15 @@
         <LField label="عنوان"><input v-model="p.title" class="li-input" type="text"></LField>
         <LField label="زیرعنوان"><input v-model="p.subtitle" class="li-input" type="text"></LField>
         <LField label="متن دکمه"><input v-model="p.buttonText" class="li-input" type="text"></LField>
+        <LField label="طرح گردونه" hint="ظاهر قاب، حاشیه، چراغ‌ها و نشانگر. رنگ اصلی و رنگ بخش‌ها همچنان قابل تغییر است.">
+          <div class="li-wthemes">
+            <button v-for="t in wheelThemes" :key="t.key" type="button" class="li-wtheme" :class="{ on: (p.theme || 'classic') === t.key }" @click="pickWheelTheme(t)">
+              <span class="li-wtheme__pv"><WheelEl :p="{ ...p, theme: t.key, color: (p.theme || 'classic') === t.key ? p.color : t.color }" preview /></span>
+              <b>{{ t.label }}</b>
+            </button>
+          </div>
+          <button v-if="currentWheelTheme.palette" type="button" class="li-add" @click="applyWheelPalette"><LIcon name="sparkle" :size="15" /> رنگ‌بندی پیشنهادی این طرح برای بخش‌ها</button>
+        </LField>
         <LField label="رنگ اصلی"><ColorField v-model="p.color" /></LField>
         <LField label="بخش‌های گردونه" hint="«شانس» یعنی احتمال نسبی هر بخش؛ عدد بزرگ‌تر = احتمال بیشتر. بخش «پوچ» کد تخفیف نمی‌دهد. شانس‌ها به مشتری نشان داده نمی‌شود.">
           <div class="li-segs">
@@ -251,9 +272,15 @@
               <input v-model.number="seg.weight" class="li-input li-seg__w" type="number" min="0" inputmode="numeric" title="شانس">
               <button type="button" class="li-seg__empty" :class="{ on: seg.empty }" title="پوچ" @click="seg.empty = !seg.empty">پوچ</button>
               <button type="button" class="li-icon-btn danger" :disabled="p.segments.length <= 2" aria-label="حذف" @click="p.segments.splice(i, 1)"><LIcon name="trash" :size="14" /></button>
+              <label v-if="!seg.empty" class="li-seg__valid" title="از روز برنده‌شدن حساب می‌شود؛ ۰ یعنی بدون انقضا">
+                <span>مدت اعتبار جایزه</span>
+                <input v-model.number="seg.validDays" class="li-input" type="number" min="0" max="3650" inputmode="numeric" placeholder="0">
+                <span>روز</span>
+                <small>{{ Number(seg.validDays) > 0 ? '' : 'بدون انقضا' }}</small>
+              </label>
             </div>
           </div>
-          <button v-if="p.segments.length < 12" type="button" class="li-add" @click="p.segments.push({ label: 'جایزه', weight: 10, empty: false, color: '#0ea5e9' })"><LIcon name="plus" :size="15" /> افزودن بخش</button>
+          <button v-if="p.segments.length < 12" type="button" class="li-add" @click="p.segments.push({ label: 'جایزه', weight: 10, empty: false, color: '#0ea5e9', validDays: 30 })"><LIcon name="plus" :size="15" /> افزودن بخش</button>
         </LField>
         <button type="button" class="li-link-btn" @click="$emit('open-winners')"><LIcon name="trophy" :size="16" /> لیست برنده‌ها و جست‌وجوی کد</button>
       </template>
@@ -356,6 +383,8 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import Swal from 'sweetalert2'
 import LIcon from './LIcon.vue'
+import WheelEl from './elements/WheelEl.vue'
+import { WHEEL_THEMES, wheelTheme } from './elements/wheelThemes.js'
 import LField from './controls/Field.vue'
 import ColorField from './controls/ColorField.vue'
 import RangeField from './controls/RangeField.vue'
@@ -366,7 +395,7 @@ import { DISCOUNT_TEMPLATES, FEATURE_ICONS, FONTS, SOCIALS, elementDef, isEmptyS
 
 export default {
   name: 'LandingInspector',
-  components: { draggable, DatePicker, LIcon, LField, ColorField, RangeField, SegField, ToggleField, UploadField },
+  components: { draggable, DatePicker, LIcon, WheelEl, LField, ColorField, RangeField, SegField, ToggleField, UploadField },
   props: {
     kind: { type: String, required: true }, // page | container | element
     target: { type: Object, default: null },
@@ -388,6 +417,8 @@ export default {
     ],
   }),
   computed: {
+    wheelThemes() { return WHEEL_THEMES },
+    currentWheelTheme() { return wheelTheme(this.p?.theme) },
     settings() { return this.page.settings },
     p() { return this.target?.props || {} },
     def() { return this.target ? elementDef(this.target.type) : null },
@@ -427,6 +458,21 @@ export default {
   mounted() { this.initPickMap() },
   beforeUnmount() { this.pickMap?.remove() },
   methods: {
+    clearStoredPassword() {
+      this.page.clearPassword = true
+      this.page.passwordDraft = ''
+      this.page.has_password = false
+      this.page.password_protected = false
+    },
+    pickWheelTheme(t) {
+      this.p.theme = t.key
+      this.p.color = t.color
+    },
+    applyWheelPalette() {
+      const palette = this.currentWheelTheme.palette
+      if (!palette) return
+      this.p.segments.forEach((seg, i) => { seg.color = palette[i % palette.length] })
+    },
     isEmptySegment,
     setAskPhoto(v) {
       this.p.askPhoto = !!v
@@ -577,6 +623,13 @@ export default {
 .li-seg__color { position: relative; width: 26px; height: 26px; border-radius: 50%; cursor: pointer; }
 .li-seg__color input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .li-seg__empty { border: 1px solid var(--le-border, #e2e8f0); border-radius: 8px; padding: 5px 7px; background: transparent; font: inherit; font-size: 11px; color: #94a3b8; cursor: pointer; }
+.li-seg__valid { grid-column: 2 / -1; display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: #64748b; margin: -2px 0 4px; }
+.li-seg__valid .li-input { width: 64px; padding: 5px 6px; text-align: center; }
+.li-seg__valid small { color: #94a3b8; }
+.li-wthemes { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.li-wtheme { display: grid; gap: 6px; justify-items: center; padding: 10px 6px 8px; border: 1.5px solid var(--le-border, #e2e8f0); border-radius: 14px; background: transparent; font: inherit; font-size: 11.5px; color: inherit; cursor: pointer; }
+.li-wtheme.on { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.15); }
+.li-wtheme__pv { display: block; width: 76px; pointer-events: none; }
 .li-seg__empty.on { background: #0f172a; color: #fff; border-color: #0f172a; }
 .li-add { display: flex; align-items: center; justify-content: center; gap: 5px; width: 100%; margin-top: 8px; border: 1.5px dashed #cbd5e1; border-radius: 11px; padding: 9px; background: transparent; color: var(--le-muted, #475569); font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 .li-qas { display: grid; gap: 8px; }

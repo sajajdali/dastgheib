@@ -356,6 +356,16 @@
         @open-store="buyServiceModule"
       />
 
+      <!-- فرم‌ساز: همان موتور لندینگ با نوع «form»؛ رایگان، دسترسی هر فرم جدا -->
+      <LandingBuilder
+        v-if="currentPage === 'Forms' && can('forms.view')"
+        key="form-builder"
+        kind="form"
+        :permissions="user.permissions || []"
+        :dark="isDark"
+        @open-store="buyServiceModule"
+      />
+
       <!-- وظایف پرسنل (قالب استاتیک) -->
       <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
@@ -1778,7 +1788,7 @@ export default {
         });
         return;
       }
-      const pages = { landing: 'Landing', care: 'Care', appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
+      const pages = { landing: 'Landing', care: 'Care', forms: 'Forms', appointments: 'Vaghtdahi', followups: 'Peygiri', service_followups: 'Peygiri', reports: 'Gozaresh', report_builder: 'Gozaresh', activity_logs: 'ActivityLogs', ai_usage: 'AiUsage', patients: 'Parvande', inventory: 'Anbar', expenses: 'Bills', photos: 'Photos', beauty: 'dermatracker', services: 'Products', tickets: 'Ticket', attendance: 'HRtimes', payroll: 'Payroll', settings: 'Setting', satisfaction: 'Satisfaction', automation: 'Automation', automatic_sms: 'AutomaticSms', store: 'Store' };
       if (page === 'reports' || page === 'report_builder') this.reportInitialView = page === 'report_builder' ? 'builder' : 'reports';
       if (page === 'report_builder' && report) this.pendingAssistantReport = { ...report, requestedAt: Date.now() };
       if (page === 'service_followups') this.pendingOpenServiceFollowupsRequest = { requestedAt: Date.now() };

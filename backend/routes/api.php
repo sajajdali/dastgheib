@@ -83,9 +83,11 @@ Route::get('/public/satisfaction/integration/swagger', [SatisfactionDocumentatio
 Route::get('/public/satisfaction/integration/openapi.json', [SatisfactionDocumentationController::class, 'spec'])->middleware('throttle:60,1');
 // لندینگ عمومی (لینک کوتاه /l/{slug})
 Route::get('/public/landing/{slug}', [PublicLandingController::class, 'show'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:120,1');
+Route::post('/public/landing/{slug}/unlock', [PublicLandingController::class, 'unlock'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:20,1,landing-unlock');
 Route::post('/public/landing/{slug}/track', [PublicLandingController::class, 'track'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:120,1,landing-track');
 Route::post('/public/landing/{slug}/lead', [PublicLandingController::class, 'lead'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:6,1,landing-lead');
 Route::post('/public/landing/{slug}/spin', [PublicLandingController::class, 'spin'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:6,1,landing-spin');
+Route::post('/public/landing/{slug}/submit', [\App\Http\Controllers\Api\FormController::class, 'submitPublic'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:10,1,form-submit');
 Route::get('/connectivity', fn () => response()->json(['online' => true]))->middleware('throttle:120,1,connectivity');
 Route::get('/app-version', [\App\Http\Controllers\Api\AppVersionController::class, 'show'])->middleware('throttle:120,1,app-version');
 Route::get('/public/branding', [\App\Http\Controllers\Api\PublicBrandingController::class, 'show'])->middleware('throttle:120,1,public-branding');
@@ -120,21 +122,31 @@ Route::middleware(['tenant.module:group_chat', 'permission:group_chat.view'])->p
 });
 // لندینگ‌ساز
 Route::prefix('landing-pages')->group(function () {
-    Route::get('/', [LandingPageController::class, 'index'])->middleware('permission:landing.view|care.view');
-    Route::post('/', [LandingPageController::class, 'store'])->middleware('permission:landing.manage|care.manage');
-    Route::post('/reorder', [LandingPageController::class, 'reorder'])->middleware('permission:landing.manage|care.manage');
+    Route::get('/', [LandingPageController::class, 'index'])->middleware('permission:landing.view|care.view|forms.view');
+    Route::post('/', [LandingPageController::class, 'store'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::post('/reorder', [LandingPageController::class, 'reorder'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::get('/form-users', [\App\Http\Controllers\Api\FormController::class, 'users'])->middleware('permission:forms.view');
     Route::get('/leads', [LandingPageController::class, 'leads'])->middleware('permission:landing.leads');
     Route::patch('/leads/{landingLead}', [LandingPageController::class, 'updateLead'])->middleware('permission:landing.leads');
     Route::delete('/leads/{landingLead}', [LandingPageController::class, 'destroyLead'])->middleware('permission:landing.manage');
     Route::get('/spins', [LandingPageController::class, 'spins'])->middleware('permission:landing.view|landing.leads');
     Route::patch('/spins/{landingWheelSpin}', [LandingPageController::class, 'redeemSpin'])->middleware('permission:landing.view|landing.leads');
-    Route::get('/{landingPage}', [LandingPageController::class, 'show'])->middleware('permission:landing.view|care.view');
-    Route::put('/{landingPage}', [LandingPageController::class, 'update'])->middleware('permission:landing.manage|care.manage');
-    Route::delete('/{landingPage}', [LandingPageController::class, 'destroy'])->middleware('permission:landing.manage|care.manage');
-    Route::post('/{landingPage}/duplicate', [LandingPageController::class, 'duplicate'])->middleware('permission:landing.manage|care.manage');
-    Route::post('/{landingPage}/media', [LandingPageController::class, 'upload'])->middleware('permission:landing.manage|care.manage');
-    Route::get('/{landingPage}/stats', [LandingPageController::class, 'stats'])->middleware('permission:landing.report|care.view');
+    Route::get('/{landingPage}', [LandingPageController::class, 'show'])->middleware('permission:landing.view|care.view|forms.view');
+    Route::put('/{landingPage}', [LandingPageController::class, 'update'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::delete('/{landingPage}', [LandingPageController::class, 'destroy'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::post('/{landingPage}/duplicate', [LandingPageController::class, 'duplicate'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::post('/{landingPage}/media', [LandingPageController::class, 'upload'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::get('/{landingPage}/access', [\App\Http\Controllers\Api\FormController::class, 'access'])->middleware('permission:forms.view');
+    Route::put('/{landingPage}/access', [\App\Http\Controllers\Api\FormController::class, 'updateAccess'])->middleware('permission:forms.view');
+    Route::get('/{landingPage}/responses', [\App\Http\Controllers\Api\FormController::class, 'responses'])->middleware('permission:forms.view');
+    Route::delete('/{landingPage}/responses/{formResponse}', [\App\Http\Controllers\Api\FormController::class, 'destroyResponse'])->middleware('permission:forms.view');
+    Route::put('/{landingPage}/offer', [LandingPageController::class, 'updateOffer'])->middleware('permission:landing.manage|care.manage|forms.view');
+    Route::post('/{landingPage}/sms', [CompletionSmsController::class, 'sendPageLinks'])->middleware('permission:landing.view|care.view|forms.view');
+    Route::get('/{landingPage}/stats', [LandingPageController::class, 'stats'])->middleware('permission:landing.report|care.view|forms.view');
 });
+// فرم داخلی: فقط با حساب کاربری و دسترسی «تکمیل» یا بالاتر (بدون نیاز به دسترسی بخش فرم‌ساز)
+Route::get('/forms/fill/{slug}', [\App\Http\Controllers\Api\FormController::class, 'showInternal'])->where('slug', '[A-Za-z0-9]{3,16}');
+Route::post('/forms/fill/{slug}', [\App\Http\Controllers\Api\FormController::class, 'submitInternal'])->where('slug', '[A-Za-z0-9]{3,16}')->middleware('throttle:10,1,form-fill');
 Route::get('/storage/status', [StorageQuotaController::class, 'status']);
 Route::get('/storage', [StorageQuotaController::class, 'show'])->middleware('permission:settings.storage.view');
 Route::get('/storage/database', [StorageQuotaController::class, 'database'])->middleware('permission:settings.storage.view');
@@ -199,6 +211,9 @@ Route::post('/followups/appointment-statuses', [FollowupAppointmentStatusControl
 Route::post('/sms/completion', [CompletionSmsController::class, 'send'])->middleware('permission:appointments.sms');
 Route::post('/sms/payment-link', [CompletionSmsController::class, 'sendPaymentLink'])->middleware('permission:appointments.columns.payment_link.edit|appointments.sms');
 Route::post('/sms/appointment', [CompletionSmsController::class, 'sendAppointment'])->middleware('permission:appointments.sms|followups.sms');
+// فرم/لندینگ‌هایی که برای ارسال از نوبت‌دهی و پیگیری تنظیم شده‌اند
+Route::get('/page-offers', [CompletionSmsController::class, 'pageOffers'])->middleware('permission:appointments.sms|followups.view');
+Route::post('/page-offers/{landingPage}/send', [CompletionSmsController::class, 'sendPageOffer'])->middleware('permission:appointments.sms|followups.view');
 Route::post('/sms/patient-file-landing', [CompletionSmsController::class, 'sendPatientFileLanding'])->middleware('permission:appointments.sms');
 Route::post('/patient-file-landing/link', [CompletionSmsController::class, 'patientFileLandingLink'])->middleware('permission:appointments.sms');
 Route::get('/sms/landing-options', [CompletionSmsController::class, 'landingOptions'])->middleware('permission:followups.sms|followups.columns.landing_sms.edit|followups.view|landing.view|appointments.sms');

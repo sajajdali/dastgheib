@@ -332,6 +332,16 @@ return [
             ],
         ],
         [
+            'key' => 'forms',
+            'label' => 'فرم‌ساز',
+            'feature' => null,
+            'permission' => 'forms.view',
+            'items' => [
+                $toggle('forms.manage', 'ساخت فرم جدید'),
+                $toggle('forms.all', 'دسترسی کامل به همهٔ فرم‌ها و پاسخ‌ها'),
+            ],
+        ],
+        [
             'key' => 'leads',
             'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
             'feature' => null,

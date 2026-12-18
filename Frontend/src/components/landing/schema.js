@@ -127,9 +127,9 @@ export const ELEMENTS = [
     type: 'wheel', label: 'گردونهٔ جایزه', group: 'convert',
     hint: 'مشتری با ثبت نام و شماره، گردونه را می‌چرخاند و کد تخفیف می‌گیرد.',
     defaults: () => ({
-      title: 'گردونهٔ شانس', subtitle: 'بچرخانید و هدیه بگیرید', buttonText: 'چرخاندن گردونه', color: '#2563eb',
+      title: 'گردونهٔ شانس', subtitle: 'بچرخانید و هدیه بگیرید', buttonText: 'چرخاندن گردونه', color: '#2563eb', theme: 'classic',
       segments: ['۱۰٪ تخفیف', 'پوچ', '۲۰٪ تخفیف', 'مشاورهٔ رایگان', '۱۵٪ تخفیف', 'پوچ', 'جلسهٔ هدیه', '۵٪ تخفیف']
-        .map((label, i) => ({ label, weight: label === 'پوچ' ? 25 : (label === 'جلسهٔ هدیه' ? 2 : 10), empty: label === 'پوچ', color: wheelColors[i % wheelColors.length] })),
+        .map((label, i) => ({ label, weight: label === 'پوچ' ? 25 : (label === 'جلسهٔ هدیه' ? 2 : 10), empty: label === 'پوچ', color: wheelColors[i % wheelColors.length], validDays: label === 'پوچ' ? 0 : 30 })),
     }),
   },
   {

@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
@@ -11,7 +12,12 @@ class LandingPage extends Model
     // تاریخچهٔ کامل محتوا لاگ نمی‌شود (ذخیرهٔ خودکار حجم سوابق را زیاد می‌کند)؛ کنترلر ایجاد/حذف را دستی ثبت می‌کند.
 
     protected $fillable = [
-        'title', 'slug', 'kind', 'content', 'settings', 'is_active', 'is_suggested', 'sort_order', 'created_by', 'published_at',
+        'title', 'slug', 'kind', 'content', 'settings', 'is_active', 'is_suggested',
+        'password_protected', 'page_password', 'sort_order', 'created_by', 'published_at',
+    ];
+
+    protected $hidden = [
+        'page_password',
     ];
 
     protected $casts = [
@@ -19,6 +25,7 @@ class LandingPage extends Model
         'settings' => 'array',
         'is_active' => 'boolean',
         'is_suggested' => 'boolean',
+        'password_protected' => 'boolean',
         'published_at' => 'datetime',
     ];
 
@@ -27,6 +34,8 @@ class LandingPage extends Model
     public const MAX_LEAD_PHOTO_MAX = 10;
 
     public function leads(): HasMany { return $this->hasMany(LandingLead::class); }
+    public function creator(): BelongsTo { return $this->belongsTo(User::class, 'created_by'); }
+    public function formResponses(): HasMany { return $this->hasMany(FormResponse::class); }
 
     /**
      * حداکثر عکس فرم مشتری روی این صفحه.

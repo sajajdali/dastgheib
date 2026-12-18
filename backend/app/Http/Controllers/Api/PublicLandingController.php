@@ -12,6 +12,7 @@ use App\Services\ModuleSubscriptionService;
 use App\Services\PatientImageOptimizer;
 use App\Services\PatientPhotoSettings;
 use App\Services\TenantStorageService;
+use App\Support\PagePasswords;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -32,11 +33,45 @@ class PublicLandingController extends Controller
     ) {
     }
 
-    public function show(string $slug): JsonResponse
+    public function show(Request $request, string $slug): JsonResponse
     {
         $page = $this->findActive($slug);
+        $clinic = $this->clinicPayload();
 
-        $logo = (string) AppSetting::getByKey('company_logo', '');
+        if (PagePasswords::isProtected($page) && ! PagePasswords::isUnlocked($request, $page)) {
+            return response()->json([
+                'locked' => true,
+                'page' => [
+                    'title' => $page->title,
+                    'slug' => $page->slug,
+                    'kind' => \App\Support\FormPages::isForm($page) ? \App\Support\FormPages::KIND : ($page->kind ?: LandingPage::KIND_LANDING),
+                    'password_protected' => true,
+                ],
+                'clinic' => $clinic,
+                'booking_enabled' => false,
+                'suggested' => [],
+            ]);
+        }
+
+        if (\App\Support\FormPages::isForm($page)) {
+            // فرم داخلی فقط عنوان را عمومی می‌دهد؛ سؤال‌ها بعد از ورود از مسیر احراز هویت‌شده می‌آیند.
+            $internal = \App\Support\FormPages::isInternal($page);
+
+            return response()->json([
+                'locked' => false,
+                'page' => [
+                    'title' => $page->title,
+                    'slug' => $page->slug,
+                    'kind' => \App\Support\FormPages::KIND,
+                    'internal' => $internal,
+                    'content' => $internal ? ['pages' => []] : \App\Support\FormPages::publicContent($page->content ?: ['pages' => []]),
+                    'settings' => $internal ? array_intersect_key($page->settings ?: [], array_flip(['bgColor', 'textColor', 'font'])) : ($page->settings ?: (object) []),
+                ],
+                'clinic' => $clinic,
+                'booking_enabled' => false,
+                'suggested' => [],
+            ]);
+        }
         $suggested = LandingPage::query()
             ->where('is_active', true)->where('is_suggested', true)->whereKeyNot($page->id)
             ->when(\App\Support\CarePages::supported(), fn ($q) => $q->where('kind', $page->kind ?: LandingPage::KIND_LANDING))
@@ -49,25 +84,49 @@ class PublicLandingController extends Controller
             ])->values();
 
         return response()->json([
+            'locked' => false,
             'page' => [
                 'title' => $page->title,
                 'slug' => $page->slug,
                 'content' => $this->publicContent($page->content ?: ['containers' => []]),
                 'settings' => $page->settings ?: (object) [],
             ],
-            'clinic' => [
-                'name' => AppSetting::clinicName(),
-                'logo_url' => $logo === '' ? '' : (parse_url($logo, PHP_URL_PATH) ?: $logo),
-                'phone' => (string) AppSetting::getByKey('clinic_phone', ''),
-            ],
+            'clinic' => $clinic,
             'booking_enabled' => $this->bookingEnabled(),
             'suggested' => $suggested,
         ]);
     }
 
+    /** باز کردن صفحهٔ محافظت‌شده با رمز؛ کوکی کوتاه‌عمر مخصوص همین صفحه ست می‌شود. */
+    public function unlock(Request $request, string $slug): JsonResponse
+    {
+        $page = $this->findActive($slug);
+        if (! PagePasswords::isProtected($page)) {
+            return $this->show($request, $slug);
+        }
+
+        $data = $request->validate([
+            'password' => ['required', 'string', 'max:120'],
+        ], [
+            'password.required' => 'رمز عبور را وارد کنید.',
+        ]);
+
+        if (! PagePasswords::checkPassword($page, $data['password'])) {
+            throw ValidationException::withMessages(['password' => 'رمز عبور نادرست است.']);
+        }
+
+        $response = $this->show(
+            Request::create($request->url(), 'GET', [], [PagePasswords::cookieName($page) => PagePasswords::unlockToken($page)]),
+            $slug
+        );
+
+        return $response->withCookie(PagePasswords::unlockCookie($page));
+    }
+
     public function track(Request $request, string $slug): JsonResponse
     {
         $page = $this->findActive($slug);
+        $this->assertUnlocked($request, $page);
         $data = $request->validate([
             'type' => ['required', 'in:'.implode(',', LandingEvent::TYPES)],
             'visitor' => ['nullable', 'string', 'max:40'],
@@ -91,6 +150,7 @@ class PublicLandingController extends Controller
     public function lead(Request $request, string $slug): JsonResponse
     {
         $page = $this->findActive($slug);
+        $this->assertUnlocked($request, $page);
         $request->merge(['phone' => $this->normalizeDigits((string) $request->input('phone'))]);
         $data = $request->validate([
             'name' => ['required', 'string', 'max:120'],
@@ -156,6 +216,7 @@ class PublicLandingController extends Controller
     public function spin(Request $request, string $slug): JsonResponse
     {
         $page = $this->findActive($slug);
+        $this->assertUnlocked($request, $page);
         $request->merge(['phone' => $this->normalizeDigits((string) $request->input('phone'))]);
         $data = $request->validate([
             'element_id' => ['required', 'string', 'max:40'],
@@ -186,6 +247,8 @@ class PublicLandingController extends Controller
                 'prize' => $existing->prize,
                 'win' => $won,
                 'code' => $won ? $existing->code : null,
+                'expires_at' => $won ? $existing->expires_at?->toIso8601String() : null,
+                'expired' => $won && $existing->is_expired,
                 'message' => 'این شماره قبلاً در گردونه شرکت کرده است.',
             ]);
         }
@@ -194,7 +257,8 @@ class PublicLandingController extends Controller
         $prize = trim((string) $segments[$index]['label']);
         $isWin = ! LandingWheelSpin::isEmptySegment($segments[$index]);
 
-        $spin = DB::transaction(function () use ($page, $data, $phone, $prize, $isWin) {
+        $expiresAt = $isWin ? LandingWheelSpin::expiryFor(LandingWheelSpin::validDays($segments[$index])) : null;
+        $spin = DB::transaction(function () use ($page, $data, $phone, $prize, $isWin, $expiresAt) {
             $code = $isWin ? $this->uniqueCode() : 'X'.$this->uniqueCode();
             return LandingWheelSpin::create([
                 'landing_page_id' => $page->id,
@@ -203,6 +267,7 @@ class PublicLandingController extends Controller
                 'phone' => $phone,
                 'prize' => $prize,
                 'code' => $code,
+                ...(\Illuminate\Support\Facades\Schema::hasColumn('landing_wheel_spins', 'expires_at') ? ['expires_at' => $expiresAt] : []),
             ]);
         });
 
@@ -224,6 +289,7 @@ class PublicLandingController extends Controller
             'prize' => $prize,
             'win' => $isWin,
             'code' => $isWin ? $spin->code : null,
+            'expires_at' => $spin->expires_at?->toIso8601String(),
         ]);
     }
 
@@ -336,6 +402,28 @@ class PublicLandingController extends Controller
         abort_unless($page && $page->is_active, 404, 'این صفحه در دسترس نیست.');
 
         return $page;
+    }
+
+    private function assertUnlocked(Request $request, LandingPage $page): void
+    {
+        if (PagePasswords::isProtected($page) && ! PagePasswords::isUnlocked($request, $page)) {
+            abort(response()->json([
+                'message' => 'این صفحه با رمز عبور محافظت شده است.',
+                'code' => 'page_locked',
+                'locked' => true,
+            ], 403));
+        }
+    }
+
+    private function clinicPayload(): array
+    {
+        $logo = (string) AppSetting::getByKey('company_logo', '');
+
+        return [
+            'name' => AppSetting::clinicName(),
+            'logo_url' => $logo === '' ? '' : (parse_url($logo, PHP_URL_PATH) ?: $logo),
+            'phone' => (string) AppSetting::getByKey('clinic_phone', ''),
+        ];
     }
 
     private function bookingEnabled(): bool

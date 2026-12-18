@@ -20,7 +20,10 @@ class CarePages
 
     public static function kindOf(mixed $value): string
     {
-        return $value === self::KIND ? self::KIND : LandingPage::KIND_LANDING;
+        if ($value === self::KIND) return self::KIND;
+        if ($value === FormPages::KIND && FormPages::supported()) return FormPages::KIND;
+
+        return LandingPage::KIND_LANDING;
     }
 
     /** بدون کش ایستا: دیتابیس هر تننت جداست و ممکن است هنوز migration را نگرفته باشد. */
