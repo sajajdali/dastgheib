@@ -49,6 +49,7 @@
       :message="modulesMessage"
       :error="modulesError"
       @save="saveModulesCatalog"
+      @reload="loadModulesCatalog"
     />
 
     <CentralStorage
@@ -123,7 +124,6 @@ import CentralAppVersion from "../central/components/CentralAppVersion.vue";
 import CentralStorage from "../central/components/CentralStorage.vue";
 import CentralStoreTerms from "../central/components/CentralStoreTerms.vue";
 import CentralTenantManager from "../central/components/CentralTenantManager.vue";
-import { CENTRAL_MODULES } from "../central/data/modules";
 import "../central/styles/central-admin.css";
 
 const admin = ref(null);
@@ -139,7 +139,8 @@ const userPricing = ref({ included_users: 1, extra_user_price: 0 });
 const discountCodes = ref([]);
 const storeTerms = ref(null);
 const serviceTickets = ref([]);
-const modules = ref(CENTRAL_MODULES.map((module) => normalizeModule({ ...module, enabled: module.enabled !== false })));
+// فقط از دیتابیس مرکزی پر می‌شود؛ خالی یعنی قیمت‌ها دریافت نشده و ذخیره هم مجاز نیست.
+const modules = ref([]);
 const modulesSaving = ref(false);
 const modulesMessage = ref("");
 const modulesError = ref("");
@@ -176,6 +177,8 @@ function normalizeModule(module) {
     price: Number(module.price || 0),
     periods: normalizeModulePeriods(module),
     enabled: module.enabled !== false,
+    store_visible: module.store_visible !== false,
+    store_locked: module.store_locked === true,
   };
 }
 
@@ -265,7 +268,7 @@ async function loadModulesCatalog() {
   try {
     const { data } = await axios.get("/central-api/modules");
     const next = Array.isArray(data.modules) ? data.modules.map(normalizeModule) : [];
-    modules.value = next.length ? uniqueModules(next) : CENTRAL_MODULES.map((module) => normalizeModule({ ...module, enabled: module.enabled !== false }));
+    modules.value = uniqueModules(next);
     try {
       localStorage.removeItem("central-system-features");
     } catch {
@@ -273,6 +276,7 @@ async function loadModulesCatalog() {
     }
   } catch (requestError) {
     if (requestError.response?.status === 401) admin.value = null;
+    modules.value = [];
     modulesError.value = responseMessage(requestError, "دریافت قیمت امکانات انجام نشد.");
   }
 }
@@ -292,6 +296,8 @@ async function saveModulesCatalog(nextModules) {
       //
     }
   } catch (requestError) {
+    // تغییر ذخیره‌نشده روی صفحه نمی‌ماند؛ قیمت‌های واقعی دوباره از سرور خوانده می‌شوند.
+    await loadModulesCatalog();
     modulesError.value = responseMessage(requestError, "ذخیره قیمت امکانات انجام نشد.");
   } finally {
     modulesSaving.value = false;

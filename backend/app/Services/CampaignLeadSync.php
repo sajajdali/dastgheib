@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Campaign;
 use App\Models\CampaignLead;
 use App\Support\CampaignFollowupNotes;
+use App\Support\FollowupCenters;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
@@ -123,7 +124,7 @@ class CampaignLeadSync
             $localIds = array_values(array_unique(array_map(fn ($item) => $item['local_id'], $preparedUpserts)));
             $existingByLocalId = $localIds === []
                 ? collect()
-                : CampaignLead::query()
+                : CampaignLead::withCenters()
                     ->where('campaign_id', $campaign->getKey())
                     ->whereIn('local_id', $localIds)
                     ->lockForUpdate()
@@ -284,10 +285,14 @@ class CampaignLeadSync
         $page = max(1, $page);
 
         $campaignMeta = Campaign::query()
-            ->get(['id', 'name', 'ui_payload'])
+            ->get(['id', 'name', 'note', 'ui_payload'])
             ->keyBy('id');
+        $allowed = isset($filters['types'])
+            ? $campaignMeta->filter(fn (Campaign $campaign) => in_array(FollowupCenters::typeOf($campaign, null), $filters['types'], true))->keys()
+            : null;
 
         $paginator = $this->filteredQuery(null, $filters)
+            ->when($allowed !== null, fn (Builder $query) => $query->whereIn('campaign_id', $allowed))
             ->orderByDesc('contact_date')
             ->orderByDesc('id')
             ->paginate($perPage, ['*'], 'page', $page);
@@ -380,16 +385,19 @@ class CampaignLeadSync
     /**
      * @return array{today: array<int, array>, missed: array<int, array>}
      */
-    public function alerts(Carbon|string|null $today = null, int $limit = 200): array
+    public function alerts(Carbon|string|null $today = null, int $limit = 200, bool $includeGeneral = false): array
     {
         $today = $this->normalizeDate($today ?? now());
         $campaignMeta = Campaign::query()
             ->get(['id', 'name', 'active', 'ui_payload', 'note'])
+            // «پیگیری کلی» در بخش مراکز دیده می‌شود، نه در هشدار کمپین‌ها.
+            ->reject(fn (Campaign $campaign) => ! $includeGeneral && $campaign->note === FollowupCenters::GENERAL_MARKER)
             ->keyBy('id');
 
         $todayItems = [];
         foreach (
             CampaignLead::query()
+                ->whereIn('campaign_id', $campaignMeta->keys())
                 ->where('meaningful', true)
                 ->where('follow_up_date', $today)
                 ->where('appointment_registered', false)
@@ -413,6 +421,7 @@ class CampaignLeadSync
         $missedItems = [];
         foreach (
             CampaignLead::query()
+                ->whereIn('campaign_id', $campaignMeta->keys())
                 ->where('meaningful', true)
                 ->whereNotNull('follow_up_date')
                 ->where('follow_up_date', '!=', '')
@@ -482,6 +491,17 @@ class CampaignLeadSync
         if ($campaignId !== null && $campaignId !== '') {
             $query->where('campaign_id', $campaignId);
         }
+
+        return $this->applyFilters($query, $filters);
+    }
+
+    /**
+     * فیلترهای ستونی و جست‌وجوی جدول پیگیری (مشترک بین کمپین، مراکز و عدم پیگیری).
+     *
+     * @param  array<string, mixed>  $filters
+     */
+    public function applyFilters(Builder $query, array $filters): Builder
+    {
 
         $q = trim((string) ($filters['q'] ?? ''));
         if ($q !== '') {
@@ -609,7 +629,7 @@ class CampaignLeadSync
      * @param  array<string, mixed>  $row
      * @return array<string, mixed>
      */
-    private function attributesFromRow(int|string $campaignId, array $row, int $sortOrder): array
+    public function attributesFromRow(int|string $campaignId, array $row, int $sortOrder): array
     {
         $localId = (string) $row['_localId'];
         $status = trim((string) ($row['status'] ?? ''));
@@ -658,7 +678,7 @@ class CampaignLeadSync
     /**
      * @return array<string, mixed>
      */
-    private function rowFromLead(CampaignLead $lead): array
+    public function rowFromLead(CampaignLead $lead): array
     {
         $payload = is_array($lead->payload) ? $lead->payload : [];
         $row = array_merge($payload, [
@@ -706,7 +726,7 @@ class CampaignLeadSync
         ];
     }
 
-    private function isActiveCampaign(Campaign $campaign): bool
+    public function isActiveCampaign(Campaign $campaign): bool
     {
         $payload = is_array($campaign->ui_payload) ? $campaign->ui_payload : [];
         $status = strtolower(trim((string) ($payload['campaignStatus'] ?? ($campaign->active ? 'active' : 'archived'))));
@@ -782,7 +802,7 @@ class CampaignLeadSync
         return $value;
     }
 
-    private function normalizeDate(mixed $value): ?string
+    public function normalizeDate(mixed $value): ?string
     {
         $value = trim((string) ($value ?? ''));
         if ($value === '') {

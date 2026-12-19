@@ -228,6 +228,7 @@ export default {
     this.notificationTimer = window.setInterval(this.refreshNotificationCounts, 60000)
     window.addEventListener('storage', this.refreshNotificationCounts)
     window.addEventListener('app:notifications-changed', this.refreshNotificationCounts)
+    window.addEventListener('app:followup-badges', this.onFollowupBadges)
     window.addEventListener('app:doctor-note-unread', this.handleDoctorNoteUnreadEvent)
     this.unsubscribeDoctorNoteChanges = subscribeAppointmentNoteChanges(this.handleRealtimeDoctorNoteBadge)
     document.addEventListener('pointerdown', this.closeOverflowOnOutsidePointer, true)
@@ -246,6 +247,7 @@ export default {
     window.clearInterval(this.notificationTimer)
     window.removeEventListener('storage', this.refreshNotificationCounts)
     window.removeEventListener('app:notifications-changed', this.refreshNotificationCounts)
+    window.removeEventListener('app:followup-badges', this.onFollowupBadges)
     window.removeEventListener('app:doctor-note-unread', this.handleDoctorNoteUnreadEvent)
     this.unsubscribeDoctorNoteChanges?.()
     document.removeEventListener('pointerdown', this.closeOverflowOnOutsidePointer, true)
@@ -468,88 +470,22 @@ export default {
         return []
       }
     },
-    normalizeFollowupDate(value) {
-      const date = this.normalizeDigits(value)
-      const parts = date.split('-').map(Number)
-      if (parts.length !== 3 || parts.some(part => !Number.isFinite(part))) return ''
-      return `${parts[0]}-${String(parts[1]).padStart(2, '0')}-${String(parts[2]).padStart(2, '0')}`
-    },
-    isPendingFollowup(row) {
-      const status = String(row?.status || '').trim()
-      return !row?.appointmentRegistered && !['پاسخ داد', 'اشتباه'].includes(status)
-    },
-    isActiveFollowupCampaign(campaign) {
-      return String(campaign?.campaignStatus || 'active').trim().toLowerCase() === 'active'
-    },
-    campaignLeadStats(campaign) {
-      return campaign?.lead_stats && typeof campaign.lead_stats === 'object' ? campaign.lead_stats : null
-    },
-    countTodayFollowups() {
-      const jalaliToday = this.jalaliToday()
-      const gregorianToday = this.gregorianToday()
-      let count = 0
-      this.followupCampaigns.forEach(campaign => {
-        if (!this.isActiveFollowupCampaign(campaign)) return
-        const stats = this.campaignLeadStats(campaign)
-        if (stats && Number.isFinite(Number(stats.today))) {
-          count += Number(stats.today)
-          return
-        }
-        ;(Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
-          if (!this.isPendingFollowup(row)) return
-          const followUpDate = this.normalizeFollowupDate(row.followUpDate)
-          if (followUpDate !== gregorianToday && followUpDate !== jalaliToday) return
-          count += 1
-        })
-      })
-      return count
-    },
-    countMissedFollowups() {
-      let count = 0
-      const gregorianToday = this.gregorianToday()
-      this.followupCampaigns.forEach(campaign => {
-        if (!this.isActiveFollowupCampaign(campaign)) return
-        const stats = this.campaignLeadStats(campaign)
-        if (stats && Number.isFinite(Number(stats.missed))) {
-          count += Number(stats.missed)
-          return
-        }
-        ;(Array.isArray(campaign.rows) ? campaign.rows : []).forEach(row => {
-          if (!this.isPendingFollowup(row) || row?.appointmentRegistered) return
-          const followUpDate = this.normalizeFollowupDate(row.followUpDate)
-          if (followUpDate && followUpDate < gregorianToday) count += 1
-        })
-      })
-      return count
-    },
-    countGeneralFollowups() {
-      const campaign = this.followupCampaigns.find(item => item?.isGeneralFollowup)
-      if (!campaign || !this.isActiveFollowupCampaign(campaign)) return 0
-      const stats = this.campaignLeadStats(campaign)
-      if (stats && Number.isFinite(Number(stats.total))) return Number(stats.total)
-      return Array.isArray(campaign.rows) ? campaign.rows.length : 0
-    },
-    async countServiceFollowupsAttention(kind = '') {
-      if (!this.featureEnabled('service_followups')) return 0
+    async countFollowupBadges() {
       try {
-        const query = kind === 'period' || kind === 'booking' ? `?kind=${encodeURIComponent(kind)}` : ''
-        const response = await fetch(`${API}/service-followups${query}`, {
-          headers: { Accept: 'application/json' },
-          credentials: 'same-origin'
-        })
+        const response = await fetch(`${API}/followups/board/counts`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
         if (!response.ok) return 0
-        const data = await response.json()
-        const rows = Array.isArray(data) ? data : []
-        const pending = new Set(['pending', 'called'])
-        const today = this.gregorianToday()
-        return rows.filter(row => {
-          if (!pending.has(String(row?.status || '').trim())) return false
-          const due = this.normalizeFollowupDate(row?.due_date)
-          return Boolean(due && due <= today)
-        }).length
+        return this.sumFollowupBadges((await response.json()).badges)
       } catch {
         return 0
       }
+    },
+    sumFollowupBadges(badges) {
+      return Object.values(badges || {}).reduce((sum, count) => sum + (Number(count) || 0), 0)
+    },
+    // صفحهٔ پیگیری بعد از هر ثبت شمارندهٔ تازه را دارد؛ نشان منو بدون درخواست دوباره همان را نشان می‌دهد.
+    onFollowupBadges(event) {
+      if (!this.permissions.includes('leads.view_all')) return
+      this.notificationCounts.Peygiri = this.sumFollowupBadges(event.detail) + this.notificationCounts.dermatracker
     },
     countDelayedInterestFollowups() {
       const thresholdMs = 10 * 60 * 1000
@@ -1124,20 +1060,9 @@ export default {
       await this.loadFollowupCampaigns()
       const delayedInterestFollowups = this.countDelayedInterestFollowups()
       const uncalledCampaignLeadWarnings = this.countUncalledCampaignLeadWarnings()
-      // نشانِ پیگیری: امروز + عدم پیگیری + پیگیری نوبت‌های اقدام‌پذیر + زیبایار امروز.
-      // شمارندهٔ دکمهٔ «پیگیری کلی» حجم کل جدول است؛ سهم اقدام‌پذیرش در today/missed می‌آید.
       const beautyTodayCount = await this.countTodayBeautyPatients()
-      const missedFollowups = this.countMissedFollowups()
-      const [periodFollowups, bookingFollowups] = await Promise.all([
-        this.countServiceFollowupsAttention('period'),
-        this.countServiceFollowupsAttention('booking'),
-      ])
-      // نشان منو = امروز + عدم پیگیری + دورهٔ پیگیری + پیگیری نوبت‌ها + زیبایار امروز
-      this.notificationCounts.Peygiri = this.countTodayFollowups()
-        + missedFollowups
-        + periodFollowups
-        + bookingFollowups
-        + beautyTodayCount
+      // نشان منو = همان سه شمارندهٔ صفحهٔ پیگیری (کمپین‌ها + مراکز + عدم پیگیری) + زیبایار امروز.
+      this.notificationCounts.Peygiri = await this.countFollowupBadges() + beautyTodayCount
       this.notificationCounts.Ticket = await this.countTodayTickets()
       this.inventoryZeroCount = this.countInventoryZeroNotifications()
       this.inventoryLowStockCount = await this.countLowStockItems()

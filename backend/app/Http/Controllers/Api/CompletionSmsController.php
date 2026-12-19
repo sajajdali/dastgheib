@@ -413,6 +413,44 @@ class CompletionSmsController extends Controller
         return response()->json(['sent' => true, 'link' => $link, 'sent_at' => now()->toDateTimeString()]);
     }
 
+    /** پیامک یک ردیف دارو از نسخهٔ الکترونیک؛ شماره همیشه از پروندهٔ بیمار خوانده می‌شود. */
+    public function sendPrescriptionItem(Request $request)
+    {
+        $data = $request->validate([
+            'patient_id' => ['required', 'integer', 'exists:patients,id'],
+            'drug_name' => ['required', 'string', 'max:255'],
+            'dose' => ['nullable', 'string', 'max:255'],
+            'quantity' => ['nullable', 'string', 'max:255'],
+            'usage_method' => ['nullable', 'string', 'max:255'],
+        ], ['drug_name.required' => 'نام دارو را بنویسید.']);
+        $patient = Patient::findOrFail($data['patient_id']);
+        $phone = \App\Services\FollowupAutomaticSmsService::normalizePhone($patient->phone);
+        if (! preg_match('/^09\d{9}$/', (string) $phone)) {
+            return response()->json(['message' => 'شمارهٔ موبایل معتبری در پروندهٔ بیمار ثبت نشده است.'], 422);
+        }
+        if (! $this->sms->hasCredentials() && ! $this->sms->isSandbox()) {
+            return response()->json(['message' => 'اتصال SHSMS برای این کلینیک تنظیم نشده است. توکن API را از تنظیمات پیامک وارد کنید.'], 422);
+        }
+        $configured = $this->smsTemplates()->first(fn ($item) => ($item['category'] ?? '') === 'prescription_item');
+        if (trim((string) ($configured['content'] ?? '')) === '' || ! ($configured['active'] ?? true)) {
+            return response()->json(['message' => 'الگوی «پیامک دارو» فعال نیست؛ در تنظیمات ← پیامک نام الگو را وارد و روشنش کنید.'], 422);
+        }
+
+        $name = trim($patient->first_name.' '.$patient->last_name);
+        $log = ['type' => 'prescription_item', 'recipient' => $phone, 'patient_name' => $name, 'drug_name' => trim($data['drug_name'])];
+        try {
+            $this->sendTemplateSms($phone, $this->activeTemplate('prescription_item'), $this->paramsFor('prescription_item', $data + ['name' => $name]));
+        } catch (\Throwable $e) {
+            report($e);
+            ActivityLogger::manual('sms_failed', 'پیامک', null, [], $log + ['message' => $e->getMessage()]);
+
+            return response()->json(['message' => 'ارسال پیامک انجام نشد؛ دوباره تلاش کنید.'], 422);
+        }
+        ActivityLogger::manual('sms_sent', 'پیامک', null, [], $log);
+
+        return response()->json(['sent' => true, 'sent_at' => now()->toDateTimeString()]);
+    }
+
     public function sendLanding(Request $request)
     {
         $data = $request->validate([
@@ -649,7 +687,7 @@ class CompletionSmsController extends Controller
             'info' => [
                 SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
                 $values['clinic_address'] ?? '',
-                SmsLinkSafety::httpsLink($values['clinic_instagram_url'] ?? ''),
+                SmsLinkSafety::instagramLink($values['clinic_instagram_url'] ?? ''),
                 $values['clinic_phone'] ?? '',
                 SmsLinkSafety::httpsLink($values['clinic_location_url'] ?? ''),
             ],
@@ -668,6 +706,13 @@ class CompletionSmsController extends Controller
                 SmsLinkSafety::rtlLinkSafeName($values['name'] ?? ''),
                 AppSetting::clinicName(),
                 SmsLinkSafety::httpsLink($values['link'] ?? ''),
+            ],
+            'prescription_item' => [
+                $values['name'] ?? '',
+                trim((string) ($values['drug_name'] ?? '')),
+                trim((string) ($values['dose'] ?? '')) ?: '-',
+                collect([$values['quantity'] ?? '', $values['usage_method'] ?? ''])->map(fn ($v) => trim((string) $v))->filter()->implode('، ') ?: '-',
+                AppSetting::clinicName(),
             ],
             'referral_credit' => [$values['name'] ?? '', $values['amount'] ?? '', $values['balance'] ?? ''],
             'treatment_care' => [

@@ -26,6 +26,7 @@ use App\Http\Controllers\ServiceFollowupController;
 use App\Http\Controllers\ChannelController;
 use App\Http\Controllers\OfficeController;
 use App\Http\Controllers\Api\SettingController;
+use App\Http\Controllers\Api\FollowupBoardController;
 use App\Http\Controllers\Api\VoipIntegrationController;
 use App\Http\Controllers\Api\VoipCallEventController;
 use App\Http\Controllers\Api\RoleController;
@@ -55,6 +56,7 @@ use App\Http\Controllers\Api\ClinicReportController;
 use App\Http\Controllers\Api\DynamicReportController;
 use App\Http\Controllers\Api\ReportBuilderTemplateController;
 use App\Http\Controllers\Api\ReportWidgetController;
+use App\Http\Controllers\Api\DashboardAudienceController;
 use App\Http\Controllers\Api\ExpenseController;
 use App\Http\Controllers\Api\CampaignController;
 use App\Http\Controllers\Api\AppointmentScheduleMonthController;
@@ -169,6 +171,8 @@ Route::put('/settings/satisfaction', [SatisfactionController::class, 'updateSett
 Route::put('/settings/satisfaction/integration', [SatisfactionController::class, 'updateIntegration'])->middleware('permission:settings.satisfaction.edit');
 Route::get('/settings/voip', [VoipIntegrationController::class, 'show'])->middleware('permission:settings.voip.view');
 Route::put('/settings/voip', [VoipIntegrationController::class, 'update'])->middleware('permission:settings.voip.edit');
+Route::get('/settings/voip/recordings', [VoipIntegrationController::class, 'recordingServer'])->middleware('permission:settings.voip.view');
+Route::put('/settings/voip/recordings', [VoipIntegrationController::class, 'updateRecordingServer'])->middleware('permission:settings.voip.edit');
 Route::post('/settings/voip/token', [VoipIntegrationController::class, 'generate'])->middleware('permission:settings.voip.edit');
 Route::put('/settings/voip/incoming-calls', [VoipIntegrationController::class, 'updateIncomingCalls'])->middleware('permission:settings.voip.edit');
 Route::get('/settings/voip/incoming-calls', [VoipCallEventController::class, 'index'])->middleware('permission:settings.voip.view');
@@ -205,6 +209,14 @@ Route::get('/followup-automatic-sms/person', [FollowupAutomaticSmsController::cl
 Route::patch('/followup-automatic-sms/enrollments/{enrollmentKey}', [FollowupAutomaticSmsController::class, 'toggle'])->middleware('permission:followups.columns.automatic_sms.edit|appointments.create|appointments.update|appointments.timeline.create|appointments.timeline.update');
 // وضعیت «انجام کار» نوبت‌هایی که از ستون «ثبت نوبت» پیگیری گرفته شده‌اند.
 // تقسیم خودکار شماره‌های paste‌شده بین مشاوران.
+Route::get('/followups/board/counts', [FollowupBoardController::class, 'counts'])->middleware('permission:followups.view');
+Route::post('/followups/board/booked', [FollowupBoardController::class, 'booked'])->middleware('permission:followups.view');
+Route::get('/followups/board/history', [FollowupBoardController::class, 'history'])->middleware('permission:followups.view');
+Route::get('/followups/board/recordings', [FollowupBoardController::class, 'recordings'])->middleware('permission:followups.recordings');
+Route::get('/followups/recordings/{recording}/audio', [FollowupBoardController::class, 'recordingAudio'])->whereNumber('recording')->middleware('permission:followups.recordings');
+Route::get('/followups/board/{view}', [FollowupBoardController::class, 'index'])->whereIn('view', ['centers', 'missed'])->middleware('permission:followups.view');
+Route::post('/followups/board/{view}/sync', [FollowupBoardController::class, 'sync'])->whereIn('view', ['centers', 'missed'])->middleware('permission:followups.view');
+Route::post('/followups/board/{view}/distribute', [FollowupBoardController::class, 'distribute'])->whereIn('view', ['centers', 'missed'])->middleware('permission:followups.auto_assign');
 Route::get('/followups/auto-assign', [FollowupAutoAssignController::class, 'show'])->middleware('permission:followups.view');
 Route::put('/followups/auto-assign', [FollowupAutoAssignController::class, 'update'])->middleware('permission:followups.auto_assign');
 Route::post('/followups/appointment-statuses', [FollowupAppointmentStatusController::class, 'index'])->middleware('permission:followups.view');
@@ -366,6 +378,11 @@ Route::get('/reports/widgets/satisfaction', [ReportWidgetController::class, 'sat
 Route::post('/reports/widgets/satisfaction/calculate', [ReportWidgetController::class, 'calculateSatisfaction'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/satisfaction/responses', [ReportWidgetController::class, 'satisfactionParticipants'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/satisfaction/responses/{response}', [ReportWidgetController::class, 'satisfactionParticipant'])->middleware('permission:reports.dashboard.view');
+Route::get('/reports/widgets/lead-reasons', [ReportWidgetController::class, 'leadReasons'])->middleware('permission:reports.dashboard.view');
+Route::post('/reports/widgets/lead-reasons/calculate', [ReportWidgetController::class, 'calculateLeadReasons'])->middleware('permission:reports.dashboard.view');
+Route::get('/reports/dashboards/{dashboard}/customers', [DashboardAudienceController::class, 'index'])->middleware('permission:reports.dashboard.view');
+Route::get('/reports/dashboards/{dashboard}/customers/export', [DashboardAudienceController::class, 'exportGroup'])->middleware(['permission:reports.dashboard.view', 'permission:reports.dashboard.export']);
+Route::get('/reports/dashboards/{dashboard}/export', [DashboardAudienceController::class, 'export'])->middleware(['permission:reports.dashboard.view', 'permission:reports.dashboard.export']);
 Route::get('/reports/drilldown/{metric}', [ClinicReportController::class, 'drilldown'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/export', [ClinicReportController::class, 'export'])->middleware('permission:reports.export');
 Route::get('/expenses/{expense}/attachment', [ExpenseController::class, 'attachment'])->middleware('permission:bills.view');
@@ -443,6 +460,7 @@ Route::put('/appointment-day-notes', [AppointmentDayNoteController::class, 'upse
 
 Route::get('/patient-prescriptions', [PatientPrescriptionController::class, 'index'])->middleware('permission:patients.profile.prescriptions.view');
 Route::post('/patient-prescriptions', [PatientPrescriptionController::class, 'store'])->middleware('permission:patients.profile.prescriptions.edit');
+Route::post('/patient-prescriptions/item-sms', [CompletionSmsController::class, 'sendPrescriptionItem'])->middleware(['permission:patients.profile.prescriptions.edit|appointments.sms', 'throttle:30,1']);
 Route::patch('/patient-prescriptions/{prescription}', [PatientPrescriptionController::class, 'update'])->middleware('permission:patients.profile.prescriptions.edit');
 Route::delete('/patient-prescriptions/{prescription}', [PatientPrescriptionController::class, 'destroy'])->middleware('permission:patients.profile.prescriptions.edit');
 

@@ -18,6 +18,7 @@ class GeneralFollowupSubsectionTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        (require database_path('migrations/tenant/2026_06_07_075551_create_app_settings_table.php'))->up();
         $this->withoutMiddleware();
 
         Schema::create('inventory_sections', function (Blueprint $table) {
@@ -53,6 +54,10 @@ class GeneralFollowupSubsectionTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('campaign_id');
             $table->string('local_id', 64);
+            $table->string('center_type', 20)->nullable();
+            $table->string('source_date', 16)->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->string('closed_reason', 20)->nullable();
             $table->unsignedInteger('sort_order')->default(0);
             $table->string('full_name')->nullable();
             $table->string('phone', 32)->nullable();
@@ -183,7 +188,7 @@ class GeneralFollowupSubsectionTest extends TestCase
 
         $controller = app(CampaignController::class);
         $model = Campaign::query()->findOrFail($campaign['id']);
-        $saved = $controller->update(Request::create('/', 'PUT', $payload), $model)->toArray();
+        $saved = $controller->update($this->putRequest($payload), $model)->toArray();
 
         $this->assertSame($botox->id, $saved['ui_payload']['rows'][0]['subsectionId']);
         $this->assertSame('بوتاکس', $saved['ui_payload']['rows'][0]['subsectionName']);
@@ -193,6 +198,7 @@ class GeneralFollowupSubsectionTest extends TestCase
         $this->assertSame('2026-11-05', $saved['ui_payload']['rows'][0]['contactDate']);
         $this->assertTrue($saved['ui_payload']['isGeneralFollowup']);
 
+        $this->actingAs($this->fakeUser());
         $this->getJson('/api/campaigns?full=1')
             ->assertOk()
             ->assertJsonPath('0.ui_payload.rows.0.subsectionId', $botox->id)
@@ -204,7 +210,7 @@ class GeneralFollowupSubsectionTest extends TestCase
 
         $payload['ui_payload']['rows'][0]['subsectionId'] = 'not-a-number';
         try {
-            $controller->update(Request::create('/', 'PUT', $payload), $model->fresh());
+            $controller->update($this->putRequest($payload), $model->fresh());
             $this->fail('subsectionId نامعتبر باید رد شود.');
         } catch (ValidationException $exception) {
             $this->assertArrayHasKey('ui_payload.rows.0.subsectionId', $exception->errors());
@@ -232,10 +238,26 @@ class GeneralFollowupSubsectionTest extends TestCase
 
         $controller = app(CampaignController::class);
         $model = Campaign::query()->findOrFail($campaign['id']);
-        $saved = $controller->update(Request::create('/', 'PUT', $payload), $model)->toArray();
+        $saved = $controller->update($this->putRequest($payload), $model)->toArray();
 
         $this->assertSame([$skin->id, $botox->id], $saved['ui_payload']['rows'][0]['sectionPathIds']);
         $this->assertSame('پوست و زیبایی / بوتاکس', $saved['ui_payload']['rows'][0]['sectionPath']);
         $this->assertSame($skin->id, $saved['ui_payload']['rows'][0]['rootSectionId']);
+    }
+
+    private function putRequest(array $payload): Request
+    {
+        $request = Request::create('/', 'PUT', $payload);
+        $request->setUserResolver(fn () => $this->fakeUser());
+
+        return $request;
+    }
+
+    private function fakeUser(): \App\Models\User
+    {
+        return new class extends \App\Models\User {
+            public function can($abilities, $arguments = []) { return str_starts_with((string) $abilities, 'followups.') || $abilities === 'patients.view_phone'; }
+            public function hasAnyRole(...$roles): bool { return true; }
+        };
     }
 }

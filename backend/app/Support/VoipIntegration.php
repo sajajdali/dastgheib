@@ -14,6 +14,7 @@ use Illuminate\Support\Str;
 class VoipIntegration
 {
     private const KEY = 'voip_integration';
+    private const RECORDING_KEY = 'voip_recording_server';
 
     /** کاربرانی که نمایش تماس ورودی برایشان خاموش شده؛ بقیه (و کاربران جدید) به‌صورت پیش‌فرض روشن‌اند. */
     private const DISABLED_USERS_KEY = 'voip_incoming_disabled_users';
@@ -47,6 +48,29 @@ class VoipIntegration
         self::store($current['enabled'], $enabled, $current['token'], $current['created_at']);
 
         return self::settings();
+    }
+
+    /** سرور فایل‌های ضبط‌شده (مثل Issabel)؛ رمز فقط رمزنگاری‌شده ذخیره می‌شود. */
+    public static function recordingServer(): array
+    {
+        $saved = json_decode((string) AppSetting::getByKey(self::RECORDING_KEY, '{}'), true) ?: [];
+
+        return [
+            'url' => (string) ($saved['url'] ?? ''),
+            'username' => (string) ($saved['username'] ?? ''),
+            'password' => self::decrypt($saved['password'] ?? ''),
+        ];
+    }
+
+    /** رمز null یعنی رمز قبلی بماند. */
+    public static function setRecordingServer(string $url, string $username, ?string $password): void
+    {
+        $password ??= self::recordingServer()['password'];
+        AppSetting::updateOrCreate(['key' => self::RECORDING_KEY], ['value' => json_encode([
+            'url' => $url,
+            'username' => $username,
+            'password' => $password === '' ? '' : Crypt::encryptString($password),
+        ], JSON_UNESCAPED_SLASHES)]);
     }
 
     /** New token for the current tenant; the previous one stops working. */

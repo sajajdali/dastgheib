@@ -14,6 +14,7 @@ class CentralModuleCatalog extends Model
         'price',
         'periods',
         'enabled',
+        'store_visible',
         'sort_order',
     ];
 
@@ -23,6 +24,7 @@ class CentralModuleCatalog extends Model
             'price' => 'integer',
             'periods' => 'array',
             'enabled' => 'boolean',
+            'store_visible' => 'boolean',
             'sort_order' => 'integer',
         ];
     }

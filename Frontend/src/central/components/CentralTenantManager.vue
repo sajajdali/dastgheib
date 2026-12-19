@@ -98,11 +98,11 @@
             <div class="ctm-cost-row"><span>هزینه بسته زمانی</span><span>{{ formatMoney(selectedPlanPrice) }}</span></div>
             <div class="ctm-cost-row"><span>هزینه کاربران اضافه</span><span>{{ formatMoney(extraUsersTotal) }}</span></div>
             <div class="ctm-cost-row"><span>تعداد امکانات انتخابی</span><span>{{ formatNumber(selectedModules.length) }}</span></div>
-            <div class="ctm-cost-row"><span>هزینه امکانات یک‌باره</span><span>{{ formatMoney(estimatedModuleTotal) }}</span></div>
-            <div class="ctm-cost-total"><span>جمع تخمینی</span><strong>{{ formatMoney(estimatedTotal) }}</strong></div>
+            <div class="ctm-cost-row"><span>هزینه امکانات یک‌باره</span><span>{{ catalogLoaded ? formatMoney(estimatedModuleTotal) : '—' }}</span></div>
+            <div class="ctm-cost-total"><span>جمع تخمینی</span><strong>{{ catalogLoaded ? formatMoney(estimatedTotal) : '—' }}</strong></div>
           </div>
 
-          <button class="central-button ctm-submit" type="submit" :disabled="saving">
+          <button class="central-button ctm-submit" type="submit" :disabled="saving || !catalogLoaded">
             {{ saving ? "در حال ایجاد..." : "ثبت سایت جدید" }}
           </button>
         </form>
@@ -118,7 +118,8 @@
               انتخاب همه
             </label>
           </div>
-          <div class="central-module-select-grid">
+          <p v-if="!catalogLoaded" class="central-error">قیمت امکانات از سرور دریافت نشده است؛ صفحه را تازه کنید.</p>
+          <div v-else class="central-module-select-grid">
             <label
               v-for="module in enabledModules"
               :key="module.id"
@@ -411,7 +412,8 @@
           </label>
         </div>
 
-        <div class="central-module-select-grid">
+        <p v-if="!catalogLoaded" class="central-error">قیمت امکانات از سرور دریافت نشده است؛ صفحه را تازه کنید.</p>
+        <div v-else class="central-module-select-grid">
           <label
             v-for="module in enabledModules"
             :key="module.id"
@@ -425,7 +427,7 @@
         </div>
 
         <div class="central-actions">
-          <button class="central-button" type="submit" :disabled="saving">ذخیره تغییرات</button>
+          <button class="central-button" type="submit" :disabled="saving || !catalogLoaded">ذخیره تغییرات</button>
           <button class="central-button secondary" type="button" @click="resetTenantEditor">انصراف</button>
         </div>
       </form>
@@ -435,7 +437,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
-import { CENTRAL_MODULES, EXPIRY_FILTERS } from "../data/modules";
+import { EXPIRY_FILTERS } from "../data/modules";
 import { brandEmblemUrl, brandMeta, DEFAULT_BRAND, normalizeBrand } from "../../utils/branding";
 
 const brandOptions = [
@@ -497,13 +499,8 @@ const tenantEditor = reactive({
   defaultBrand: DEFAULT_BRAND,
 });
 
-const catalogModules = computed(() => {
-  const source = Array.isArray(props.modules) && props.modules.length ? props.modules : CENTRAL_MODULES;
-  return source.map((module) => ({
-    ...module,
-    enabled: module.enabled !== false,
-  }));
-});
+const catalogModules = computed(() => props.modules.map((module) => ({ ...module, enabled: module.enabled !== false })));
+const catalogLoaded = computed(() => catalogModules.value.length > 0);
 const enabledModules = computed(() => catalogModules.value.filter((module) => module.enabled));
 const selectedPlan = computed(() => props.plans.find((plan) => String(plan.id) === String(form.planId)));
 const selectedPlanPrice = computed(() => Number(selectedPlan.value?.base_price || 0));
@@ -637,7 +634,7 @@ function storageBreakdown(tenant) {
 watch(
   enabledModules,
   (modules) => {
-    if (!selectedModulesInitialized.value) {
+    if (modules.length && !selectedModulesInitialized.value) {
       selectedModules.value = modules.filter((module) => module.id !== "ai_assistant").map((module) => module.id);
       selectedModulesInitialized.value = true;
     }

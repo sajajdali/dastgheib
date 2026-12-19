@@ -63,7 +63,6 @@
         <textarea class="ll__note" :value="lead.note || ''" rows="1" placeholder="یادداشت پیگیری…" @change="update(lead, { note: $event.target.value })"></textarea>
         <div class="ll__actions">
           <a :href="`tel:${lead.phone}`" class="call"><LIcon name="phone" :size="15" /> تماس</a>
-          <a :href="`sms:${lead.phone}`"><LIcon name="email" :size="15" /> پیامک</a>
           <button v-if="canDelete" type="button" class="danger" aria-label="حذف" @click="remove(lead)"><LIcon name="trash" :size="15" /></button>
         </div>
       </article>

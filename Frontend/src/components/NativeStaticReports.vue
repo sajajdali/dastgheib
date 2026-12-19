@@ -5,10 +5,22 @@
     <main style="max-width:1440px;margin:0 auto;padding:8px 24px 0">
   
       <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px">
-        <h1 class="nsr-title">گزارشات</h1>
         <div class="nsr-tabs">
           <button :style="v.tR" @click="v.onTR">داشبورد</button>
           <button v-if="canOpenBuilder" :style="v.tA" @click="$emit('open-builder')">گزارش‌ساز</button>
+        </div>
+        <div style="position:relative">
+          <button type="button" class="nsr-manage" title="مدیریت داشبوردها" aria-label="مدیریت داشبوردها" :aria-expanded="s.mngOpen" @click="v.toggleMng">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 5h7M4 12h7M4 19h7M15 5h5M15 12h5M15 19h5"></path></svg>
+          </button>
+          <div :style="'display:' + (v.mngDsp) + ';position:absolute;top:44px;left:0;z-index:40;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,0.14);padding:12px;width:250px;max-height:340px;overflow:auto;flex-direction:column;gap:2px'">
+            <template v-for="(dl, dlI) in v.dashList" :key="dlI">
+              <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#334155;padding:6px 8px;border-radius:8px;cursor:pointer" data-hover="1">
+                <input type="checkbox" :checked="dl.ck" @change="dl.on" style="width:15px;height:15px;accent-color:#2563eb;cursor:pointer">
+                {{ dl.t }}
+              </label>
+            </template>
+          </div>
         </div>
       </div>
   
@@ -44,33 +56,30 @@
               @update:model-value="updateReportDate('to', $event)"
             />
           </div>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-            <div style="position:relative">
-              <button @click="v.toggleMng" style="display:flex;align-items:center;gap:7px;background:#ffffff;border:1px solid #e2e8f0;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:600;color:#334155;cursor:pointer">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 5h7M4 12h7M4 19h7M15 5h5M15 12h5M15 19h5"></path></svg>
-                مدیریت داشبوردها
-              </button>
-              <div :style="'display:' + (v.mngDsp) + ';position:absolute;top:44px;left:0;z-index:40;background:#ffffff;border:1px solid #e2e8f0;border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,0.14);padding:12px;width:250px;max-height:340px;overflow:auto;flex-direction:column;gap:2px'">
-                <template v-for="(dl, dlI) in v.dashList" :key="dlI">
-                  <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:#334155;padding:6px 8px;border-radius:8px;cursor:pointer" data-hover="1">
-                    <input type="checkbox" :checked="dl.ck" @change="dl.on" style="width:15px;height:15px;accent-color:#2563eb;cursor:pointer">
-                    {{ dl.t }}
-                  </label>
-                </template>
-              </div>
-            </div>
-          </div>
         </div>
   
         <div>
   
           <section class="kpi-summary-section" data-screen-label="شاخص‌های کلیدی گزارش">
-            <div class="kpi-summary-toolbar">
-              <div><strong>شاخص‌های کلیدی</strong><small>{{ v.kpiSubtitle }}</small></div>
-              <button type="button" :disabled="v.kpiCalculating" @click="overviewLoadingSource = null; calculateDashboardSummary()" :title="v.kpiReady ? 'محاسبه مجدد شاخص‌ها' : 'محاسبه شاخص‌ها'" aria-label="محاسبه شاخص‌های کلیدی گزارش" class="report-refresh-button">
+          <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:stretch;margin-bottom:12px" data-screen-label="ماه‌ها">
+            <template v-for="(mo, moI) in v.monthsV" :key="moI">
+              <div :style="mo.st" @click="mo.on">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                  <span style="font-size:13.5px;font-weight:800;color:#0f172a">{{ mo.name }}</span>
+                  <span :style="'color:' + (mo.col) + ';font-weight:800;font-size:13px;direction:ltr'">{{ mo.arrow }} {{ mo.g }}</span>
+                </div>
+                <span class="rpt-money" style="font-size:clamp(12px,1vw,14px);font-weight:800;color:#334155">{{ mo.val }}</span>
+                <svg width="100%" height="30" viewBox="0 0 60 30" preserveAspectRatio="none" style="display:block">
+                  <polyline :points="mo.pts" fill="none" :stroke="mo.col" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></polyline>
+                </svg>
+                <span style="font-size:10.5px;color:#94a3b8">رشد نسبت به ماه قبل</span>
+              </div>
+            </template>
+              <button type="button" :disabled="v.kpiCalculating" @click="overviewLoadingSource = null; calculateDashboardSummary()" :title="v.kpiReady ? `محاسبه مجدد${v.kpiCompletedAt ? ' · آخرین محاسبه ' + v.kpiCompletedAt : ''}` : 'محاسبه شاخص‌ها'" aria-label="محاسبه شاخص‌های کلیدی گزارش" class="report-refresh-button kpi-months-refresh">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
               </button>
-            </div>
+          </div>
+            <p v-if="v.kpiError" class="kpi-summary-error" role="alert">{{ v.kpiError }}</p>
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:12px" data-screen-label="باکس‌های کلی">
             <template v-for="(kp, kpI) in v.kpis" :key="kpI">
               <div
@@ -111,26 +120,11 @@
               </div>
             </div>
   
-          <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:12px" data-screen-label="ماه‌ها">
-            <template v-for="(mo, moI) in v.monthsV" :key="moI">
-              <div :style="mo.st" @click="mo.on">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-                  <span style="font-size:13.5px;font-weight:800;color:#0f172a">{{ mo.name }}</span>
-                  <span :style="'color:' + (mo.col) + ';font-weight:800;font-size:13px;direction:ltr'">{{ mo.arrow }} {{ mo.g }}</span>
-                </div>
-                <span class="rpt-money" style="font-size:clamp(12px,1vw,14px);font-weight:800;color:#334155">{{ mo.val }}</span>
-                <svg width="100%" height="30" viewBox="0 0 60 30" preserveAspectRatio="none" style="display:block">
-                  <polyline :points="mo.pts" fill="none" :stroke="mo.col" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"></polyline>
-                </svg>
-                <span style="font-size:10.5px;color:#94a3b8">رشد نسبت به ماه قبل</span>
-              </div>
-            </template>
-          </div>
           </section>
   
           <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-flow:dense;gap:16px" data-screen-label="داشبوردها">
   
-            <div :draggable="true" @dragstart="v.dh.sales" @dragover="v.dv.sales" @drop="v.dp.sales" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.sales) + ';order:' + (v.o.sales)" data-screen-label="تایم‌لاین فروش">
+            <div :draggable="false" @dragstart="v.dh.sales" @dragover="v.dv.sales" @drop="v.dp.sales" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.sales) + ';order:' + (v.o.sales)" data-screen-label="تایم‌لاین فروش">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc" title="جابجایی">⠿</span>
                 <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0">
@@ -138,6 +132,7 @@
                   <small style="font-size:11.5px;color:#64748b;font-weight:600">روند روزانهٔ درآمد و سود خالص · {{ salesTimelineRange }}</small>
                 </div>
                 <button type="button" :disabled="v.kpiCalculating" @click="overviewLoadingSource = null; calculateDashboardSummary()" title="محاسبه مجدد تایم‌لاین فروش" aria-label="محاسبه مجدد تایم‌لاین فروش" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'sales'" :title="`خروجی اکسل ${NAMES.sales}`" @click="exportDashboard('sales')" />
               </div>
               <SalesTimelineChart
                 :rows="salesTimelineRows"
@@ -149,7 +144,7 @@
               <div v-if="v.kpiCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه تایم‌لاین فروش</strong><small>{{ v.kpiStage || 'درآمد و سود روزهای بازه محاسبه می‌شود' }}</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.ctype" @dragover="v.dv.ctype" @drop="v.dp.ctype" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.ctype) + ';order:' + (v.o.ctype)" data-screen-label="دسته‌بندی مشتریان">
+            <div :draggable="false" @dragstart="v.dh.ctype" @dragover="v.dv.ctype" @drop="v.dp.ctype" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.ctype) + ';order:' + (v.o.ctype)" data-screen-label="دسته‌بندی مشتریان">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc" title="جابجایی">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">دسته‌بندی مشتریان (نقره‌ای / آبی / طلایی / دردسرساز)</span>
@@ -160,6 +155,7 @@
                 <button v-else type="button" :disabled="v.ctCalculating" @click="calculateCustomerSegments" title="محاسبه گزارش" aria-label="محاسبه گزارش دسته‌بندی مشتریان" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'ctype'" :title="`خروجی اکسل ${NAMES.ctype}`" @click="exportDashboard('ctype')" />
               </div>
               <div v-if="v.ctCalculating" class="staff-income-loading" aria-live="polite">
                 <div class="staff-income-loading-card">
@@ -170,7 +166,7 @@
                 </div>
               </div>
               <div v-if="v.ctReady" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-                <div style="position:relative;width:150px;height:150px;flex-shrink:0">
+                <div v-bind="ringHit(v.ctRing)" style="position:relative;width:150px;height:150px;flex-shrink:0">
                   <svg width="150" height="150" viewBox="0 0 120 120">
                     <g transform="rotate(-90 60 60)">
                       <circle cx="60" cy="60" r="54" fill="none" stroke="#eef2f7" stroke-width="12"></circle>
@@ -187,7 +183,7 @@
                 </div>
                 <div style="flex:1;min-width:200px;display:flex;flex-direction:column;gap:10px">
                   <template v-for="(r, rI) in v.ctLegend" :key="rI">
-                    <div style="display:flex;flex-direction:column;gap:4px">
+                    <div v-bind="hit('ctype', r.key, r.n)" style="display:flex;flex-direction:column;gap:4px">
                       <div style="display:flex;align-items:center;gap:8px;font-size:12.5px">
                         <span :style="'width:10px;height:10px;border-radius:3px;background:' + (r.c) + ';flex-shrink:0'"></span>
                         <span style="flex:1;color:#334155;font-weight:600">{{ r.n }}</span>
@@ -203,32 +199,35 @@
               <div v-else-if="!v.ctCalculating" class="report-widget-empty">برای ایجاد گزارش، دکمه محاسبه را بزنید</div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.loyal" @dragover="v.dv.loyal" @drop="v.dp.loyal" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.loyal) + ';order:' + (v.o.loyal)" data-screen-label="مشتریان وفادار">
-              <div style="display:flex;align-items:center;gap:10px">
+            <div :draggable="false" @dragstart="v.dh.loyal" @dragover="v.dv.loyal" @drop="v.dp.loyal" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.loyal) + ';order:' + (v.o.loyal)" data-screen-label="مشتریان وفادار">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
-                <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">مشتریان وفادار</span>
-                <small v-if="v.loyaltyCompletedAt" class="report-calculated-at">محاسبه: {{ v.loyaltyCompletedAt }}</small>
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px">
+                  <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1;white-space:nowrap">مشتریان وفادار</span>
+                  <small v-if="v.loyaltyCompletedAt" class="report-calculated-at">محاسبه: {{ v.loyaltyCompletedAt }}</small>
+                </div>
                 <button :style="v.l3st" @click="v.onL3">۳ ماه</button>
                 <button :style="v.l6st" @click="v.onL6">۶ ماه</button>
                 <button type="button" :disabled="v.loyaltyCalculating" @click="calculateLoyalty" :title="v.loyaltyReady ? 'محاسبه مجدد' : 'محاسبه وفاداری'" aria-label="محاسبه مشتریان وفادار" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'loyal'" :title="`خروجی اکسل ${NAMES.loyal}`" @click="exportDashboard('loyal')" />
               </div>
               <div style="display:flex;gap:12px">
-                <div style="flex:1;text-align:center;background:#f8fafc;border-radius:12px;padding:12px">
+                <div v-bind="hit('loyal', `${s.loyalRange}:total`, `کل مشتریان (${s.loyalRange === 3 ? '۳' : '۶'} ماه)`, v.loyaltyReady)" style="flex:1;text-align:center;background:#f8fafc;border-radius:12px;padding:12px">
                   <div style="font-size:20px;font-weight:800;color:#0f172a">{{ v.loyTot }}</div>
                   <div style="font-size:11.5px;color:#64748b">کل مشتریان دوره</div>
                 </div>
-                <div style="flex:1;text-align:center;background:#f0fdf4;border-radius:12px;padding:12px">
+                <div v-bind="hit('loyal', `${s.loyalRange}:returned`, `برگشتی‌ها (${s.loyalRange === 3 ? '۳' : '۶'} ماه)`, v.loyaltyReady)" style="flex:1;text-align:center;background:#f0fdf4;border-radius:12px;padding:12px">
                   <div style="font-size:20px;font-weight:800;color:#15803d">{{ v.loyRet }}</div>
                   <div style="font-size:11.5px;color:#64748b">برگشتند</div>
                 </div>
-                <div style="flex:1;text-align:center;background:#fef2f2;border-radius:12px;padding:12px">
+                <div v-bind="hit('loyal', `${s.loyalRange}:churned`, `ریزش (${s.loyalRange === 3 ? '۳' : '۶'} ماه)`, v.loyaltyReady)" style="flex:1;text-align:center;background:#fef2f2;border-radius:12px;padding:12px">
                   <div style="font-size:20px;font-weight:800;color:#b91c1c">{{ v.loyLost }}</div>
                   <div style="font-size:11.5px;color:#64748b">ریزش</div>
                 </div>
               </div>
               <div style="display:flex;flex-direction:column;gap:6px">
                 <div style="display:flex;justify-content:space-between;font-size:12px;color:#475569;font-weight:600"><span>نرخ بازگشت</span><span style="color:#15803d;font-weight:800">{{ v.loyP }}</span></div>
-                <div style="height:14px;background:#fee2e2;border-radius:999px;overflow:hidden;display:flex">
+                <div v-bind="barHit(v.loyBar)" style="height:14px;background:#fee2e2;border-radius:999px;overflow:hidden;display:flex">
                   <div :style="'height:100%;width:' + (v.loyRetW) + ';background:linear-gradient(90deg,#22c55e,#16a34a)'"></div>
                 </div>
                 <div style="display:flex;gap:16px;font-size:11px;color:#64748b">
@@ -239,7 +238,7 @@
               <div v-if="v.loyaltyCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه وفاداری مشتریان</strong><small>{{ v.loyaltyStage || 'در حال بررسی انجام‌کارها…' }}</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.cancel" @dragover="v.dv.cancel" @drop="v.dp.cancel" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.cancel) + ';order:' + (v.o.cancel)" data-screen-label="نرخ کنسلی">
+            <div :draggable="false" @dragstart="v.dh.cancel" @dragover="v.dv.cancel" @drop="v.dp.cancel" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.cancel) + ';order:' + (v.o.cancel)" data-screen-label="نرخ کنسلی">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">نرخ کنسلی</span>
@@ -247,9 +246,10 @@
                 <button type="button" :disabled="v.cnLoading" @click="calculateCancellationRate" :title="v.cnReady ? 'محاسبه مجدد' : 'محاسبه نرخ کنسلی'" aria-label="محاسبه نرخ کنسلی" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'cancel'" :title="`خروجی اکسل ${NAMES.cancel}`" @click="exportDashboard('cancel')" />
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-                <div style="position:relative;width:150px;height:150px;flex-shrink:0">
+                <div v-bind="ringHit(v.cnRing)" style="position:relative;width:150px;height:150px;flex-shrink:0">
                   <svg width="150" height="150" viewBox="0 0 120 120">
                     <g transform="rotate(-90 60 60)">
                       <circle cx="60" cy="60" r="54" fill="none" stroke="#f0fdf4" stroke-width="12"></circle>
@@ -262,11 +262,11 @@
                   </div>
                 </div>
                 <div style="flex:1;min-width:180px;display:flex;flex-direction:column;gap:10px">
-                  <div style="display:flex;align-items:center;justify-content:space-between;background:#f0fdf4;border-radius:12px;padding:12px 16px">
+                  <div v-bind="hit('cancel', 'attended', 'آمدند', v.cnReady)" style="display:flex;align-items:center;justify-content:space-between;background:#f0fdf4;border-radius:12px;padding:12px 16px">
                     <span style="font-size:12.5px;color:#166534;font-weight:600">آمدند</span>
                     <span style="font-size:18px;font-weight:800;color:#15803d">{{ v.cnCame }}</span>
                   </div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;background:#fef2f2;border-radius:12px;padding:12px 16px">
+                  <div v-bind="hit('cancel', 'cancelled', 'کنسل کردند', v.cnReady)" style="display:flex;align-items:center;justify-content:space-between;background:#fef2f2;border-radius:12px;padding:12px 16px">
                     <span style="font-size:12.5px;color:#991b1b;font-weight:600">کنسل کردند</span>
                     <span style="font-size:18px;font-weight:800;color:#b91c1c">{{ v.cnCanc }}</span>
                   </div>
@@ -277,26 +277,27 @@
               </transition>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.bills" @dragover="v.dv.bills" @drop="v.dp.bills" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;overflow:hidden;grid-column:span 2;display:' + (v.dsp.bills) + ';order:' + (v.o.bills)" data-screen-label="سایر هزینه‌ها">
+            <div :draggable="false" @dragstart="v.dh.bills" @dragover="v.dv.bills" @drop="v.dp.bills" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;overflow:hidden;grid-column:span 2;display:' + (v.dsp.bills) + ';order:' + (v.o.bills)" data-screen-label="سایر هزینه‌ها">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <div style="flex:1;min-width:140px;display:flex;flex-direction:column;gap:2px">
                   <span style="font-weight:800;font-size:15px;color:#0f172a">سایر هزینه‌ها</span>
+                  <small v-if="v.billCompletedAt" class="report-calculated-at">محاسبه: {{ v.billCompletedAt }}</small>
                 </div>
-                <small v-if="v.billCompletedAt" class="report-calculated-at">محاسبه: {{ v.billCompletedAt }}</small>
                 <button type="button" class="report-open-module-button" title="باز کردن مدیریت فاکتورها" aria-label="باز کردن مدیریت فاکتورها" @click="$emit('open-bills')">مدیریت فاکتورها <span aria-hidden="true">←</span></button>
                 <button type="button" :disabled="s.expenseLoading" @click="calculateExpenses" :title="v.billReady ? 'محاسبه مجدد سایر هزینه‌ها' : 'محاسبه سایر هزینه‌ها'" aria-label="محاسبه سایر هزینه‌ها" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'bills'" :title="`خروجی اکسل ${NAMES.bills}`" @click="exportDashboard('bills')" />
               </div>
               <div class="report-card-scroll report-list-stack">
                 <p v-if="s.expenseError" role="alert" style="font-size:12px;color:#b91c1c;overflow-wrap:anywhere">{{ s.expenseError }}</p>
                 <p v-else-if="v.billReady && !v.billRows.length" style="font-size:12px;color:#64748b">اطلاعاتی برای نمایش وجود ندارد</p>
                 <article v-for="b in v.billRows" :key="b.id" class="expense-invoice" :class="{ 'is-open': b.open }">
-                  <button type="button" class="expense-invoice__primary" @click="toggleBillRow(b.id)" :aria-expanded="b.open ? 'true' : 'false'">
+                  <div role="button" tabindex="0" class="expense-invoice__primary" @click="unlessSelecting(() => toggleBillRow(b.id))" @keydown.enter="toggleBillRow(b.id)" @keydown.space.prevent="toggleBillRow(b.id)" :aria-expanded="b.open ? 'true' : 'false'">
                     <span class="expense-invoice__name" :title="b.n">{{ b.n }}</span>
                     <span class="expense-money">{{ b.v }}</span>
                     <span class="expense-invoice__no" :title="b.categoryLabel">{{ b.categoryLabel }}</span>
                     <span class="expense-invoice__chevron" aria-hidden="true">{{ b.open ? '▾' : '◂' }}</span>
-                  </button>
+                  </div>
                   <div v-if="b.open" class="expense-invoice__details">
                     <span><em>تاریخ</em>{{ b.date }}</span>
                     <span><em>دسته‌بندی</em>{{ b.category }}</span>
@@ -315,7 +316,7 @@
               <div v-if="s.expenseLoading" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه سایر هزینه‌ها</strong><small>فاکتورهای ماژول هزینه‌ها، بدون شاخص‌های مستقل، بررسی می‌شوند</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.staffinc" @dragover="v.dv.staffinc" @drop="v.dp.staffinc" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.staffinc) + ';order:' + (v.o.staffinc)" data-screen-label="درآمد پرسنل">
+            <div :draggable="false" @dragstart="v.dh.staffinc" @dragover="v.dv.staffinc" @drop="v.dp.staffinc" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.staffinc) + ';order:' + (v.o.staffinc)" data-screen-label="درآمد پرسنل">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">درآمد پرسنل و پله‌های تارگت</span>
@@ -323,6 +324,7 @@
                 <button type="button" :disabled="v.staffIncomeCalculating" @click="calculateStaffIncome" :title="v.staffIncomeReady ? 'محاسبه مجدد' : 'محاسبه درآمد پرسنل'" aria-label="محاسبه درآمد پرسنل و پله‌های تارگت" class="report-refresh-button">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'staffinc'" :title="`خروجی اکسل ${NAMES.staffinc}`" @click="exportDashboard('staffinc')" />
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
                 <template v-for="(op, opI) in v.staffChips" :key="opI">
@@ -366,13 +368,14 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.qc" @dragover="v.dv.qc" @drop="v.dp.qc" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 4;display:' + (v.dsp.qc) + ';order:' + (v.o.qc)" data-screen-label="رضایتمندی">
+            <div :draggable="false" @dragstart="v.dh.qc" @dragover="v.dv.qc" @drop="v.dp.qc" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 4;display:' + (v.dsp.qc) + ';order:' + (v.o.qc)" data-screen-label="رضایتمندی">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">گزارش رضایت‌مندی <small v-if="v.qcCompletedAt" class="report-calculated-at">{{ v.qcCompletedAt }}</small></span>
                 <button type="button" :disabled="v.qcLoading" @click="calculateSatisfaction" :title="v.qcReady ? 'رفرش گزارش رضایت‌مندی' : 'ایجاد گزارش رضایت‌مندی'" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'qc'" :title="`خروجی اکسل ${NAMES.qc}`" @click="exportDashboard('qc')" />
               </div>
               <div v-if="!v.qcLoading" class="satisfaction-report-content">
                 <div v-if="v.qcReady" class="satisfaction-report-summary">
@@ -407,7 +410,7 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.adch" @dragover="v.dv.adch" @drop="v.dp.adch" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 4;display:' + (v.dsp.adch) + ';order:' + (v.o.adch)" data-screen-label="آمار تبلیغات">
+            <div :draggable="false" @dragstart="v.dh.adch" @dragover="v.dv.adch" @drop="v.dp.adch" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 4;display:' + (v.dsp.adch) + ';order:' + (v.o.adch)" data-screen-label="آمار تبلیغات">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">آمار کانال‌های تبلیغاتی <span style="font-size:11.5px;color:#94a3b8;font-weight:500">(درآمد بر اساس انجام کار)</span></span>
@@ -415,13 +418,14 @@
                 <button type="button" :disabled="v.adChannelsCalculating" @click="calculateAdvertisingChannels" :title="v.adChannelsReady ? 'محاسبه مجدد آمار کانال‌ها' : 'ایجاد آمار کانال‌ها'" aria-label="ایجاد آمار کانال‌های تبلیغاتی" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'adch'" :title="`خروجی اکسل ${NAMES.adch}`" @click="exportDashboard('adch')" />
               </div>
               <div class="report-card-scroll report-card-scroll-wide"><div style="min-width:720px;display:flex;flex-direction:column;gap:10px">
               <div style="display:grid;grid-template-columns:140px 85px 115px 115px 80px 1fr;gap:10px;align-items:center;font-size:11.5px;color:#94a3b8;font-weight:700;padding:0 4px">
                 <span>کانال</span><span>مراجعین</span><span>هزینه</span><span>درآمد</span><span>بازگشت</span><span></span>
               </div>
               <template v-for="(r, rI) in v.adRows" :key="rI">
-                <div style="display:grid;grid-template-columns:140px 85px 115px 115px 80px 1fr;gap:10px;align-items:center;font-size:12.5px;background:#f8fafc;border-radius:12px;padding:12px 4px">
+                <div v-bind="hit('adch', r.n, r.n)" style="display:grid;grid-template-columns:140px 85px 115px 115px 80px 1fr;gap:10px;align-items:center;font-size:12.5px;background:#f8fafc;border-radius:12px;padding:12px 4px">
                   <span style="font-weight:800;color:#0f172a;padding-right:8px;display:flex;align-items:center;gap:8px"><img :src="r.lg" style="width:22px;height:22px;object-fit:contain;flex-shrink:0" alt="">{{ r.n }}</span>
                   <span style="color:#334155;font-weight:600">{{ r.cnt }}</span>
                   <span class="rpt-money" style="color:#b91c1c;font-weight:800">{{ r.cost }}</span>
@@ -435,7 +439,7 @@
               <div v-if="v.adChannelsCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آمار کانال‌های تبلیغاتی</strong><small>هزینهٔ کمپین‌ها و درآمد هر کانال بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.docs" @dragover="v.dv.docs" @drop="v.dp.docs" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.docs) + ';order:' + (v.o.docs)" data-screen-label="پزشکان">
+            <div :draggable="false" @dragstart="v.dh.docs" @dragover="v.dv.docs" @drop="v.dp.docs" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.docs) + ';order:' + (v.o.docs)" data-screen-label="پزشکان">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">پزشکان — آورده، پرداختی و تبدیل مشاوره به انجام کار</span>
@@ -443,6 +447,7 @@
                 <button type="button" :disabled="v.doctorPerformanceCalculating" @click="calculateDoctorPerformance" :title="v.doctorPerformanceReady ? 'محاسبه مجدد عملکرد پزشکان' : 'ایجاد گزارش عملکرد پزشکان'" aria-label="ایجاد گزارش عملکرد پزشکان" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'docs'" :title="`خروجی اکسل ${NAMES.docs}`" @click="exportDashboard('docs')" />
               </div>
               <div class="report-card-scroll report-card-scroll-wide"><div style="min-width:800px;display:flex;flex-direction:column;gap:10px">
               <div style="display:grid;grid-template-columns:130px 90px 80px 80px 90px 70px 70px 1fr;gap:10px;align-items:center;font-size:11.5px;color:#94a3b8;font-weight:700;padding:0 4px">
@@ -468,7 +473,7 @@
               <div v-if="v.doctorPerformanceCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه عملکرد پزشکان</strong><small>آورده، پرداختی و نرخ تبدیل پزشکان بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.photo" @dragover="v.dv.photo" @drop="v.dp.photo" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.photo) + ';order:' + (v.o.photo)" data-screen-label="آنالیز عکس">
+            <div :draggable="false" @dragstart="v.dh.photo" @dragover="v.dv.photo" @drop="v.dp.photo" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.photo) + ';order:' + (v.o.photo)" data-screen-label="آنالیز عکس">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">آنالیز عکس‌ها</span>
@@ -477,6 +482,7 @@
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
                 <span style="font-size:11.5px;color:#94a3b8">{{ v.phTotal }}</span>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'photo'" :title="`خروجی اکسل ${NAMES.photo}`" @click="exportDashboard('photo')" />
               </div>
               <div v-if="v.phRows.length" class="report-card-scroll report-list-stack">
                 <template v-for="(r, rI) in v.phRows" :key="rI">
@@ -493,12 +499,13 @@
               <div v-if="v.photoCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آنالیز عکس‌ها</strong><small>عکس‌ها، نواحی و کیفیت تصاویر بررسی می‌شوند</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.city" @dragover="v.dv.city" @drop="v.dp.city" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.city) + ';order:' + (v.o.city)" data-screen-label="آمار شهرها">
+            <div :draggable="false" @dragstart="v.dh.city" @dragover="v.dv.city" @drop="v.dp.city" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.city) + ';order:' + (v.o.city)" data-screen-label="آمار شهرها">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">آمار بر اساس شهر</span>
                 <small v-if="v.cityCompletedAt" class="report-calculated-at">محاسبه: {{ v.cityCompletedAt }}</small>
                 <button type="button" :disabled="v.cityCalculating" @click="calculateCityStatistics" class="report-refresh-button" title="ایجاد یا محاسبه مجدد آمار شهرها" aria-label="ایجاد یا محاسبه مجدد آمار شهرها"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'city'" :title="`خروجی اکسل ${NAMES.city}`" @click="exportDashboard('city')" />
               </div>
               <div v-if="v.cityCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آمار شهرها</strong><small>نوبت‌های انجام‌شده و پرداختی‌های این بازه بررسی می‌شوند</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               <div v-else-if="!v.cityReady || !v.cityRows.length" class="report-widget-empty">{{ v.cityReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
@@ -508,7 +515,7 @@
                     <path d="M16,7 L100,36 C112,58 120,70 133,77 L160,75 L203,73 C214,62 220,52 228,48 L273,43 L314,55 L353,77 L351,129 L338,157 L365,204 L365,259 L396,293 L367,336 L340,334 L273,325 L254,297 L215,306 L176,286 L139,252 L113,222 L92,229 L76,204 L43,159 L29,138 L6,66 L8,14 Z" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2.5" stroke-linejoin="round"></path>
                   </svg>
                   <template v-for="(d, dI) in v.cityDots" :key="dI">
-                    <div :style="'position:absolute;right:' + (d.x) + ';top:' + (d.y) + ';transform:translate(50%,-50%);display:flex;flex-direction:column;align-items:center;gap:0px'">
+                    <div v-bind="hit('city', d.n, d.n)" :style="'position:absolute;right:' + (d.x) + ';top:' + (d.y) + ';transform:translate(50%,-50%);display:flex;flex-direction:column;align-items:center;gap:0px'">
                       <span :style="'width:' + (d.r) + ';height:' + (d.r) + ';border-radius:50%;background:' + (d.bg) + ';border:2px solid ' + (d.bc) + ';display:block'"></span>
                       <span :style="'font-size:9px;color:' + (d.tc) + ';font-weight:700;white-space:nowrap'">{{ d.n }}</span>
                     </div>
@@ -520,7 +527,7 @@
                 </div>
                 <div class="report-card-scroll city-statistics-scroll" style="flex:1;min-width:320px;display:grid;grid-template-columns:1fr 1fr;gap:7px 24px;align-content:start">
                   <template v-for="(r, rI) in v.cityRows" :key="rI">
-                    <div style="display:flex;align-items:center;gap:8px;font-size:12px">
+                    <div v-bind="hit('city', r.n, r.n)" style="display:flex;align-items:center;gap:8px;font-size:12px">
                       <span style="width:62px;color:#334155;font-weight:700">{{ r.n }}</span>
                       <div style="flex:1;height:8px;background:#f1f5f9;border-radius:999px;overflow:hidden"><div :style="'height:100%;width:' + (r.w) + ';background:#2563eb;border-radius:999px'"></div></div>
                       <span style="width:44px;color:#0f172a;font-weight:800;text-align:left">{{ r.cnt }}</span>
@@ -532,13 +539,14 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.age" @dragover="v.dv.age" @drop="v.dp.age" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.age) + ';order:' + (v.o.age)" data-screen-label="آمار سنی">
+            <div :draggable="false" @dragstart="v.dh.age" @dragover="v.dv.age" @drop="v.dp.age" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.age) + ';order:' + (v.o.age)" data-screen-label="آمار سنی">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">آمار سنی</span>
                 <span style="background:#eff6ff;color:#1d4ed8;border-radius:999px;padding:3px 12px;font-size:11.5px;font-weight:800">میانگین سن: {{ v.avgAge }}</span>
                 <small v-if="v.ageCompletedAt" class="report-calculated-at">محاسبه: {{ v.ageCompletedAt }}</small>
                 <button type="button" :disabled="v.ageCalculating" @click="calculateAgeStatistics" :title="v.ageReady ? 'محاسبه مجدد آمار سنی' : 'ایجاد آمار سنی'" aria-label="ایجاد یا محاسبه مجدد آمار سنی" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'age'" :title="`خروجی اکسل ${NAMES.age}`" @click="exportDashboard('age')" />
               </div>
               <div v-if="v.ageCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آمار سنی</strong><small>اطلاعات مراجعین و پرداختی‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               <div v-else-if="!v.ageReady || !v.ageRows.length" class="report-widget-empty">{{ v.ageReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
@@ -547,7 +555,7 @@
               </div>
               <div v-if="v.ageReady && v.ageRows.length" class="report-card-scroll report-list-stack">
                 <template v-for="(r, rI) in v.ageRows" :key="rI">
-                  <div style="display:grid;grid-template-columns:70px 1fr 55px 70px 90px;gap:10px;align-items:center;font-size:12px">
+                  <div v-bind="hit('age', r.rng, r.rng)" style="display:grid;grid-template-columns:70px 1fr 55px 70px 90px;gap:10px;align-items:center;font-size:12px">
                     <span style="font-weight:700;color:#0f172a">{{ r.rng }}</span>
                     <div style="height:12px;background:#f1f5f9;border-radius:999px;overflow:hidden"><div :style="'height:100%;width:' + (r.w) + ';background:linear-gradient(90deg,#60a5fa,#2563eb);border-radius:999px'"></div></div>
                     <span style="font-weight:800;color:#0f172a">{{ r.cnt }}</span>
@@ -558,14 +566,15 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.sect" @dragover="v.dv.sect" @drop="v.dp.sect" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.sect) + ';order:' + (v.o.sect)" data-screen-label="درآمد بخش‌ها">
+            <div :draggable="false" @dragstart="v.dh.sect" @dragover="v.dv.sect" @drop="v.dp.sect" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.sect) + ';order:' + (v.o.sect)" data-screen-label="درآمد بخش‌ها">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">درآمد و سود بخش‌ها</span>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'sect'" :title="`خروجی اکسل ${NAMES.sect}`" @click="exportDashboard('sect')" />
               </div>
               <div v-if="v.sectRows.length" class="report-card-scroll report-list-stack">
                 <template v-for="(r, rI) in v.sectRows" :key="rI">
-                  <div style="display:flex;flex-direction:column;gap:5px">
+                  <div v-bind="hit('sect', r.n, r.n)" style="display:flex;flex-direction:column;gap:5px">
                     <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px">
                       <span style="font-weight:700;color:#0f172a">{{ r.n }} <span style="color:#94a3b8;font-weight:600;font-size:11px">{{ r.p }}</span></span>
                       <span style="color:#64748b">درآمد <b class="rpt-money" style="color:#0f172a">{{ r.rev }}</b> · سود <b class="rpt-money" style="color:#15803d">{{ r.prof }}</b></span>
@@ -584,7 +593,7 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.topsvc" @dragover="v.dv.topsvc" @drop="v.dp.topsvc" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.topsvc) + ';order:' + (v.o.topsvc)" data-screen-label="پردرآمدترین خدمات">
+            <div :draggable="false" @dragstart="v.dh.topsvc" @dragover="v.dv.topsvc" @drop="v.dp.topsvc" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.topsvc) + ';order:' + (v.o.topsvc)" data-screen-label="پردرآمدترین خدمات">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">پردرآمدترین و پرسودترین خدمات</span>
@@ -592,12 +601,13 @@
                 <button type="button" :disabled="v.topServicesCalculating" @click="calculateTopServices" :title="v.topServicesReady ? 'رفرش گزارش' : 'ایجاد گزارش'" aria-label="ایجاد یا رفرش گزارش پردرآمدترین و پرسودترین خدمات" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'topsvc'" :title="`خروجی اکسل ${NAMES.topsvc}`" @click="exportDashboard('topsvc')" />
               </div>
               <div v-if="v.topServicesError" class="report-widget-empty" style="color:#b91c1c;border-color:#fecaca;background:#fff7f7">{{ v.topServicesError }}</div>
               <div v-else-if="!v.topServicesCalculating && !v.svcRows.length" class="report-widget-empty">{{ v.topServicesReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
               <div v-if="v.svcRows.length" class="report-card-scroll top-services-scroll">
                 <template v-for="r in v.svcRows" :key="r.key">
-                  <div style="display:grid;grid-template-columns:26px 130px 1fr 90px 90px;gap:10px;align-items:center;font-size:12.5px">
+                  <div v-bind="hit('topsvc', r.key, r.n)" style="display:grid;grid-template-columns:26px 130px 1fr 90px 90px;gap:10px;align-items:center;font-size:12.5px">
                     <span style="width:24px;height:24px;border-radius:8px;background:#eff6ff;color:#1d4ed8;font-weight:800;font-size:11.5px;display:flex;align-items:center;justify-content:center">{{ r.i }}</span>
                     <span style="font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ r.n }}</span>
                     <div style="display:flex;flex-direction:column;gap:4px">
@@ -623,7 +633,7 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.cac" @dragover="v.dv.cac" @drop="v.dp.cac" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.cac) + ';order:' + (v.o.cac)" data-screen-label="هزینه جذب مشتری">
+            <div :draggable="false" @dragstart="v.dh.cac" @dragover="v.dv.cac" @drop="v.dp.cac" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.cac) + ';order:' + (v.o.cac)" data-screen-label="هزینه جذب مشتری">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">هزینه جذب هر مشتری</span>
@@ -631,6 +641,7 @@
                 <button type="button" :disabled="v.cacCalculating" @click="calculateCustomerAcquisition" :title="v.cacReady ? 'محاسبه مجدد هزینه جذب' : 'ایجاد گزارش هزینه جذب'" aria-label="ایجاد گزارش هزینه جذب مشتری" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'cac'" :title="`خروجی اکسل ${NAMES.cac}`" @click="exportDashboard('cac')" />
               </div>
               <div style="background:linear-gradient(135deg,#f8fafc,#eff6ff);border-radius:14px;padding:18px;text-align:center;display:flex;flex-direction:column;gap:4px">
                 <span class="rpt-money" style="font-size:clamp(16px,1.5vw,21px);font-weight:800;color:#1d4ed8">{{ v.cacPer }}</span>
@@ -656,7 +667,7 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.campperf" @dragover="v.dv.campperf" @drop="v.dp.campperf" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.campperf) + ';order:' + (v.o.campperf)" data-screen-label="بازدهی کمپین‌ها">
+            <div :draggable="false" @dragstart="v.dh.campperf" @dragover="v.dv.campperf" @drop="v.dp.campperf" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 2;display:' + (v.dsp.campperf) + ';order:' + (v.o.campperf)" data-screen-label="بازدهی کمپین‌ها">
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">بازدهی کمپین‌ها</span>
@@ -664,6 +675,7 @@
                 <button type="button" :disabled="v.campaignPerformanceCalculating" @click="calculateCampaignPerformance" :title="v.campaignPerformanceReady ? 'محاسبه مجدد بازدهی کمپین‌ها' : 'ایجاد گزارش بازدهی کمپین‌ها'" aria-label="ایجاد گزارش بازدهی کمپین‌ها" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'campperf'" :title="`خروجی اکسل ${NAMES.campperf}`" @click="exportDashboard('campperf')" />
               </div>
               <div v-if="v.cpRows.length" class="report-card-scroll campaign-performance-scroll">
                 <template v-for="(r, rI) in v.cpRows" :key="rI">
@@ -680,6 +692,31 @@
               <div v-if="v.campaignPerformanceCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه بازدهی کمپین‌ها</strong><small>سرنخ‌ها، تمایل و نوبت‌های هر کمپین بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
+            <div :draggable="false" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.reasons) + ';order:' + (v.o.reasons)" data-screen-label="تحلیل علت‌های لیدها">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
+                <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">تحلیل علت‌های لیدها</span>
+                <small v-if="v.reasonsCompletedAt" class="report-calculated-at">محاسبه: {{ v.reasonsCompletedAt }}</small>
+                <button type="button" :disabled="leadReasonsLoading" @click="loadLeadReasonsSnapshot(true)" :title="v.reasonsReady ? 'محاسبه مجدد علت‌های لیدها' : 'ایجاد گزارش علت‌های لیدها'" aria-label="ایجاد گزارش علت‌های لیدها" class="report-refresh-button">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
+                </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'reasons'" :title="`خروجی اکسل ${NAMES.reasons}`" @click="exportDashboard('reasons')" />
+              </div>
+              <div v-if="v.reasonsReady" class="report-list-stack" style="display:flex;flex-direction:column;gap:6px">
+                <div v-for="r in v.reasonRows" :key="r.n" v-bind="hit('reasons', r.n, r.n, r.v > 0)" style="display:flex;flex-direction:column;gap:5px;padding:5px 6px">
+                  <div style="display:flex;align-items:center;gap:8px;font-size:12.5px">
+                    <span style="flex:1;font-weight:700;color:#0f172a;overflow-wrap:anywhere">{{ r.n }}</span>
+                    <span style="font-weight:800;color:#0f172a">{{ r.cnt }} لید</span>
+                    <span style="width:40px;text-align:left;color:#64748b;font-size:11.5px">{{ r.p }}</span>
+                  </div>
+                  <div style="height:9px;background:#f1f5f9;border-radius:999px;overflow:hidden"><div :style="'height:100%;width:' + r.w + ';background:#2563eb;border-radius:999px'"></div></div>
+                </div>
+                <small v-if="v.reasonsWithout" v-bind="hit('reasons', 'بدون علت', 'بدون علت')" style="color:#64748b;font-size:11.5px;padding:5px 6px">برای {{ v.reasonsWithout }} لید هنوز علتی ثبت نشده است</small>
+              </div>
+              <div v-else-if="!leadReasonsLoading" class="report-widget-empty">{{ leadReasonsSnapshot?.error || 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
+              <div v-if="leadReasonsLoading" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه علت‌های لیدها</strong><small>ستون «علت» جدول کمپین‌ها بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
+            </div>
+
             <div v-if="false">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
@@ -705,7 +742,7 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.staffapt" @dragover="v.dv.staffapt" @drop="v.dp.staffapt" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.staffapt) + ';order:' + (v.o.staffapt)" data-screen-label="وقت‌دهی پرسنل">
+            <div :draggable="false" @dragstart="v.dh.staffapt" @dragover="v.dv.staffapt" @drop="v.dp.staffapt" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.staffapt) + ';order:' + (v.o.staffapt)" data-screen-label="وقت‌دهی پرسنل">
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وقت‌دهی پرسنل</span>
@@ -713,6 +750,7 @@
                 <button type="button" :disabled="v.staffAppointmentsCalculating" @click="calculateStaffAppointments" :title="v.staffAppointmentsReady ? 'رفرش گزارش وقت‌دهی پرسنل' : 'ایجاد گزارش وقت‌دهی پرسنل'" aria-label="ایجاد یا رفرش گزارش وقت‌دهی پرسنل" class="report-refresh-button">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
                 </button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'staffapt'" :title="`خروجی اکسل ${NAMES.staffapt}`" @click="exportDashboard('staffapt')" />
               </div>
               <div class="report-card-scroll report-card-scroll-wide"><div style="min-width:760px;display:flex;flex-direction:column;gap:10px">
                 <div style="display:grid;grid-template-columns:150px 100px 90px 90px 110px 90px 1fr;gap:10px;align-items:center;font-size:11.5px;color:#94a3b8;font-weight:700;padding:0 4px">
@@ -745,12 +783,13 @@
               </div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.cap" @dragover="v.dv.cap" @drop="v.dp.cap" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.cap) + ';order:' + (v.o.cap)" data-screen-label="گنجایش مجموعه">
+            <div :draggable="false" @dragstart="v.dh.cap" @dragover="v.dv.cap" @drop="v.dp.cap" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.cap) + ';order:' + (v.o.cap)" data-screen-label="گنجایش مجموعه">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">گنجایش مجموعه</span>
                 <small v-if="v.capacityCompletedAt" class="report-calculated-at">محاسبه: {{ v.capacityCompletedAt }}</small>
                 <button type="button" :disabled="v.capacityCalculating" @click="calculateCustomerOverview('capacity')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش گنجایش مجموعه" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'cap'" :title="`خروجی اکسل ${NAMES.cap}`" @click="exportDashboard('cap')" />
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
                 <div style="display:flex;align-items:center;flex-shrink:0;direction:ltr">
@@ -779,15 +818,16 @@
               <div v-if="v.capacityCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه گنجایش مجموعه</strong><small>درآمد واقعی بازه با هدف واردشده مقایسه می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.gender" @dragover="v.dv.gender" @drop="v.dp.gender" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.gender) + ';order:' + (v.o.gender)" data-screen-label="ترکیب جنسیتی">
+            <div :draggable="false" @dragstart="v.dh.gender" @dragover="v.dv.gender" @drop="v.dp.gender" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.gender) + ';order:' + (v.o.gender)" data-screen-label="ترکیب جنسیتی">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">ترکیب جنسیتی مراجعین</span>
                 <small v-if="v.genderCompletedAt" class="report-calculated-at">محاسبه: {{ v.genderCompletedAt }}</small>
                 <button type="button" :disabled="v.genderCalculating" @click="calculateCustomerOverview('gender')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش ترکیب جنسیتی" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'gender'" :title="`خروجی اکسل ${NAMES.gender}`" @click="exportDashboard('gender')" />
               </div>
               <div style="display:flex;justify-content:space-around;align-items:flex-end;gap:16px">
-                <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+                <div v-bind="hit('gender', 'female', 'خانم‌ها', v.genderReady)" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 14px">
                   <svg width="95" height="160" viewBox="0 0 120 200">
                     <defs><clipPath id="clipF"><rect x="0" :y="v.gF.y" width="120" height="200"></rect></clipPath></defs>
                     <g fill="#f1e5f5" stroke="#a855f7" stroke-width="3">
@@ -802,7 +842,7 @@
                   <span style="font-size:17px;font-weight:800;color:#7e22ce">{{ v.gF.p }}</span>
                   <span style="font-size:11.5px;color:#64748b">خانم · {{ v.gF.cnt }} نفر</span>
                 </div>
-                <div style="display:flex;flex-direction:column;align-items:center;gap:8px">
+                <div v-bind="hit('gender', 'male', 'آقایان', v.genderReady)" style="display:flex;flex-direction:column;align-items:center;gap:8px;padding:6px 14px">
                   <svg width="95" height="160" viewBox="0 0 120 200">
                     <defs><clipPath id="clipM"><rect x="0" :y="v.gM.y" width="120" height="200"></rect></clipPath></defs>
                     <g fill="#e8f0e3" stroke="#16a34a" stroke-width="3">
@@ -818,19 +858,20 @@
                   <span style="font-size:11.5px;color:#64748b">آقا · {{ v.gM.cnt }} نفر</span>
                 </div>
               </div>
-              <small v-if="v.gUnknown" style="text-align:center;color:#94a3b8;font-size:10.5px">جنسیت ثبت‌نشده: {{ v.gUnknown }} نفر</small>
+              <small v-if="v.gUnknown" v-bind="hit('gender', 'unknown', 'جنسیت ثبت‌نشده')" style="text-align:center;color:#94a3b8;font-size:10.5px">جنسیت ثبت‌نشده: {{ v.gUnknown }} نفر</small>
               <div v-if="v.genderCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه ترکیب جنسیتی</strong><small>اطلاعات بیماران ثبت‌شده بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.newold" @dragover="v.dv.newold" @drop="v.dp.newold" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.newold) + ';order:' + (v.o.newold)" data-screen-label="مشتریان جدید و قدیم">
+            <div :draggable="false" @dragstart="v.dh.newold" @dragover="v.dv.newold" @drop="v.dp.newold" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.newold) + ';order:' + (v.o.newold)" data-screen-label="مشتریان جدید و قدیم">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">مشتریان جدید و قدیم</span>
                 <small v-if="v.newoldCompletedAt" class="report-calculated-at">محاسبه: {{ v.newoldCompletedAt }}</small>
                 <button type="button" :disabled="v.newOldCalculating" @click="calculateCustomerOverview('newold')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش مشتریان جدید و قدیم" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'newold'" :title="`خروجی اکسل ${NAMES.newold}`" @click="exportDashboard('newold')" />
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-                <div style="position:relative;width:150px;height:150px;flex-shrink:0">
+                <div v-bind="ringHit(v.noRing)" style="position:relative;width:150px;height:150px;flex-shrink:0">
                   <svg width="150" height="150" viewBox="0 0 120 120">
                     <g transform="rotate(-90 60 60)">
                       <circle cx="60" cy="60" r="54" fill="none" stroke="#eef2f7" stroke-width="12"></circle>
@@ -844,11 +885,11 @@
                   </div>
                 </div>
                 <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:12px">
-                  <div style="display:flex;align-items:center;justify-content:space-between;background:#f0fdfa;border-radius:12px;padding:12px 16px">
+                  <div v-bind="hit('newold', 'new', 'مشتریان جدید', v.newoldReady)" style="display:flex;align-items:center;justify-content:space-between;background:#f0fdfa;border-radius:12px;padding:12px 16px">
                     <span style="font-size:12.5px;color:#0f766e;font-weight:600;display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:#0d9488;display:inline-block"></i>جدید</span>
                     <span style="font-size:16px;font-weight:800;color:#0f766e">{{ v.noNew }} <span style="font-size:11px;color:#5eaaa2">{{ v.noNewP }}</span></span>
                   </div>
-                  <div style="display:flex;align-items:center;justify-content:space-between;background:#f8fafc;border-radius:12px;padding:12px 16px">
+                  <div v-bind="hit('newold', 'old', 'مشتریان قدیمی', v.newoldReady)" style="display:flex;align-items:center;justify-content:space-between;background:#f8fafc;border-radius:12px;padding:12px 16px">
                     <span style="font-size:12.5px;color:#475569;font-weight:600;display:flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:#94a3b8;display:inline-block"></i>قدیمی</span>
                     <span style="font-size:16px;font-weight:800;color:#334155">{{ v.noOld }} <span style="font-size:11px;color:#94a3b8">{{ v.noOldP }}</span></span>
                   </div>
@@ -857,15 +898,16 @@
               <div v-if="v.newOldCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه مشتریان جدید و قدیمی</strong><small>سابقهٔ پرداخت خدمت هر مشتری بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
   
-            <div :draggable="true" @dragstart="v.dh.status" @dragover="v.dv.status" @drop="v.dp.status" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.status) + ';order:' + (v.o.status)" data-screen-label="وضعیت مشتری‌ها">
+            <div :draggable="false" @dragstart="v.dh.status" @dragover="v.dv.status" @drop="v.dp.status" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.status) + ';order:' + (v.o.status)" data-screen-label="وضعیت مشتری‌ها">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت مشتری‌ها</span>
                 <small v-if="v.statusCompletedAt" class="report-calculated-at">محاسبه: {{ v.statusCompletedAt }}</small>
                 <button type="button" :disabled="v.statusCalculating" @click="calculateCustomerOverview('status')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت مشتری‌ها" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'status'" :title="`خروجی اکسل ${NAMES.status}`" @click="exportDashboard('status')" />
               </div>
               <div style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-                <div style="position:relative;width:160px;height:160px;flex-shrink:0">
+                <div v-bind="ringHit(v.stRing)" style="position:relative;width:160px;height:160px;flex-shrink:0">
                   <svg width="160" height="160" viewBox="0 0 120 120">
                     <g transform="rotate(-90 60 60)">
                       <circle v-for="(seg, segI) in v.stSegs" :key="'st-seg-'+segI" cx="60" cy="60" r="54" fill="none" :stroke="seg.c" stroke-width="12" :stroke-dasharray="seg.da" :stroke-dashoffset="seg.of"></circle>
@@ -878,7 +920,7 @@
                 </div>
                 <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:7px">
                   <template v-for="(r, rI) in v.stLegend" :key="rI">
-                    <div style="display:flex;align-items:center;gap:8px;font-size:12px">
+                    <div v-bind="hit('status', r.n, r.n)" style="padding:4px 6px;display:flex;align-items:center;gap:8px;font-size:12px">
                       <span :style="'width:10px;height:10px;border-radius:50%;background:' + (r.c) + ';flex-shrink:0'"></span>
                       <span style="flex:1;color:#334155;font-weight:600">{{ r.n }}</span>
                       <span style="font-weight:800;color:#0f172a">{{ r.cnt }}</span>
@@ -890,15 +932,16 @@
               <div v-if="v.statusCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه وضعیت مشتری‌ها</strong><small>وضعیت نوبت‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
 
-            <div :draggable="true" @dragstart="v.dh.workdone" @dragover="v.dv.workdone" @drop="v.dp.workdone" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.workdone) + ';order:' + (v.o.workdone)" data-screen-label="وضعیت انجام کار">
+            <div :draggable="false" @dragstart="v.dh.workdone" @dragover="v.dv.workdone" @drop="v.dp.workdone" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.workdone) + ';order:' + (v.o.workdone)" data-screen-label="وضعیت انجام کار">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">وضعیت انجام کار</span>
                 <small v-if="v.workdoneCompletedAt" class="report-calculated-at">محاسبه: {{ v.workdoneCompletedAt }}</small>
                 <button type="button" :disabled="v.workdoneCalculating" @click="calculateCustomerOverview('workdone')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش وضعیت انجام کار" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'workdone'" :title="`خروجی اکسل ${NAMES.workdone}`" @click="exportDashboard('workdone')" />
               </div>
               <div v-if="v.workdoneReady" style="display:flex;align-items:center;gap:24px;flex-wrap:wrap">
-                <div style="position:relative;width:160px;height:160px;flex-shrink:0">
+                <div v-bind="ringHit(v.wdRing)" style="position:relative;width:160px;height:160px;flex-shrink:0">
                   <svg width="160" height="160" viewBox="0 0 120 120">
                     <g transform="rotate(-90 60 60)">
                       <circle v-for="(seg, segI) in v.wdSegs" :key="'wd-seg-'+segI" cx="60" cy="60" r="54" fill="none" :stroke="seg.c" stroke-width="12" :stroke-dasharray="seg.da" :stroke-dashoffset="seg.of"></circle>
@@ -911,7 +954,7 @@
                 </div>
                 <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:7px">
                   <template v-for="(r, rI) in v.wdLegend" :key="rI">
-                    <div style="display:flex;align-items:center;gap:8px;font-size:12px">
+                    <div v-bind="hit('workdone', r.n, r.n)" style="padding:4px 6px;display:flex;align-items:center;gap:8px;font-size:12px">
                       <span :style="'width:10px;height:10px;border-radius:50%;background:' + (r.c) + ';flex-shrink:0'"></span>
                       <span style="flex:1;color:#334155;font-weight:600">{{ r.n }}</span>
                       <span style="font-weight:800;color:#0f172a">{{ r.cnt }}</span>
@@ -924,12 +967,13 @@
               <div v-if="v.workdoneCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه وضعیت انجام کار</strong><small>ستون انجام کار نوبت‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
             </div>
 
-            <div :draggable="true" @dragstart="v.dh.topcust" @dragover="v.dv.topcust" @drop="v.dp.topcust" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.topcust) + ';order:' + (v.o.topcust)" data-screen-label="برترین مشتریان">
+            <div :draggable="false" @dragstart="v.dh.topcust" @dragover="v.dv.topcust" @drop="v.dp.topcust" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.topcust) + ';order:' + (v.o.topcust)" data-screen-label="برترین مشتریان">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">برترین مشتریان</span>
                 <small v-if="v.topcustCompletedAt" class="report-calculated-at">محاسبه: {{ v.topcustCompletedAt }}</small>
                 <button type="button" :disabled="v.topcustCalculating" @click="calculateCustomerOverview('topcust')" title="ایجاد یا محاسبه مجدد گزارش" aria-label="ایجاد گزارش برترین مشتریان" class="report-refresh-button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+                <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'topcust'" :title="`خروجی اکسل ${NAMES.topcust}`" @click="exportDashboard('topcust')" />
               </div>
               <div v-if="v.topcustReady && v.topCustomerRows.length" class="report-card-scroll top-customers-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px">
                 <article v-for="row in v.topCustomerRows" :key="row.key" class="top-customer-row" :aria-label="'رتبه ' + row.rankLabel + '، ' + row.name">
@@ -950,7 +994,7 @@
         </div>
   
         <template v-if="v.otherExpensesDetailOpen">
-          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @click="v.closeOtherExpensesDetail" data-screen-label="جزئیات سایر هزینه‌ها">
+          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @mousedown="markBackdropPress" @click="closeFromBackdrop(v.closeOtherExpensesDetail)" data-screen-label="جزئیات سایر هزینه‌ها">
             <div dir="rtl" class="other-expenses-modal__panel" style="background:#ffffff;border-radius:20px;max-width:820px;width:100%;max-height:85vh;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 64px rgba(15,23,42,0.3)" @click="v.stopProp">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                 <div style="min-width:0;display:flex;flex-direction:column;gap:4px">
@@ -962,12 +1006,12 @@
               <p v-else-if="v.billReady && !v.billRows.length" style="font-size:12px;color:#64748b">اطلاعاتی برای نمایش وجود ندارد</p>
               <div v-else class="report-list-stack" style="max-height:52vh;overflow:auto">
                 <article v-for="b in v.billRows" :key="'detail-'+b.id" class="expense-invoice" :class="{ 'is-open': b.open }">
-                  <button type="button" class="expense-invoice__primary" @click="toggleBillRow(b.id)" :aria-expanded="b.open ? 'true' : 'false'">
+                  <div role="button" tabindex="0" class="expense-invoice__primary" @click="unlessSelecting(() => toggleBillRow(b.id))" @keydown.enter="toggleBillRow(b.id)" @keydown.space.prevent="toggleBillRow(b.id)" :aria-expanded="b.open ? 'true' : 'false'">
                     <span class="expense-invoice__name" :title="b.n">{{ b.n }}</span>
                     <span class="expense-money">{{ b.v }}</span>
                     <span class="expense-invoice__no" :title="b.categoryLabel">{{ b.categoryLabel }}</span>
                     <span class="expense-invoice__chevron" aria-hidden="true">{{ b.open ? '▾' : '◂' }}</span>
-                  </button>
+                  </div>
                   <div v-if="b.open" class="expense-invoice__details">
                     <span><em>تاریخ</em>{{ b.date }}</span>
                     <span><em>دسته‌بندی</em>{{ b.category }}</span>
@@ -989,7 +1033,7 @@
         </template>
 
         <template v-if="v.kpiDetailOpen">
-          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @click="v.closeKpiDetail" :data-screen-label="'جزئیات ' + (v.kpiDetail.title || '')">
+          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @mousedown="markBackdropPress" @click="closeFromBackdrop(v.closeKpiDetail)" :data-screen-label="'جزئیات ' + (v.kpiDetail.title || '')">
             <div dir="rtl" class="other-expenses-modal__panel" style="background:#ffffff;border-radius:20px;max-width:920px;width:100%;max-height:85vh;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 64px rgba(15,23,42,0.3)" @click="v.stopProp">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                 <span style="font-size:16px;font-weight:800;color:#0f172a">{{ v.kpiDetail.title }}</span>
@@ -1018,7 +1062,7 @@
         </template>
 
         <template v-if="v.satisfactionParticipantsOpen">
-          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @click="v.closeSatisfactionParticipants" data-screen-label="شرکت‌کنندگان رضایت‌مندی">
+          <div class="other-expenses-modal" style="position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:110;display:flex;align-items:center;justify-content:center;padding:24px" @mousedown="markBackdropPress" @click="closeFromBackdrop(v.closeSatisfactionParticipants)" data-screen-label="شرکت‌کنندگان رضایت‌مندی">
             <div dir="rtl" class="other-expenses-modal__panel satisfaction-participants-modal" style="background:#ffffff;border-radius:20px;max-width:760px;width:100%;max-height:85vh;overflow:auto;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 24px 64px rgba(15,23,42,0.3)" @click="v.stopProp">
               <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px">
                 <div style="min-width:0;display:flex;flex-direction:column;gap:4px">
@@ -1038,12 +1082,15 @@
                 <p v-if="v.satisfactionParticipantsError" role="alert" style="font-size:12px;color:#b91c1c;overflow-wrap:anywhere">{{ v.satisfactionParticipantsError }}</p>
                 <p v-else-if="!v.satisfactionParticipantsLoading && !v.satisfactionParticipantRows.length" style="font-size:12px;color:#64748b">شرکت‌کننده‌ای در این بازه ثبت نشده است.</p>
                 <div v-else-if="v.satisfactionParticipantRows.length" class="report-list-stack satisfaction-participant-list" style="max-height:56vh;overflow:auto">
-                  <button
+                  <div
                     v-for="row in v.satisfactionParticipantRows"
                     :key="row.id"
-                    type="button"
+                    role="button"
+                    tabindex="0"
                     class="satisfaction-participant-row"
-                    @click="v.openSatisfactionParticipantDetail(row)"
+                    @click="unlessSelecting(() => v.openSatisfactionParticipantDetail(row))"
+                    @keydown.enter="v.openSatisfactionParticipantDetail(row)"
+                    @keydown.space.prevent="v.openSatisfactionParticipantDetail(row)"
                   >
                     <span class="satisfaction-participant-name" :title="row.patient">{{ row.patient }}</span>
                     <span class="satisfaction-participant-meta">
@@ -1053,7 +1100,7 @@
                     </span>
                     <strong v-if="row.average_score != null">{{ row.average_score_label }}</strong>
                     <span class="satisfaction-participant-chevron" aria-hidden="true">◂</span>
-                  </button>
+                  </div>
                 </div>
                 <div v-if="v.satisfactionParticipantsLoading" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال دریافت شرکت‌کنندگان</strong><small>فهرست پاسخ‌های بازه انتخابی بارگذاری می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               </template>
@@ -1159,6 +1206,16 @@
       </template>
   
     </main>
+    <DashboardAudienceModal
+      v-if="audience"
+      v-bind="audience"
+      :from="s.from"
+      :to="s.to"
+      :can-export="canExportDashboards"
+      :dark="isDarkUi"
+      @close="audience = null"
+    />
+    <p v-if="exportError" class="nsr-export-error" role="alert">{{ exportError }}</p>
     <DayReportHost
       v-if="salesDayReportDate"
       :key="salesDayReportDate"
@@ -1176,6 +1233,9 @@ import DatePicker from 'vue3-persian-datetime-picker'
 import { defineAsyncComponent } from 'vue'
 import PatientAvatar from './PatientAvatar.vue'
 import SalesTimelineChart from './reports/SalesTimelineChart.vue'
+import ExcelIconButton from './reports/ExcelIconButton.vue'
+import DashboardAudienceModal from './reports/DashboardAudienceModal.vue'
+import { downloadReportExcel } from '../services/reportExcel'
 import { subscribeReportWidgetProgress } from '../services/presence'
 import { appointmentDoneChartColor, appointmentStatusChartColor } from '../utils/appointmentStatusColors'
 
@@ -1200,6 +1260,8 @@ export default {
     DatePicker,
     PatientAvatar,
     SalesTimelineChart,
+    ExcelIconButton,
+    DashboardAudienceModal,
     // همان کامپوننت نوبت‌دهی در حالت «فقط گزارش روز»؛ فقط هنگام کلیک روی یک روز بارگذاری می‌شود.
     DayReportHost: defineAsyncComponent(() => import('./Time.vue')),
   },
@@ -1211,7 +1273,7 @@ export default {
     capacityDefault: { type: Number, default: 2500 },
   },
   data() {
-    const KEYS = ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'];
+    const KEYS = ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','reasons','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'];
     const faDigits = '۰۱۲۳۴۵۶۷۸۹';
     const toEnglish = value => String(value).replace(/[۰-۹]/g, digit => String(faDigits.indexOf(digit)));
     const currentParts = Object.fromEntries(
@@ -1229,8 +1291,8 @@ export default {
     const currentMonthLastDayText = String(currentMonthLastDay).padStart(2, '0');
     return {
       isDarkUi: false,
-      KEYS: ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'],
-      NAMES: {sales:'تایم‌لاین فروش',ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
+      KEYS: ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','reasons','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'],
+      NAMES: {sales:'تایم‌لاین فروش',ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',reasons:'تحلیل علت‌های لیدها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
       s: {
       tab:'r', filterOpen:false, mngOpen:false,
       filters:{}, bdFrom:'', bdTo:'', hidden:{}, order:KEYS.slice(), ddOpen:null, ddQ:'',
@@ -1251,6 +1313,8 @@ export default {
       ,kpiDetail: { metric: '', title: '', columns: [], rows: [], total: 0, totalLabel: '—', loading: false, error: '' }
       ,customerAcquisitionSnapshot: null, customerAcquisitionLoading: false
       ,campaignPerformanceSnapshot: null, campaignPerformanceLoading: false
+      ,leadReasonsSnapshot: null, leadReasonsLoading: false
+      ,audience: null, exportingDashboard: '', exportError: ''
       ,advertisingChannelsSnapshot: null, advertisingChannelsLoading: false
       ,doctorPerformanceSnapshot: null, doctorPerformanceLoading: false
       ,ageStatisticsSnapshot: null, ageStatisticsLoading: false, ageStatisticsProgress: 0
@@ -1293,6 +1357,7 @@ export default {
       const toFa = value => String(value || '').replace(/\d/g, d => '۰۱۲۳۴۵۶۷۸۹'[d]);
       return `از ${toFa(this.s.from)} تا ${toFa(this.s.to)}`;
     },
+    canExportDashboards() { return this.permissions.includes('reports.dashboard.export') },
     canOpenDayReport() {
       return this.permissions.includes('appointments.day_report');
     },
@@ -1313,7 +1378,7 @@ export default {
     const C = 2 * Math.PI * 54;
 
     // chip style helper
-    const chip = a => 'padding:5px 13px;border-radius:999px;border:1px solid ' + (a?(dark?'#4f8cff':'#2563eb'):(dark?'#3a3f4a':'#e2e8f0')) + ';background:' + (a?(dark?'#1e3a5f':'#eff6ff'):(dark?'#22252d':'#ffffff')) + ';color:' + (a?(dark?'#93c5fd':'#1d4ed8'):(dark?'#c5cad3':'#475569')) + ';font-size:12px;cursor:pointer;font-weight:' + (a?'700':'500');
+    const chip = a => 'white-space:nowrap;padding:5px 13px;border-radius:999px;border:1px solid ' + (a?(dark?'#4f8cff':'#2563eb'):(dark?'#3a3f4a':'#e2e8f0')) + ';background:' + (a?(dark?'#1e3a5f':'#eff6ff'):(dark?'#22252d':'#ffffff')) + ';color:' + (a?(dark?'#93c5fd':'#1d4ed8'):(dark?'#c5cad3':'#475569')) + ';font-size:12px;cursor:pointer;font-weight:' + (a?'700':'500');
 
     // filters
     const fCount = Object.values(S.filters).filter(Boolean).length + (S.bdFrom?1:0) + (S.bdTo?1:0);
@@ -1532,6 +1597,7 @@ export default {
     const ctCols = ['#94a3b8','#93c5fd','#f59e0b','#dc2626'];
     const ctNames = ['نقره‌ای','آبی','طلایی (CIP)','دردسرساز'];
     const ctLegend = ctP.map((p, i) => ({
+      key: displayedSegments[i].key,
       n: ctNames[i],
       c: ctCols[i],
       cnt: ctReady ? fa(displayedSegments[i].count)+' نفر' : '-- نفر',
@@ -1890,16 +1956,15 @@ export default {
 
     // status — color by stable status name/key (same source as booking table + Timeline), never by array index
     const statusReady = overviewPartReady('status') || dashboardReady;
+    // همهٔ وضعیت‌ها نمایش داده می‌شوند تا هیچ گروهی از نمودار و جمع کل جا نماند.
     const ST = (statusReady
       ? (overviewPartReady('status') ? (overviewParts.status.result?.statuses || []) : (customerOverview.statuses || []))
       : [])
-      .slice(0, 6)
       .map(row => ({
         n: row.name,
         v: Number(row.count || 0),
         c: appointmentStatusChartColor(row.name),
       }));
-    while (statusReady && ST.length < 6) ST.push({ n: '—', v: 0, c: appointmentStatusChartColor('') });
     const stT = ST.reduce((a, s) => a + s.v, 0);
     const stSegs = segs(ST.map(s => (stT ? s.v / stT : 0))).map((seg, i) => ({ ...seg, c: ST[i].c }));
     const stLegend = ST.filter(s => s.v > 0).map(s => ({
@@ -1952,6 +2017,14 @@ export default {
           },
         }));
 
+    // علت‌های لیدها
+    const reasonsReady = this.leadReasonsSnapshot?.status === 'completed';
+    const RS = reasonsReady ? (this.leadReasonsSnapshot.result?.rows || []) : [];
+    const reasonMax = Math.max(1, ...RS.map(row => Number(row.count || 0)));
+    const reasonRows = RS.map(row => ({n:row.reason, v:Number(row.count || 0), cnt:fa(row.count || 0), p:pc(Math.round(Number(row.percent || 0))), w:Math.round(Number(row.count || 0) / reasonMax * 100)+'%'}));
+
+    const ring = (dashboard, ready, parts) => ready ? {dashboard, parts} : null;
+
     const tabSt = a => 'border:none;border-radius:999px;padding:8px 22px;font-size:13px;cursor:pointer;font-weight:' + (a?'800':'600') + ';background:' + (a?(dark?'#1a1c22':'#ffffff'):'transparent') + ';color:' + (a?(dark?'#4f8cff':'#1d4ed8'):(dark?'#9aa0a6':'#64748b')) + ';box-shadow:' + (a?(dark?'0 1px 4px rgba(0,0,0,0.35)':'0 1px 4px rgba(15,23,42,0.1)'):'none');
 
     return {
@@ -1972,11 +2045,19 @@ export default {
       bdFrom: S.bdFrom, bdTo: S.bdTo,
       onBdF: e => this.set({bdFrom: e.target.value}), onBdT: e => this.set({bdTo: e.target.value}),
       fgroups, qgroups, dgroups, selTags, selDsp: selTags.length ? 'flex' : 'none',
-      exportX: () => this.exportExcel(),
       // manage
       toggleMng: () => this.set(s => ({mngOpen: !s.mngOpen})),
       mngDsp: S.mngOpen ? 'flex' : 'none',
       dashList,
+      ctRing: ring('ctype', ctReady, ctP.map((p, i) => ({p, key:displayedSegments[i].key, label:ctNames[i]}))),
+      noRing: ring('newold', newoldReady && nT, [{p:nT ? nNew/nT : 0,key:'new',label:'مشتریان جدید'},{p:nT ? nOld/nT : 0,key:'old',label:'مشتریان قدیمی'}]),
+      stRing: ring('status', statusReady && stT, ST.map(s => ({p:s.v/(stT || 1),key:s.n,label:s.n}))),
+      wdRing: ring('workdone', workdoneReady && wdT, WD.map(s => ({p:s.v/(wdT || 1),key:s.n,label:s.n}))),
+      cnRing: ring('cancel', cancellationReady && Number(cancellationResult.eligible || 0), [{p:Number(cancellationResult?.rate || 0)/100,key:'cancelled',label:'کنسل کردند'},{p:1,key:'attended',label:'آمدند'}]),
+      loyBar: loyaltyReady && L.tot ? {dashboard:'loyal',p:loyP,first:{key:`${S.loyalRange}:returned`,label:'برگشتی‌ها'},second:{key:`${S.loyalRange}:churned`,label:'ریزش'}} : null,
+      genderReady, newoldReady,
+      reasonsReady, reasonRows, reasonsCompletedAt:this.formatSnapshotDate(this.leadReasonsSnapshot?.completed_at),
+      reasonsWithout: reasonsReady && Number(this.leadReasonsSnapshot.result?.without_reason || 0) ? fa(this.leadReasonsSnapshot.result.without_reason) : '',
       // kpis & months
       kpis, estV, estOpen, monthsV,
       kpiDetailOpen: this.kpiDetailOpen,
@@ -1987,11 +2068,7 @@ export default {
       kpiProgress: Number(dashboardSnapshot?.progress || 0),
       kpiStage: dashboardSnapshot?.stage || '',
       kpiCompletedAt: this.formatSnapshotDate(dashboardSnapshot?.completed_at),
-      kpiSubtitle: dashboardSnapshot?.status === 'failed'
-        ? (dashboardSnapshot.error || 'محاسبه ناموفق بود؛ دوباره تلاش کنید')
-        : (dashboardReady
-          ? `بازه ${String(S.from || '').replaceAll('-', '/')} تا ${String(S.to || '').replaceAll('-', '/')}${dashboardSnapshot?.completed_at ? ` · ${this.formatSnapshotDate(dashboardSnapshot.completed_at)}` : ''}`
-          : 'برای محاسبه داده‌های واقعی، روی آیکن بزنید'),
+      kpiError: dashboardSnapshot?.status === 'failed' ? (dashboardSnapshot.error || 'محاسبه ناموفق بود؛ دوباره تلاش کنید') : '',
       billRows, billSumV, billReady: !!expenses, billCompletedAt: this.formatSnapshotDate(this.expenseSnapshot?.completed_at),
       otherExpensesDetailOpen: this.otherExpensesDetailOpen,
       closeOtherExpensesDetail: () => { this.otherExpensesDetailOpen = false; },
@@ -2140,6 +2217,7 @@ export default {
     this.loadExpenseSnapshot();
     this.loadCustomerAcquisitionSnapshot();
     this.loadCampaignPerformanceSnapshot();
+    this.loadLeadReasonsSnapshot();
     this.loadAdvertisingChannelsSnapshot();
     this.loadDoctorPerformanceSnapshot();
     this.loadAgeStatisticsSnapshot(); this.loadCityStatisticsSnapshot(); this.loadTopServicesSnapshot();
@@ -2254,6 +2332,7 @@ export default {
       this.billExpandedIds = {};
       this.customerAcquisitionSnapshot = null;
       this.campaignPerformanceSnapshot = null;
+      this.leadReasonsSnapshot = null;
       this.advertisingChannelsSnapshot = null;
       this.doctorPerformanceSnapshot = null;
       this.ageStatisticsSnapshot = null;
@@ -2278,6 +2357,7 @@ export default {
       this.loadExpenseSnapshot();
       this.loadCustomerAcquisitionSnapshot();
       this.loadCampaignPerformanceSnapshot();
+      this.loadLeadReasonsSnapshot();
       this.loadAdvertisingChannelsSnapshot();
       this.loadDoctorPerformanceSnapshot();
       this.loadAgeStatisticsSnapshot(); this.loadCityStatisticsSnapshot(); this.loadTopServicesSnapshot();
@@ -2319,6 +2399,7 @@ export default {
       this.billExpandedIds = {};
       this.customerAcquisitionSnapshot = null;
       this.campaignPerformanceSnapshot = null;
+      this.leadReasonsSnapshot = null;
       this.advertisingChannelsSnapshot = null;
       this.doctorPerformanceSnapshot = null;
       this.ageStatisticsSnapshot = null;
@@ -2342,6 +2423,7 @@ export default {
       this.loadExpenseSnapshot();
       this.loadCustomerAcquisitionSnapshot();
       this.loadCampaignPerformanceSnapshot();
+      this.loadLeadReasonsSnapshot();
       this.loadAdvertisingChannelsSnapshot();
       this.loadDoctorPerformanceSnapshot();
       this.loadAgeStatisticsSnapshot(); this.loadCityStatisticsSnapshot(); this.loadTopServicesSnapshot();
@@ -2378,6 +2460,7 @@ export default {
       this.billExpandedIds = {};
       this.customerAcquisitionSnapshot = null;
       this.campaignPerformanceSnapshot = null;
+      this.leadReasonsSnapshot = null;
       this.advertisingChannelsSnapshot = null;
       this.doctorPerformanceSnapshot = null;
       this.ageStatisticsSnapshot = null;
@@ -2403,6 +2486,7 @@ export default {
         this.loadExpenseSnapshot();
         this.loadCustomerAcquisitionSnapshot();
         this.loadCampaignPerformanceSnapshot();
+        this.loadLeadReasonsSnapshot();
         this.loadAdvertisingChannelsSnapshot();
         this.loadDoctorPerformanceSnapshot();
         this.loadAgeStatisticsSnapshot(); this.loadCityStatisticsSnapshot(); this.loadTopServicesSnapshot();
@@ -2811,6 +2895,18 @@ export default {
     stopLoyaltyRealtime() {
       if (typeof this._stopLoyaltyRealtime==='function') this._stopLoyaltyRealtime();
       this._stopLoyaltyRealtime=null; this._loyaltyRealtimeId=null;
+    },
+    markBackdropPress(event) {
+      this._backdropPressed = event.target === event.currentTarget;
+    },
+    /** فقط کلیکی که روی خود پس‌زمینه شروع شده پنجره را می‌بندد، نه رها کردن انتخاب متن بیرون از کادر. */
+    closeFromBackdrop(close) {
+      if (this._backdropPressed) close();
+      this._backdropPressed = false;
+    },
+    /** رها کردن موس بعد از انتخاب متن هم کلیک حساب می‌شود؛ آن کلیک نباید ردیف را باز و بسته کند. */
+    unlessSelecting(action) {
+      if (!String(window.getSelection?.() || '').trim()) action();
     },
     toggleBillRow(id) {
       const next = { ...this.billExpandedIds };
@@ -3320,32 +3416,95 @@ export default {
         console.warn('Report monthly capacity could not be saved.', error);
       }
     },
+    async loadLeadReasonsSnapshot(calculate = false) {
+      const requestId = (this._leadReasonsRequestId || 0) + 1;
+      this._leadReasonsRequestId = requestId;
+      this.leadReasonsLoading = true;
+      const range = {from:this.s.from,to:this.s.to};
+      try {
+        const {data} = calculate
+          ? await axios.post('/api/reports/widgets/lead-reasons/calculate', range)
+          : await axios.get('/api/reports/widgets/lead-reasons', {params:range});
+        if (requestId === this._leadReasonsRequestId) this.leadReasonsSnapshot = data.snapshot || null;
+      } catch (error) {
+        if (requestId === this._leadReasonsRequestId) this.leadReasonsSnapshot = {status:'failed',error:error.response?.data?.message || 'دریافت علت‌های لیدها انجام نشد.'};
+      } finally {
+        if (requestId === this._leadReasonsRequestId) this.leadReasonsLoading = false;
+      }
+    },
+    openAudience(dashboard, group, label) {
+      this.audience = {dashboard, group:String(group), label, title:this.NAMES[dashboard]};
+    },
+    /** ویژگی‌های یک بخش قابل کلیک نمودار (ماوس و صفحه‌کلید). */
+    hit(dashboard, group, label, active = true) {
+      if (!active) return {};
+      const open = () => this.openAudience(dashboard, group, label);
+      return {
+        class:'nsr-hit', role:'button', tabindex:0, title:`فهرست ${label}`, onClick:open,
+        onKeydown:event => {
+          if (event.key !== 'Enter' && event.key !== ' ') return;
+          event.preventDefault();
+          open();
+        },
+      };
+    },
+    /** نمودار حلقه‌ای: گروه از زاویهٔ کلیک پیدا می‌شود؛ وسط حلقه قابل کلیک نیست. */
+    ringHit(ring) {
+      if (!ring) return {};
+      const at = event => {
+        const box = event.currentTarget.getBoundingClientRect();
+        const x = (event.clientX - box.left) / box.width - .5;
+        const y = (event.clientY - box.top) / box.height - .5;
+        const radius = Math.hypot(x, y);
+        if (radius < .37 || radius > .52) return null;
+        let turn = (Math.atan2(x, -y) / (2 * Math.PI) + 1) % 1;
+        return ring.parts.find(part => (turn -= part.p) < 0) || null;
+      };
+      return {
+        onMousemove:event => {
+          const part = at(event);
+          event.currentTarget.style.cursor = part ? 'pointer' : '';
+          event.currentTarget.title = part ? `فهرست ${part.label}` : '';
+        },
+        onClick:event => {
+          const part = at(event);
+          if (part) this.openAudience(ring.dashboard, part.key, part.label);
+        },
+      };
+    },
+    /** نوار دوبخشی راست‌چین: هر سمت نوار فهرست گروه خودش را باز می‌کند. */
+    barHit(bar) {
+      if (!bar) return {};
+      return {
+        class:'nsr-hit',
+        onClick:event => {
+          const box = event.currentTarget.getBoundingClientRect();
+          const part = (box.right - event.clientX) / box.width < bar.p ? bar.first : bar.second;
+          this.openAudience(bar.dashboard, part.key, part.label);
+        },
+      };
+    },
+    async exportDashboard(key) {
+      if (this.exportingDashboard) return;
+      this.exportingDashboard = key;
+      this.exportError = '';
+      try {
+        const range = {from:this.s.from,to:this.s.to};
+        await downloadReportExcel(`/api/reports/dashboards/${key}/export`, range, `${this.NAMES[key]} ${range.from} تا ${range.to}`);
+      } catch (error) {
+        this.exportError = error.message;
+        clearTimeout(this._exportErrorTimer);
+        this._exportErrorTimer = setTimeout(() => { this.exportError = ''; }, 6000);
+      } finally {
+        this.exportingDashboard = '';
+      }
+    },
     openSalesDayReport(date) {
       if (this.canOpenDayReport) this.salesDayReportDate = date;
     },
     set(patch) {
       const p = typeof patch === 'function' ? patch(this.s) : patch;
       this.s = Object.assign({}, this.s, p);
-    },
-    exportExcel() {
-      const rows = [
-        ['گزارش کلینیک', 'از ' + this.s.from + ' تا ' + this.s.to],
-        [],
-        ['شاخص', 'مقدار (میلیون تومان)'],
-        ['سود خالص', 486], ['هزینه پزشک', 512], ['حقوق پرسنل', 238], ['مواد مصرفی', 174], ['تخفیف‌ها', 96], ['سایر هزینه‌ها', this.s.reportSummary ? Number(this.s.reportSummary.kpis?.expenses || 0) / 1000000 : '—'], ['تعداد مراجعین', 512],
-        [],
-        ['کانال تبلیغاتی', 'مراجعین', 'هزینه', 'درآمد'],
-        ['اینستاگرام', 210, 45, 168], ['معرفی دوستان', 90, 0, 85], ['گوگل', 60, 18, 52], ['یوتیوب', 25, 12, 20],
-        [],
-        ['پزشک', 'آورده', 'پورسانت', 'حقوق ثابت', 'مشاوره', 'انجام کار'],
-        ['دکتر محمدی', 620, 93, 40, 120, 78], ['دکتر افشار', 480, 72, 40, 95, 52], ['دکتر سلطانی', 390, 58, 35, 80, 36]
-      ];
-      const csv = rows.map(r => r.join(',')).join('\n');
-      const blob = new Blob(['\uFEFF' + csv], {type: 'text/csv;charset=utf-8'});
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = 'clinic-report.csv';
-      a.click();
     }
   }
 };
@@ -3405,13 +3564,15 @@ input,button,select{font-family:'Vazirmatn',sans-serif}
 .kpi-detail-btn:hover{background:#ffffff;border-color:rgba(37,99,235,0.35);color:#1d4ed8}
 .kpi-detail-btn--on-dark{background:rgba(255,255,255,0.16);border-color:rgba(255,255,255,0.28);color:#ffffff}
 .kpi-detail-btn--on-dark:hover{background:rgba(255,255,255,0.26);color:#ffffff}
+.other-expenses-modal__panel,.top-customer-row,.expense-invoice,.kpi-detail-row,.satisfaction-participant-row,.satisfaction-answer-row{user-select:text;-webkit-user-select:text}
+.kpi-detail-row,.kpi-detail-cell,.satisfaction-answer-row{cursor:text}
 .kpi-detail-list{display:flex;flex-direction:column;gap:10px}
 .kpi-detail-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px 12px;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1px solid #eef2f7}
 .kpi-detail-cell{display:flex;flex-direction:column;gap:3px;font-size:12.5px;font-weight:700;color:#0f172a;min-width:0;overflow-wrap:anywhere}
 .kpi-detail-cell em{font-style:normal;font-size:10.5px;font-weight:600;color:#64748b}
 .kpi-detail-cell.is-money{color:#1d4ed8}
-.kpi-summary-section{position:relative;margin-bottom:16px;padding-top:42px}.kpi-summary-toolbar{position:absolute;z-index:3;top:0;right:0;left:0;height:36px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px}.kpi-summary-toolbar>div{display:flex;align-items:center;gap:9px;min-width:0}.kpi-summary-toolbar strong{font-size:13px;color:#1e293b;white-space:nowrap}.kpi-summary-toolbar small{font-size:9.5px;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.kpi-calculate-button{min-width:35px;height:35px;padding:0 10px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:10.5px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 8px rgba(37,99,235,.14)}.kpi-calculate-button:disabled{cursor:wait;opacity:.78}
-.kpi-summary-loading{position:absolute;z-index:7;inset:42px 0 0;display:grid;place-items:center;border-radius:16px;background:rgba(248,250,252,.76);backdrop-filter:blur(4px)}.kpi-summary-loading-card{width:min(350px,calc(100% - 32px));padding:20px 22px;border:1px solid #bfdbfe;border-radius:20px;background:linear-gradient(145deg,#fff,#eff6ff);box-shadow:0 18px 42px rgba(30,64,175,.2);display:grid;justify-items:center;gap:10px;text-align:center}.kpi-summary-loading-card strong{color:#172554;font-size:13px}.kpi-summary-loading-card small{min-height:17px;color:#64748b;font-size:10px;font-weight:700}.kpi-summary-loading-ring{width:66px;height:66px;border:5px solid #dbeafe;border-top-color:#2563eb;border-right-color:#14b8a6;border-radius:50%;display:grid;place-items:center;animation:customer-segment-spin .9s linear infinite}.kpi-summary-loading-ring span{color:#1d4ed8;font-size:11px;font-weight:900;animation:customer-segment-unspin .9s linear infinite}.kpi-summary-loading-track{width:100%;height:8px;border-radius:999px;background:#dbeafe;overflow:hidden}.kpi-summary-loading-track>div{height:100%;border-radius:inherit;background:linear-gradient(90deg,#2563eb,#14b8a6);transition:width .45s ease;box-shadow:0 0 9px rgba(37,99,235,.3)}
+.kpi-summary-section{position:relative;margin-bottom:16px}.kpi-months-refresh{align-self:center;flex:0 0 auto}.kpi-summary-error{margin:0 0 12px;color:#b91c1c;font-size:12px;overflow-wrap:anywhere}.kpi-calculate-button{min-width:35px;height:35px;padding:0 10px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:10.5px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:0 2px 8px rgba(37,99,235,.14)}.kpi-calculate-button:disabled{cursor:wait;opacity:.78}
+.kpi-summary-loading{position:absolute;z-index:7;inset:0;display:grid;place-items:center;border-radius:16px;background:rgba(248,250,252,.76);backdrop-filter:blur(4px)}.kpi-summary-loading-card{width:min(350px,calc(100% - 32px));padding:20px 22px;border:1px solid #bfdbfe;border-radius:20px;background:linear-gradient(145deg,#fff,#eff6ff);box-shadow:0 18px 42px rgba(30,64,175,.2);display:grid;justify-items:center;gap:10px;text-align:center}.kpi-summary-loading-card strong{color:#172554;font-size:13px}.kpi-summary-loading-card small{min-height:17px;color:#64748b;font-size:10px;font-weight:700}.kpi-summary-loading-ring{width:66px;height:66px;border:5px solid #dbeafe;border-top-color:#2563eb;border-right-color:#14b8a6;border-radius:50%;display:grid;place-items:center;animation:customer-segment-spin .9s linear infinite}.kpi-summary-loading-ring span{color:#1d4ed8;font-size:11px;font-weight:900;animation:customer-segment-unspin .9s linear infinite}.kpi-summary-loading-track{width:100%;height:8px;border-radius:999px;background:#dbeafe;overflow:hidden}.kpi-summary-loading-track>div{height:100%;border-radius:inherit;background:linear-gradient(90deg,#2563eb,#14b8a6);transition:width .45s ease;box-shadow:0 0 9px rgba(37,99,235,.3)}
 .staff-income-calculate-button{min-width:34px;height:34px;padding:0 10px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;box-shadow:0 2px 7px rgba(37,99,235,.12)}.staff-income-calculate-button:disabled{cursor:wait;opacity:.78}
 .staff-income-loading{position:absolute;z-index:7;inset:55px 0 0;display:grid;place-items:center;border-radius:0 0 16px 16px;background:rgba(248,250,252,.78);backdrop-filter:blur(4px)}.staff-income-loading-card{width:min(320px,calc(100% - 32px));padding:18px 20px;border:1px solid #bfdbfe;border-radius:18px;background:linear-gradient(145deg,#fff,#eff6ff);box-shadow:0 16px 38px rgba(30,64,175,.2);display:grid;justify-items:center;gap:9px;text-align:center}.staff-income-loading-card strong{color:#172554;font-size:12.5px}.staff-income-loading-card small{min-height:17px;color:#64748b;font-size:9.5px;font-weight:700}.staff-income-loading-ring{width:62px;height:62px;border:5px solid #dbeafe;border-top-color:#2563eb;border-right-color:#7c3aed;border-radius:50%;display:grid;place-items:center;animation:customer-segment-spin .9s linear infinite}.staff-income-loading-ring span{color:#1d4ed8;font-size:11px;font-weight:900;animation:customer-segment-unspin .9s linear infinite}.staff-income-loading-track{width:100%;height:8px;border-radius:999px;background:#dbeafe;overflow:hidden}.staff-income-loading-track>div{height:100%;border-radius:inherit;background:linear-gradient(90deg,#2563eb,#7c3aed);transition:width .45s ease}
 .roi-calculate-button{min-width:34px;height:34px;padding:0 10px;border:1px solid #93c5fd;border-radius:10px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:10px;font-weight:900;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:5px;box-shadow:0 2px 7px rgba(37,99,235,.12)}.roi-calculate-button:disabled{cursor:wait;opacity:.78}.roi-loading{position:absolute;z-index:7;inset:55px 0 0;display:grid;place-items:center;border-radius:0 0 16px 16px;background:rgba(248,250,252,.78);backdrop-filter:blur(4px)}.roi-loading-card{width:min(320px,calc(100% - 32px));padding:18px 20px;border:1px solid #bbf7d0;border-radius:18px;background:linear-gradient(145deg,#fff,#f0fdf4);box-shadow:0 16px 38px rgba(21,128,61,.17);display:grid;justify-items:center;gap:9px;text-align:center}.roi-loading-card strong{color:#14532d;font-size:12.5px}.roi-loading-card small{min-height:17px;color:#64748b;font-size:9.5px;font-weight:700}.roi-loading-ring{width:62px;height:62px;border:5px solid #dcfce7;border-top-color:#22c55e;border-right-color:#2563eb;border-radius:50%;display:grid;place-items:center;animation:customer-segment-spin .9s linear infinite}.roi-loading-ring span{color:#15803d;font-size:11px;font-weight:900;animation:customer-segment-unspin .9s linear infinite}.roi-loading-track{width:100%;height:8px;border-radius:999px;background:#dcfce7;overflow:hidden}.roi-loading-track>div{height:100%;border-radius:inherit;background:linear-gradient(90deg,#22c55e,#2563eb);transition:width .45s ease}
@@ -3568,7 +3729,6 @@ html #app.dark .nsr [style*="border:1px solid #cbd5e1"],
 html #app.dark .nsr [style*="border:1.5px solid #e2e8f0"] {
   border-color: #2c3038 !important;
 }
-html body.dark .nsr .kpi-summary-toolbar strong,
 html body.dark .nsr .rpt-money,
 html body.dark .nsr .expense-money,
 html body.dark .nsr .expense-summary-value,
@@ -3577,7 +3737,6 @@ html body.dark .nsr .expense-invoice__details > span,
 html body.dark .nsr .cac-campaign-row > span,
 html body.dark .nsr .cac-campaign-row > b,
 html body.dark .nsr .satisfaction-report-row > span,
-html #app.dark .nsr .kpi-summary-toolbar strong,
 html #app.dark .nsr .rpt-money,
 html #app.dark .nsr .expense-money,
 html #app.dark .nsr .expense-summary-value,
@@ -3588,13 +3747,11 @@ html #app.dark .nsr .cac-campaign-row > b,
 html #app.dark .nsr .satisfaction-report-row > span {
   color: #f1f3f4 !important;
 }
-html body.dark .nsr .kpi-summary-toolbar small,
 html body.dark .nsr .report-calculated-at,
 html body.dark .nsr .report-widget-empty,
 html body.dark .nsr .satisfaction-report-empty,
 html body.dark .nsr .cac-campaign-row > small,
 html body.dark .nsr .kpi-detail-cell em,
-html #app.dark .nsr .kpi-summary-toolbar small,
 html #app.dark .nsr .report-calculated-at,
 html #app.dark .nsr .report-widget-empty,
 html #app.dark .nsr .satisfaction-report-empty,
@@ -3806,10 +3963,19 @@ html body.dark .nsr input::placeholder,
 html body.dark .nsr textarea::placeholder { color: #7b818b !important; }
 </style>
 <style>
-.nsr-title { margin:0; font-size:22px; font-weight:800; color:#0f172a; }
+.nsr-manage { width:40px; height:40px; display:inline-flex; align-items:center; justify-content:center; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; color:#334155; cursor:pointer; }
+.nsr-manage:hover { background:#f8fafc; }
+.nsr-manage:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+html body.dark .nsr .nsr-manage,
+html #app.dark .nsr .nsr-manage { background:#22252d; border-color:#3a3f4a; color:#e8eaed; }
+.nsr-export-error { position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:2147483640; margin:0; padding:12px 20px; border-radius:12px; background:#b91c1c; color:#fff; font-size:13px; max-width:90vw; }
+/* بخش‌های قابل کلیک نمودارها */
+.nsr-hit { cursor:pointer; border-radius:10px; transition:box-shadow .15s, filter .15s; }
+.nsr-hit:hover { box-shadow:0 0 0 2px #bfdbfe; filter:brightness(.98); }
+.nsr-hit:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+html body.dark .nsr .nsr-hit:hover,
+html #app.dark .nsr .nsr-hit:hover { box-shadow:0 0 0 2px #2f5d92; filter:brightness(1.08); }
 .nsr-tabs { display:flex; gap:8px; background:#e6ebf3; border-radius:999px; padding:4px; }
-html body.dark .nsr .nsr-title,
-html #app.dark .nsr .nsr-title { color:#f1f3f4 !important; }
 html body.dark .nsr .nsr-tabs,
 html #app.dark .nsr .nsr-tabs { background:#22252d !important; }
 html body.dark .nsr [data-screen-label="نوار تاریخ و ابزارها"],

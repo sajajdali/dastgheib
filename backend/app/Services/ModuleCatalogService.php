@@ -50,6 +50,8 @@ class ModuleCatalogService
                             'periods' => $module['periods'],
                             'enabled' => $module['enabled'],
                             'sort_order' => $module['sort_order'],
+                            // پنل قدیمیِ باز در مرورگر این فیلد را نمی‌فرستد؛ انتخاب قبلی نباید عوض شود.
+                            ...($module['store_visible'] === null ? [] : ['store_visible' => $module['store_visible']]),
                         ]
                     );
                     $keep[] = $module['module_key'];
@@ -79,7 +81,7 @@ class ModuleCatalogService
 
             foreach ($rows as $key => $row) {
                 $meta = $defaults->get($key, []);
-                if (($meta['storeVisible'] ?? true) === false) {
+                if (! $this->visibleInStore($row)) {
                     continue;
                 }
 
@@ -123,7 +125,7 @@ class ModuleCatalogService
                 $period = (string) ($item['billing_period'] ?? 'one_time');
                 $row = $catalog->get($key);
 
-                if (! $row || ! $row->enabled) {
+                if (! $row || ! $row->enabled || ! $this->visibleInStore($row)) {
                     throw ValidationException::withMessages([
                         "items.$index.key" => "امکان «{$key}» برای خرید فعال نیست.",
                     ]);
@@ -227,6 +229,7 @@ class ModuleCatalogService
             'price' => $price,
             'periods' => $periods,
             'enabled' => ($module['enabled'] ?? true) !== false,
+            'store_visible' => array_key_exists('store_visible', $module) ? (bool) $module['store_visible'] : null,
             'sort_order' => (int) ($module['sort_order'] ?? $index),
         ];
     }
@@ -271,8 +274,22 @@ class ModuleCatalogService
             'price' => (int) $row->price,
             'periods' => $periods,
             'enabled' => (bool) $row->enabled,
+            'store_visible' => $this->visibleInStore($row),
+            'store_locked' => $this->storeLocked($row->module_key),
             'sort_order' => (int) $row->sort_order,
         ];
+    }
+
+    /** انتخاب مدیر کل؛ خاموش یعنی در فروشگاه دیده و خریده نمی‌شود، ولی مراکزی که آن را دارند از دستش نمی‌دهند. */
+    private function visibleInStore(CentralModuleCatalog $row): bool
+    {
+        return ! $this->storeLocked($row->module_key) && ($row->store_visible ?? true);
+    }
+
+    /** ماژولی که فروشگاهی نیست و فقط از پنل مدیریت کل برای هر سایت روشن می‌شود (دستیار هوش مصنوعی). */
+    private function storeLocked(string $key): bool
+    {
+        return (collect($this->defaultModules())->firstWhere('key', $key)['storeVisible'] ?? true) === false;
     }
 
     private function defaultModules(): array

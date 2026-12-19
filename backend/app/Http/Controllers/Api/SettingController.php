@@ -63,6 +63,7 @@ class SettingController extends Controller
             ['id' => 'cancel', 'group' => 'ثبت نوبت', 'title' => 'پیامک کنسلی', 'category' => 'cancel', 'parameters' => ['نام بیمار', 'تاریخ نوبت', 'ساعت نوبت']],
             ['id' => 'patient-file-landing', 'group' => 'ثبت نوبت', 'title' => 'لینک تکمیل پرونده', 'category' => 'patient_file_landing', 'parameters' => ['نام و نام خانوادگی بیمار', 'نام کلینیک', 'لینک تکمیل پرونده']],
             ['id' => 'landing-page', 'group' => 'پیگیری / نوبت‌دهی', 'title' => 'لینک لندینگ', 'category' => 'landing_page', 'parameters' => ['نام مخاطب', 'عنوان لندینگ', 'لینک لندینگ']],
+            ['id' => 'prescription-item', 'group' => 'نسخهٔ الکترونیک', 'title' => 'پیامک دارو', 'category' => 'prescription_item', 'parameters' => ['نام بیمار', 'نام دارو', 'دوز', 'مقدار و روش مصرف', 'نام کلینیک']],
             ['id' => 'welcome', 'group' => 'پیامک‌های پس از انجام درمان', 'title' => 'نظرسنجی', 'category' => 'welcome', 'parameters' => ['نام و نام خانوادگی بیمار', 'نام کلینیک', 'لینک رضایت‌مندی']],
             ['id' => 'referral-credit', 'group' => 'پیامک‌های پس از انجام درمان', 'title' => 'واریز مبلغ برای معرف', 'category' => 'referral_credit', 'parameters' => ['نام بیمار', 'مبلغ واریزی', 'مانده اعتبار معرف']],
             ['id' => 'treatment-care', 'group' => 'پیامک‌های پس از انجام درمان', 'title' => 'توصیه‌های بعد از درمان', 'category' => 'treatment_care', 'parameters' => ['نام بیمار', 'لینک راهنمای درمان']],
@@ -81,7 +82,7 @@ class SettingController extends Controller
             $legacy = AppSetting::getByKey('sms_'.$template['category'], '');
             $content = trim((string) ($current['content'] ?? $legacy));
             // الگوهای جدید کنسلی/یادآوری/لینک تکمیل پرونده تا وقتی نام الگو ذخیره نشده پیش‌فرض غیرفعال‌اند تا ذخیره تنظیمات قفل نشود.
-            $defaultActive = ! in_array($template['category'], ['appointment_reminder', 'cancel', 'patient_file_landing', 'landing_page'], true);
+            $defaultActive = ! in_array($template['category'], ['appointment_reminder', 'cancel', 'patient_file_landing', 'landing_page', 'prescription_item'], true);
 
             return [
                 ...$template,
@@ -1062,7 +1063,7 @@ class SettingController extends Controller
             'clinic_info.phone' => ['nullable', 'string', 'max:100'],
             'clinic_info.location_url' => ['nullable', 'string', 'max:2000'],
             'templates' => ['present', 'array'],
-            'templates.*.category' => ['required', 'in:appointment,info,appointment_reminder,cancel,patient_file_landing,landing_page,welcome,referral_credit,treatment_care,payment_link'],
+            'templates.*.category' => ['required', 'in:appointment,info,appointment_reminder,cancel,patient_file_landing,landing_page,welcome,referral_credit,treatment_care,payment_link,prescription_item'],
             'templates.*.content' => ['nullable', 'string', 'max:190'],
             'templates.*.active' => ['required', 'boolean'],
             'birthday.enabled' => ['required', 'boolean'],

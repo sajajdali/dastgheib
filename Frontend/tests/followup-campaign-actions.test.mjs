@@ -41,7 +41,7 @@ test('opening followups from a patient shows history from every campaign', () =>
 })
 
 test('patient followup history matches records across campaigns by stable identity', () => {
-  const method = source.match(/followupHistoryRows\(row\) \{[\s\S]*?\n    \},\n\n    openFollowupHistory/)[0]
+  const method = source.match(/followupHistoryRows\(row\) \{[\s\S]*?\n    \},\n\n    async openFollowupHistory/)[0]
   assert.match(method, /this\.campaigns\.forEach\(campaign/)
   assert.match(method, /samePatient/)
   assert.match(method, /sameFileNumber/)

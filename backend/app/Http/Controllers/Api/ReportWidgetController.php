@@ -35,6 +35,32 @@ class ReportWidgetController extends Controller
     private const TOP_SERVICES = 'top-services';
     private const STAFF_APPOINTMENTS = 'staff-appointments';
     private const SATISFACTION = 'satisfaction';
+    private const LEAD_REASONS = 'lead-reasons';
+
+    public function leadReasons(Request $request, ClinicReportService $reports): JsonResponse
+    {
+        $snapshot = $this->find(self::LEAD_REASONS, $reports->normalizeFilters($request->only(['from', 'to'])));
+
+        return response()->json(['snapshot' => $snapshot ? $this->data($snapshot) : null]);
+    }
+
+    public function calculateLeadReasons(Request $request, ClinicReportService $reports): JsonResponse
+    {
+        $filters = $reports->normalizeFilters($request->only(['from', 'to']));
+        $snapshot = $this->prepare(self::LEAD_REASONS, $filters, $request);
+        $snapshot->update([
+            'filters' => $filters,
+            'result' => $reports->leadReasonsReport($filters),
+            'status' => 'completed',
+            'progress' => 100,
+            'stage' => 'تحلیل علت‌های لیدها آماده است',
+            'error' => null,
+            'completed_at' => now(),
+            'requested_by' => $request->user()?->id,
+        ]);
+
+        return response()->json(['snapshot' => $this->data($snapshot->fresh())]);
+    }
 
     public function satisfaction(Request $request, ClinicReportService $reports): JsonResponse
     {

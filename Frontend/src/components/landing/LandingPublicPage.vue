@@ -36,7 +36,6 @@
     </div>
     <FormRenderer
       v-else-if="isForm"
-      class="fr-scroll"
       :content="page.content"
       :settings="page.settings"
       mode="public"

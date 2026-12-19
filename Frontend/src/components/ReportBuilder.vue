@@ -192,14 +192,16 @@
               <tr v-for="r in rows" :key="r.no">
                 <td class="rb-tdnum">{{ r.no }}</td>
                 <td v-for="cell in r.cells" :key="cell.key">
-                  <button
+                  <span
                     v-if="cell.key === patientIdentityColumnKey && r.patient?.id"
-                    type="button"
+                    role="link"
+                    :tabindex="canOpenPatientProfiles ? 0 : -1"
                     class="rb-patient-link"
                     :class="{ 'is-disabled': !canOpenPatientProfiles }"
-                    :disabled="!canOpenPatientProfiles"
+                    :aria-disabled="!canOpenPatientProfiles"
                     :title="canOpenPatientProfiles ? 'باز کردن پرونده در صفحه جدید' : 'دسترسی مشاهده پرونده ندارید'"
-                    @click="openPatientProfile(r.patient)"
+                    @click="openPatientFromReport(r.patient)"
+                    @keydown.enter="openPatientFromReport(r.patient, true)"
                   >
                     <PatientAvatar
                       :patient="r.patient"
@@ -210,7 +212,7 @@
                     />
                     <span>{{ cell.value }}</span>
                     <small v-if="canOpenPatientProfiles" aria-hidden="true">↗</small>
-                  </button>
+                  </span>
                   <template v-else>{{ cell.value }}</template>
                 </td>
               </tr>
@@ -878,6 +880,13 @@ export default {
     patientDisplayName(patient) {
       return [patient?.first_name, patient?.last_name].map(value => String(value || '').trim()).filter(Boolean).join(' ') || 'مشتری';
     },
+    openPatientFromReport(patient, byKeyboard = false) {
+      if (!this.canOpenPatientProfiles) return;
+      // کلیک پایان انتخاب متن نباید پرونده را باز کند.
+      if (!byKeyboard && String(window.getSelection?.() || '').trim()) return;
+      this.openPatientProfile(patient);
+    },
+
     openPatientProfile(patient) {
       if (!this.canOpenPatientProfiles || !patient?.id || !patient?.file_number) return;
       const url = new URL(window.location.href);
@@ -1893,7 +1902,7 @@ export default {
 /* ردیف «جمع کل» پایین جدول ثابت می‌ماند و با اسکرول جابه‌جا نمی‌شود؛ خط بالای آن
    سایه است چون حاشیهٔ جدولِ collapse همراه سلول sticky نمی‌ماند. */
 .rb-table tfoot .rb-total-row td { position: sticky; bottom: 0; z-index: 3; border-top: 0 !important; box-shadow: inset 0 2px 0 #0E6B5E, 0 -6px 14px rgba(15, 23, 42, .06); }
-.rb-patient-link{appearance:none;display:inline-flex;align-items:center;gap:9px;min-height:36px;padding:0;border:0;background:transparent;color:#0f6b5e;font:inherit;font-weight:800;cursor:pointer;text-align:right}.rb-patient-link>span{border-bottom:1px dashed transparent}.rb-patient-link>small{color:#94a3b8;font-size:11px;transition:.15s}.rb-patient-link:not(:disabled):hover>span{border-bottom-color:#0f6b5e}.rb-patient-link:not(:disabled):hover>small{color:#0f6b5e;transform:translate(-1px,-1px)}.rb-patient-link.is-disabled{color:#2B3845;cursor:default}.rb-patient-link:focus-visible{outline:2px solid #0E6B5E;outline-offset:4px;border-radius:8px}
+.rb-patient-link{appearance:none;display:inline-flex;align-items:center;gap:9px;min-height:36px;padding:0;border:0;background:transparent;color:#0f6b5e;font:inherit;font-weight:800;cursor:pointer;text-align:right}.rb-patient-link>span{border-bottom:1px dashed transparent}.rb-patient-link>small{color:#94a3b8;font-size:11px;transition:.15s}.rb-patient-link:not(.is-disabled):hover>span{border-bottom-color:#0f6b5e}.rb-patient-link:not(.is-disabled):hover>small{color:#0f6b5e;transform:translate(-1px,-1px)}.rb-patient-link.is-disabled{color:#2B3845;cursor:default}.rb-patient-link:focus-visible{outline:2px solid #0E6B5E;outline-offset:4px;border-radius:8px}
 .rb-empty { border: 1px dashed #DCE4E9; border-radius: 14px; padding: 54px; text-align: center;
   color: #5A6675; font-size: 13.5px; }
 

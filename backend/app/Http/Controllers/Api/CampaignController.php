@@ -10,13 +10,14 @@ use App\Services\FollowupSectionTree;
 use App\Support\CampaignFollowupNotes;
 use App\Support\FollowupLeadPhoneVisibility;
 use App\Support\FollowupAccess;
+use App\Support\FollowupCenters;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class CampaignController extends Controller
 {
-    private const GENERAL_FOLLOWUP_MARKER = '__system_general_followups__';
+    private const GENERAL_FOLLOWUP_MARKER = FollowupCenters::GENERAL_MARKER;
 
     public function index(Request $request)
     {
@@ -52,6 +53,8 @@ class CampaignController extends Controller
             FollowupAccess::hideCampaign($campaign, $user);
         });
 
+        $campaigns = $campaigns->filter(fn (Campaign $campaign) => FollowupCenters::canSeeType($user, FollowupCenters::typeOf($campaign, null)))->values();
+
         // آرشیو فقط برای کسی که «مشاهدهٔ آرشیو» دارد.
         if (! $user?->can('followups.archive.view')) {
             $campaigns = $campaigns->reject(fn (Campaign $campaign) => strtolower((string) data_get($campaign->ui_payload, 'campaignStatus', $campaign->active ? 'active' : 'archived')) === 'archived')->values();
@@ -65,6 +68,7 @@ class CampaignController extends Controller
      */
     public function leads(Request $request, Campaign $campaign)
     {
+        $this->authorizeCampaign($request, $campaign);
         $sync = app(CampaignLeadSync::class);
         $sync->ensureSyncedFromPayload($campaign);
 
@@ -125,6 +129,7 @@ class CampaignController extends Controller
      */
     public function syncLeads(Request $request, Campaign $campaign)
     {
+        $this->authorizeCampaign($request, $campaign);
         $request->validate([
             'upserts' => ['nullable', 'array'],
             'upserts.*.subsectionId' => ['nullable', 'integer'],
@@ -205,8 +210,9 @@ class CampaignController extends Controller
             'follow_up_date_to',
         ]);
 
+        $types = array_values(array_filter(['campaign', 'general'], fn ($type) => FollowupCenters::canSeeType($request->user(), $type)));
         $paginator = $sync->paginateCustomers(
-            $filters,
+            $filters + ['types' => $types],
             max(1, (int) $request->input('page', 1)),
             max(1, (int) $request->input('per_page', CampaignLeadSync::DEFAULT_PER_PAGE)),
         );
@@ -231,6 +237,9 @@ class CampaignController extends Controller
      */
     public function alerts(Request $request)
     {
+        if (! FollowupCenters::canSeeType($request->user(), 'campaign')) {
+            return response()->json(['today' => [], 'missed' => []]);
+        }
         $sync = app(CampaignLeadSync::class);
         Campaign::query()->orderBy('id')->chunkById(50, function ($campaigns) use ($sync): void {
             foreach ($campaigns as $campaign) {
@@ -350,6 +359,7 @@ class CampaignController extends Controller
      */
     public function update(Request $request, Campaign $campaign)
     {
+        $this->authorizeCampaign($request, $campaign);
         $data = $this->data($request);
         $request->validate(['base_rows' => ['nullable', 'array']]);
         $sync = app(CampaignLeadSync::class);
@@ -434,10 +444,16 @@ class CampaignController extends Controller
 
     public function destroy(Request $request, Campaign $campaign)
     {
+        $this->authorizeCampaign($request, $campaign);
         abort_unless($request->user()?->can('followups.campaigns.delete'), 403, 'اجازهٔ حذف کمپین را ندارید.');
         $campaign->delete();
 
         return response()->noContent();
+    }
+
+    private function authorizeCampaign(Request $request, Campaign $campaign): void
+    {
+        abort_unless(FollowupCenters::canSeeType($request->user(), FollowupCenters::typeOf($campaign, null)), 403, 'به این بخش پیگیری دسترسی ندارید.');
     }
 
     private function forViewer(Campaign $campaign, Request $request, bool $lean = false): Campaign

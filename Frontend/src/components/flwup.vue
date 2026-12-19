@@ -2,22 +2,41 @@
   <div class="flwup-root" @click="closeAllFilters">
     <div class="page-shell">
 <!-- Header -->
-      <header class="header">
-        <div class="title-wrap">
-          <div class="top-actions" role="toolbar" aria-label="عملیات پیگیری">
-            <button type="button" class="followup-action campaigns-tab-action" :class="{ active: showCampaignsPanel }" title="کمپین‌ها" aria-label="کمپین‌ها" @click.stop="showCampaignsView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3z"/><path d="M8 11h8M8 15h5"/></svg><span>کمپین‌ها</span><b v-if="regularCampaigns.length">{{ regularCampaigns.length }}</b></button>
-            <button v-if="can('followups.campaigns') && showCampaignsPanel" type="button" class="followup-action create-action" title="ایجاد کمپین" aria-label="ایجاد کمپین" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
-            <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" title="فیلتر هوشمند" aria-label="فیلتر هوشمند" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
-            <button v-if="can('followups.archive.view') && showCampaignsPanel" type="button" class="followup-action archive-action" :class="{ active: showArchived }" title="نمایش آرشیوشده‌ها" aria-label="نمایش آرشیوشده‌ها" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
-            <button type="button" class="followup-action missed-action" :class="{ active: showMissedFollowups }" title="نمایش عدم پیگیری‌ها" aria-label="نمایش عدم پیگیری‌ها" @click.stop="toggleMissedFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6l4 2"/></svg><span>-</span><b v-if="missedFollowups.length">{{ missedFollowups.length }}</b></button>
-            <button type="button" class="followup-action waiting-slot-action" :class="{ active: showWaitingSlotList }" title="افراد در انتظار وقت" aria-label="در انتظار وقت" @click.stop="toggleWaitingSlotList"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>در انتظار وقت</span><b v-if="waitingSlotItems.length">{{ waitingSlotItems.length }}</b></button>
-            <button type="button" class="followup-action general-followup-action" title="ثبت پیگیری بدون کمپین" aria-label="پیگیری کلی" @click.stop="openGeneralFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5"/></svg><span>پیگیری کلی</span><b v-if="generalFollowupCount">{{ generalFollowupCount }}</b></button>
-            <button v-if="serviceFollowupsEnabled" type="button" class="followup-action period-followups-action" :class="{ active: showPeriodFollowups }" title="دورهٔ پیگیری خدمات" aria-label="دورهٔ پیگیری" @click.stop="togglePeriodFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>دورهٔ پیگیری</span><b v-if="periodFollowupCount">{{ periodFollowupCount }}</b></button>
-            <button v-if="serviceFollowupsEnabled" type="button" class="followup-action appointment-followups-action" :class="{ active: showBookingFollowups }" title="پیگیری نوبت‌ها" aria-label="پیگیری نوبت‌ها" @click.stop="toggleBookingFollowups"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M8 14l2 2 5-5"/></svg><span>پیگیری نوبت‌ها</span><b v-if="bookingFollowupCount">{{ bookingFollowupCount }}</b></button>
-            <button v-if="landingLeadsEnabled" type="button" class="followup-action landing-leads-action" :class="{ active: showLandingLeads }" title="پیگیری لندینگ" aria-label="پیگیری لندینگ" @click.stop="toggleLandingLeads"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12h4"/></svg><span>پیگیری لندینگ</span><b v-if="landingLeadCount">{{ landingLeadCount }}</b></button>
-          </div>
-        </div>
-      </header>
+      <nav class="followup-views" aria-label="بخش‌های پیگیری">
+        <button
+          v-for="view in availableViews"
+          :key="view.key"
+          type="button"
+          class="followup-view"
+          :class="{ active: mainView === view.key }"
+          :style="{ '--fv': view.color, '--fv-soft': view.soft }"
+          :aria-pressed="String(mainView === view.key)"
+          @click.stop="setMainView(view.key)"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="view.path"/></svg>
+          <span>{{ view.label }}</span>
+          <b v-if="boardBadges[view.key]" :title="viewBadgeTitle(view.key)">{{ boardBadges[view.key].toLocaleString('fa-IR') }}</b>
+        </button>
+      </nav>
+      <p v-if="!availableViews.length" class="followup-no-access">نقش شما به هیچ‌کدام از بخش‌های پیگیری دسترسی ندارد.</p>
+
+      <div v-if="showCampaignsPanel" class="campaign-subactions" role="toolbar" aria-label="عملیات کمپین‌ها">
+        <button
+          v-if="visibleCampaigns.length"
+          type="button"
+          class="campaigns-collapse-all-btn"
+          :class="{ collapsed: allCampaignCardsCollapsed }"
+          :title="allCampaignCardsCollapsed ? 'باز کردن همه کمپین‌ها' : 'جمع کردن همه کمپین‌ها'"
+          :aria-label="allCampaignCardsCollapsed ? 'باز کردن همه کمپین‌ها' : 'جمع کردن همه کمپین‌ها'"
+          :aria-expanded="String(!allCampaignCardsCollapsed)"
+          @click.stop="toggleAllCampaignCards"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
+        </button>
+        <button v-if="can('followups.campaigns')" type="button" class="followup-action create-action" @click.stop="openCreateCampaignModal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>ایجاد کمپین</span></button>
+        <button v-if="can('followups.filters')" type="button" class="followup-action filter-action" @click.stop="showDateReportModal = true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>فیلتر</span></button>
+        <button v-if="can('followups.archive.view')" type="button" class="followup-action archive-action" :class="{ active: showArchived }" @click.stop="toggleArchivedView"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg><span>آرشیو</span><b v-if="archivedCampaigns.length">{{ archivedCampaigns.length }}</b></button>
+      </div>
       <!-- Today Alerts — فقط داخل تب کمپین‌ها -->
       <div v-if="showCampaignsPanel && !showArchived && todayFollowups.length" class="today-alert-box">
         <div class="today-alert-header">
@@ -53,83 +72,6 @@
         </div>
       </div>
 
-      <div v-if="showMissedFollowups" class="missed-followups-panel" key="missed-panel">
-        <h3>-</h3>
-        <div v-if="!missedFollowups.length" class="empty-state">موردی وجود ندارد.</div>
-        <div v-for="item in missedFollowups" :key="`missed-${item.campaignId}-${item._localId}`" class="missed-followup-row">
-          <span @dblclick.stop="openCampaign(item.campaignId, item._localId)">{{ item.fullName || 'بدون نام' }}</span><span>{{ displayPatientPhone(item.phone, item) || 'بدون شماره' }}</span>
-          <span>{{ item.campaignTitle }}</span><span>{{ formatDateFa(item.followUpDate) }}</span>
-          <button type="button" @click.stop="openCampaign(item.campaignId, item._localId)">باز کردن</button>
-        </div>
-      </div>
-
-      <div v-if="showPeriodFollowups" class="service-followups-panel period-followups-panel" key="period-panel">
-        <ServiceFollowups
-          embedded
-          kind="period"
-          @open-appointment="$emit('open-appointment', $event)"
-          @attention-count="onPeriodFollowupAttentionCount"
-        />
-      </div>
-
-      <div v-if="showLandingLeads" class="service-followups-panel landing-leads-panel" key="landing-panel" @click.stop>
-        <LandingLeads embedded :can-delete="can('landing.manage')" @count="landingLeadCount = $event" />
-      </div>
-
-      <div v-if="showBookingFollowups" class="service-followups-panel booking-followups-panel" key="booking-panel">
-        <ServiceFollowups
-          embedded
-          kind="booking"
-          @open-appointment="$emit('open-appointment', $event)"
-          @attention-count="onBookingFollowupAttentionCount"
-        />
-      </div>
-
-      <div v-if="showWaitingSlotList" class="waiting-slot-panel" key="waiting-panel">
-        <div class="waiting-slot-head">
-          <div>
-            <h3>در انتظار وقت</h3>
-            <p>نوبت‌هایی که هنوز تأیید نشده‌اند؛ با تغییر به «وقت داده شد» از این فهرست خارج می‌شوند.</p>
-          </div>
-          <button type="button" class="waiting-slot-refresh" :disabled="waitingSlotLoading" @click.stop="loadWaitingSlotAppointments">{{ waitingSlotLoading ? 'در حال بروزرسانی…' : 'بروزرسانی' }}</button>
-        </div>
-        <div v-if="waitingSlotError" class="empty-state">{{ waitingSlotError }}</div>
-        <div v-else-if="waitingSlotLoading && !waitingSlotItems.length" class="empty-state">در حال دریافت فهرست…</div>
-        <div v-else-if="!waitingSlotItems.length" class="empty-state">موردی در انتظار وقت نیست.</div>
-        <div v-else class="waiting-slot-table-wrap">
-          <table class="waiting-slot-table">
-            <thead>
-              <tr>
-                <th>نام</th>
-                <th>تلفن</th>
-                <th>پرونده</th>
-                <th>پزشک / اپراتور</th>
-                <th>بخش / خدمت</th>
-                <th>وقت پیشنهادی</th>
-                <th>ثبت درخواست</th>
-                <th>توضیح نوبت</th>
-                <th>آخرین پیگیری</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in waitingSlotItems" :key="`waiting-${item.id}`">
-                <td>{{ item.name || 'بدون نام' }}</td>
-                <td>{{ item.phone || '—' }}</td>
-                <td>{{ item.file_number || '—' }}</td>
-                <td>{{ [item.doctor, item.operator || item.consultant].filter(Boolean).join(' / ') || '—' }}</td>
-                <td>{{ item.section_service || '—' }}</td>
-                <td>{{ formatWaitingSlotProposed(item) }}</td>
-                <td>{{ formatWaitingSlotCreated(item.created_at) }}</td>
-                <td class="waiting-slot-note">{{ item.note || item.description || '—' }}</td>
-                <td>{{ formatWaitingSlotLastFollowup(item.last_followup) }}</td>
-                <td><button type="button" @click.stop="openWaitingSlotAppointment(item)">باز کردن نوبت</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
       <template v-if="showCampaignsPanel">
       <section v-if="showArchived" class="archive-view-banner" aria-live="polite">
         <div class="archive-view-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/></svg></div>
@@ -152,19 +94,6 @@
       </div>
 
       <!-- Campaign Grid — فقط تب کمپین‌ها -->
-      <div v-if="visibleCampaigns.length" class="campaigns-section-toolbar">
-        <button
-          type="button"
-          class="campaigns-collapse-all-btn"
-          :class="{ collapsed: allCampaignCardsCollapsed }"
-          :title="allCampaignCardsCollapsed ? 'باز کردن همه کمپین‌ها' : 'جمع کردن همه کمپین‌ها'"
-          :aria-label="allCampaignCardsCollapsed ? 'باز کردن همه کمپین‌ها' : 'جمع کردن همه کمپین‌ها'"
-          :aria-expanded="String(!allCampaignCardsCollapsed)"
-          @click.stop="toggleAllCampaignCards"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14l6-6 6 6"/></svg>
-        </button>
-      </div>
       <div class="campaign-grid">
           <div
             v-for="campaign in visibleCampaigns"
@@ -740,12 +669,16 @@
     <!-- Campaign Details Modal -->
     <div
       v-if="activeCampaign"
-      class="modal-overlay large"
-      @click.self="closeCampaignModal"
+      :class="activeBoard ? 'followup-board-wrap' : 'modal-overlay large'"
+      @click.self="activeBoard ? null : closeCampaignModal()"
     >
-      <div class="campaign-table-modal active-campaign-modal" :class="{ danger: hasTodayFollowups(activeCampaign) }">
+      <div class="campaign-table-modal active-campaign-modal" :class="{ danger: !activeBoard && hasTodayFollowups(activeCampaign), 'followup-board': activeBoard }">
         <div class="campaign-modal-header">
-          <div class="campaign-modal-info">
+          <div v-if="activeBoard" class="campaign-modal-info followup-board-title">
+            <strong>{{ activeCampaign.title }}</strong>
+            <span>{{ activeBoard === 'missed' ? 'موعد این افراد گذشته؛ با ثبت تاریخ جدید به بخش خودشان برمی‌گردند.' : 'اول پیگیری‌های امروز، بعد روزهای آینده' }}</span>
+          </div>
+          <div v-else class="campaign-modal-info">
             <div class="campaign-modal-title-row">
               <div class="campaign-modal-title">{{ activeCampaign.title }}</div>
               <span
@@ -805,7 +738,8 @@
                   </label>
                   <p v-if="!staffOptions.length" class="auto-assign-empty">هنوز پرسنلی تعریف نشده است.</p>
                 </div>
-                <p v-if="autoAssign.enabled && nextAutoAssignConsultant" class="auto-assign-next">نفر بعدی در این کمپین: <b>{{ nextAutoAssignConsultant }}</b></p>
+                <button v-if="activeBoard" type="button" class="auto-assign-distribute" :disabled="autoAssignSaving || !autoAssign.staff_ids.length" @click="distributeBoardRows">تقسیم ردیف‌های بدون مشاور همین فهرست</button>
+                <p v-else-if="autoAssign.enabled && nextAutoAssignConsultant" class="auto-assign-next">نفر بعدی در این کمپین: <b>{{ nextAutoAssignConsultant }}</b></p>
                 <p v-if="autoAssignError" class="auto-assign-error">{{ autoAssignError }}</p>
                 <footer>
                   <button type="button" class="ghost" @click="autoAssignPanelOpen = false">انصراف</button>
@@ -822,6 +756,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></svg>
             </button>
             <button
+              v-if="!activeBoard"
               type="button"
               class="campaign-icon-action banner-gallery-trigger"
               title="گالری بنرهای کمپین"
@@ -831,14 +766,15 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17 4.5-4 3.2 2.7 2.5-2.2L19 17"/></svg>
               <span v-if="campaignBanners(activeCampaign).length">{{ campaignBanners(activeCampaign).length.toLocaleString('fa-IR') }}</span>
             </button>
-            <button data-keep-enabled class="close-btn" title="بستن" aria-label="بستن" @click="closeCampaignModal">×</button>
+            <button v-if="!activeBoard" data-keep-enabled class="close-btn" title="بستن" aria-label="بستن" @click="closeCampaignModal">×</button>
           </div>
         </div>
 
         <div class="modal-content-grid">
           <!-- Right / Table -->
           <div class="table-panel">
-            <div class="toolbar">
+            <div class="toolbar" :class="{ 'followup-board-toolbar': activeBoard }">
+              <button v-if="activeBoard === 'centers' && canAddBoardRow" type="button" class="followup-board-add" title="افزودن پیگیری کلی" aria-label="افزودن پیگیری کلی" @click.stop="addBoardRow">+</button>
               <input
                 v-model="campaignSearchDraft"
                 type="text"
@@ -856,6 +792,15 @@
               >
                 ارسال پیامک
               </button>
+              <div v-if="activeBoard" class="followup-board-filters" role="toolbar" aria-label="فیلتر نوع پیگیری">
+                <button v-if="activeBoard === 'centers'" type="button" class="followup-today-btn" :class="{ on: boardDueToday }" :aria-pressed="String(boardDueToday)" @click.stop="toggleBoardDueToday">
+                  پیگیری امروز <b>{{ (activeBoardInfo.dueToday || 0).toLocaleString('fa-IR') }}</b>
+                </button>
+                <button type="button" class="fchip" :class="{ on: boardType === 'all' }" style="--fc:#334155" @click.stop="setBoardType('all')">همه <b>{{ (activeBoardInfo.counts.all || 0).toLocaleString('fa-IR') }}</b></button>
+                <button v-for="type in activeBoardInfo.types" :key="type" type="button" class="fchip" :class="{ on: boardType === type }" :style="{ '--fc': followupType(type).color }" :aria-pressed="String(boardType === type)" @click.stop="setBoardType(type)">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="followupType(type).path"/></svg>{{ followupType(type).label }} <b>{{ (activeBoardInfo.counts[type] || 0).toLocaleString('fa-IR') }}</b>
+                </button>
+              </div>
             </div>
             <div
               v-if="isGeneralFollowupCampaign(activeCampaign) && subsectionFilterChips.length"
@@ -877,10 +822,14 @@
             </div>
 
             <div class="table-scroll" @scroll="onFilterAnchorSync">
-              <table class="contacts-table" :style="{ tableLayout: 'fixed', minWidth: ((isGeneralFollowupCampaign(activeCampaign) ? 1530 : 1410) + rowNumberColWidth) + 'px' }" @input.capture="markCampaignInputActive">
+              <table class="contacts-table" :style="{ tableLayout: 'fixed', minWidth: ((isGeneralFollowupCampaign(activeCampaign) ? 1530 : 1410) + rowNumberColWidth + (activeBoard ? 230 : 0)) + 'px' }" @input.capture="markCampaignInputActive">
                 <thead>
                   <tr>
                     <th class="center row-number-head" :style="{ width: rowNumberColWidth + 'px' }"><div class="th-content">ردیف</div></th>
+                    <th v-if="activeBoard" class="center resizable" :style="{ width: colWidths.centerType + 'px' }">
+                      <div class="th-content">نوع پیگیری</div>
+                      <div class="resizer" @mousedown.stop.prevent="initResize($event, 'centerType')" @dblclick.stop="autoFitFollowupColumn('centerType')"></div>
+                    </th>
                     <!-- نام -->
                     <th v-if="colVisible('full_name')" class="center resizable" :style="{ width: colWidths.fullName + 'px' }">
                       <div class="th-content">نام کامل</div>
@@ -1092,6 +1041,7 @@
 
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'interest')" @dblclick.stop="autoFitFollowupColumn('interest')"></div>
                     </th>
+                    <th v-if="showRecordingsColumn" class="center" style="width: 76px"><div class="th-content">مکالمات</div></th>
                     <th v-if="canDeleteFollowupRows" class="center followup-delete-head">حذف</th>
                   </tr>
                 </thead>
@@ -1100,12 +1050,23 @@
                   <tr
                     v-for="(row, rowIndex) in activeFilteredRows"
                     :key="row._localId"
-                    :class="{ 'duplicate-phone-row': isDuplicatePhoneInCampaign(row), 'followup-highlight-row': highlightedFollowupRowId === String(row._localId), 'followup-row-selected': selectedFollowupRowId === String(row._localId) }"
+                    :class="{ 'duplicate-phone-row': isDuplicatePhoneInCampaign(row), 'followup-highlight-row': highlightedFollowupRowId === String(row._localId), 'followup-row-selected': selectedFollowupRowId === String(row._localId), 'followup-row-today': activeBoard === 'centers' && isDueForFollowupToday(row), 'followup-row-moved': activeBoard && !rowBelongsToBoard(activeBoard, row) }"
+                    :style="activeBoard ? { '--ft': followupType(row.centerType).color } : null"
                     :data-followup-row-id="String(row._localId)"
                     @click.capture="selectFollowupRow(row)"
                     @focusin="selectFollowupRow(row)"
                   >
                     <td class="row-number-cell" :title="`ردیف ${formatRowNumber(rowIndex)}`">{{ formatRowNumber(rowIndex) }}</td>
+                    <td v-if="activeBoard" class="followup-type-cell">
+                      <component
+                        :is="row.centerType === 'campaign' ? 'button' : 'span'"
+                        :type="row.centerType === 'campaign' ? 'button' : null"
+                        class="followup-type-tag"
+                        :style="{ background: followupType(row.centerType).soft, color: followupType(row.centerType).color }"
+                        :title="row.centerType === 'campaign' ? `باز کردن کمپین «${row.campaignTitle || 'بدون عنوان'}»` : followupType(row.centerType).label"
+                        @click="openRowCampaign(row)"
+                      ><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="followupType(row.centerType).path"/></svg><span>{{ row.centerType === 'campaign' ? (row.campaignTitle || 'کمپین') : followupType(row.centerType).tag }}</span></component>
+                    </td>
                     <td v-lock-controls="!colEditable('full_name', row)" v-if="colVisible('full_name')">
                       <div class="campaign-patient-cell" :class="{ 'patient-search-open': followupPatientSearchRowId === row._localId }">
                         <img
@@ -1375,8 +1336,12 @@
 
                     <td v-lock-controls="!colEditable('description', row)" v-if="colVisible('description')" class="desc-col">
                       <button type="button" data-keep-enabled class="description-preview" :class="{ empty: !latestFollowupDescription(row) }" :title="latestFollowupDescription(row) || 'ثبت توضیحات'" @click.stop="openDescriptionModal(row)">
-                        <span class="description-preview-text">{{ truncateFollowupDescription(row) || 'ثبت توضیحات' }}</span>
+                        <span v-if="row.centerSummary" class="description-preview-text center-summary" :title="row.centerSummary">{{ row.centerSummary }}</span>
+                        <span v-if="!row.centerSummary || latestFollowupDescription(row)" class="description-preview-text">{{ truncateFollowupDescription(row) || 'ثبت توضیحات' }}</span>
                         <b v-if="followupNotesCount(row) > 1" class="description-notes-count" :title="`${followupNotesCount(row).toLocaleString('fa-IR')} یادداشت`">{{ followupNotesCount(row).toLocaleString('fa-IR') }}</b>
+                      </button>
+                      <button v-if="row.centerPhotos?.length" type="button" data-keep-enabled class="center-photos-btn" :title="`نمایش ${row.centerPhotos.length.toLocaleString('fa-IR')} عکس ارسالی`" aria-label="نمایش عکس‌های ارسالی" @click.stop="photosRow = row">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m5 17 4.5-4 3.2 2.7 2.5-2.2L19 17"/></svg>{{ row.centerPhotos.length.toLocaleString('fa-IR') }}
                       </button>
                     </td>
 
@@ -1528,6 +1493,9 @@
                       </select>
                       <button v-else type="button" class="followup-readonly-cell" :class="interestClass(row.interest)" @click="selectFollowupRow(row)">{{ reportInterestLabel(row.interest) }}</button>
                     </td>
+                    <td v-if="showRecordingsColumn" class="followup-recordings-cell">
+                      <button type="button" class="followup-recordings-btn" :disabled="!row._campaignId || !String(row.phone || '').trim()" :title="String(row.phone || '').trim() ? 'مکالمات ضبط‌شده' : 'شماره تماس ثبت نشده است'" aria-label="مکالمات ضبط‌شده" @click.stop="recordingsRow = row"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></button>
+                    </td>
                     <td v-if="canDeleteFollowupRows" class="followup-delete-cell">
                       <button
                         type="button"
@@ -1542,8 +1510,8 @@
                   </tr>
 
                   <tr v-if="!activeFilteredRows.length">
-                    <td :colspan="(canOpenAppointments ? 16 : 15) + (isGeneralFollowupCampaign(activeCampaign) ? 1 : -1)" class="empty-state">
-                      موردی یافت نشد.
+                    <td :colspan="(canOpenAppointments ? 16 : 15) + (isGeneralFollowupCampaign(activeCampaign) ? 1 : -1) + (activeBoard ? 2 : 0)" class="empty-state">
+                      {{ activeBoard && leadsPageLoading ? 'در حال دریافت فهرست…' : 'موردی یافت نشد.' }}
                     </td>
                   </tr>
                 </tbody>
@@ -1555,7 +1523,7 @@
               class="table-footer-bar"
               @click.stop
             >
-              <div v-if="canAddFollowupRows || canDeleteFollowupRows" class="row-controls">
+              <div v-if="!activeBoard && (canAddFollowupRows || canDeleteFollowupRows)" class="row-controls">
                 <button v-if="canAddFollowupRows" class="btn plus" style="text-align: center !important;" @click="addMultipleRowsToActive">+</button>
                 <input
                   type="number"
@@ -1572,8 +1540,11 @@
                   <span v-else>
                     صفحه <strong>{{ (activeLeadsMeta?.current_page || 1).toLocaleString('fa-IR') }}</strong>
                     از <strong>{{ (activeLeadsMeta?.last_page || 1).toLocaleString('fa-IR') }}</strong>
-                    · {{ (activeLeadsMeta?.total || 0).toLocaleString('fa-IR') }} سرنخ
+                    · {{ (activeLeadsMeta?.total || 0).toLocaleString('fa-IR') }} {{ activeBoard ? 'پیگیری' : 'سرنخ' }}
                   </span>
+                  <label v-if="activeBoard" class="followup-per-page">در هر صفحه
+                    <select v-model.number="leadsPerPage" @change="loadCampaignLeadsPage(activeCampaign, 1)"><option v-for="size in [25, 50, 100]" :key="size" :value="size">{{ size.toLocaleString('fa-IR') }}</option></select>
+                  </label>
                 </div>
                 <div class="leads-pagination-actions">
                   <button
@@ -1841,7 +1812,7 @@
             <thead><tr><th>کمپین</th><th>تاریخ تماس</th><th>پیگیری بعدی</th><th>مشاور</th><th>نحوه آشنایی</th><th>وضعیت</th><th>تمایل</th><th>علت</th><th>توضیحات ثبت‌شده</th></tr></thead>
             <tbody>
               <tr v-for="item in followupHistory" :key="`${item.campaignId}-${item.rowId}`" :class="{ current: item.isCurrent }">
-                <td><strong>{{ item.campaignTitle || 'کمپین بدون عنوان' }}</strong><small v-if="item.isCurrent">ردیف فعلی</small></td>
+                <td><strong>{{ item.campaignTitle || (item.centerType ? followupType(item.centerType).label : 'کمپین بدون عنوان') }}</strong><small v-if="item.isCurrent">ردیف فعلی</small></td>
                 <td>{{ formatDateFa(item.contactDate) || '-' }}</td>
                 <td>{{ formatDateFa(item.followUpDate) || '-' }}</td>
                 <td>{{ item.consultant || '-' }}</td><td>{{ item.source || '-' }}</td><td>{{ item.status || '-' }}</td><td>{{ item.interest || '-' }}</td><td>{{ item.reason || '-' }}</td>
@@ -1867,6 +1838,9 @@
       </section>
     </div>
 
+    <FollowupPhotos v-if="photosRow" :photos="photosRow.centerPhotos" :name="photosRow.fullName || 'مشتری'" @close="photosRow = null" />
+    <FollowupRecordings v-if="recordingsRow" :row-id="String(recordingsRow._localId)" :name="recordingsRow.fullName || ''" :phone="displayPatientPhone(recordingsRow.phone, recordingsRow)" @close="recordingsRow = null" />
+
     <div v-if="descriptionModalOpen" class="description-modal-overlay" @click.self="closeDescriptionModal">
       <section class="description-modal description-notes-modal" role="dialog" aria-modal="true" aria-labelledby="followup-description-title">
         <header>
@@ -1877,6 +1851,10 @@
           </div>
           <button data-keep-enabled type="button" aria-label="بستن" @click="closeDescriptionModal">×</button>
         </header>
+
+        <dl v-if="activeDescriptionRow?.centerDetails?.length" class="center-details">
+          <div v-for="item in activeDescriptionRow.centerDetails" :key="item.label"><dt>{{ item.label }}</dt><dd>{{ item.value }}</dd></div>
+        </dl>
 
         <div class="description-notes-thread" ref="descriptionNotesThread">
           <p v-if="!descriptionNotesDraft.length" class="description-notes-empty">{{ descriptionModalReadonly ? 'توضیحی ثبت نشده است.' : 'هنوز یادداشتی نیست؛ اولین یادداشت را پایین بنویسید.' }}</p>
@@ -2031,8 +2009,9 @@ import moment from "moment-jalaali";
 import Swal from "sweetalert2";
 import DatePicker from 'vue3-persian-datetime-picker'
 import JalaliDateInput from './JalaliDateInput.vue'
-import ServiceFollowups from './ServiceFollowups.vue'
-import LandingLeads from './landing/LandingLeads.vue'
+import FollowupPhotos from "./followups/FollowupPhotos.vue";
+import FollowupRecordings from "./followups/FollowupRecordings.vue";
+import { FOLLOWUP_VIEWS, followupType } from "./followups/followupTypes.js";
 import { avatarInitial, avatarUrl, findResourceByName } from '@/utils/avatar';
 import { sectionLeafLabel, dateInInclusiveRange } from '@/utils/sectionLeafLabel';
 import { columnAccess, FOLLOWUP_COLUMNS } from '@/utils/access';
@@ -2178,6 +2157,14 @@ function mergeRowLists(base, theirs, mine, prefer = "mine") {
   return { rows: result, conflicts };
 }
 
+// «مراکز» و «عدم پیگیری» همان جدول کمپین را دارند، ولی ردیف‌هایشان از چند منبع می‌آید و کمپین واقعی نیستند.
+function createBoard(view, title) {
+  return {
+    id: `board-${view}`, title, _board: view, isGeneralFollowup: true, rows: [],
+    _rowsMode: 'paged', _rowsHydrated: false, _leadsMeta: null, _deletedLocalIds: [], _serverPersisted: true,
+  };
+}
+
 export default {
   directives: { lockControls },
   name: "FlwUpCampaigns",
@@ -2194,8 +2181,8 @@ export default {
   components: {
   DatePicker,
   JalaliDateInput,
-  ServiceFollowups,
-  LandingLeads,
+  FollowupPhotos,
+  FollowupRecordings,
 },
 
   data() {
@@ -2229,18 +2216,16 @@ export default {
         banners: [],
       },
       showArchived: false,
-      showMissedFollowups: false,
-      showWaitingSlotList: false,
-      showPeriodFollowups: false,
-      showBookingFollowups: false,
-      showLandingLeads: false,
-      landingLeadCount: 0,
-      periodFollowupCount: 0,
-      bookingFollowupCount: 0,
+      mainView: 'campaigns',
+      boards: { centers: createBoard('centers', 'مراکز'), missed: createBoard('missed', 'عدم پیگیری') },
+      boardInfo: { centers: { types: [], counts: {}, dueToday: 0 }, missed: { types: [], counts: {}, dueToday: 0 } },
+      boardBadges: { campaigns: 0, centers: 0, missed: 0 },
+      boardType: 'all',
+      boardDueToday: false,
+      boardHistoryRows: null,
+      photosRow: null,
+      recordingsRow: null,
       collapsedCampaignIds: {},
-      waitingSlotLoading: false,
-      waitingSlotError: '',
-      waitingSlotItems: [],
       patientLookupTimers: {},
       followupPatientSearchRowId: null,
       followupPatientSearchResults: [],
@@ -2391,6 +2376,7 @@ export default {
 
       colWidths: {
         campaignTitle: 128,
+        centerType: 128,
         fullName: 136,
         phone: 104,
         history: 72,
@@ -2449,18 +2435,15 @@ export default {
       if (!query) return options;
       return options.filter((page) => normalize(`${this.landingPageTitle(page)} ${this.landingPageKey(page)}`).includes(query));
     },
-    // «پیگیری لندینگ» فقط وقتی ماژول لندینگ فعال و کاربر مجوز لیدها را دارد.
-    landingLeadsEnabled() {
-      const moduleOn = !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_landing');
-      return moduleOn && this.can('landing.leads');
-    },
     pendingLandingSmsRows() {
       const rows = Array.isArray(this.activeFilteredRows) ? this.activeFilteredRows : [];
       return rows.filter((row) => this.landingSmsPendingSlugs(row).length > 0 && String(row?.phone || '').trim());
     },
-    serviceFollowupsEnabled() {
-      return !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes('service_followups');
-    },
+    availableViews() { return FOLLOWUP_VIEWS.filter(view => this.can(view.permission)); },
+    activeBoard() { return this.activeCampaign?._board || ''; },
+    activeBoardInfo() { return this.boardInfo[this.activeBoard] || { types: [], counts: {}, dueToday: 0 }; },
+    showRecordingsColumn() { return Boolean(this.activeBoard) && this.can('followups.recordings'); },
+    canAddBoardRow() { return this.canAddFollowupRows && this.can('followups.centers.general'); },
     canViewCampaignCost() { return this.permissions.includes('followups.campaign_cost'); },
     canViewCampaignStats() { return this.permissions.includes('followups.campaigns.stats'); },
     canDeleteFollowupRows() { return this.permissions.includes('followups.rows.delete'); },
@@ -2486,24 +2469,12 @@ export default {
     generalFollowupCampaign() {
       return this.campaigns.find(campaign => this.isGeneralFollowupCampaign(campaign)) || null;
     },
-    generalFollowupCount() {
-      const campaign = this.generalFollowupCampaign;
-      if (!campaign) return 0;
-      const stats = this.campaignLeadStats(campaign);
-      if (stats && Number.isFinite(Number(stats.total))) return Number(stats.total);
-      return Array.isArray(campaign.rows) ? campaign.rows.length : 0;
-    },
     regularCampaigns() {
       return this.dedupeCampaignsByName(this.campaigns).filter(campaign => !this.isGeneralFollowupCampaign(campaign));
     },
     archivedCampaigns() { return this.regularCampaigns.filter(c => this.isCampaignArchived(c)); },
-    // تب کمپین‌ها جدا از لندینگ / انتظار وقت / دوره / نوبت‌ها
     showCampaignsPanel() {
-      return !this.showMissedFollowups
-        && !this.showWaitingSlotList
-        && !this.showPeriodFollowups
-        && !this.showBookingFollowups
-        && !this.showLandingLeads;
+      return this.mainView === 'campaigns' && this.can('followups.sections.campaigns');
     },
     visibleCampaigns() {
       return this.regularCampaigns
@@ -2516,20 +2487,9 @@ export default {
       if (!list.length) return false;
       return list.every((campaign) => this.isCampaignCardCollapsed(campaign));
     },
-    missedFollowups() {
-      if (Array.isArray(this.followupAlerts?.missed) && this.followupAlerts.missed.length) {
-        return this.followupAlerts.missed;
-      }
-      return this.campaigns
-        .filter(campaign => this.isActiveFollowupCampaign(campaign) && Array.isArray(campaign.rows) && campaign.rows.length)
-        .flatMap(campaign => campaign.rows
-        .filter(row => this.isMissedFollowup(row))
-        .map(row => ({ ...row, campaignId: campaign.id, campaignTitle: campaign.title })))
-        .sort((a, b) => this.normalizeDateValue(a.followUpDate).localeCompare(this.normalizeDateValue(b.followUpDate)));
-    },
     activeCampaign() {
       if (this.activeCampaignId == null || this.activeCampaignId === "") return null;
-      return this.campaigns.find(c => String(c.id) === String(this.activeCampaignId)) || null;
+      return this.findCampaign(this.activeCampaignId);
     },
 
     bannerGalleryCampaign() {
@@ -2590,12 +2550,12 @@ export default {
       return this.applyGeneralDateSort(filtered);
     },
 
-    // شماره‌های تکراری داخل کمپین فعال (پس از نرمال‌سازی)؛ برای هایلایت هشدار.
+    // شماره‌های تکراری داخل کمپین فعال (پس از نرمال‌سازی)؛ برای هایلایت هشدار. در مراکز فقط داخل همان نوع.
     activeCampaignDuplicatePhoneKeys() {
       const counts = new Map();
       for (const row of this.activeCampaign?.rows || []) {
-        const key = this.followupPhoneKey(row?.phone);
-        if (key.length < 7) continue;
+        const key = this.duplicatePhoneKey(row);
+        if (!key) continue;
         counts.set(key, (counts.get(key) || 0) + 1);
       }
       const duplicates = new Set();
@@ -2777,6 +2737,7 @@ export default {
       return this.activeCampaign.rows.filter((r) => this.isDueForFollowupToday(r));
     },
     followupHistory() {
+      if (this.boardHistoryRows) return this.boardHistoryRows;
       return this.activeHistoryRow ? this.followupHistoryRows(this.activeHistoryRow) : [];
     },
     historySubjectName() {
@@ -2821,7 +2782,7 @@ export default {
   },
 
   mounted() {
-    this.loadLandingLeadCount();
+    this.restoreMainView();
     this.loadFollowupPhoneVisibilitySetting();
     this.loadAutoAssignSettings();
     this.loadStaff();
@@ -2830,8 +2791,7 @@ export default {
     this.ensureSectionTreeLoaded(true);
     this.loadLandingSmsTags();
     this.loadCampaignsFromServer();
-    this.loadWaitingSlotAppointments();
-    this.loadServiceFollowupCounts();
+    this.loadBoardCounts();
     this.applyAppointmentResult(this.appointmentResult);
     if (this.openFollowupRequest) this.openRequestedFollowups(this.openFollowupRequest);
     if (this.openServiceFollowupsRequest) this.openRequestedServiceFollowups(this.openServiceFollowupsRequest);
@@ -2839,8 +2799,9 @@ export default {
     window.addEventListener("scroll", this.onFilterAnchorSync, true);
     window.addEventListener("resize", this.onFilterAnchorSync);
     window.addEventListener("focus", this.loadFollowupAppointmentStatuses);
-    window.addEventListener("focus", this.loadWaitingSlotAppointments);
-    window.addEventListener("focus", this.loadServiceFollowupCounts);
+    window.addEventListener("focus", this.loadBoardCounts);
+    // با گذشتن نیمه‌شب یا ثبت همکار، شمارنده‌ها بدون بارگذاری دوباره عوض می‌شوند.
+    this._boardCountsTimer = setInterval(() => { if (!document.hidden) this.loadBoardCounts(); }, 60000);
     document.addEventListener("click", this.closeAutoAssignPanel);
   },
 
@@ -2855,8 +2816,8 @@ export default {
     window.removeEventListener("scroll", this.onFilterAnchorSync, true);
     window.removeEventListener("resize", this.onFilterAnchorSync);
     window.removeEventListener("focus", this.loadFollowupAppointmentStatuses);
-    window.removeEventListener("focus", this.loadWaitingSlotAppointments);
-    window.removeEventListener("focus", this.loadServiceFollowupCounts);
+    window.removeEventListener("focus", this.loadBoardCounts);
+    clearInterval(this._boardCountsTimer);
     document.removeEventListener("click", this.closeAutoAssignPanel);
   },
 
@@ -2870,7 +2831,7 @@ export default {
           return;
         }
         this._skipNextActiveCampaignLoadId = null;
-        const campaign = this.campaigns.find(item => String(item.id) === String(id));
+        const campaign = this.findCampaign(id);
         const focusLocalId = this._pendingFocusLocalId || this.highlightedFollowupRowId || "";
         this._pendingFocusLocalId = "";
         if (campaign) this.ensureCampaignLeadsLoaded(campaign, { focusLocalId });
@@ -2931,6 +2892,14 @@ export default {
       },
       deep: true,
     },
+    boards: {
+      handler() {
+        if (this.campaignInputActive || this.autosaveSuspendedDepth > 0) return;
+        this.debouncedSaveLocal();
+      },
+      deep: true,
+    },
+    selectedFollowupRowId() { this.pruneBoardRows(); },
     showDateReportModal(val) {
       if (val) {
         this.reportDateFrom = "";
@@ -2983,6 +2952,127 @@ export default {
   },
 
   methods: {
+    followupType,
+
+    // ---- سه بخش اصلی: کمپین‌ها، مراکز، عدم پیگیری ----
+    findCampaign(id) {
+      const key = String(id ?? '');
+      return [...this.campaigns, ...Object.values(this.boards)].find(item => String(item.id) === key) || null;
+    },
+    allFollowupLists() { return [...this.campaigns, ...Object.values(this.boards)]; },
+    viewBadgeTitle(key) {
+      return { campaigns: 'پیگیری امروز کمپین‌ها', centers: 'پیگیری امروز مراکز', missed: 'پیگیری‌هایی که موعدشان گذشته است' }[key];
+    },
+    restoreMainView() {
+      const first = this.availableViews[0]?.key;
+      if (!first) return;
+      const saved = sessionStorage.getItem('followups_view');
+      this.setMainView(this.availableViews.some(view => view.key === saved) ? saved : first);
+    },
+    async setMainView(view, { type = 'all' } = {}) {
+      if (!this.availableViews.some(item => item.key === view)) return;
+      if (this.activeCampaign) await this.flushPendingCampaignSave(this.activeCampaign);
+      const same = this.mainView === view;
+      this.mainView = view;
+      sessionStorage.setItem('followups_view', view);
+      this.boardType = type;
+      this.boardDueToday = false;
+      this.loadBoardCounts();
+      if (view === 'campaigns') { this.activeCampaignId = null; return; }
+      this.loadChannels();
+      this.ensureSectionTreeLoaded(true);
+      if (same && this.activeBoard === view) { this.loadCampaignLeadsPage(this.boards[view], 1); return; }
+      this.openCampaign(this.boards[view].id);
+    },
+    // وقتی پنجرهٔ یک کمپین روی مراکز باز و بسته می‌شود، کاربر به همان جدول برمی‌گردد.
+    baseCampaignId() { return this.boards[this.mainView]?.id ?? null; },
+    async loadBoardCounts() {
+      if (!this.can('followups.view')) return;
+      try {
+        const { data } = await axios.get('/api/followups/board/counts');
+        this.applyBoardBadges(data?.badges);
+      } catch (error) {
+        console.warn('شمارنده‌های پیگیری دریافت نشد.', error);
+      }
+    },
+    applyBoardBadges(badges) {
+      if (!badges) return;
+      const changed = JSON.stringify(badges) !== JSON.stringify(this.boardBadges);
+      this.boardBadges = badges;
+      if (changed) window.dispatchEvent(new CustomEvent('app:followup-badges', { detail: badges }));
+    },
+    applyBoardInfo(view, data) {
+      const info = this.boardInfo[view];
+      if (data.types) info.types = data.types;
+      if (data.type_counts) info.counts = data.type_counts;
+      if (data.due_today !== undefined) info.dueToday = Number(data.due_today) || 0;
+      this.applyBoardBadges(data.badges);
+    },
+    setBoardType(type) {
+      this.boardType = type;
+      this.loadCampaignLeadsPage(this.activeCampaign, 1);
+    },
+    toggleBoardDueToday() {
+      this.boardDueToday = !this.boardDueToday;
+      this.loadCampaignLeadsPage(this.activeCampaign, 1);
+    },
+    // همان قاعدهٔ سرور: تاریخ گذشته و بدون نوبت ⇒ عدم پیگیری، بقیه ⇒ مراکز.
+    rowBelongsToBoard(view, row) {
+      const due = this.normalizeDateValue(row?.followUpDate);
+      const overdue = Boolean(due && due < this.getTodayString() && !row.appointmentRegistered);
+      return view === 'missed' ? overdue : !overdue;
+    },
+    /** ردیفی که جایش عوض شده بعد از ذخیره از جدول می‌رود، ولی نه تا وقتی کاربر هنوز روی همان ردیف است. */
+    pruneBoardRows() {
+      const board = this.boards[this.activeBoard];
+      if (!board) return;
+      const key = this.campaignStorageKey(board);
+      const dirty = new Set(this.getDirtyLeadsForCampaign(board).upserts.map(row => String(row._localId)));
+      const server = new Set((this.campaignServerRows[key] || []).map(row => String(row._localId)));
+      const gone = new Set(board.rows
+        .filter(row => server.has(String(row._localId)) && !dirty.has(String(row._localId))
+          && String(row._localId) !== this.selectedFollowupRowId && !this.rowBelongsToBoard(board._board, row))
+        .map(row => String(row._localId)));
+      if (!gone.size) return;
+      this.runWithAutosaveSuspended(() => {
+        board.rows = board.rows.filter(row => !gone.has(String(row._localId)));
+        this.campaignServerRows[key] = this.campaignServerRows[key].filter(row => !gone.has(String(row._localId)));
+        if (board._leadsMeta) board._leadsMeta = { ...board._leadsMeta, total: Math.max(0, Number(board._leadsMeta.total || 0) - gone.size) };
+        this.markCampaignPersisted(board);
+      });
+    },
+    // شناسهٔ واقعی ردیف در کمپین خودش (در مراکز، ردیف‌های چند کمپین کنار هم هستند).
+    rowRef(row) {
+      if (!this.activeBoard) return { campaignId: this.activeCampaign?.id, rowId: String(row?._localId ?? '') };
+      return { campaignId: row?._campaignId || null, rowId: String(row?._localId ?? '').replace(/^\d+~/, '') };
+    },
+    openRowCampaign(row) {
+      if (row.centerType !== 'campaign') return;
+      const { campaignId, rowId } = this.rowRef(row);
+      if (this.findCampaign(campaignId)) this.openCampaign(campaignId, rowId);
+    },
+    addBoardRow() {
+      this.rowCount = 1;
+      this.addMultipleRowsToActive();
+    },
+    async distributeBoardRows() {
+      const board = this.activeCampaign;
+      if (!board?._board) return;
+      this.autoAssignSaving = true;
+      this.autoAssignError = '';
+      try {
+        await this.flushPendingCampaignSave(board);
+        const { data } = await axios.post(`/api/followups/board/${board._board}/distribute`, this.activeLeadsQueryParams(1));
+        this.autoAssignPanelOpen = false;
+        this.notify(data.assigned ? `${Number(data.assigned).toLocaleString('fa-IR')} ردیف بین مشاوران تقسیم شد.` : 'ردیف بدون مشاوری در این فهرست نیست.', data.assigned ? 'success' : 'info');
+        await this.loadCampaignLeadsPage(board, 1);
+      } catch (error) {
+        this.autoAssignError = error.response?.data?.message || 'تقسیم ردیف‌ها انجام نشد.';
+      } finally {
+        this.autoAssignSaving = false;
+      }
+    },
+
     can(permission) {
       return this.permissions.includes(permission);
     },
@@ -3089,6 +3179,7 @@ export default {
     // شمارش سابقه از کش سبک؛ هنگام تایپ دوباره همهٔ کمپین‌ها را نمی‌گردد.
     followupHistoryCount(row) {
       if (!row?._localId) return 0;
+      if (this.activeBoard && row.historyCount) return row.historyCount;
       return this.followupHistoryCountCache[row._localId] || 0;
     },
 
@@ -3112,7 +3203,18 @@ export default {
       }, 700);
     },
 
-    openFollowupHistory(row) {
+    async openFollowupHistory(row) {
+      if (this.activeBoard) {
+        try {
+          const { data } = await axios.get('/api/followups/board/history', { params: { row_id: String(row._localId) } });
+          this.boardHistoryRows = data?.rows || [];
+          this.activeHistoryRow = row;
+          this.historyModalOpen = true;
+        } catch (error) {
+          this.notify(error.response?.data?.message || 'دریافت سابقه انجام نشد.', 'error');
+        }
+        return;
+      }
       this.refreshFollowupHistoryCounts([row]);
       const rows = this.followupHistoryRows(row);
       if (rows.length <= 1) return;
@@ -3123,6 +3225,7 @@ export default {
     closeFollowupHistory() {
       this.historyModalOpen = false;
       this.activeHistoryRow = null;
+      this.boardHistoryRows = null;
     },
 
 
@@ -3279,6 +3382,13 @@ export default {
     applyAppointmentResult(result) {
       const followup = result?.followup;
       if (!followup?.campaignId || !followup?.rowId) return;
+      const board = Object.values(this.boards).find(item => item.id === String(followup.campaignId));
+      if (board) {
+        if (this._bookedResult === result) return;
+        this._bookedResult = result;
+        this.markRowBooked(result).then(() => this.setMainView(board._board));
+        return;
+      }
       // اگر کمپین‌ها هنوز از سرور نرسیده‌اند، دادهٔ سرور این علامت را رونویسی می‌کند؛ پس صبر می‌کنیم.
       if (this.campaignsLoadingFromServer) {
         this.pendingAppointmentResult = result;
@@ -3286,6 +3396,13 @@ export default {
       }
       let campaign = this.campaigns.find(item => String(item.id) === String(followup.campaignId));
       let row = campaign?.rows?.find(item => String(item._localId) === String(followup.rowId));
+      // در کمپین صفحه‌بندی‌شده معمولاً ردیف هنوز در مرورگر نیست؛ سرور همان ردیف را علامت می‌زند.
+      if (!row && campaign?._serverPersisted && campaign._rowsMode !== '') {
+        if (this._bookedResult === result) return;
+        this._bookedResult = result;
+        this.markRowBooked(result).then(() => this.openCampaign(campaign.id, followup.rowId));
+        return;
+      }
       // برای ردیف‌های قدیمی که شناسهٔ محلی‌شان هنگام بارگذاری دوباره ساخته شده است.
       if (!row) {
         const phone = this.normalizePhoneLookup(followup.phone || result.phone);
@@ -3319,6 +3436,23 @@ export default {
       this.debouncedSaveLocal?.();
     },
 
+    async markRowBooked(result) {
+      const { followup } = result;
+      try {
+        await axios.post('/api/followups/board/booked', {
+          campaign_id: Number(followup.campaignId) || null,
+          row_id: String(followup.rowId),
+          appointment_id: result.appointmentId || null,
+          date: result.date || null,
+          time: result.time || null,
+          patient_name: result.patientName || null,
+          phone: this.isMaskedPhone(result.phone) ? null : (result.phone || null),
+        });
+      } catch (error) {
+        this.notify(error.response?.data?.message || 'نوبت ثبت شد، ولی علامت «نوبت ثبت شده» روی ردیف پیگیری ننشست.', 'error');
+      }
+    },
+
     openRequestedFollowups(request) {
       const rows = this.followupHistoryRows(request);
       if (!rows.length) {
@@ -3331,8 +3465,7 @@ export default {
       }
 
       this.showDateReportModal = false;
-      this.showMissedFollowups = false;
-      this.activeCampaignId = null;
+      this.activeCampaignId = this.baseCampaignId();
       this.activeHistoryRow = {
         ...request,
         patient_id: request.patient_id || request.patientId || request.id || '',
@@ -3378,17 +3511,23 @@ export default {
     // همهٔ ردیف‌های هم‌شماره در همین کمپین (نه فقط یکی/آخرین) هایلایت می‌شوند.
     isDuplicatePhoneInCampaign(row) {
       if (!this.duplicatePhoneWarningsEnabled || !this.activeCampaign) return false;
-      const key = this.followupPhoneKey(row?.phone);
-      return key.length >= 7 && this.activeCampaignDuplicatePhoneKeys.has(key);
+      const key = this.duplicatePhoneKey(row);
+      return Boolean(key) && this.activeCampaignDuplicatePhoneKeys.has(key);
     },
 
     duplicatePhonePeers(row) {
       if (!this.isDuplicatePhoneInCampaign(row)) return [];
-      const key = this.followupPhoneKey(row?.phone);
+      const key = this.duplicatePhoneKey(row);
       return (this.activeCampaign.rows || []).filter(item => {
         if (!item || item === row || item._localId === row?._localId) return false;
-        return this.followupPhoneKey(item.phone) === key;
+        return this.duplicatePhoneKey(item) === key;
       });
+    },
+
+    duplicatePhoneKey(row) {
+      const key = this.followupPhoneKey(row?.phone);
+      if (key.length < 7) return "";
+      return this.activeBoard ? `${row.centerType || ''}|${row._campaignId || ''}|${key}` : key;
     },
 
     duplicatePhoneInfo(row) {
@@ -3404,7 +3543,7 @@ export default {
         .map(item => String(item.fullName || "").trim() || "بدون نام")
         .slice(0, 3);
       const more = peers.length > 3 ? ` و ${peers.length - 3} مورد دیگر` : "";
-      return `شماره تکراری در همین کمپین (${peers.length + 1} ردیف): ${names.join("، ")}${more} — فقط هشدار؛ ویرایش آزاد است`;
+      return `شماره تکراری در همین ${this.activeBoard ? 'نوع پیگیری' : 'کمپین'} (${peers.length + 1} ردیف): ${names.join("، ")}${more} — فقط هشدار؛ ویرایش آزاد است`;
     },
 
     lookupPatientByPhone(row) {
@@ -3687,131 +3826,7 @@ export default {
         return this.normalizeCampaignNameKey(campaign) === key;
       });
     },
-    clearAlternateFollowupPanels({ keepArchived = false } = {}) {
-      this.showMissedFollowups = false;
-      this.showWaitingSlotList = false;
-      this.showPeriodFollowups = false;
-      this.showBookingFollowups = false;
-      this.showLandingLeads = false;
-      if (!keepArchived) this.showArchived = false;
-    },
-
-    showCampaignsView() {
-      this.clearAlternateFollowupPanels({ keepArchived: true });
-    },
-
-    async openGeneralFollowups() {
-      this.clearAlternateFollowupPanels();
-      this.loadChannels();
-      this.ensureSectionTreeLoaded(true);
-
-      let campaign = this.generalFollowupCampaign;
-      try {
-        const { data } = await axios.post('/api/campaigns/general');
-        const serverCampaign = this.normalizeCampaignRows({
-          ...(data.ui_payload || {}),
-          id: data.id,
-          title: 'پیگیری کلی',
-          date: data.ui_payload?.date || '',
-          cost: data.ui_payload?.cost ?? '',
-          campaignStatus: 'active',
-          isGeneralFollowup: true,
-          rows: [],
-          lead_stats: data.lead_stats || null,
-          rows_omitted: true,
-          _rowsMode: 'lean',
-          _rowsHydrated: false,
-          _leadsMeta: null,
-          _deletedLocalIds: [],
-          _serverPersisted: true,
-        });
-        this.runWithAutosaveSuspended(() => {
-          const index = this.campaigns.findIndex(item => String(item.id) === String(serverCampaign.id));
-          if (index >= 0) this.campaigns.splice(index, 1, serverCampaign);
-          else this.campaigns.unshift(serverCampaign);
-          const reactiveCampaign = this.campaigns.find(item => String(item.id) === String(serverCampaign.id)) || serverCampaign;
-          this.rememberServerRows(reactiveCampaign, []);
-          this.markCampaignPersisted(reactiveCampaign);
-        });
-        campaign = this.campaigns.find(item => String(item.id) === String(serverCampaign.id)) || serverCampaign;
-        this.saveCampaignsToLocal();
-      } catch (error) {
-        console.error('General followups load error', error);
-        if (!campaign) {
-          this.campaignFormError = 'باز کردن پیگیری کلی انجام نشد؛ دوباره تلاش کنید.';
-          return;
-        }
-      }
-
-      this.openCampaign(campaign.id);
-      await this.ensureCampaignLeadsLoaded(campaign);
-      this.runWithAutosaveSuspended(() => {
-        this.seedDemoFilterFixtures(campaign);
-      });
-    },
-
-    isDemoFollowupHost() {
-      const host = String(window.location.hostname || "");
-      return /^(localhost|127\.0\.0\.1|demo\.localhost)$/i.test(host);
-    },
-
-    seedDemoFilterFixtures(campaign) {
-      if (!this.isDemoFollowupHost() || !campaign || !this.isGeneralFollowupCampaign(campaign)) return;
-      if (campaign._demoFilterSeeded) return;
-      campaign._demoFilterSeeded = true;
-
-      const sources = Array.from({ length: 48 }, (_, i) => `منبع دمو ${String(i + 1).padStart(2, "0")}`);
-      const consultants = Array.from({ length: 18 }, (_, i) => `مشاور دمو ${String(i + 1).padStart(2, "0")}`);
-      const reasons = [
-        ...(Array.isArray(this.reasonOptions) ? this.reasonOptions : []),
-        ...Array.from({ length: 16 }, (_, i) => `علت دمو ${i + 1}`),
-      ];
-      const subsections = Array.isArray(this.sectionTreeIndex.sections) ? this.sectionTreeIndex.sections : [];
-
-      this.demoFilterExtras = {
-        source: sources,
-        consultant: consultants,
-        gender: ["زن", "مرد"],
-        reason: reasons,
-        subsection: [],
-      };
-
-      const statuses = this.getStatusOptions();
-      const interests = ["1", "2", "3", "ok"];
-      const genders = ["زن", "مرد"];
-      const today = this.getTodayString();
-      const demoRows = sources.map((source, index) => {
-        const subsection = subsections.length ? subsections[index % subsections.length] : null;
-        const sectionFields = subsection
-          ? selectionFieldsFromSection(subsection, null)
-          : selectionFieldsFromSection(null, null);
-        return {
-          ...this.createEmptyRow(),
-          _localId: `demo-filter-${index}-${Date.now()}`,
-          _localDemo: true,
-          fullName: `مخاطب دمو ${index + 1}`,
-          phone: `0912${String(1000000 + index).slice(-7)}`,
-          contactDate: today,
-          contactTime: `${String(9 + (index % 8)).padStart(2, "0")}:${String((index * 7) % 60).padStart(2, "0")}`,
-          followUpDate: today,
-          gender: genders[index % genders.length],
-          consultant: consultants[index % consultants.length],
-          source,
-          ...sectionFields,
-          status: statuses[index % statuses.length],
-          interest: interests[index % interests.length],
-          reason: reasons[index % reasons.length],
-        };
-      });
-
-      const wasLoading = this.campaignsLoadingFromServer;
-      this.campaignsLoadingFromServer = true;
-      campaign.rows = [...demoRows, ...(Array.isArray(campaign.rows) ? campaign.rows : [])];
-      this.campaignsLoadingFromServer = wasLoading;
-    },
-
     toggleArchivedView() {
-      this.clearAlternateFollowupPanels({ keepArchived: true });
       this.showArchived = !this.showArchived;
       this.$nextTick(() => {
         document.querySelector('.archive-view-banner, .campaign-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -4562,7 +4577,7 @@ export default {
         this.generalDateSort = { key: null, direction: null };
       });
 
-      const campaign = this.campaigns.find(item => String(item.id) === String(id)) || null;
+      const campaign = this.findCampaign(id);
       if (!sameCampaign && campaign) {
         this._skipNextActiveCampaignLoadId = id;
       }
@@ -4583,6 +4598,10 @@ export default {
       if (closing) {
         await this.flushPendingCampaignSave(closing);
       }
+      // جدول مراکز بسته نمی‌شود؛ بستن پنجرهٔ کمپین هم کاربر را به همان جدول برمی‌گرداند.
+      const base = this.baseCampaignId();
+      if (base && String(closing?.id) === base) return;
+      if (base) { this.openCampaign(base); return; }
       this.runWithLeadsReloadSuppressed(() => {
         this.activeCampaignId = null;
         this.highlightedFollowupRowId = "";
@@ -4604,97 +4623,9 @@ export default {
       this.$emit("open-appointments-timeline", { date: requestedDate });
     },
 
-    toggleMissedFollowups() {
-      const next = !this.showMissedFollowups;
-      this.clearAlternateFollowupPanels();
-      this.showMissedFollowups = next;
-    },
-
-    toggleWaitingSlotList() {
-      const next = !this.showWaitingSlotList;
-      this.clearAlternateFollowupPanels();
-      this.showWaitingSlotList = next;
-      if (next) this.loadWaitingSlotAppointments();
-    },
-
-    togglePeriodFollowups() {
-      if (!this.serviceFollowupsEnabled) return;
-      const next = !this.showPeriodFollowups;
-      this.clearAlternateFollowupPanels();
-      this.showPeriodFollowups = next;
-      if (next) this.loadServiceFollowupCounts();
-    },
-
-    toggleLandingLeads() {
-      if (!this.landingLeadsEnabled) return;
-      const next = !this.showLandingLeads;
-      this.clearAlternateFollowupPanels();
-      this.showLandingLeads = next;
-    },
-
-    async loadLandingLeadCount() {
-      if (!this.landingLeadsEnabled) return;
-      try {
-        const { data } = await axios.get('/api/landing-pages/leads', { params: { status: 'new' } });
-        this.landingLeadCount = Number(data.new_count || 0);
-      } catch {
-        this.landingLeadCount = 0;
-      }
-    },
-
-    toggleBookingFollowups() {
-      if (!this.serviceFollowupsEnabled) return;
-      const next = !this.showBookingFollowups;
-      this.clearAlternateFollowupPanels();
-      this.showBookingFollowups = next;
-      if (next) this.loadServiceFollowupCounts();
-    },
-
     openRequestedServiceFollowups(request) {
-      if (!request || !this.serviceFollowupsEnabled) return;
-      const kind = String(request?.kind || 'period').trim() === 'booking' ? 'booking' : 'period';
-      this.clearAlternateFollowupPanels();
-      this.showPeriodFollowups = kind === 'period';
-      this.showBookingFollowups = kind === 'booking';
-      this.loadServiceFollowupCounts();
-    },
-
-    onPeriodFollowupAttentionCount(count) {
-      const next = Number(count);
-      this.periodFollowupCount = Number.isFinite(next) ? Math.max(0, next) : 0;
-    },
-
-    onBookingFollowupAttentionCount(count) {
-      const next = Number(count);
-      this.bookingFollowupCount = Number.isFinite(next) ? Math.max(0, next) : 0;
-    },
-
-    countAttentionRows(rows) {
-      const pendingStatuses = new Set(['pending', 'called']);
-      const today = this.getTodayString();
-      return (Array.isArray(rows) ? rows : []).filter((row) => {
-        if (!pendingStatuses.has(String(row?.status || '').trim())) return false;
-        const due = this.normalizeDateValue(row?.due_date);
-        return Boolean(due && due <= today);
-      }).length;
-    },
-
-    async loadServiceFollowupCounts() {
-      if (!this.serviceFollowupsEnabled) {
-        this.periodFollowupCount = 0;
-        this.bookingFollowupCount = 0;
-        return;
-      }
-      try {
-        const [periodRes, bookingRes] = await Promise.all([
-          axios.get('/api/service-followups', { params: { kind: 'period' } }),
-          axios.get('/api/service-followups', { params: { kind: 'booking' } }),
-        ]);
-        this.periodFollowupCount = this.countAttentionRows(periodRes.data);
-        this.bookingFollowupCount = this.countAttentionRows(bookingRes.data);
-      } catch (error) {
-        console.warn('شمارش پیگیری‌های خدمت انجام نشد.', error);
-      }
+      if (!request) return;
+      this.setMainView('centers', { type: String(request.kind || 'period').trim() === 'booking' ? 'booking' : 'period' });
     },
 
     isCampaignCardCollapsed(campaign) {
@@ -4725,57 +4656,12 @@ export default {
       else this.collapseAllCampaignCards();
     },
 
-    async loadWaitingSlotAppointments() {
-      if (this.waitingSlotLoading) return;
-      this.waitingSlotLoading = true;
-      this.waitingSlotError = '';
-      try {
-        const { data } = await axios.get('/api/appointments/waiting-slot');
-        this.waitingSlotItems = Array.isArray(data?.items) ? data.items : [];
-      } catch (error) {
-        this.waitingSlotError = error.response?.data?.message || 'دریافت فهرست در انتظار وقت انجام نشد.';
-      } finally {
-        this.waitingSlotLoading = false;
-      }
-    },
-
-    formatWaitingSlotProposed(item) {
-      if (!item?.month || !item?.day_num) return item?.time || '—';
-      const date = moment(`${item.month}-${String(item.day_num).padStart(2, '0')}`, 'jYYYY-jMM-jDD', true);
-      const day = date.isValid() ? date.format('jYYYY/jMM/jDD') : `${item.month}-${item.day_num}`;
-      return [day, item.time].filter(Boolean).join(' · ');
-    },
-
-    formatWaitingSlotCreated(value) {
-      if (!value) return '—';
-      const date = moment(value);
-      return date.isValid() ? date.format('jYYYY/jMM/jDD HH:mm') : value;
-    },
-
-    formatWaitingSlotLastFollowup(last) {
-      if (!last) return '—';
-      if (typeof last === 'string') return last;
-      const parts = [last.date, last.campaign, last.note].filter(Boolean);
-      return parts.length ? parts.join(' · ') : '—';
-    },
-
-    openWaitingSlotAppointment(item) {
-      if (!item) return;
-      let requestedDate = this.getTodayString();
-      if (item.month && item.day_num) {
-        const date = moment(`${item.month}-${String(item.day_num).padStart(2, '0')}`, 'jYYYY-jMM-jDD', true);
-        if (date.isValid()) requestedDate = date.format('YYYY-MM-DD');
-      }
-      this.showWaitingSlotList = false;
-      this.$emit('open-appointments-timeline', {
-        date: requestedDate,
-        followup: {
-          fullName: item.name || '',
-          phone: item.phone || '',
-          description: item.note || item.description || '',
-          consultant: item.consultant || item.operator || '',
-        },
-      });
+    // روز نوبتی که هنوز «در انتظار وقت» است؛ از ستون نوبت‌دهی مستقیم به همان روز می‌رویم.
+    sourceAppointmentDate(row) {
+      const source = row?._sourceAppointment;
+      if (!source?.month || !source?.day_num) return '';
+      const date = moment(`${source.month}-${String(source.day_num).padStart(2, '0')}`, 'jYYYY-jMM-jDD', true);
+      return date.isValid() ? date.format('YYYY-MM-DD') : '';
     },
 
     raiseFollowupAppointmentDatePicker(pickerVm = null) {
@@ -4819,10 +4705,10 @@ export default {
     openRowAppointmentTimeline(row) {
       if (!row || !this.activeCampaign) return;
       const campaignSource = this.activeCampaign.source || this.activeCampaign.sourceName || "";
-      const requestedDate = row.appointmentDate || this.getTodayString();
+      const requestedDate = row.appointmentDate || (row.centerType === 'waiting' && this.sourceAppointmentDate(row)) || this.getTodayString();
       const followup = {
         campaignId: this.activeCampaign.id,
-        campaignTitle: this.activeCampaign.title || '',
+        campaignTitle: this.activeBoard ? (row.campaignTitle || followupType(row.centerType).label) : (this.activeCampaign.title || ''),
         campaignSource,
         rowId: row._localId,
         fullName: row.fullName || '',
@@ -4854,6 +4740,8 @@ export default {
 
     // ---- پیامک اتوماتیک پیگیری ----
     async loadFollowupAutomaticSms() {
+      // در مراکز وضعیت پیامک‌ها همراه خود ردیف‌ها از سرور می‌آید.
+      if (this.activeBoard) return;
       const campaignId = Number(this.activeCampaign?.id);
       this.automaticSmsByRow = {};
       if (!campaignId) return;
@@ -4933,8 +4821,8 @@ export default {
     },
 
     async openFollowupAutomaticSms(row) {
-      if (!Number(this.activeCampaign?.id)) {
-        this.notify('ابتدا کمپین را ذخیره کنید، بعد سناریو را فعال کنید.');
+      if (!Number(this.rowRef(row).campaignId)) {
+        this.notify(this.activeBoard ? 'این ردیف هنوز ذخیره نشده است؛ چند لحظه بعد دوباره بزنید.' : 'ابتدا کمپین را ذخیره کنید، بعد سناریو را فعال کنید.');
         return;
       }
       if (!String(row?.phone || '').trim()) {
@@ -4966,8 +4854,8 @@ export default {
       this.automaticSmsError = '';
       try {
         const { data } = await axios.put('/api/followup-automatic-sms', {
-          campaign_id: Number(this.activeCampaign?.id),
-          row_key: String(row._localId),
+          campaign_id: Number(this.rowRef(row).campaignId),
+          row_key: this.rowRef(row).rowId,
           phone: row.phone,
           patient_name: row.fullName || '',
           scenario_ids: this.automaticSmsDraft,
@@ -4997,7 +4885,8 @@ export default {
       try {
         const { data } = await axios.patch(`/api/followup-automatic-sms/enrollments/${item.enrollment_key}`, { enabled });
         Object.assign(item, data?.enrollment || {});
-        this.loadFollowupAutomaticSms();
+        if (this.activeBoard) this.loadCampaignLeadsPage(this.activeCampaign, this.activeLeadsMeta?.current_page || 1);
+        else this.loadFollowupAutomaticSms();
       } catch (error) {
         this.notify(error.response?.data?.message || 'تغییر سناریو انجام نشد.', 'error');
       } finally {
@@ -5050,7 +4939,7 @@ export default {
       if (!this.canOpenAppointments) return;
       const requestId = (this.followupAppointmentStatusRequestId =
         (this.followupAppointmentStatusRequestId || 0) + 1);
-      const items = this.campaigns.flatMap((campaign) =>
+      const items = this.allFollowupLists().flatMap((campaign) =>
         (campaign.rows || [])
           .filter((row) => row?._localId && this.hasRegisteredAppointment(row))
           .map((row) => {
@@ -5106,11 +4995,23 @@ export default {
     },
 
     /** Excel export of the campaign rows currently shown (search and column filters applied). */
-    exportCampaignExcel() {
+    async exportCampaignExcel() {
       if (!this.can('followups.export')) return;
       const campaign = this.activeCampaign;
       if (!campaign) return;
-      const rows = this.activeFilteredRows.filter(row => String(row.fullName || '').trim() || String(row.phone || '').trim());
+      let source = this.activeFilteredRows;
+      if (this.activeBoard) {
+        // خروجی مراکز همهٔ ردیف‌های فیلترشده را دارد، نه فقط صفحهٔ فعلی.
+        try {
+          await this.flushPendingCampaignSave(campaign);
+          const { data } = await axios.get(`/api/followups/board/${campaign._board}`, { params: { ...this.activeLeadsQueryParams(1), export: 1 } });
+          source = data?.data || [];
+        } catch (error) {
+          this.notify(error.response?.data?.message || 'خروجی اکسل آماده نشد.', 'error');
+          return;
+        }
+      }
+      const rows = source.filter(row => String(row.fullName || '').trim() || String(row.phone || '').trim());
       if (!rows.length) {
         this.notify('ردیفی برای خروجی اکسل وجود ندارد.');
         return;
@@ -5120,6 +5021,7 @@ export default {
       const interestLabels = Object.fromEntries(this.interestFilterOptions().map(item => [item.value, item.label]));
       // خروجی اکسل فقط ستون‌هایی را دارد که نقش کاربر اجازهٔ مشاهده‌شان را دارد.
       const columns = [
+        ...(this.activeBoard ? [['full_name', 'نوع پیگیری', row => (row.centerType === 'campaign' ? `کمپین ${row.campaignTitle || ''}`.trim() : followupType(row.centerType).label)]] : []),
         ['full_name', 'نام کامل', row => row.fullName],
         ['phone', 'شماره تماس', row => this.displayPatientPhone(row.phone, row)],
         ['gender', 'جنسیت', row => row.gender],
@@ -5132,11 +5034,12 @@ export default {
         ['status', 'وضعیت', row => row.status],
         ['interest', 'تمایل', row => interestLabels[String(row.interest ?? '')] || ''],
         ['reason', 'علت', row => row.reason],
+        ...(this.activeBoard ? [['description', 'جزئیات', row => row.centerSummary]] : []),
         ['description', 'توضیحات', row => this.latestFollowupDescription(row)],
         ['landing_sms', 'لندینگ', row => this.landingSmsText(row)],
         ['appointment', 'نوبت', row => (row.appointmentRegistered ? this.appointmentSummary(row) || 'ثبت شده' : '')],
       ].filter(([key]) => this.colVisible(key)).map(([, label, value]) => [label, value]);
-      const title = this.isGeneralFollowupCampaign(campaign) ? 'پیگیری کلی' : (campaign.title || 'کمپین بدون عنوان');
+      const title = this.activeBoard ? campaign.title : this.isGeneralFollowupCampaign(campaign) ? 'پیگیری کلی' : (campaign.title || 'کمپین بدون عنوان');
       const textCell = value => `<td style="mso-number-format:'\\@'">${escape(value)}</td>`;
       const html = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="UTF-8"></head><body dir="rtl"><table border="1" dir="rtl">`
         + `<tr><th colspan="${columns.length}">${escape(title)}</th></tr>`
@@ -5307,6 +5210,7 @@ export default {
 
     createEmptyRow() {
       return {
+        ...(this.activeBoard ? { centerType: 'general' } : {}),
         _localId: `new-${Date.now()}-${Math.random()}`,
         fullName: "",
         phone: "",
@@ -5344,15 +5248,10 @@ export default {
 
     cycleGeneralDateSort(key) {
       if (!this.isGeneralFollowupCampaign(this.activeCampaign)) return;
-      if (this.generalDateSort.key !== key) {
-        this.generalDateSort = { key, direction: "desc" };
-        return;
-      }
-      if (this.generalDateSort.direction === "desc") {
-        this.generalDateSort = { key, direction: "asc" };
-        return;
-      }
-      this.generalDateSort = { key: null, direction: null };
+      if (this.generalDateSort.key !== key) this.generalDateSort = { key, direction: "desc" };
+      else if (this.generalDateSort.direction === "desc") this.generalDateSort = { key, direction: "asc" };
+      else this.generalDateSort = { key: null, direction: null };
+      if (this.activeBoard) this.loadCampaignLeadsPage(this.activeCampaign, 1);
     },
 
     generalDateSortIcon(key) {
@@ -5384,7 +5283,8 @@ export default {
 
     applyGeneralDateSort(rows) {
       if (!Array.isArray(rows) || !rows.length) return rows || [];
-      if (!this.isGeneralFollowupCampaign(this.activeCampaign)) return rows;
+      // مراکز روی سرور مرتب می‌شود، چون ترتیب باید بین همهٔ صفحه‌ها درست باشد.
+      if (!this.isGeneralFollowupCampaign(this.activeCampaign) || this.activeBoard) return rows;
       const { key, direction } = this.generalDateSort || {};
       if (!key || !direction) return rows;
 
@@ -5733,7 +5633,9 @@ export default {
       if (!campaign || !row) return;
 
       const person = String(row.fullName || '').trim() || this.displayPatientPhone(row.phone, row) || 'این مخاطب';
-      const confirmed = await this.confirmDanger("حذف پیگیری", `پیگیری «${person}» حذف شود؟ این ردیف از اطلاعات کمپین هم پاک می‌شود.`, "بله، حذف شود");
+      const confirmed = await this.confirmDanger("حذف پیگیری", campaign._board && !['campaign', 'general'].includes(row.centerType)
+        ? `«${person}» از جدول پیگیری کنار گذاشته شود؟ نوبت، خدمت یا درخواست اصلی او پاک نمی‌شود.`
+        : `پیگیری «${person}» حذف شود؟ این ردیف از جدول پیگیری پاک می‌شود.`, "بله، حذف شود");
       if (!confirmed) return;
 
       const index = campaign.rows.findIndex(item => item._localId === row._localId);
@@ -6556,7 +6458,7 @@ export default {
 
     syncPendingLeadDraftsForCampaigns() {
       const drafts = this.readPendingLeadDrafts();
-      this.campaigns.forEach(campaign => {
+      this.allFollowupLists().forEach(campaign => {
         if (!campaign || campaign._rowsMode !== "paged" || !campaign._rowsHydrated) return;
         const key = this.campaignStorageKey(campaign);
         if (!key) return;
@@ -6582,13 +6484,13 @@ export default {
 
     hasUnsavedCampaignChanges(targetCampaign = null) {
       if (this.campaignSaveInProgress || this.debouncedSaveLocal?.pending?.()) return true;
-      const list = targetCampaign ? [targetCampaign] : this.campaigns;
+      const list = targetCampaign ? [targetCampaign] : this.allFollowupLists();
       return list.some(campaign => {
         if (!campaign) return false;
         if (!campaign._serverPersisted) return true;
         const key = this.campaignStorageKey(campaign);
         if (campaign._rowsMode === "paged") {
-          const metaDirty = this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
+          const metaDirty = !campaign._board && this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
           const { upserts, deletes } = this.getDirtyLeadsForCampaign(campaign);
           return metaDirty || upserts.length > 0 || deletes.length > 0;
         }
@@ -6599,7 +6501,7 @@ export default {
     saveCampaignsToLocal() {
       const now = new Date().toISOString();
       this.runWithAutosaveSuspended(() => {
-        this.campaigns.forEach(campaign => {
+        this.allFollowupLists().forEach(campaign => {
           const key = this.campaignStorageKey(campaign);
           const serverIds = new Set(
             (Array.isArray(this.campaignServerRows[key]) ? this.campaignServerRows[key] : [])
@@ -6773,6 +6675,7 @@ export default {
      * overrides تغییرات فرم کمپین است که فقط بعد از ذخیرهٔ موفق روی خود کمپین می‌نشیند.
      */
     async putCampaign(campaign, overrides = {}) {
+      if (campaign._board) return this.syncCampaignLeads(campaign);
       const key = this.campaignStorageKey(campaign);
       const pagedOrLean = campaign._rowsMode === "lean" || campaign._rowsMode === "paged";
       if (pagedOrLean) {
@@ -6853,7 +6756,7 @@ export default {
           .map(row => String(row?._localId ?? ""))
       );
 
-      const { data } = await axios.post(`/api/campaigns/${campaign.id}/leads/sync`, {
+      const { data } = await axios.post(campaign._board ? `/api/followups/board/${campaign._board}/sync` : `/api/campaigns/${campaign.id}/leads/sync`, {
         upserts,
         base_rows: baseRows,
         deletes,
@@ -6923,6 +6826,12 @@ export default {
         this.syncPendingLeadDraftsForCampaigns();
       }
       this.markCampaignPersisted(campaign);
+      if (campaign._board) {
+        this.applyBoardInfo(campaign._board, data || {});
+        this.pruneBoardRows();
+      } else {
+        this.loadBoardCounts();
+      }
       this.loadFollowupAlerts();
       return data;
     },
@@ -6956,11 +6865,11 @@ export default {
         return this._campaignSavePromise;
       }
 
-      const changedCampaigns = this.campaigns.filter(campaign => {
+      const changedCampaigns = this.allFollowupLists().filter(campaign => {
         if (!campaign._serverPersisted) return true;
         const key = this.campaignStorageKey(campaign);
         if (campaign._rowsMode === "paged") {
-          const metaDirty = this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
+          const metaDirty = !campaign._board && this.campaignMetaPersistedFingerprints[key] !== this.campaignMetaFingerprint(campaign);
           const { upserts, deletes } = this.getDirtyLeadsForCampaign(campaign);
           return metaDirty || upserts.length > 0 || deletes.length > 0;
         }
@@ -7095,8 +7004,9 @@ export default {
     },
 
     async ensureCampaignLeadsLoaded(campaign, { focusLocalId = "" } = {}) {
-      campaign = this.campaigns.find(item => String(item.id) === String(campaign?.id)) || campaign;
+      campaign = this.findCampaign(campaign?.id) || campaign;
       if (!campaign?._serverPersisted) return;
+      if (campaign._board) { await this.loadCampaignLeadsPage(campaign, 1); return; }
       const targetId = String(focusLocalId || "").trim();
       if (campaign._rowsMode === 'paged' && campaign._rowsHydrated) {
         if (!targetId) {
@@ -7137,11 +7047,16 @@ export default {
       if (contact.to) params.contact_date_to = contact.to;
       if (follow.from) params.follow_up_date_from = follow.from;
       if (follow.to) params.follow_up_date_to = follow.to;
+      if (this.activeBoard) {
+        if (this.boardType !== 'all') params.type = this.boardType;
+        if (this.boardDueToday) params.due_today = 1;
+        if (this.generalDateSort.key) Object.assign(params, { sort: this.generalDateSort.key, direction: this.generalDateSort.direction });
+      }
       return params;
     },
 
     async loadCampaignLeadsPage(campaign, page = 1, options = {}) {
-      campaign = this.campaigns.find(item => String(item.id) === String(campaign?.id)) || campaign;
+      campaign = this.findCampaign(campaign?.id) || campaign;
       if (!campaign?._serverPersisted || !campaign.id) return;
       clearTimeout(this._leadsReloadTimer);
       const focusLocalId = String(options?.focusLocalId || "").trim();
@@ -7183,7 +7098,7 @@ export default {
             ? this.getDirtyLeadsForCampaign(campaign)
             : { upserts: [], baseRows: [], deletes: [] };
 
-          const { data } = await axios.get(`/api/campaigns/${campaign.id}/leads`, { params });
+          const { data } = await axios.get(campaign._board ? `/api/followups/board/${campaign._board}` : `/api/campaigns/${campaign.id}/leads`, { params });
           if (campaign._leadsRequestId !== requestId) return;
 
           const serverPageRows = Array.isArray(data?.data) ? data.data : [];
@@ -7226,6 +7141,12 @@ export default {
             campaign._deletedLocalIds = Array.from(preserveDeletes);
             this.normalizeCampaignRows(campaign);
           });
+
+          if (campaign._board) {
+            this.applyBoardInfo(campaign._board, data || {});
+            if (this.activeBoard === campaign._board) this.automaticSmsByRow = data?.automatic_sms || {};
+            this.$nextTick(() => this.loadFollowupAppointmentStatuses());
+          }
 
           this.rememberServerRows(campaign, normalizedServerRows);
           if (!preserveUpserts.length && !preserveDeletes.size) {
@@ -9388,7 +9309,6 @@ html body.dark .landing-multi-head,html #app.dark .landing-multi-head{border-bot
 .followup-action.period-followups-action.active{border-color:#f59e0b;background:#d97706;color:#fff;box-shadow:0 5px 14px rgba(217,119,6,.22)}
 .followup-action.period-followups-action b{background:#fde68a;color:#92400e}
 .followup-action.period-followups-action.active b{background:#fff;color:#b45309;box-shadow:0 0 0 1px rgba(180,83,9,.12)}
-.campaigns-section-toolbar{direction:ltr;display:flex;align-items:center;justify-content:flex-start;margin:0 0 10px}
 .campaigns-collapse-all-btn{width:34px;height:34px;display:grid;place-items:center;padding:0;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#475569;cursor:pointer;transition:transform .16s ease,border-color .16s ease,background .16s ease,color .16s ease}
 .campaigns-collapse-all-btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .16s ease}
 .campaigns-collapse-all-btn.collapsed svg{transform:rotate(180deg)}
@@ -11107,4 +11027,66 @@ html body.dark .filtered-cell,
 html #app.dark .filtered-cell {
   background: #1e3a5f !important;
 }
+
+/* سه دکمهٔ اصلی، زیردکمه‌های کمپین و جدول یکپارچهٔ مراکز */
+.followup-views{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.followup-view{position:relative;min-width:168px;height:52px;display:inline-flex;align-items:center;justify-content:center;gap:10px;padding:0 18px;border:1px solid #dbe3ed;border-radius:14px;background:#fff;color:#334155;font-family:inherit;font-size:14px;font-weight:800;cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.followup-view svg{width:22px;height:22px;fill:none;stroke:var(--fv);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.followup-view:hover{border-color:var(--fv);background:var(--fv-soft)}
+.followup-view.active{border-color:var(--fv);background:var(--fv);color:#fff}.followup-view.active svg{stroke:#fff}
+.followup-view b{min-width:24px;height:24px;display:grid;place-items:center;padding:0 6px;border-radius:999px;background:var(--fv-soft);color:var(--fv);font-size:12px;font-variant-numeric:tabular-nums}
+.followup-view.active b{background:#fff}
+.followup-view:focus-visible,.fchip:focus-visible,.followup-today-btn:focus-visible,.followup-board-add:focus-visible,.followup-recordings-btn:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.followup-no-access{padding:40px 16px;text-align:center;color:#64748b}
+.campaign-subactions{display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.campaign-subactions .followup-action{font-size:12px;padding:0 14px}
+.followup-board-wrap{width:100%;max-width:1600px;margin:0 auto}
+.campaign-table-modal.followup-board{height:calc(100dvh - 190px);min-height:460px;padding:12px;border-radius:16px}
+.campaign-table-modal.followup-board .table-panel{border-radius:12px;box-shadow:none}
+.campaign-table-modal.followup-board > .campaign-modal-header{align-items:center;margin-bottom:10px}
+.followup-board-title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.followup-board-title strong{font-size:16px}.followup-board-title span{color:#64748b;font-size:12px}
+.followup-board-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.followup-board-toolbar .toolbar-input{flex:0 1 260px;min-width:180px}
+.followup-board-add{width:38px;height:38px;border:0;border-radius:10px;background:#15803d;color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.followup-board-add:hover{background:#166534}
+.followup-board-filters{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin-right:auto}
+.fchip,.followup-today-btn{height:30px;display:inline-flex;align-items:center;gap:5px;padding:0 10px;border:1px solid #dbe3ed;border-radius:999px;background:#f8fafc;color:#475569;font-family:inherit;font-size:11px;font-weight:700;white-space:nowrap;cursor:pointer}
+.fchip svg{width:15px;height:15px;fill:none;stroke:var(--fc);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.fchip b,.followup-today-btn b{font-variant-numeric:tabular-nums;color:var(--fc,#0f172a)}
+.fchip:hover{border-color:var(--fc)}
+.fchip.on{border-color:var(--fc);background:var(--fc);color:#fff}.fchip.on svg{stroke:#fff}.fchip.on b{color:#fff}
+.followup-today-btn{margin-left:8px;border-radius:9px;background:#fff;color:#0f172a}
+.followup-today-btn:hover{border-color:#0f172a}.followup-today-btn.on{border-color:#0f172a;background:#0f172a;color:#fff}.followup-today-btn.on b{color:#fff}
+.followup-type-tag{max-width:100%;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:0;border-radius:999px;font-family:inherit;font-size:10px;font-weight:800;line-height:1.4}
+button.followup-type-tag{cursor:pointer}
+.followup-type-tag svg{flex:0 0 14px;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.followup-type-tag span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.campaign-table-modal .contacts-table tbody td.followup-type-cell,.campaign-table-modal .contacts-table tbody td.followup-recordings-cell{text-align:center}
+.campaign-table-modal .contacts-table tbody tr.followup-row-today:not(.followup-row-selected) td.row-number-cell{box-shadow:inset -4px 0 0 var(--ft);color:#0f172a}
+.campaign-table-modal .contacts-table tbody tr.followup-row-today:has(+ tr:not(.followup-row-today)) td{border-bottom:2px solid #94a3b8}
+.campaign-table-modal .contacts-table tbody tr.followup-row-moved td{opacity:.6}
+.followup-board .desc-col .description-preview{flex-wrap:wrap;row-gap:0}
+.center-summary{flex:1 0 100%;color:#475569;font-weight:600}
+.followup-board td.desc-col{position:relative}
+.center-photos-btn{position:absolute;left:4px;bottom:3px;display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border:0;border-radius:7px;background:#f5f3ff;color:#7c3aed;font-family:inherit;font-size:10px;font-weight:800;cursor:pointer}
+.center-photos-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2}
+.followup-recordings-btn{width:30px;height:30px;display:inline-grid;place-items:center;border:0;border-radius:50%;background:#e2e8f0;color:#0f172a;cursor:pointer}
+.followup-recordings-btn:hover:not(:disabled){background:#2563eb;color:#fff}.followup-recordings-btn:disabled{opacity:.35;cursor:not-allowed}
+.followup-recordings-btn svg{width:15px;height:15px;fill:currentColor}
+.followup-per-page{display:inline-flex;align-items:center;gap:6px;margin-right:12px}
+.followup-per-page select{height:28px;border:1px solid #dbe3ed;border-radius:8px;background:#fff;font-family:inherit;font-size:12px}
+.auto-assign-distribute{width:100%;height:36px;margin:8px 0;border:1px solid #bfdbfe;border-radius:9px;background:#eff6ff;color:#1d4ed8;font-family:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.auto-assign-distribute:disabled{opacity:.5;cursor:not-allowed}
+.center-details{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px 16px;margin:0 0 12px;padding:12px;border-radius:12px;background:#f1f5f9}
+.center-details dt{color:#64748b;font-size:11px}.center-details dd{margin:2px 0 0;color:#0f172a;font-size:13px;font-weight:700;line-height:1.7;overflow-wrap:anywhere}
+html body.dark .flwup-root .followup-view,html body.dark .flwup-root .fchip,html body.dark .flwup-root .followup-today-btn{border-color:#334155;background:#1e293b;color:#e2e8f0}
+html body.dark .flwup-root .followup-view.active{border-color:var(--fv);background:var(--fv);color:#fff}
+html body.dark .flwup-root .fchip.on{border-color:var(--fc);background:var(--fc);color:#fff}
+html body.dark .flwup-root .followup-today-btn b{color:inherit}
+html body.dark .flwup-root .followup-today-btn.on{background:#e2e8f0;color:#0f172a}
+html body.dark .flwup-root .center-details{background:#0f172a}html body.dark .flwup-root .center-details dd{color:#e2e8f0}
+html body.dark .flwup-root .center-summary{color:#cbd5e1}
+html body.dark .flwup-root .campaign-table-modal .contacts-table tbody tr.followup-row-today:not(.followup-row-selected) td.row-number-cell{color:#e2e8f0}
+@media(max-width:760px){.followup-views{gap:6px}.followup-board-toolbar .toolbar-input{flex:1 1 0!important;width:auto!important;min-width:0!important}.followup-board-toolbar>button{margin:0!important}.followup-view{flex:1 1 0;min-width:0;padding:0 8px;gap:6px;font-size:12px}.followup-view svg{width:18px;height:18px}.campaign-table-modal.followup-board{height:auto;min-height:70dvh;padding:8px}.campaign-table-modal.followup-board .table-scroll{max-height:62dvh}.followup-board-filters{margin-right:0;width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.fchip,.followup-today-btn{flex:0 0 auto}.followup-board-toolbar .toolbar-input{flex:1 1 auto}}
 </style>

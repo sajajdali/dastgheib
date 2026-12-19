@@ -40,6 +40,10 @@ class CampaignLeadsPaginationTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('campaign_id');
             $table->string('local_id', 64);
+            $table->string('center_type', 20)->nullable();
+            $table->string('source_date', 16)->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->string('closed_reason', 20)->nullable();
             $table->unsignedInteger('sort_order')->default(0);
             $table->string('full_name')->nullable();
             $table->string('phone', 32)->nullable();

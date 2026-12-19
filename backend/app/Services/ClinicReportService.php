@@ -31,6 +31,8 @@ use Carbon\Carbon;
 
 class ClinicReportService
 {
+    use Concerns\CollectsReportAudience;
+
     public function __construct(private readonly CustomerLevelService $customerLevels) {}
 
     public function dashboard(array $filters, ?callable $progress = null): array
@@ -198,6 +200,7 @@ class ClinicReportService
             $rows[$key] ??= ['name'=>$name,'completed'=>0,'revenue'=>0.0,'cost'=>0.0];
             $rows[$key]['completed']++;
             $rows[$key]['revenue'] += $this->incomeValue($appointment);
+            $this->audienceAdd($rows[$key]['name'], $appointment);
         });
 
         // هزینهٔ تبلیغات هر کمپین (موقع ساخت کمپین) به کانال همان کمپین می‌رسد.
@@ -339,6 +342,7 @@ class ClinicReportService
             if ($age === null || $age < 0) continue;
             $range = $age < 30 ? 'زیر ۳۰' : ($age < 40 ? '۳۰ تا ۴۰' : ($age < 50 ? '۴۰ تا ۵۰' : 'بالای ۵۰'));
             $groups[$range]['count']++;
+            $this->audienceAdd($range, $appointment);
             $groups[$range]['payment'] += $this->incomeValue($appointment);
             foreach (collect($appointment->services ?: []) as $service) {
                 $name = trim((string)($service['name'] ?? $service['title'] ?? ''));
@@ -370,6 +374,7 @@ class ClinicReportService
             if ($city === '') continue;
             $rows[$city] ??= ['city'=>$city,'count'=>0,'payment'=>0];
             $rows[$city]['count']++;
+            $this->audienceAdd($city, $appointment);
             $rows[$city]['payment'] += $this->incomeValue($appointment);
         }
         $rows = collect($rows)->sortByDesc('count')->values();
@@ -951,6 +956,11 @@ class ClinicReportService
                 if (! $this->isRevenueRecognized($appointment)) continue;
                 $key = $appointment->file_number ? 'f:'.$appointment->file_number : ($appointment->phone ? 'p:'.$appointment->phone : null);
                 if ($key) $visits[$key] = ($visits[$key] ?? 0) + 1;
+                if ($key) $this->audienceRemember($months.':'.$key, $appointment);
+            }
+            foreach ($this->audience === null ? [] : $visits as $key => $count) {
+                $this->audienceAddKeys($months.':total', [$months.':'.$key]);
+                $this->audienceAddKeys($months.($count >= 2 ? ':returned' : ':churned'), [$months.':'.$key]);
             }
             $total = count($visits);
             $returned = count(array_filter($visits, fn (int $count) => $count >= 2));
@@ -1183,6 +1193,7 @@ class ClinicReportService
                 $rows[$name]['material_cost'] += $calculated['materialCost'];
                 $rows[$name]['commission'] += $calculated['commission'];
                 $rows[$name]['profit'] += $revenue - $calculated['materialCost'] - $calculated['commission'];
+                $this->audienceAdd($name, $appointment, $revenue);
             }
         }
 
@@ -1220,6 +1231,8 @@ class ClinicReportService
         };
         $sectionByService = Inventory::query()->whereIn('name', $serviceRows->pluck('name'))->get(['name', 'section_id'])
             ->mapWithKeys(fn (Inventory $item) => [$item->name => $rootName($item->section_id)]);
+
+        $this->audienceSections = $serviceRows->mapWithKeys(fn (array $row) => [$row['name'] => $sectionByService->get($row['name'], 'بدون بخش')])->all();
 
         return $serviceRows->groupBy(fn (array $row) => $sectionByService->get($row['name'], 'بدون بخش'))
             ->map(fn (Collection $rows, string $name) => [
@@ -1540,6 +1553,7 @@ class ClinicReportService
                 : ($appointment->phone ? 'p:'.(string) $appointment->phone : null);
             if (! $key) continue;
             $customers[$key] ??= 0;
+            $this->audienceRemember($key, $appointment);
             if ($this->isRevenueRecognized($appointment)) $customers[$key] += $this->incomeValue($appointment);
             if ($progress && $processedAppointments % 500 === 0) {
                 $percent = $appointmentTotal ? 5 + (int) floor(($processedAppointments / $appointmentTotal) * 30) : 35;
@@ -1573,6 +1587,7 @@ class ClinicReportService
                     $row['count']++;
                     $row['revenue'] += $keys->sum(fn ($key) => $customers[$key]);
                     $levels[$level] = $row;
+                    $this->audienceAddKeys($level, $keys->all());
                     $keys->each(function ($key) use (&$matchedKeys) { $matchedKeys[$key] = true; });
                 }
                 $processedPatients += $patients->count();
@@ -1587,6 +1602,7 @@ class ClinicReportService
         if ($unmatched !== []) {
             $row = $levels['silver'];
             $row['count'] += count($unmatched);
+            foreach ($this->audience === null ? [] : array_keys($unmatched) as $key) $this->audienceAddKeys('silver', [(string) $key]);
             $row['revenue'] += array_sum($unmatched);
             $levels['silver'] = $row;
         }
@@ -1733,10 +1749,12 @@ class ClinicReportService
             $status = trim((string) $appointment->status) ?: 'بدون وضعیت';
             if ($needStatus) {
                 $statuses[$status] = ($statuses[$status] ?? 0) + 1;
+                $this->audienceAdd($status, $appointment);
             }
             $done = trim((string) $appointment->done);
             if ($needWork && array_key_exists($done, $workStatuses)) {
                 $workStatuses[$done]++;
+                $this->audienceAdd($done, $appointment);
             }
             if ($needTop) {
                 $paid = $this->incomeValue($appointment);
@@ -1771,6 +1789,7 @@ class ClinicReportService
             $patientKey = $this->reportPatientKey($appointment);
             $visited = $this->isCompleted($appointment) || trim((string) $appointment->done) === 'مشاوره' || $status === 'آمد';
             if ($patientKey === '' || ! $visited) continue;
+            $this->audienceRemember($patientKey, $appointment);
             $date = $this->dateOf($appointment);
             $visitors[$patientKey] ??= [
                 'new' => true,
@@ -1805,6 +1824,10 @@ class ClinicReportService
                 unset($visitor['earliest'], $visitor['file_number'], $visitor['phone'], $visitor['appointment_id'], $visitor['month'], $visitor['day_num']);
             }
             unset($visitor);
+        }
+        foreach ($this->audience === null ? [] : $visitors as $key => $visitor) {
+            if (in_array('gender', $parts ?? [], true)) $this->audienceAddKeys($visitor['gender'], [(string) $key]);
+            if (in_array('newold', $parts ?? [], true)) $this->audienceAddKeys($visitor['new'] ? 'new' : 'old', [(string) $key]);
         }
         if ($needStatus) {
             arsort($statuses);

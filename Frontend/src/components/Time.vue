@@ -41,6 +41,24 @@
       >
         <span :class="['arrow-all', { collapsed: allCollapsed }]">{{ allCollapsed ? '◀' : '▼' }}</span>
       </button>
+      <div v-if="canViewMonthlyFinancialSummary" class="monthly-financial-summary" :class="{ 'is-open': monthlyFinancialSummaryOpen }" @click.stop>
+        <button type="button" class="monthly-financial-toggle" :title="monthlyFinancialSummaryOpen ? 'بستن خلاصه مالی' : 'نمایش خلاصه مالی ماه'" :aria-label="monthlyFinancialSummaryOpen ? 'بستن خلاصه مالی' : 'نمایش خلاصه مالی ماه'" :aria-expanded="monthlyFinancialSummaryOpen" aria-controls="table-monthly-financial-content" @click="monthlyFinancialSummaryOpen = !monthlyFinancialSummaryOpen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2h12"/><path d="M2 8h16M15 13h5"/><circle cx="15" cy="13" r=".7"/></svg>
+        </button>
+        <div id="table-monthly-financial-content" class="monthly-financial-content" :aria-hidden="!monthlyFinancialSummaryOpen">
+          <span class="monthly-financial-period">{{ currentScheduleMonthLabel }}</span>
+          <span v-if="canViewMonthlyIncome" class="monthly-financial-item cashbox">
+            <small>درآمد ماه <small class="toman-unit">(تومان)</small></small>
+            <strong>{{ formatDisplayMoney(monthlyCashboxTotal) }}</strong>
+            <em>تومان</em>
+          </span>
+          <span v-if="canViewMonthlyProfit" class="monthly-financial-item profit">
+            <small>سود کلینیک ماه</small>
+            <strong>{{ formatDisplayMoney(monthlyClinicProfit) }}</strong>
+            <em>تومان</em>
+          </span>
+        </div>
+      </div>
       <div class="appointment-search-wrap">
         <div class="appointment-search-cluster">
           <div class="appointment-search-input-wrap" :class="{ 'is-year-mode': searchEntireYear }">
@@ -121,24 +139,6 @@
         <span v-else class="best-staff-avatar">{{ bestStaffOfMonth.name.charAt(0) }}</span>
         <span class="best-staff-copy"><small>بهترین پرسنل ماه</small><strong>{{ bestStaffOfMonth.name }}</strong></span>
         <b>{{ bestStaffOfMonth.count.toLocaleString('fa-IR') }} نوبت</b>
-      </div>
-      <div v-if="canViewMonthlyFinancialSummary" class="monthly-financial-summary" :class="{ 'is-open': monthlyFinancialSummaryOpen }" @click.stop>
-        <button type="button" class="monthly-financial-toggle" :title="monthlyFinancialSummaryOpen ? 'بستن خلاصه مالی' : 'نمایش خلاصه مالی ماه'" :aria-label="monthlyFinancialSummaryOpen ? 'بستن خلاصه مالی' : 'نمایش خلاصه مالی ماه'" :aria-expanded="monthlyFinancialSummaryOpen" aria-controls="table-monthly-financial-content" @click="monthlyFinancialSummaryOpen = !monthlyFinancialSummaryOpen">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2h12"/><path d="M2 8h16M15 13h5"/><circle cx="15" cy="13" r=".7"/></svg>
-        </button>
-        <div id="table-monthly-financial-content" class="monthly-financial-content" :aria-hidden="!monthlyFinancialSummaryOpen">
-          <span class="monthly-financial-period">{{ currentScheduleMonthLabel }}</span>
-          <span v-if="canViewMonthlyIncome" class="monthly-financial-item cashbox">
-            <small>درآمد ماه <small class="toman-unit">(تومان)</small></small>
-            <strong>{{ formatDisplayMoney(monthlyCashboxTotal) }}</strong>
-            <em>تومان</em>
-          </span>
-          <span v-if="canViewMonthlyProfit" class="monthly-financial-item profit">
-            <small>سود کلینیک ماه</small>
-            <strong>{{ formatDisplayMoney(monthlyClinicProfit) }}</strong>
-            <em>تومان</em>
-          </span>
-        </div>
       </div>
       </template>
     </div>
@@ -599,6 +599,17 @@
                     @mouseleave="hideAvatarPreview"
                     data-keep-enabled @click.stop="openPatientProfileFromRow(row)"
                   />
+                  <button
+                    v-else-if="rowNeedsPatientFile(row) && can.has('patients.create')"
+                    type="button"
+                    class="no-patient-file is-action"
+                    title="تشکیل پرونده"
+                    aria-label="تشکیل پرونده"
+                    data-keep-enabled
+                    @click.stop="openCreatePatientFile(row)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.75h9.2L19 8.55v11.7H5z"/><path d="M14 3.75v5h5"/><path d="M8.5 14.5h7M8.5 17.5h4.5"/></svg>
+                  </button>
                   <span v-else-if="row.lastname" class="no-patient-file" title="برای این شخص پرونده تشکیل نشده است" aria-label="پرونده تشکیل نشده">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3.75h9.2L19 8.55v11.7H5z"/><path d="M14 3.75v5h5"/><path d="M8.5 14.5h7M8.5 17.5h4.5"/></svg>
                   </span>
@@ -723,15 +734,6 @@
                     @blur="lookupTablePatientByFileNumber(row)"
                     @keyup.enter.prevent="lookupTablePatientByFileNumber(row, true)"
                   />
-                  <button
-                    v-if="rowNeedsPatientFile(row) && can.has('patients.create')"
-                    type="button"
-                    class="create-patient-file-btn"
-                    title="تشکیل پرونده"
-                    aria-label="تشکیل پرونده"
-                    data-keep-enabled
-                    @click.stop="openCreatePatientFile(row)"
-                  >+</button>
                 </div>
               </td>
 
@@ -1792,68 +1794,39 @@
     <div v-if="trackingModalOpen" class="tracking-modal-overlay" @click.self="closeTrackingModal">
       <section class="tracking-modal" role="dialog" aria-modal="true" aria-labelledby="tracking-modal-title" @click.stop>
         <header>
-          <div>
-            <span>گزارش زمان‌بندی</span>
+          <div class="tracking-patient">
+            <PatientAvatar
+              :src="activeTrackingRow?.row?.profilePhotoUrl || activeTrackingRow?.row?.profileThumbnailUrl || ''"
+              :patient="{ first_name: activeTrackingRow?.row?.lastname }"
+              :level="activeTrackingRow?.row?.customerLevel || 'silver'"
+              :alt="`عکس ${activeTrackingRow?.row?.lastname || 'مراجعه‌کننده'}`"
+              :size="84"
+            />
             <h3 id="tracking-modal-title">{{ activeTrackingRow?.row?.lastname || 'مراجعه‌کننده' }}</h3>
-            <p>{{ activeTrackingRow?.day?.dateLabel || '-' }}</p>
           </div>
-          <button data-keep-enabled type="button" title="بستن" @click="closeTrackingModal">×</button>
+          <button data-keep-enabled type="button" title="بستن" aria-label="بستن" @click="closeTrackingModal">×</button>
         </header>
 
         <div class="tracking-grid">
           <article>
-            <small>نوبت ثبت‌شده</small>
-            <strong>{{ trackingReport.scheduledTime }}</strong>
-          </article>
-          <article v-if="isArrivedAppointmentStatus(activeTrackingRow?.row?.status)">
             <small>زمان آمدن</small>
-            <button type="button" class="tracking-time-value" @click="openTrackingTimeEditor('arrivedAt')">
+            <button v-if="isArrivedAppointmentStatus(activeTrackingRow?.row?.status)" type="button" class="tracking-time-value" @click="openTrackingTimeEditor('arrivedAt')">
               {{ trackingReport.hasArrived ? trackingReport.arrivedTime : 'ثبت ساعت ورود' }}
             </button>
+            <strong v-else>—</strong>
           </article>
-          <article v-if="isCompletedAppointmentDone(activeTrackingRow?.row?.done)">
+          <article>
             <small>زمان انجام کار</small>
-            <button type="button" class="tracking-time-value" @click="openTrackingTimeEditor('completedAt')">
+            <button v-if="isCompletedAppointmentDone(activeTrackingRow?.row?.done)" type="button" class="tracking-time-value" @click="openTrackingTimeEditor('completedAt')">
               {{ trackingReport.hasCompleted ? trackingReport.completedTime : 'ثبت ساعت خروج' }}
             </button>
+            <strong v-else>—</strong>
           </article>
-          <article v-if="trackingReport.hasVisitDuration">
-            <small>مدت حضور بیمار (از ورود تا انجام کار)</small>
-            <strong>{{ trackingReport.visitDurationText }}</strong>
-          </article>
-        </div>
-
-        <div class="tracking-financial-grid">
           <article>
-            <small>هزینه مواد مصرفی</small>
-            <strong>{{ formatDisplayMoney(trackingReport.financial.materialCost) }} تومان</strong>
-          </article>
-          <article :class="{ 'is-awaiting': !trackingReport.financial.commissionsReady }">
-            <small>دستمزد پزشک</small>
-            <strong>{{ formatTrackingCommissionMoney(trackingReport.financial.doctorWage, trackingReport.financial.commissionsReady) }}</strong>
-          </article>
-          <article :class="{ 'is-awaiting': !trackingReport.financial.commissionsReady }">
-            <small>پورسانت پرسنل</small>
-            <strong>{{ formatTrackingCommissionMoney(trackingReport.financial.staffCommission, trackingReport.financial.commissionsReady) }}</strong>
-          </article>
-          <article :class="{ 'is-awaiting': !trackingReport.financial.commissionsReady }">
-            <small>سود کلینیک</small>
-            <strong>{{ formatTrackingCommissionMoney(trackingReport.financial.clinicProfit, trackingReport.financial.commissionsReady) }}</strong>
+            <small>مدت حضور بیمار</small>
+            <strong>{{ trackingReport.hasVisitDuration ? trackingReport.visitDurationText : '—' }}</strong>
           </article>
         </div>
-
-        <section v-if="trackingReport.financial.referrer" class="tracking-referrer">
-          <div class="tracking-referrer-identity">
-            <small>معرف</small>
-            <strong>{{ trackingReport.financial.referrer.name }}</strong>
-            <em v-if="trackingReport.financial.referrer.role">{{ trackingReport.financial.referrer.role }}</em>
-          </div>
-          <p v-if="trackingReport.financial.commissionsReady">{{ trackingReferrerDetail(trackingReport.financial.referrer) }}</p>
-        </section>
-
-        <p v-if="!trackingReport.financial.commissionsReady" class="tracking-commission-note" role="note">
-          برای محاسبه درصدها و سود کلینیک، باید پرداخت ثبت شده باشد و وضعیت نوبت «انجام شد» باشد.
-        </p>
 
         <form v-if="trackingTimeEditorOpen" class="tracking-edit-panel" @submit.prevent="saveTrackingTimeEdit">
           <label>
@@ -3122,6 +3095,17 @@
     </Teleport>
     </template>
 
+    <FollowupPrompt
+      v-if="followupPrompt"
+      :row="followupPrompt.row"
+      :reason="followupPrompt.reason"
+      :default-date="followupPrompt.defaultDate"
+      :is-active-day="isActiveFollowupDay"
+      :can-send-cancel-sms="followupPrompt.reason === 'پاسخ نداد' && canViewPatientPhone"
+      @close="finishFollowupPrompt('without-followup')"
+      @saved="finishFollowupPrompt('scheduled', $event)"
+      @cancel-sms="sendFollowupPromptCancelSms"
+    />
   </div>
 </template>
 
@@ -3135,6 +3119,7 @@ import moment from "moment-jalaali";
 import Multiselect from "vue-multiselect";
 import "vue-multiselect/dist/vue-multiselect.css";
 import PatientAvatar from './PatientAvatar.vue';
+import FollowupPrompt from './followups/FollowupPrompt.vue';
 import BufferedInput from './BufferedInput.vue';
 import LoadingImage from './LoadingImage.vue';
 import ElectronicPrescription from './ElectronicPrescription.vue';
@@ -3187,6 +3172,7 @@ export default {
     JalaliDateInput,
     Multiselect,
     PatientAvatar,
+    FollowupPrompt,
     LoadingImage,
     ElectronicPrescription,
     TableColumnFilterMenu,
@@ -3194,6 +3180,7 @@ export default {
 
   data() {
     return {
+      followupPrompt: null,
       expandedAddonServices: new WeakSet(),
       dayRowsRenderedKeys: {},
       pinnedFilterRowIds: {},
@@ -4151,7 +4138,7 @@ export default {
         return this.emptyTrackingReport();
       }
 
-      return this.buildTrackingReport(this.activeTrackingRow.day, this.activeTrackingRow.row);
+      return this.buildTrackingReport(this.activeTrackingRow.row);
     }
   },
 
@@ -7467,101 +7454,40 @@ export default {
       if (!saved) this.closeOfferModal();
     },
 
-    activeFollowupDateOptions() {
-      const options = {};
-      const activeDays = new Set(this.clinicActiveWeekdayKeys());
-      (this.months || []).forEach(month => {
-        const parts = String(month).split('-').map(Number), year = parts[0], monthNumber = parts[1];
-        if (!year || !monthNumber) return;
-        const count = moment.jDaysInMonth(year, monthNumber - 1);
-        for (let day = 1; day <= count; day++) {
-          const date = moment(year + '/' + monthNumber + '/' + day, 'jYYYY/jM/jD');
-          if (activeDays.has(this.clinicDayKey(date)) || this.isExtraScheduleDate(date)) options[date.format('YYYY-MM-DD')] = date.format('jYYYY/jMM/jDD - dddd');
-        }
-      });
-      return options;
+    isActiveFollowupDay(date) {
+      return this.clinicActiveWeekdayKeys().includes(this.clinicDayKey(date)) || this.isExtraScheduleDate(date);
     },
 
     nextActiveFollowupDate(minDays = 1) {
-      const options = this.activeFollowupDateOptions();
-      const threshold = moment().add(Math.max(1, Number(minDays) || 1), 'days');
-      return Object.keys(options).find(value => !moment(value, 'YYYY-MM-DD').isBefore(threshold, 'day')) || Object.keys(options)[0] || '';
+      const date = moment().add(Math.max(1, Number(minDays) || 1), 'days');
+      for (let i = 0; i < 31 && !this.isActiveFollowupDay(date); i++) date.add(1, 'day');
+      return date.format('YYYY-MM-DD');
     },
 
+    /** پنجرهٔ ثبت پیگیری؛ فقط وقتی خود نوبت ذخیره نشود 'cancelled' برمی‌گردد. بستن پنجره وضعیت را عوض نمی‌کند. */
     async promptAppointmentFollowup(row, reason) {
-      if (!row?.appointmentId) {
-        if (!await this.persistDirectAppointment(row)) return 'cancelled';
-      }
+      if (!row?.appointmentId && !await this.persistDirectAppointment(row)) return 'cancelled';
       if (!row?.appointmentId) return 'cancelled';
-      if (reason === 'پاسخ نداد') {
-        return this.promptNoAnswerFollowup(row);
-      }
       const days = (row.services || []).map(s => Number(this.getServiceData(s)?.followup_days || 0)).filter(Boolean);
       const defaultDate = this.nextActiveFollowupDate(Math.max(1, days.length ? Math.max(...days) : 1));
-      const result = await Swal.fire({
-        icon: 'question', title: 'ثبت پیگیری بعدی',
-        text: `این نوبت در وضعیت «${reason}» قرار می‌گیرد. اگر تمایل دارید بعداً پیگیری کنید، تاریخ پیگیری را وارد کنید.`,
-        input: 'select', inputOptions: this.activeFollowupDateOptions(), inputValue: defaultDate,
-        showDenyButton: true,
-        showCancelButton: true,
-        confirmButtonText: 'ثبت در پیگیری‌ها',
-        denyButtonText: 'نمی‌خواهم پیگیری کنم',
-        cancelButtonText: 'انصراف از تغییر'
-      });
-      if (result.isDenied) return 'without-followup';
-      if (!result.isConfirmed || !result.value) return 'cancelled';
-      return this.saveAppointmentFollowup(row, result.value, reason);
+      return new Promise(resolve => { this.followupPrompt = { row, reason, defaultDate, resolve }; });
     },
 
-    async promptNoAnswerFollowup(row) {
-      const choice = await Swal.fire({
-        icon: 'question',
-        title: 'ثبت پیگیری',
-        showDenyButton: true,
-        showCancelButton: false,
-        confirmButtonText: 'ثبت پیگیری',
-        denyButtonText: 'ارسال پیامک کنسلی',
-        reverseButtons: true,
-        allowOutsideClick: true,
-        allowEscapeKey: true,
-      });
-      if (choice.isDenied) {
-        await this.sendNoAnswerCancelSms(row);
-        return 'without-followup';
+    finishFollowupPrompt(result, dueDate = '') {
+      const prompt = this.followupPrompt;
+      if (!prompt) return;
+      this.followupPrompt = null;
+      if (dueDate) {
+        prompt.row.nextFollowupDate = dueDate;
+        window.dispatchEvent(new CustomEvent('app:notifications-changed'));
       }
-      if (!choice.isConfirmed) {
-        // بستن مودال وضعیت انتخاب‌شده را نگه می‌دارد؛ فقط پیگیری ثبت نمی‌شود.
-        return 'without-followup';
-      }
-
-      const days = (row.services || []).map(s => Number(this.getServiceData(s)?.followup_days || 0)).filter(Boolean);
-      const defaultDate = this.nextActiveFollowupDate(Math.max(1, days.length ? Math.max(...days) : 1));
-      const dateResult = await Swal.fire({
-        icon: 'question',
-        title: 'ثبت پیگیری',
-        input: 'select',
-        inputOptions: this.activeFollowupDateOptions(),
-        inputValue: defaultDate,
-        showCancelButton: true,
-        confirmButtonText: 'ثبت پیگیری',
-        cancelButtonText: 'بستن',
-        inputValidator: value => (!value ? 'تاریخ پیگیری را انتخاب کنید.' : undefined),
-      });
-      if (!dateResult.isConfirmed || !dateResult.value) return 'without-followup';
-      return this.saveAppointmentFollowup(row, dateResult.value, 'پاسخ نداد');
+      prompt.resolve(result);
     },
 
-    async saveAppointmentFollowup(row, dueDate, reason) {
-      try {
-        const { data } = await axios.post(`/api/appointments/${row.appointmentId}/followups`, { due_date: dueDate, reason });
-        const replaced = (data.followups || []).some(item => item.replaced);
-        await Swal.fire({ icon: 'success', title: replaced ? 'تاریخ پیگیری به‌روزرسانی شد' : 'پیگیری ثبت شد', timer: 1000, showConfirmButton: false });
-        row.nextFollowupDate = dueDate;
-        return 'scheduled';
-      } catch (error) {
-        await Swal.fire({ icon: 'error', title: 'ثبت پیگیری انجام نشد', text: this.saveErrorMessage(error) });
-        return 'cancelled';
-      }
+    async sendFollowupPromptCancelSms() {
+      const row = this.followupPrompt?.row;
+      this.finishFollowupPrompt('without-followup');
+      if (row) await this.sendNoAnswerCancelSms(row);
     },
 
     async sendNoAnswerCancelSms(row) {
@@ -7988,8 +7914,8 @@ export default {
 
     async onDoneChanged(row) {
       const done = String(row.done || '').trim();
-      if (done === 'مشاوره') {
-        const followupChoice = await this.promptAppointmentFollowup(row, 'مشاوره');
+      if (['مشاوره', 'انجام نشد'].includes(done)) {
+        const followupChoice = await this.promptAppointmentFollowup(row, done);
         if (followupChoice === 'cancelled') { row.done = ''; return; }
       }
       if (!this.isCompletedAppointmentDone(done)) {
@@ -8165,29 +8091,14 @@ export default {
 
     emptyTrackingReport() {
       return {
-        scheduledTime: "-",
         arrivedTime: "-",
         completedTime: "-",
         hasArrived: false,
         hasCompleted: false,
         hasVisitDuration: false,
         visitDurationMinutes: null,
-        visitDurationText: "-",
-        financial: {
-          materialCost: 0,
-          doctorWage: 0,
-          staffCommission: 0,
-          clinicProfit: 0,
-          commissionsReady: false,
-          referrer: null
-        }
+        visitDurationText: "-"
       };
-    },
-
-    // دستمزد/پورسانت/سود فقط وقتی نوبت «انجام شد» است و پرداخت ثبت شده — هم‌راستا با حقوق و دستمزد.
-    formatTrackingCommissionMoney(amount, commissionsReady) {
-      if (!commissionsReady) return "—";
-      return `${this.formatDisplayMoney(amount)} تومان`;
     },
 
     appointmentHasRegisteredPayment(row) {
@@ -8197,131 +8108,6 @@ export default {
     appointmentCommissionsReady(row) {
       return this.isCompletedAppointmentDone(row?.done)
         && this.appointmentHasRegisteredPayment(row);
-    },
-
-    trackingReferrer(row) {
-      const local = this.localTrackingReferrer(row);
-      if (!local) return null;
-      const server = row?.referrerCommission;
-      const samePerson = server
-        && server.type === local.type
-        && Number(server.referrerId || 0) === Number(row?.referrerId || 0);
-      if (!samePerson) return local;
-      const settled = server.settled === true || local.settled === true;
-      const serverAmount = server.amount == null ? null : Number(server.amount);
-      let amount = serverAmount == null ? local.amount : serverAmount;
-      if (settled && !(Number(amount) > 0) && Number(local.amount) > 0) amount = local.amount;
-      return {
-        ...local,
-        name: server.name || local.name,
-        role: server.role || local.role,
-        commissionType: server.commissionType || local.commissionType,
-        commissionValue: Number(server.commissionValue || local.commissionValue || 0),
-        settled,
-        amount
-      };
-    },
-
-    localTrackingReferrer(row) {
-      const type = row?.referrerType || (String(row?.referrerPhone || '').trim() ? 'customer' : '');
-      const named = String(row?.referrerName || '').trim();
-      if (type === 'customer' && !named && !row?.referrerId && !String(row?.referrerPhone || '').trim()) return null;
-      if ((type === 'doctor' || type === 'staff') && !row?.referrerId && !named) return null;
-      if (!type) return null;
-
-      const roles = { customer: 'مشتری', doctor: 'پزشک', staff: 'پرسنل' };
-      const name = named
-        || (type === 'customer' ? (this.referrerInfo(row).name || 'مشتری معرف') : '')
-        || (type === 'doctor' ? 'پزشک معرف' : 'پرسنل معرف');
-      const ready = this.appointmentCommissionsReady(row);
-      const rate = this.trackingReferrerRate(row, type);
-      let amount = null;
-      if (ready) {
-        const blocked = row?.referralRewardEnabled === false || this.sourceBlocksCommission(row, 'referral');
-        if (blocked || !rate.commissionValue) {
-          amount = 0;
-        } else if (type === 'customer') {
-          amount = this.moneyToNumber(row?.referralScore);
-          if (this.appointmentPaymentIsSettled(row) && amount <= 0 && rate.commissionValue > 0) {
-            amount = rate.commissionType === 'fixed'
-              ? rate.commissionValue
-              : Math.round(this.trackingReferralNet(row) * rate.commissionValue / 100);
-          }
-        } else if (rate.commissionType === 'fixed') {
-          amount = rate.commissionValue;
-        } else {
-          amount = Math.round(this.trackingReferralNet(row) * rate.commissionValue / 100);
-        }
-      }
-
-      return {
-        name,
-        role: roles[type] || '',
-        type,
-        referrerId: row?.referrerId || null,
-        commissionType: rate.commissionValue > 0 ? rate.commissionType : null,
-        commissionValue: rate.commissionValue,
-        settled: this.appointmentPaymentIsSettled(row),
-        amount
-      };
-    },
-
-    trackingReferrerRate(row, type) {
-      if (type === 'customer') {
-        return {
-          commissionType: row?.referralCommissionType || null,
-          commissionValue: Number(row?.referralCommissionValue || 0)
-        };
-      }
-      const snapshot = row?.referralCommissionSnapshot;
-      const matchesSnapshot = snapshot
-        && snapshot.referrer_type === type
-        && Number(snapshot.referrer_id) === Number(row?.referrerId);
-      if (matchesSnapshot) {
-        return {
-          commissionType: snapshot.type === 'fixed' ? 'fixed' : 'percent',
-          commissionValue: Number(snapshot.value || 0)
-        };
-      }
-      const person = this.referrerResourceOptions(type).find(item => Number(item.id) === Number(row?.referrerId));
-      return {
-        commissionType: person?.referral_commission_type === 'fixed' ? 'fixed' : 'percent',
-        commissionValue: Number(person?.referral_commission_value || 0)
-      };
-    },
-
-    trackingReferralNet(row) {
-      return this.expandedServices(row).reduce((total, service) => {
-        const quantity = Number(service?.cc || 0);
-        if (quantity <= 0) return total;
-        return total + this.serviceNetAmount(service, this.serviceLinePrice(service));
-      }, 0);
-    },
-
-    trackingReferrerDetail(referrer) {
-      if (!referrer) return '';
-      const rate = this.trackingReferrerRateLabel(referrer);
-      const amount = Number(referrer.amount || 0);
-      if ((!rate || Number(referrer.commissionValue) <= 0) && amount <= 0) {
-        return 'پورسانت معرفی برای این شخص تعریف نشده است.';
-      }
-      const money = `${this.formatDisplayMoney(amount)} تومان`;
-      if (referrer.type === 'customer' && referrer.settled) {
-        if (amount > 0) return rate ? `${rate} — ${money} واریز شد` : `${money} واریز شد`;
-        return rate ? `${rate} — به کیف پول معرف واریز شد` : 'به کیف پول معرف واریز شد';
-      }
-      if (referrer.type === 'customer' && amount <= 0 && rate) {
-        return `${rate} — پاداش پس از تسویهٔ کامل به کیف پول معرف واریز می‌شود.`;
-      }
-      return rate ? `${rate} — ${money}` : money;
-    },
-
-    trackingReferrerRateLabel(referrer) {
-      const value = Number(referrer?.commissionValue || 0);
-      if (!referrer?.commissionType || value <= 0) return '';
-      if (referrer.commissionType === 'fixed') return `${this.formatDisplayMoney(value)} تومان ثابت`;
-      if (referrer.commissionType === 'mixed') return 'ترکیبی از مبلغ ثابت و درصدی';
-      return `${value.toLocaleString('fa-IR')}٪ از مبلغ خدمات`;
     },
 
     openTrackingModal(day, row) {
@@ -8479,66 +8265,15 @@ export default {
       return ["انجام شد", "Ø§Ù†Ø¬Ø§Ù… Ø´Ø¯"].includes(String(done || "").trim());
     },
 
-    calculateTrackingFinancialRow(row) {
-      const financial = {
-        totalAmount: 0,
-        materialCost: 0,
-        doctorWage: 0,
-        staffCommission: 0,
-        clinicProfit: 0,
-        commissionsReady: false,
-        referrer: this.trackingReferrer(row)
-      };
-
-      if (!row?.services?.length) return financial;
-
-      const commissionsReady = this.appointmentCommissionsReady(row);
-      financial.commissionsReady = commissionsReady;
-
-      this.expandedServices(row).forEach(service => {
-        const item = this.getServiceData(service);
-        if (!item) return;
-
-        const cc = Number(service.cc || 0);
-        if (cc <= 0) return;
-
-        const grossServiceAmount = Number(item.amount || 0) * cc;
-        const serviceAmount = this.serviceNetAmount(service, grossServiceAmount);
-        const materialCost = Number(item.price || 0) * cc;
-
-        financial.totalAmount += serviceAmount;
-        financial.materialCost += materialCost;
-
-        // درصد پزشک/پورسانت پرسنل و سود وابسته فقط بعد از «انجام شد» + ثبت پرداخت.
-        if (!commissionsReady) return;
-
-        financial.doctorWage += this.serviceCommission(this.serviceDoctor(service, row), 'doctor', row, service, item, cc);
-        financial.staffCommission += this.serviceCommission(this.serviceConsultant(service, row), 'staff', row, service, item, cc);
-      });
-
-      if (commissionsReady) {
-        financial.clinicProfit =
-          financial.totalAmount -
-          financial.materialCost -
-          financial.doctorWage -
-          financial.staffCommission;
-      }
-
-      return financial;
-    },
-
-    buildTrackingReport(day, row) {
+    buildTrackingReport(row) {
       const report = this.emptyTrackingReport();
-      const scheduled = this.appointmentMomentForRow(day, row);
       const arrived = this.isArrivedAppointmentStatus(row?.status)
         ? this.parseTrackingMoment(row?.arrivedAt)
         : null;
       const completed = this.isCompletedAppointmentDone(row?.done)
         ? this.parseTrackingMoment(row?.completedAt)
         : null;
-      report.financial = this.calculateTrackingFinancialRow(row);
 
-      report.scheduledTime = scheduled ? scheduled.format("HH:mm") : (row?.time || "-");
       report.hasArrived = Boolean(arrived);
       report.hasCompleted = Boolean(completed);
       report.arrivedTime = arrived ? arrived.format("HH:mm") : "-";
@@ -16519,7 +16254,7 @@ smsColor(val) {
 .completion-sms-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.6);backdrop-filter:blur(5px)}.completion-sms-modal{width:min(680px,96vw);overflow:hidden;border-radius:24px;background:#f8fafc;box-shadow:0 28px 80px rgba(15,23,42,.4);direction:rtl}.patient-file-sms-modal{width:min(520px,96vw)}.completion-sms-modal>header{display:flex;justify-content:space-between;align-items:flex-start;padding:22px 24px;background:linear-gradient(135deg,#eff6ff,#ecfdf5);border-bottom:1px solid #dbeafe}.completion-sms-modal header span{font-size:11px;font-weight:900;color:#2563eb}.completion-sms-modal header h3{margin:4px 0;font-size:22px;color:#0f172a}.completion-sms-modal header p{margin:0;color:#64748b;font-size:13px}.completion-sms-modal header button{width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#64748b;font-size:25px;cursor:pointer}.completion-sms-list{display:grid;gap:10px;padding:18px}.completion-sms-empty{display:flex;align-items:center;gap:13px;margin:18px;padding:18px;border:1px dashed #93c5fd;border-radius:16px;background:linear-gradient(135deg,#eff6ff,#f0fdfa)}.completion-sms-empty-icon{display:grid;flex:0 0 42px;width:42px;height:42px;place-items:center;border-radius:13px;background:#dbeafe;color:#2563eb;font-size:21px}.completion-sms-empty div{display:grid;gap:3px;flex:1}.completion-sms-empty strong{color:#1e3a8a;font-size:14px}.completion-sms-empty p{margin:0;color:#64748b;font-size:11px;line-height:1.8}.completion-sms-empty button{display:flex;align-items:center;gap:7px;padding:10px 13px;border:0;border-radius:10px;background:#2563eb;color:#fff;font:900 11px inherit;cursor:pointer;box-shadow:0 5px 12px rgba(37,99,235,.2);transition:.18s}.completion-sms-empty button:hover{background:#1d4ed8;transform:translateY(-1px)}.completion-sms-card{position:relative;display:flex;align-items:center;gap:12px;padding:14px;border:2px solid #e2e8f0;border-radius:15px;background:#fff;cursor:pointer;transition:.18s}.completion-sms-card:hover{border-color:#93c5fd;transform:translateY(-1px)}.completion-sms-card.sent{border-color:#4ade80;background:#f0fdf4;cursor:default}.completion-sms-card.failed{border-color:#fca5a5;background:#fff7f7}.completion-sms-card input{width:18px;height:18px;accent-color:#2563eb}.completion-sms-card-icon{font-size:25px}.completion-sms-card-content{display:flex;flex-direction:column;gap:3px;flex:1}.completion-sms-card-content strong{color:#1e293b;font-size:14px}.completion-sms-card-content small{color:#64748b}.completion-sms-card-content em{color:#15803d;font-style:normal;font-size:11px;font-weight:900}.completion-sms-card-content em.error{color:#dc2626}.completion-sms-success{width:21px;height:21px;display:grid;place-items:center;border-radius:50%;background:#22c55e;color:#fff;font-weight:900}.completion-referral-info{margin:0 18px 15px;padding:10px 12px;border-radius:10px;background:#fef3c7;color:#92400e;font-size:12px;font-weight:800}.completion-sms-modal>footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 18px;border-top:1px solid #e2e8f0;background:#fff}.completion-sms-modal footer button{padding:10px 17px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.completion-sms-cancel{background:#e2e8f0;color:#475569}.completion-sms-send{background:#2563eb;color:#fff}.completion-sms-send:disabled{opacity:.55;cursor:not-allowed}.completion-sms-list+.page-offer-list,.completion-sms-empty+.page-offer-list{padding-top:0}.page-offer-title{color:#64748b;font-size:11px;font-weight:900}
 .tracking-modal-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.tracking-modal{width:min(720px,96vw);overflow:hidden;border-radius:22px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.38);direction:rtl}.tracking-modal>header{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px;background:#f8fafc;border-bottom:1px solid #e2e8f0}.tracking-modal header span{color:#2563eb;font-size:11px;font-weight:900}.tracking-modal header h3{margin:4px 0;color:#0f172a;font-size:21px}.tracking-modal header p{margin:0;color:#64748b;font-size:13px}.tracking-modal header button{width:34px;height:34px;border:0;border-radius:50%;background:#e2e8f0;color:#475569;font-size:24px;cursor:pointer}.tracking-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:18px}.tracking-grid article{min-height:92px;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:14px;border:1px solid #e2e8f0;border-radius:14px;background:#f8fafc}.tracking-grid article small{color:#64748b;font-size:12px;font-weight:800}.tracking-grid article strong{color:#0f172a;font-size:18px}.tracking-grid article.late{border-color:#fecaca;background:#fff7f7}.tracking-grid article.late strong{color:#b91c1c}.tracking-grid article.good{border-color:#bbf7d0;background:#f0fdf4}.tracking-grid article.good strong{color:#15803d}@media(max-width:700px){.tracking-grid{grid-template-columns:1fr}.tracking-modal>header{padding:18px}}
 .tracking-time-value{width:fit-content;padding:0;border:0;background:transparent;color:#0f172a;font-family:inherit;font-size:18px;font-weight:1000;line-height:1.4;cursor:pointer}.tracking-time-value:hover{color:#2563eb;text-decoration:underline;text-underline-offset:4px}.tracking-edit-panel{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin:0 18px 18px;padding:14px;border:1px solid #bfdbfe;border-radius:14px;background:#eff6ff}.tracking-edit-panel label{display:flex;flex-direction:column;gap:7px;color:#1e40af;font-size:12px;font-weight:900}.tracking-edit-panel input{width:150px;height:40px;border:1px solid #93c5fd;border-radius:10px;background:#fff;color:#0f172a;font-family:Tahoma,sans-serif;font-size:16px;font-weight:900;text-align:center;direction:ltr}.tracking-edit-panel div{display:flex;gap:8px}.tracking-edit-panel button{height:38px;padding:0 14px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.tracking-edit-cancel{background:#dbeafe;color:#1e40af}.tracking-edit-save{background:#2563eb;color:#fff}.tracking-edit-save:disabled{opacity:.55;cursor:not-allowed}
-.tracking-financial-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:0 18px 12px}.tracking-financial-grid article{min-height:82px;display:flex;flex-direction:column;justify-content:center;gap:7px;padding:13px;border:1px solid #d1fae5;border-radius:13px;background:#f0fdf4}.tracking-financial-grid small{color:#047857;font-size:11px;font-weight:900}.tracking-financial-grid strong{color:#064e3b;font-size:15px;font-weight:1000}.tracking-financial-grid article.is-awaiting{border-style:dashed;border-color:#e2e8f0;background:#f8fafc}.tracking-financial-grid article.is-awaiting small{color:#64748b}.tracking-financial-grid article.is-awaiting strong{color:#94a3b8;font-weight:900}.tracking-referrer{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 18px 12px;padding:13px 14px;border:1px solid #fde68a;border-radius:13px;background:#fffbeb}.tracking-referrer-identity{display:flex;align-items:center;gap:8px;min-width:0}.tracking-referrer small{color:#92400e;font-size:11px;font-weight:900}.tracking-referrer strong{color:#78350f;font-size:14px;font-weight:1000}.tracking-referrer em{padding:2px 8px;border-radius:99px;background:#fef3c7;color:#92400e;font-size:10px;font-style:normal;font-weight:900}.tracking-referrer p{margin:0;color:#92400e;font-size:12px;font-weight:800;line-height:1.8;text-align:right}.tracking-commission-note{margin:0 18px 18px;padding:12px 14px;border:1px dashed #fcd34d;border-radius:13px;background:#fffbeb;color:#92400e;font-size:12px;font-weight:800;line-height:1.9}@media(max-width:900px){.tracking-financial-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.tracking-financial-grid{grid-template-columns:1fr}.tracking-referrer{align-items:flex-start;flex-direction:column}.tracking-referrer p{text-align:right}}
+.tracking-patient{display:flex;align-items:center;gap:14px;min-width:0}.tracking-patient h3{overflow-wrap:anywhere}
 .payment-link-overlay{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:20px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.payment-link-modal{width:min(680px,96vw);overflow:hidden;border-radius:22px;background:#fff;box-shadow:0 28px 80px rgba(15,23,42,.38);direction:rtl}.payment-link-modal>header{display:flex;align-items:flex-start;justify-content:space-between;padding:22px 24px;background:#f8fafc;border-bottom:1px solid #e2e8f0}.payment-link-modal header span{color:#2563eb;font-size:11px;font-weight:900}.payment-link-modal header h3{margin:4px 0;color:#0f172a;font-size:21px}.payment-link-modal header p{margin:0;color:#64748b;font-size:13px}.payment-link-modal header button{width:34px;height:34px;border:0;border-radius:50%;background:#e2e8f0;color:#475569;font-size:24px;cursor:pointer}.payment-link-body{display:grid;gap:13px;padding:18px}.payment-link-body label{display:flex;flex-direction:column;gap:7px;color:#334155;font-size:12px;font-weight:900}.payment-link-body input{direction:ltr;text-align:left;border:1px solid #cbd5e1;border-radius:10px;background:#f8fafc;color:#0f172a;font-family:Tahoma,sans-serif;font-size:13px}.payment-link-meta{display:flex;gap:10px;flex-wrap:wrap;color:#475569;font-size:12px}.payment-link-meta span{padding:8px 10px;border-radius:10px;background:#f1f5f9}.payment-link-modal footer{display:flex;justify-content:flex-end;gap:9px;padding:14px 18px;border-top:1px solid #e2e8f0;background:#fff}.payment-link-modal footer button{padding:10px 16px;border:0;border-radius:10px;font-family:inherit;font-weight:900;cursor:pointer}.payment-copy-btn{background:#e2e8f0;color:#334155}.payment-send-btn{background:#2563eb;color:#fff}.payment-send-btn:disabled{opacity:.55;cursor:not-allowed}
 
 * {
@@ -17362,30 +17097,6 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   font-variant-numeric: tabular-nums;
 }
 
-.create-patient-file-btn {
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 1px solid #93c5fd;
-  border-radius: 4px;
-  background: #eff6ff;
-  color: #1d4ed8;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 900;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.create-patient-file-btn:hover {
-  background: #1d4ed8;
-  color: #fff;
-  border-color: #1d4ed8;
-}
-
 .sticky-header.filtered-header {
   background: #bbdefb !important;
 }
@@ -17721,7 +17432,7 @@ select.done-locked {
   min-width: 90px;
 }
 
-.no-patient-file{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border:1px solid #cbd5e1;border-radius:7px;background:#f8fafc;color:#94a3b8}.no-patient-file svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.no-patient-file{width:24px;height:24px;flex:0 0 24px;display:grid;place-items:center;border:1px solid #cbd5e1;border-radius:7px;background:#f8fafc;color:#94a3b8}.no-patient-file.is-action{padding:0;border-color:#93c5fd;background:#eff6ff;color:#2563eb;cursor:pointer}.no-patient-file.is-action:hover{background:#2563eb;border-color:#2563eb;color:#fff}.no-patient-file.is-action:focus-visible{outline:2px solid #2563eb;outline-offset:2px}.no-patient-file svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .service-type-picker{position:relative;min-width:0}.service-type-picker summary{display:block;overflow:hidden;list-style:none;cursor:pointer;border:1px solid #cbd5e1;border-radius:7px;background:#fff;padding:7px 5px;color:#334155;font-size:12px;white-space:nowrap;text-overflow:ellipsis}.service-type-picker summary::-webkit-details-marker{display:none}.service-type-options{position:absolute;z-index:80;top:calc(100% + 5px);right:0;width:220px;max-height:240px;overflow:auto;padding:8px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;box-shadow:0 12px 30px rgba(15,23,42,.18)}.service-type-options label{display:flex;align-items:center;gap:7px;padding:6px;border-radius:6px;cursor:pointer;text-align:right}.service-type-options label:hover{background:#f1f5f9}.service-type-options input{width:16px!important;height:16px!important;accent-color:#2563eb}.service-type-options small{display:block;padding:8px;color:#64748b;line-height:1.7}
 
 .payment-col {
@@ -18820,6 +18531,7 @@ td.st-waiting-slot {
   overflow:visible;
 }
 
+.table-view-active .top-actions .monthly-financial-summary{margin:0}
 .monthly-financial-summary.is-open{
   border:0;
   background:transparent;
@@ -20580,12 +20292,6 @@ body.dark .no-patient-file,
   color: #64748b;
 }
 
-body.dark .create-patient-file-btn,
-#app.dark .create-patient-file-btn {
-  background: #172554;
-  border-color: #1e40af;
-  color: #93c5fd;
-}
 body.dark .payment-link-btn,
 #app.dark .payment-link-btn {
   background: #172554;
@@ -20697,42 +20403,17 @@ body.dark .st-follow,
 body.dark .financial-panel,
 body.dark .booking-setup-card,
 body.dark .tracking-modal,
-body.dark .tracking-referrer,
-body.dark .tracking-commission-note,
 body.dark .sms-queue-modal,
 body.dark .completion-sms-modal,
 #app.dark .financial-panel,
 #app.dark .booking-setup-card,
 #app.dark .tracking-modal,
-#app.dark .tracking-referrer,
-#app.dark .tracking-commission-note,
 #app.dark .sms-queue-modal,
 #app.dark .completion-sms-modal {
   background: #172033 !important;
   border-color: #334155 !important;
   color: #e2e8f0 !important;
 }
-body.dark .tracking-referrer,
-body.dark .tracking-commission-note,
-#app.dark .tracking-referrer,
-#app.dark .tracking-commission-note {
-  background: #2a2114 !important;
-  border-color: #92400e !important;
-  color: #fde68a !important;
-}
-body.dark .tracking-referrer small,
-body.dark .tracking-referrer strong,
-body.dark .tracking-referrer p,
-body.dark .tracking-referrer em,
-#app.dark .tracking-referrer small,
-#app.dark .tracking-referrer strong,
-#app.dark .tracking-referrer p,
-#app.dark .tracking-referrer em {
-  color: #fde68a !important;
-  background: transparent;
-}
-body.dark .tracking-referrer em,
-#app.dark .tracking-referrer em { background: #3f2e12 !important; }
 body.dark .financial-panel h3,
 body.dark .booking-setup-card h1,
 body.dark .tracking-modal header h3,
@@ -22647,6 +22328,13 @@ html #app.dark .financial-transaction-delete {
   box-shadow: 0 0 0 3px #fbbf24, 0 6px 18px var(--day-bar-glow);
 }
 
+/* دو طرف هم‌عرض‌اند تا مناسبت درست وسط سربرگ بماند؛ در صفحهٔ باریک همان چیدمان فشرده می‌ماند. */
+@media (min-width: 900px) {
+  .time-page.table-view-active .day-separator-row .day-row-content {
+    grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
+  }
+}
+
 /* سمت راست: فلش، آیکون تقویم، تاریخ و نشان‌ها */
 .day-head-main {
   justify-self: start;
@@ -22864,7 +22552,7 @@ html #app.dark .financial-transaction-delete {
 
 /* وضعیت به شکل کپسول رنگی (مثل طرح مشتری)؛ ردیف‌های خاص (جست‌وجو/بدهکار) رنگ خانه را نگه می‌دارند. */
 .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="st-"] {
-  background-color: #fff !important;
+  background-color: transparent !important;
 }
 .time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="st-"] {
   background-color: #f9f9f9 !important;
@@ -22883,7 +22571,7 @@ html #app.dark .financial-transaction-delete {
   min-height: 28px;
   margin: 0 auto;
   padding: 0 19px 0 5px !important;
-  border: 1px solid color-mix(in srgb, var(--pill-dot) 22%, transparent) !important;
+  border: 0 !important;
   border-radius: 999px !important;
   background-color: var(--pill-bg) !important;
   background-image: radial-gradient(circle, var(--pill-dot) 0 3.5px, transparent 4px) !important;
@@ -22915,11 +22603,20 @@ html #app.dark .financial-transaction-delete {
   -webkit-text-fill-color: #0f172a;
 }
 
+/* بدون کادر: خط دور این خانه‌ها همان خط بقیهٔ ستون‌هاست، نه رنگ وضعیت */
+.time-page.table-view-active .main-schedule-table tbody tr.data-row > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent) {
+  border-color: currentcolor currentcolor #e5e7eb #edf1f5 !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent),
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent) {
+  border-color: #2c3038 !important;
+}
+
 /* DCU-227: انجام کار و پیامک — همان کپسول بدون fill وضعیت */
 .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="dn-"],
 .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-wait,
 .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-sent {
-  background-color: #fff !important;
+  background-color: transparent !important;
 }
 .time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td[class*="dn-"],
 .time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row) > td.sms-wait,
@@ -22944,7 +22641,7 @@ html #app.dark .financial-transaction-delete {
   min-height: 28px;
   margin: 0 auto;
   padding: 0 19px 0 5px !important;
-  border: 1px solid color-mix(in srgb, var(--pill-dot) 22%, transparent) !important;
+  border: 0 !important;
   border-radius: 999px !important;
   background-color: var(--pill-bg) !important;
   background-image: radial-gradient(circle, var(--pill-dot) 0 3.5px, transparent 4px) !important;
@@ -23018,7 +22715,6 @@ html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-r
   background-color: transparent !important;
   color: var(--pill-fg-dark) !important;
   -webkit-text-fill-color: var(--pill-fg-dark);
-  border-color: color-mix(in srgb, var(--pill-dot) 40%, transparent) !important;
 }
 html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select option,
 html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="st-"] > select option {
@@ -23054,7 +22750,6 @@ html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-r
   background-color: transparent !important;
   color: var(--pill-fg-dark) !important;
   -webkit-text-fill-color: var(--pill-fg-dark);
-  border-color: color-mix(in srgb, var(--pill-dot) 40%, transparent) !important;
 }
 html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td[class*="dn-"] > select option,
 html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row > td.sms-wait > select option,
@@ -23116,4 +22811,19 @@ html body.dark .service-price-chip.addon-price-chip.is-included,html #app.dark .
 .day-btns-left .add-next-day-btn.busy{opacity:1;animation:addNextDayPulse .9s ease-in-out infinite}
 @keyframes addNextDayPulse{50%{box-shadow:0 0 0 5px rgba(37,99,235,.16)}}
 html body.dark .day-btns-left .add-next-day-btn,html #app.dark .day-btns-left .add-next-day-btn{background:rgba(37,99,235,.14);border-color:#3b82f6;color:#93c5fd}
+/* حالت تیره: زمینه و خط این خانه‌ها همان بقیهٔ ردیف است تا کادر دیده نشود */
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):not(:hover) > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent),
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):not(:hover) > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent) {
+  background-color: #1a1c22 !important;
+}
+html body.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):not(:hover) > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent),
+html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-row.stripe:not(.search-result-row):not(.search-highlight-row):not(.debtor-row):not(.creditor-row):not(.problematic-customer-row):not(:hover) > td:is([class*="st-"], [class*="dn-"], .sms-wait, .sms-sent) {
+  background-color: #1f2229 !important;
+}
+@media (max-width: 700px) {
+  .table-view-active .top-actions .appointment-search-wrap { flex: 1 1 0; min-width: 0; }
+  .table-view-active .top-actions .appointment-search-cluster,
+  .table-view-active .top-actions .appointment-search-input-wrap,
+  .table-view-active .top-actions .global-search-box { width: 100% !important; min-width: 0 !important; }
+}
 </style>

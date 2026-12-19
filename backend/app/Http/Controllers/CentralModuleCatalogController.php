@@ -27,6 +27,7 @@ class CentralModuleCatalogController extends Controller
             'modules.*.name' => ['required', 'string', 'max:255'],
             'modules.*.price' => ['sometimes', 'integer', 'min:0'],
             'modules.*.enabled' => ['sometimes', 'boolean'],
+            'modules.*.store_visible' => ['sometimes', 'boolean'],
             'modules.*.sort_order' => ['sometimes', 'integer', 'min:0'],
             'modules.*.periods' => ['required', 'array', 'min:1'],
             'modules.*.periods.*.key' => ['required', 'string', 'max:40'],
@@ -37,7 +38,7 @@ class CentralModuleCatalogController extends Controller
         $modules = $this->catalog->syncFromCentral($data['modules']);
 
         return response()->json([
-            'message' => 'قیمت امکانات در دیتابیس مرکزی ذخیره شد.',
+            'message' => 'تغییرات ماژول‌ها در دیتابیس مرکزی ذخیره شد.',
             'modules' => $modules,
         ]);
     }

@@ -32,4 +32,21 @@ class SmsLinkSafetyTest extends TestCase
         $name = "علی\u{200c}رضا مراجعه‌کننده";
         $this->assertStringContainsString("\u{200c}", SmsLinkSafety::rtlLinkSafeName($name));
     }
+
+    public function test_sent_links_are_separated_from_template_text(): void
+    {
+        $params = SmsLinkSafety::sanitizeParams(['سارا', "\u{200F}https://demo.s8n.ir/l/xzm8 "]);
+        $this->assertSame(['سارا', ' https://demo.s8n.ir/l/xzm8 '], $params);
+    }
+
+    public function test_links_without_scheme_and_instagram_handles_become_tappable(): void
+    {
+        $this->assertSame('https://pay.example.ir/a?b=1', SmsLinkSafety::httpsLink('pay.example.ir/a?b=1'));
+        $this->assertSame('', SmsLinkSafety::httpsLink(''));
+        $this->assertSame('تهران', SmsLinkSafety::httpsLink('تهران'));
+        $this->assertSame('https://instagram.com/drmahsa.asadi', SmsLinkSafety::instagramLink('@drmahsa.asadi'));
+        $this->assertSame('https://instagram.com/x', SmsLinkSafety::instagramLink('instagram.com/x'));
+        $this->assertSame('https://www.instagram.com/x/', SmsLinkSafety::instagramLink('https://www.instagram.com/x/'));
+        $this->assertSame('', SmsLinkSafety::instagramLink(''));
+    }
 }

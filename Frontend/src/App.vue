@@ -432,18 +432,23 @@
         <section class="service-modules-card service-page-card">
           <div class="service-card-head">
             <strong>ماژول‌های قابل خرید</strong>
-            <span>{{ purchasableModules.length.toLocaleString('fa-IR') }} مورد</span>
+            <span v-if="storeCatalogStatus === 'ready'">{{ purchasableModules.length.toLocaleString('fa-IR') }} مورد</span>
           </div>
-          <div v-if="purchasableModules.length" class="service-purchase-list">
-            <article v-for="module in purchasableModules" :key="module.id">
+          <p v-if="storeCatalogStatus === 'loading'" role="status">در حال دریافت قیمت‌ها از سرور…</p>
+          <p v-else-if="storeCatalogStatus === 'error'" role="alert">
+            {{ storeCatalogError }}
+            <button type="button" class="service-catalog-retry" @click="loadStoreCatalog">تلاش دوباره</button>
+          </p>
+          <div v-else-if="purchasableModules.length" class="service-purchase-list">
+            <article v-for="module in purchasableModules" :key="module.key">
               <div>
-                <strong>{{ module.name }}</strong>
-                <small>{{ formatServicePrice(module.price) }}</small>
+                <strong>{{ module.title }}</strong>
+                <small>{{ formatServicePrice(module.price) }}<template v-if="module.price && module.billing"> · {{ module.billing }}</template></small>
               </div>
-              <button type="button" @click="buyServiceModule(module.id)">خرید ماژول</button>
+              <button type="button" @click="buyServiceModule(module.key)">خرید ماژول</button>
             </article>
           </div>
-          <p v-else>همه ماژول‌های قابل خرید برای این کلینیک فعال شده‌اند.</p>
+          <p v-else>ماژول دیگری برای خرید وجود ندارد.</p>
         </section>
 
         <section class="service-question-card">
@@ -687,6 +692,9 @@ export default {
       ,myReportError: ""
       ,reportMonth: ""
       ,pendingStoreModuleKey: ""
+      ,storeCatalog: []
+      ,storeCatalogStatus: "loading"
+      ,storeCatalogError: ""
       ,settingsInitialAccordion: ""
       ,settingsInitialSection: "internal"
       ,settingsInitialResourceTab: "doctor"
@@ -813,6 +821,7 @@ export default {
     },
 
     currentPage(newPage) {
+      if (newPage === "ServiceStatus") this.loadStoreCatalog();
       if (newPage === "Vaghtdahi") {
         this.appointmentPageOpened = true;
       }
@@ -1019,12 +1028,13 @@ export default {
 
     activeModuleNames() {
       const ids = Array.isArray(this.tenantEnabledFeatures) ? this.tenantEnabledFeatures : [];
-      return ids.map((id) => CENTRAL_MODULES.find((module) => module.id === id)?.name || id);
+      return ids.map((id) => this.storeCatalog.find((module) => module.key === id)?.title
+        || CENTRAL_MODULES.find((module) => module.id === id)?.name || id);
     },
 
     purchasableModules() {
       const activeIds = Array.isArray(this.tenantEnabledFeatures) ? this.tenantEnabledFeatures : [];
-      return CENTRAL_MODULES.filter((module) => !activeIds.includes(module.id));
+      return this.storeCatalog.filter((module) => !module.comingSoon && !activeIds.includes(module.key));
     }
   },
 
@@ -1116,6 +1126,23 @@ export default {
       if (!this.can('service_status.view')) return;
       this.uiMenuOpen = false;
       this.currentPage = "ServiceStatus";
+    },
+
+    // قیمت ماژول‌ها فقط از دیتابیس مرکزی؛ اگر نرسد قیمتی نشان داده نمی‌شود.
+    async loadStoreCatalog() {
+      this.storeCatalogStatus = "loading";
+      try {
+        const { data } = await axios.get("/api/store/modules");
+        if (!Array.isArray(data.modules)) throw new Error("invalid catalog");
+        this.storeCatalog = data.modules;
+        this.storeCatalogStatus = "ready";
+      } catch (error) {
+        this.storeCatalog = [];
+        this.storeCatalogError = error.response?.status === 403
+          ? "برای دیدن ماژول‌های قابل خرید، دسترسی فروشگاه لازم است."
+          : "دریافت قیمت‌ها از سرور انجام نشد.";
+        this.storeCatalogStatus = "error";
+      }
     },
 
     formatServicePrice(value) {
@@ -3168,6 +3195,16 @@ html.dark-boot .auth-boot-spinner {
   color: #64748b;
   font-size: 12px;
   font-weight: 800;
+}
+.service-catalog-retry {
+  margin-inline-start: 8px;
+  padding: 6px 12px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font: inherit;
+  cursor: pointer;
 }
 .service-question-card {
   padding: 20px;

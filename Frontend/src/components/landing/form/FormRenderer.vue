@@ -137,8 +137,21 @@ export default {
       }
       this.errors = errors
       const first = Object.keys(errors)[0]
-      if (first) this.$nextTick(() => this.$el.querySelector(`[data-qid="${first}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+      if (first) this.scrollToQuestion(first)
       return !first
+    },
+    scrollToQuestion(id) {
+      this.$nextTick(() => this.$el.querySelector(`[data-qid="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
+    },
+    /** ابتدای مرحله: نزدیک‌ترین والدی که واقعاً اسکرول دارد (پیش‌نمایش ویرایشگر) وگرنه خود صفحه. */
+    scrollToTop() {
+      document.activeElement?.blur?.() // صفحه‌کلید موبایل باز نماند
+      this.$nextTick(() => {
+        let box = this.$el.parentElement
+        while (box && box !== document.body && !(/auto|scroll/.test(getComputedStyle(box).overflowY) && box.scrollHeight > box.clientHeight)) box = box.parentElement
+        const scroller = box && box !== document.body ? box : window
+        scroller.scrollTo({ top: 0, behavior: 'instant' })
+      })
     },
     next() {
       if (!this.validate(this.page.elements || [])) return
@@ -147,10 +160,7 @@ export default {
     go(dir) {
       this.step = Math.max(0, Math.min(this.pages.length - 1, this.step + dir))
       this.submitError = ''
-      this.$nextTick(() => {
-        const scroller = this.$el.closest('.le-preview__scroll, .fr-scroll') || window
-        scroller.scrollTo?.({ top: 0, behavior: 'smooth' })
-      })
+      this.scrollToTop()
     },
     async send() {
       const all = this.pages.flatMap((p) => p.elements || [])
@@ -159,7 +169,10 @@ export default {
         // سؤال الزامیِ صفحهٔ قبلی جا مانده
         const missing = Object.keys(this.errors)[0]
         const idx = this.pages.findIndex((p) => (p.elements || []).some((e) => e.id === missing))
-        if (idx >= 0) this.step = idx
+        if (idx >= 0) {
+          this.step = idx
+          this.scrollToQuestion(missing)
+        }
         return
       }
       const form = new FormData()
@@ -181,6 +194,7 @@ export default {
           return
         }
         this.done = res || {}
+        this.scrollToTop()
       } catch (e) {
         this.submitError = e.message || 'ارسال انجام نشد.'
       } finally {

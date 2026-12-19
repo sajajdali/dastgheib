@@ -13,6 +13,7 @@ class VoipIncomingCallService
     public const EVENTS = [
         'call.started', 'call.ivr', 'call.queued', 'call.ringing', 'call.answered',
         'call.transferred', 'survey.started', 'survey.completed', 'voicemail.left', 'call.ended',
+        CallRecordingService::EVENT_READY,
     ];
 
     public function record(array $event, string $rawBody): void
@@ -37,7 +38,8 @@ class VoipIncomingCallService
                     'updated_at' => now(),
                 ]);
 
-                $this->updateCall($event, $phone);
+                app(CallRecordingService::class)->recordFromEvent($event, $phone);
+                if ($event['event'] !== CallRecordingService::EVENT_READY) $this->updateCall($event, $phone);
             });
         } catch (UniqueConstraintViolationException $exception) {
             // The call center retries the same eventId when a response is lost.

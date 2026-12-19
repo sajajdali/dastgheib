@@ -36,6 +36,10 @@ class FollowupLeadPhoneVisibilityTest extends TestCase
             $table->id();
             $table->unsignedBigInteger('campaign_id');
             $table->string('local_id', 64);
+            $table->string('center_type', 20)->nullable();
+            $table->string('source_date', 16)->nullable();
+            $table->timestamp('closed_at')->nullable();
+            $table->string('closed_reason', 20)->nullable();
             $table->unsignedInteger('sort_order')->default(0);
             $table->string('full_name')->nullable();
             $table->string('phone', 32)->nullable();
@@ -78,7 +82,7 @@ class FollowupLeadPhoneVisibilityTest extends TestCase
         $user = new class extends User {
             public bool $fakeAdmin = false;
             public bool $fakeCanViewPhone = true;
-            public function can($abilities, $arguments = []) { return $abilities === 'patients.view_phone' ? $this->fakeCanViewPhone : false; }
+            public function can($abilities, $arguments = []) { return $abilities === 'patients.view_phone' ? $this->fakeCanViewPhone : str_starts_with((string) $abilities, 'followups.'); }
             public function hasAnyRole(...$roles): bool { return $this->fakeAdmin; }
         };
         $user->forceFill(['id' => $userId, 'name' => $name]);

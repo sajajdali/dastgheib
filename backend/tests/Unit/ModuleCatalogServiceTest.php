@@ -106,4 +106,26 @@ class ModuleCatalogServiceTest extends TestCase
         $landing->refresh();
         $this->assertFalse((bool) $landing->enabled);
     }
+
+    public function test_admin_chooses_which_modules_the_store_shows(): void
+    {
+        $service = new ModuleCatalogService();
+        $modules = collect($service->listForCentral());
+        $this->assertTrue($modules->firstWhere('id', 'attendance')['store_visible']);
+        $this->assertTrue($modules->firstWhere('id', 'ai_assistant')['store_locked']);
+
+        $service->syncFromCentral($modules->map(fn ($m) => $m['id'] === 'attendance' ? ['store_visible' => false] + $m : ['store_visible' => true] + $m)->all());
+        $keys = collect($service->listForStore())->pluck('key');
+        $this->assertFalse($keys->contains('attendance'));
+        $this->assertTrue($keys->contains('booking'));
+        $this->assertFalse($keys->contains('ai_assistant'), 'ماژول غیرفروشگاهی با روشن‌کردن هم وارد فروشگاه نمی‌شود');
+
+        // پنل قدیمی بدون این فیلد ذخیره می‌کند؛ انتخاب مدیر می‌ماند.
+        $service->syncFromCentral($modules->map(fn ($m) => collect($m)->except('store_visible')->all())->all());
+        $this->assertFalse(collect($service->listForCentral())->firstWhere('id', 'attendance')['store_visible']);
+
+        $price = $modules->firstWhere('id', 'attendance')['periods'][0];
+        $this->expectException(ValidationException::class);
+        $service->validateCheckoutItems([['key' => 'attendance', 'title' => 'x', 'price' => $price['price'], 'billing_period' => $price['key']]]);
+    }
 }

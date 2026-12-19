@@ -27,6 +27,30 @@ class VoipIntegrationController extends Controller
         ]);
     }
 
+    public function recordingServer(): JsonResponse
+    {
+        $server = VoipIntegration::recordingServer();
+
+        return response()->json(['url' => $server['url'], 'username' => $server['username'], 'has_password' => $server['password'] !== '']);
+    }
+
+    public function updateRecordingServer(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'url' => ['nullable', 'string', 'max:500', 'url:http,https'],
+            'username' => ['nullable', 'string', 'max:190'],
+            'password' => ['nullable', 'string', 'max:190'],
+        ], ['url.url' => 'نشانی سرور ضبط باید با http:// یا https:// شروع شود.']);
+        $current = VoipIntegration::recordingServer();
+        $url = rtrim(trim((string) ($data['url'] ?? '')), '/');
+        $password = ($data['password'] ?? '') !== '' ? $data['password'] : null;
+        // با عوض شدن سرور یا پاک شدن نام کاربری، رمز قبلی به سرور تازه فرستاده نمی‌شود.
+        if ($password === null && ($url !== $current['url'] || ($data['username'] ?? '') === '')) $password = '';
+        VoipIntegration::setRecordingServer($url, trim((string) ($data['username'] ?? '')), $password);
+
+        return $this->recordingServer();
+    }
+
     public function generate(): JsonResponse
     {
         $hadToken = VoipIntegration::settings()['token'] !== '';

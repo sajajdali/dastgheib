@@ -3,11 +3,15 @@
     <header class="central-page-intro">
       <div>
         <div class="central-section-title">ماژول‌های نوبت‌دهی</div>
-        <div class="central-section-subtitle">قیمت‌ها در دیتابیس مرکزی ذخیره می‌شوند و در همه فروشگاه‌ها اعمال می‌گردند</div>
+        <div class="central-section-subtitle">قیمت و نمایش هر ماژول در فروشگاه همهٔ مراکز از همین‌جا تعیین می‌شود؛ {{ storeCountLabel }}</div>
       </div>
-      <div class="cm-head-actions">
+      <div v-if="loaded" class="cm-head-actions">
         <label class="central-check">
-          <input :checked="allEnabled" type="checkbox" @change="toggleAll" />
+          <input :checked="allVisible" type="checkbox" :disabled="saving" @change="toggleAllVisible" />
+          نمایش همه در فروشگاه
+        </label>
+        <label class="central-check">
+          <input :checked="allEnabled" type="checkbox" :disabled="saving" @change="toggleAll" />
           فعال‌سازی همه
         </label>
         <button class="central-button" type="button" :disabled="saving" @click="emitSave">
@@ -19,7 +23,7 @@
     <p v-if="message" class="central-message">{{ message }}</p>
     <p v-if="error" class="central-error">{{ error }}</p>
 
-    <section class="central-panel cm-editor">
+    <section v-if="loaded" class="central-panel cm-editor">
       <div class="cm-editor-head">
         <div class="central-section-title">{{ editingModuleId ? "ویرایش امکان" : "افزودن امکان" }}</div>
         <div class="central-section-subtitle">نام، دوره‌های فروش و قیمت هر دوره را مشخص کنید</div>
@@ -62,7 +66,7 @@
     </section>
 
     <section class="cm-list">
-      <article v-for="module in visibleModules" :key="module.id" class="cm-row" :class="{ disabled: !module.enabled }">
+      <article v-for="module in visibleModules" :key="module.id" class="cm-row" :class="{ disabled: !module.enabled || !module.store_visible }">
         <div class="cm-row-main">
           <div class="cm-row-title">{{ module.name }}</div>
           <div class="cm-row-price">{{ primaryPriceLabel(module) }}</div>
@@ -74,33 +78,45 @@
             >
               {{ period.label }} · {{ formatMoney(period.price) }}
             </span>
-            <span class="cm-meta-chip muted">{{ module.enabled ? "فعال در کاتالوگ" : "غیرفعال" }}</span>
+            <span class="cm-meta-chip" :class="{ muted: !module.store_visible || !module.enabled }">{{ storeStatus(module) }}</span>
           </div>
         </div>
         <div class="cm-row-actions">
           <button class="central-button secondary compact" type="button" @click="editModule(module)">ویرایش</button>
           <button class="central-button danger compact" type="button" @click="removeModule(module)">حذف</button>
-          <label class="central-switch" title="فعال/غیرفعال">
-            <input v-model="module.enabled" type="checkbox" @change="emitSave" />
-            <span></span>
+          <label class="cm-switch-field" :title="module.store_locked ? 'این ماژول فقط از بخش سایت‌ها برای هر مرکز روشن می‌شود' : 'نمایش ماژول در فروشگاه مراکز'">
+            نمایش در فروشگاه
+            <span class="central-switch">
+              <input v-model="module.store_visible" type="checkbox" :disabled="saving || module.store_locked" @change="emitSave" />
+              <span></span>
+            </span>
+          </label>
+          <label class="cm-switch-field" title="خاموش: در فروشگاه «درحال پیاده‌سازی» دیده می‌شود و قابل خرید نیست">
+            فعال
+            <span class="central-switch">
+              <input v-model="module.enabled" type="checkbox" :disabled="saving" @change="emitSave" />
+              <span></span>
+            </span>
           </label>
         </div>
       </article>
-      <div v-if="!visibleModules.length" class="central-empty">امکانی ثبت نشده است.</div>
+      <div v-if="!loaded" class="central-empty">
+        قیمت‌ها از دیتابیس مرکزی دریافت نشده است.
+        <button class="central-button secondary compact" type="button" @click="emit('reload')">دریافت دوباره</button>
+      </div>
     </section>
   </div>
 </template>
 
 <script setup>
 import { computed, reactive, ref } from "vue";
-import { CENTRAL_MODULES } from "../data/modules";
 
 defineProps({
   saving: { type: Boolean, default: false },
   message: { type: String, default: "" },
   error: { type: String, default: "" },
 });
-const emit = defineEmits(["save"]);
+const emit = defineEmits(["save", "reload"]);
 const modules = defineModel({ type: Array, required: true });
 const editingModuleId = ref("");
 const periodOptions = [
@@ -112,11 +128,24 @@ const periodOptions = [
 ];
 const moduleForm = reactive(defaultModuleForm());
 
-const visibleModules = computed(() => {
-  if (Array.isArray(modules.value) && modules.value.length) return modules.value;
-  return CENTRAL_MODULES.map((module) => ({ ...module, enabled: module.enabled !== false }));
-});
+const visibleModules = computed(() => Array.isArray(modules.value) ? modules.value : []);
+const loaded = computed(() => visibleModules.value.length > 0);
 const allEnabled = computed(() => visibleModules.value.length > 0 && visibleModules.value.every((module) => module.enabled));
+
+const sellable = computed(() => visibleModules.value.filter((module) => !module.store_locked));
+const allVisible = computed(() => sellable.value.length > 0 && sellable.value.every((module) => module.store_visible));
+const storeCountLabel = computed(() => `${sellable.value.filter((module) => module.store_visible).length.toLocaleString("fa-IR")} ماژول در فروشگاه دیده می‌شود`);
+
+function storeStatus(module) {
+  if (module.store_locked) return "فروشگاهی نیست؛ از بخش سایت‌ها روشن می‌شود";
+  if (!module.store_visible) return "پنهان از فروشگاه";
+  return module.enabled ? "در فروشگاه، قابل خرید" : "در فروشگاه، درحال پیاده‌سازی";
+}
+
+function toggleAllVisible(event) {
+  modules.value = visibleModules.value.map((module) => (module.store_locked ? module : { ...module, store_visible: event.target.checked }));
+  emitSave();
+}
 
 function defaultModuleForm() {
   return {
@@ -151,6 +180,7 @@ function saveModule() {
     price: Number(periods.find((period) => period.key === "one_time")?.price ?? periods[0]?.price ?? 0),
     periods,
     enabled: true,
+    store_visible: true,
   };
 
   if (editingModuleId.value) {
@@ -365,6 +395,25 @@ function formatMoney(value) {
   align-items: center;
   gap: 8px;
   flex: none;
+}
+.cm-switch-field {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-inline-start: 6px;
+  color: #3d5c56;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.cm-switch-field:focus-within .central-switch > span {
+  outline: 2px solid #5eead4;
+  outline-offset: 2px;
+}
+.cm-switch-field:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
 }
 
 @media (max-width: 1000px) {

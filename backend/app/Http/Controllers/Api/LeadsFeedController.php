@@ -32,7 +32,7 @@ class LeadsFeedController extends Controller
         Campaign::query()->orderBy('id')->chunkById(50, function ($campaigns) use ($sync): void {
             foreach ($campaigns as $campaign) $sync->ensureSyncedFromPayload($campaign);
         });
-        $alerts = $sync->alerts(now(), 300);
+        $alerts = $sync->alerts(now(), 300, includeGeneral: true);
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
         $scopeRows = fn (array $rows) => array_values(array_filter(
             FollowupLeadPhoneVisibility::maskRows($rows, $visible),

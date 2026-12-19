@@ -139,6 +139,21 @@ return [
             'feature' => 'followups',
             'permission' => 'followups.view',
             'items' => [
+                $toggle('followups.sections.campaigns', 'مشاهدهٔ کمپین‌ها'),
+                $toggle('followups.sections.missed', 'مشاهدهٔ عدم پیگیری'),
+                [
+                    'type' => 'section',
+                    'label' => 'مراکز',
+                    'requires' => 'followups.sections.centers',
+                    'items' => [
+                        $toggle('followups.sections.centers', 'مشاهدهٔ مراکز'),
+                        $toggle('followups.centers.general', 'پیگیری کلی'),
+                        $toggle('followups.centers.waiting', 'در انتظار وقت'),
+                        $toggle('followups.centers.period', 'دوره پیگیری خدمات'),
+                        $toggle('followups.centers.booking', 'پیگیری نوبت‌ها'),
+                        $toggle('followups.centers.landing', 'پیگیری لندینگ'),
+                    ],
+                ],
                 $toggle('followups.filters', 'فیلترها'),
                 $toggle('followups.campaigns', 'ایجاد کمپین'),
                 $toggle('followups.archive.view', 'مشاهدهٔ آرشیو'),
@@ -155,7 +170,7 @@ return [
                 ],
                 [
                     'type' => 'section',
-                    'label' => 'جدول کمپین',
+                    'label' => 'جدول کمپین، مراکز و عدم پیگیری',
                     'items' => [
                         ['type' => 'level', 'label' => 'دسترسی کلی به جدول', 'view' => 'followups.table.view', 'edit' => 'followups.update'],
                         $toggle('followups.create', 'افزودن ردیف (دکمهٔ «+»)'),
@@ -163,12 +178,13 @@ return [
                         $toggle('followups.sms', 'ارسال پیامک'),
                         $toggle('followups.auto_assign', 'فعال‌سازی و تنظیم تقسیم خودکار بین مشاوران'),
                         $toggle('followups.export', 'خروجی اکسل'),
+                        $toggle('followups.recordings', 'پخش مکالمات ضبط‌شده'),
                         $toggle('followups.photo_preview', 'مشاهدهٔ عکس مراجعه‌کننده در پیش‌نمایش‌ها'),
                     ],
                 ],
                 [
                     'type' => 'section',
-                    'label' => 'ستون‌های جدول کمپین',
+                    'label' => 'ستون‌های جدول پیگیری',
                     'requires' => 'followups.table.view',
                     'items' => $columns('followups.columns', [
                         'full_name' => 'نام',
@@ -246,6 +262,7 @@ return [
                         $toggle('reports.staff', 'گزارش پرسنل'),
                         $toggle('reports.doctors', 'گزارش پزشکان'),
                         $toggle('reports.debtors', 'گزارش بدهکاران'),
+                        $toggle('reports.dashboard.export', 'خروجی اکسل از داشبوردها و فهرست مشتریان'),
                     ],
                 ],
                 [
@@ -257,7 +274,7 @@ return [
                         $toggle('reports.builder.create', 'ساخت گزارش جدید (ابزارها و فیلترها)'),
                     ],
                 ],
-                $toggle('reports.export', 'خروجی اکسل گزارش‌ها'),
+                $toggle('reports.export', 'خروجی اکسل گزارش‌ساز'),
             ],
         ],
         [

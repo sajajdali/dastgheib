@@ -1030,6 +1030,32 @@
           </div>
         </div>
       </section>
+      <section class="satisfaction-integration-card voip-recording-card" :class="{ 'is-active': voipRecording.url }">
+        <div class="satisfaction-integration-top">
+          <div class="satisfaction-integration-icon">▶</div>
+          <div class="satisfaction-integration-heading">
+            <span>مرکز تماس</span>
+            <h3>مکالمات ضبط‌شده</h3>
+            <p>فایل مکالمه از همین سرور (مثل Issabel) خوانده و در جدول پیگیری «مراکز» پخش می‌شود.</p>
+          </div>
+        </div>
+        <form class="satisfaction-integration-body" @submit.prevent="saveVoipRecording">
+          <label class="satisfaction-integration-url">آدرس پوشهٔ فایل‌های ضبط‌شده
+            <input v-model.trim="voipRecording.url" dir="ltr" placeholder="https://pbx.example.com/monitor">
+          </label>
+          <label class="satisfaction-integration-url">نام کاربری (اگر لازم است)
+            <input v-model.trim="voipRecording.username" dir="ltr" autocomplete="off">
+          </label>
+          <label class="satisfaction-integration-url">رمز
+            <input v-model="voipRecording.password" type="password" dir="ltr" autocomplete="new-password" :placeholder="voipRecording.has_password ? 'رمز ذخیره شده است؛ برای تغییر، رمز تازه بنویسید' : ''">
+          </label>
+          <small>مرکز تماس باید در رویداد call.ended یا recording.ready، مسیر یا آدرس فایل را در data.recordingUrl بفرستد. فقط فایل‌های همین سرور پخش می‌شوند.</small>
+          <div class="satisfaction-integration-actions">
+            <span v-if="voipRecordingMessage">{{ voipRecordingMessage }}</span>
+            <button type="submit" :disabled="voipRecordingSaving">{{ voipRecordingSaving ? 'در حال ذخیره…' : 'ذخیره' }}</button>
+          </div>
+        </form>
+      </section>
       <section class="satisfaction-integration-card voip-incoming-card" :class="{ 'is-active': voip.enabled && voip.incoming_calls_enabled }">
         <div class="satisfaction-integration-top">
           <div class="satisfaction-integration-icon">↙</div>
@@ -1273,6 +1299,7 @@ const smsTemplateTextSamples = {
   referral_credit: "%param1% عزیز\nمبلغ %param2% تومان به اعتبار شما واریز شد.\nمانده اعتبار: %param3% تومان",
   treatment_care: "%param2%\n%param1% عزیز، راهنمای مراقبت پس از درمان.",
   payment_link: "%param2%\n%param1% عزیز، برای پرداخت مبلغ %param3% تومان از لینک بالا استفاده کنید.",
+  prescription_item: "%param1% عزیز\nدارو: %param2%\nدوز: %param3%\nمصرف: %param4%\nکلینیک %param5%",
   referral_reward: "مبلغ %param1% تومان واریز شد.\nموجودی فعلی %param2% تومان\nتاریخ استفاده تا %param3%\nبا تشکر کلینیک %param4%",
   birthday: "%param1% عزیز، روز تولدتان مبارک.\n%param2% جان، کلینیک %param5% این روز زیبا را به شما تبریک می‌گوید.",
   inventory_empty: "موجودی %param1% تمام شده است\nتعداد کالاهای تمام‌شده: %param2%\nکلینیک %param3%",
@@ -1287,7 +1314,7 @@ const openSmsTemplateText = async (key, title) => {
     input: "textarea",
     inputValue: sample.replace(/%param\d+%/g, token => `\u2066${token}\u2069`),
     inputAttributes: { readonly: "readonly", "aria-label": "متن پیشنهادی برای SHSMS" },
-    html: "<p class=\"swal-sms-template-note\">شما می‌توانید از هرکدام از پارامترهایی که دوست دارید استفاده کنید.</p>",
+    html: "<p class=\"swal-sms-template-note\">شما می‌توانید از هرکدام از پارامترهایی که دوست دارید استفاده کنید. پارامتر لینک را در یک خط جدا بگذارید و متن یا نقطه به آن نچسبانید تا در پیامک قابل لمس باشد.</p>",
     showCancelButton: true,
     confirmButtonText: "کپی متن",
     cancelButtonText: "بستن",
@@ -1654,6 +1681,31 @@ const saveSatisfactionIntegration = async () => {
 
 // «ارتباط با VoIP»: token the call-center panel uses to read this clinic's patient files
 const voip = ref({ tenant_id: "", enabled: false, incoming_calls_enabled: false, token: "", created_at: "" });
+const voipRecording = ref({ url: "", username: "", password: "", has_password: false });
+const voipRecordingSaving = ref(false);
+const voipRecordingMessage = ref("");
+async function loadVoipRecording() {
+  try {
+    const { data } = await axios.get("/api/settings/voip/recordings");
+    voipRecording.value = { ...data, password: "" };
+  } catch {
+    voipRecordingMessage.value = "دریافت تنظیمات مکالمات ضبط‌شده انجام نشد.";
+  }
+}
+async function saveVoipRecording() {
+  voipRecordingSaving.value = true;
+  voipRecordingMessage.value = "";
+  try {
+    const { url, username, password } = voipRecording.value;
+    const { data } = await axios.put("/api/settings/voip/recordings", { url, username, password });
+    voipRecording.value = { ...data, password: "" };
+    voipRecordingMessage.value = "ذخیره شد.";
+  } catch (error) {
+    voipRecordingMessage.value = Object.values(error.response?.data?.errors || {})[0]?.[0] || error.response?.data?.message || "ذخیره انجام نشد.";
+  } finally {
+    voipRecordingSaving.value = false;
+  }
+}
 const voipSaving = ref(false);
 const voipMessage = ref("");
 const voipOrigin = window.location.origin;
@@ -1782,7 +1834,7 @@ const copyVoip = async (text) => {
     await Swal.fire({ icon: "info", title: "کپی نشد", text: "متن را از کادر انتخاب و کپی کنید." });
   }
 };
-watch(activeSection, (section) => { if (section === "voip") loadVoip(); }, { immediate: true });
+watch(activeSection, (section) => { if (section === "voip") { loadVoip(); loadVoipRecording(); } }, { immediate: true });
 onMounted(() => { voipCallsTimer = window.setInterval(() => {
   if (activeSection.value === 'voip' && voip.value.incoming_calls_enabled && !voipCallsLoading.value) loadVoipCalls();
 }, 5000); });

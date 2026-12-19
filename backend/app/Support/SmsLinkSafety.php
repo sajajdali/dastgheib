@@ -37,14 +37,38 @@ final class SmsLinkSafety
     public static function sanitizeParams(array $params): array
     {
         return array_map(
-            fn ($value) => self::sanitizeParam((string) ($value ?? '')),
+            fn ($value) => self::isolateLink(self::sanitizeParam((string) ($value ?? ''))),
             $params
         );
     }
 
+    /**
+     * متن الگو در پنل SHSMS نوشته می‌شود؛ اگر حرف فارسی به پارامتر لینک چسبیده باشد، گوشی آن را جزو نشانی
+     * می‌گیرد (صفحهٔ اشتباه) یا اصلاً لینک نمی‌سازد. فاصلهٔ دو طرف، لینک را همیشه جدا نگه می‌دارد.
+     */
+    public static function isolateLink(string $value): string
+    {
+        return preg_match('/^https?:\/\/\S+$/i', $value) === 1 ? ' '.$value.' ' : $value;
+    }
+
+    /** نشانی بدون http در بعضی گوشی‌ها لمسی نمی‌شود؛ مثل example.ir/x یا www.example.ir. */
     public static function httpsLink(string $link): string
     {
-        return self::sanitizeParam($link);
+        $link = self::sanitizeParam($link);
+
+        return preg_match('/^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[\/?#:]\S*)?$/i', $link) === 1 ? 'https://'.$link : $link;
+    }
+
+    /** مراکز معمولاً فقط آیدی اینستاگرام (@clinic) را ثبت کرده‌اند؛ در پیامک باید لینک کامل برود. */
+    public static function instagramLink(string $value): string
+    {
+        $value = self::sanitizeParam($value);
+        if (preg_match('/^(?:https?:\/\/|(?:www\.)?instagram\.com)/i', $value) === 1) {
+            return self::httpsLink($value);
+        }
+        $handle = ltrim($value, '@');
+
+        return preg_match('/^[A-Za-z0-9._]{1,30}$/', $handle) === 1 ? 'https://instagram.com/'.$handle : $value;
     }
 
     /**

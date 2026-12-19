@@ -1,0 +1,878 @@
+{
+  "title": "رزومه استخدام",
+  "settings": {
+    "topic": "ارسال فرم رزومه استخدام",
+    "description": null,
+    "audience": "public",
+    "template": "box",
+    "font": "Vazir",
+    "textColor": "#1e293b",
+    "bgColor": "#f5f7fb",
+    "bgImage": null,
+    "bgOpacity": 35,
+    "accent": "#2563eb",
+    "inputBg": "#f8fafc",
+    "inputBgOpacity": 100,
+    "inputBorder": "#cbd5e1",
+    "inputRadius": 20,
+    "afterSubmit": "message",
+    "thankYou": "پاسخ شما با موفقیت ثبت شد. از همراهی شما سپاسگزاریم.",
+    "redirectUrl": null,
+    "quiz": false,
+    "quizReveal": false,
+    "autosave": true
+  },
+  "content": {
+    "pages": [
+      {
+        "id": "pmxue1y2j4fcdh",
+        "title": "صفحهٔ ۱",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxufzsl6481sc",
+            "type": "title",
+            "props": {
+              "text": "پرسونای متقاضی",
+              "sub": null,
+              "align": "right",
+              "size": 22,
+              "color": "#2563eb"
+            }
+          },
+          {
+            "id": "emxue5a22dhfo0",
+            "type": "short",
+            "props": {
+              "label": "نام و نام خانوادگی",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxue5vsf3zhgj",
+            "type": "phone",
+            "props": {
+              "label": "شمارهٔ موبایل",
+              "placeholder": "09xxxxxxxxx",
+              "help": null,
+              "required": true
+            }
+          },
+          {
+            "id": "emxueamd470qyp",
+            "type": "date",
+            "props": {
+              "label": "تاریخ تولد",
+              "placeholder": null,
+              "help": null,
+              "required": true
+            }
+          },
+          {
+            "id": "emxuebwdjqvvmq",
+            "type": "choice",
+            "props": {
+              "label": "جنسیت",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "select",
+              "options": [
+                {
+                  "id": "omxuebwdjuesp1",
+                  "label": "زن"
+                },
+                {
+                  "id": "omxuebwdjv4sb7",
+                  "label": "مرد"
+                },
+                {
+                  "id": "omxuebwdjph955",
+                  "label": "غیره"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxued6h3u2det",
+            "type": "choice",
+            "props": {
+              "label": "وضعیت تاهل",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "select",
+              "options": [
+                {
+                  "id": "omxued6h34lr1f",
+                  "label": "مجرد"
+                },
+                {
+                  "id": "omxued6h3jeusl",
+                  "label": "متاهل"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxueet2c2r3sr",
+            "type": "short",
+            "props": {
+              "label": "شهر",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxuefcpa8e8sj",
+            "type": "short",
+            "props": {
+              "label": null,
+              "placeholder": "پاسخ خود را بنویسید",
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "pmxuefy8k3mqsj",
+        "title": "صفحهٔ ۲",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxug11dbdns98",
+            "type": "title",
+            "props": {
+              "text": "شرایط همکاری",
+              "sub": null,
+              "align": "right",
+              "size": 22,
+              "color": "#2563eb"
+            }
+          },
+          {
+            "id": "emxuegu2kmqzjt",
+            "type": "choice",
+            "props": {
+              "label": "نوع همکاری مورد نظر",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "select",
+              "options": [
+                {
+                  "id": "omxuegu2kbsidv",
+                  "label": "تمام وقت"
+                },
+                {
+                  "id": "omxuegu2kasvhp",
+                  "label": "پاره وقت"
+                },
+                {
+                  "id": "omxuegu2krz2a2",
+                  "label": "پروژه ای"
+                },
+                {
+                  "id": "omxuei0ml1u0dq",
+                  "label": "دورکاری"
+                },
+                {
+                  "id": "omxuei4lny1vzt",
+                  "label": "کار آموزی"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxueiskd7ajn3",
+            "type": "date",
+            "props": {
+              "label": "تاریخ آمادگی برای شروع کار",
+              "placeholder": null,
+              "help": null,
+              "required": true
+            }
+          },
+          {
+            "id": "emxuejgtzd01n0",
+            "type": "short",
+            "props": {
+              "label": "حقوق درخواستی",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "pmxuekjmi9o8me",
+        "title": "صفحهٔ ۳",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxug1i715a1bc",
+            "type": "title",
+            "props": {
+              "text": "مهارت ها",
+              "sub": null,
+              "align": "right",
+              "size": 22,
+              "color": "#2563eb"
+            }
+          },
+          {
+            "id": "emxuelrt4diu03",
+            "type": "choice",
+            "props": {
+              "label": "مدرک تحصیلی",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "select",
+              "options": [
+                {
+                  "id": "omxuelrt4ubycq",
+                  "label": "سیکل"
+                },
+                {
+                  "id": "omxuelrt4jmu2u",
+                  "label": "دیپلم"
+                },
+                {
+                  "id": "omxuelrt4p85ro",
+                  "label": "فوق دیپلم"
+                },
+                {
+                  "id": "omxuemgoiqyht6",
+                  "label": "لیسانس"
+                },
+                {
+                  "id": "omxuemk5sxr8v0",
+                  "label": "فوق لیسانس"
+                },
+                {
+                  "id": "omxuemot3yh0kj",
+                  "label": "دکترا"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxuemyr5buaje",
+            "type": "short",
+            "props": {
+              "label": "رشته تحصیلی",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxuf65an45ovh",
+            "type": "choice",
+            "props": {
+              "label": "تسلط بر زبان انگلیسی",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": false,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxuf65anb8s0d",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxuf65anxlfw8",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxuf65an4y7nk",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxuensgd1uyiw",
+            "type": "long",
+            "props": {
+              "label": "دوره های آموزشی گذرانده",
+              "placeholder": "توضیحات خود را بنویسید",
+              "help": null,
+              "required": false,
+              "rows": 4
+            }
+          },
+          {
+            "id": "emxuf3jgkw9l9b",
+            "type": "choice",
+            "props": {
+              "label": "آشنایی با",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": false,
+              "mode": "checkbox",
+              "options": [
+                {
+                  "id": "omxuf3jgkkzxsd",
+                  "label": "Word"
+                },
+                {
+                  "id": "omxuf3jgkjdcn1",
+                  "label": "Excel"
+                },
+                {
+                  "id": "omxuf3jgkz51rz",
+                  "label": "Photoshop"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxuf2plklt5mf",
+            "type": "long",
+            "props": {
+              "label": "مهارت های نرم افزاری دیگر",
+              "placeholder": "توضیحات خود را بنویسید",
+              "help": null,
+              "required": false,
+              "rows": 4
+            }
+          }
+        ]
+      },
+      {
+        "id": "pmxueopdrmjly6",
+        "title": "صفحهٔ ۴",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxug2dnvkd8c0",
+            "type": "title",
+            "props": {
+              "text": "سوابق شغلی",
+              "sub": null,
+              "align": "right",
+              "size": 22,
+              "color": "#2563eb"
+            }
+          },
+          {
+            "id": "emxueq41zdylzs",
+            "type": "short",
+            "props": {
+              "label": "آخرین تجربه شغلی",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxueqg020xfe5",
+            "type": "short",
+            "props": {
+              "label": "نام مجموعه",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxuer3e4g1phj",
+            "type": "short",
+            "props": {
+              "label": "عنوان شغلی",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxuerizqdei35",
+            "type": "phone",
+            "props": {
+              "label": "شماره تماس محل کار",
+              "placeholder": "09xxxxxxxxx",
+              "help": null,
+              "required": false
+            }
+          },
+          {
+            "id": "emxuerzm4nzqup",
+            "type": "short",
+            "props": {
+              "label": "حقوق دریافتی",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxues754h4xo1",
+            "type": "short",
+            "props": {
+              "label": "تعداد سال حضور",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxuetddt7aha7",
+            "type": "short",
+            "props": {
+              "label": "علت قطع همکاری",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "isName": false
+            }
+          }
+        ]
+      },
+      {
+        "id": "pmxuf7xgzd53os",
+        "title": "صفحهٔ ۵",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxug2wr19zpo7",
+            "type": "title",
+            "props": {
+              "text": "مهارت ها",
+              "sub": null,
+              "align": "right",
+              "size": 22,
+              "color": "#2563eb"
+            }
+          },
+          {
+            "id": "emxuf80e73ytak",
+            "type": "choice",
+            "props": {
+              "label": "مهارت ارتباط با مشتری",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxuf80e7mfkj1",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxuf80e7iwr4r",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxuf80e7z07ol",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxuf8qtkn8eaj",
+            "type": "choice",
+            "props": {
+              "label": "مهارت مذاکره و فروش",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxuf8qtklsmj9",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxuf8qtkpcqc8",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxuf8qtki8hh9",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxuf9cpee9y33",
+            "type": "choice",
+            "props": {
+              "label": "مهارت مدیریت زمان",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxuf9cpeqlfwx",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxuf9cpejim0t",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxuf9cpesucbc",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxuf9tjgeq7t5",
+            "type": "choice",
+            "props": {
+              "label": "مهارت حل مسئله",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxuf9tjghayuz",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxuf9tjggcgox",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxuf9tjg6k7oy",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxufacd29gfxb",
+            "type": "choice",
+            "props": {
+              "label": "مهارت کار تیمی",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxufacd2w8eeq",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxufacd2xqhz6",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxufacd2hrj81",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxufacc6ja7ho",
+            "type": "choice",
+            "props": {
+              "label": "مهارت مدیریت بحران",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxufacc6x396f",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxufacc6nb7of",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxufacc6b2dnj",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          },
+          {
+            "id": "emxufazxiwlbcd",
+            "type": "choice",
+            "props": {
+              "label": "توانایی مدیریت بحران",
+              "placeholder": "انتخاب کنید",
+              "help": null,
+              "required": true,
+              "mode": "radio",
+              "options": [
+                {
+                  "id": "omxufazxilbth7",
+                  "label": "ضعیف"
+                },
+                {
+                  "id": "omxufazxidhc98",
+                  "label": "متوسط"
+                },
+                {
+                  "id": "omxufazxi5d4rw",
+                  "label": "حرفه ای"
+                }
+              ],
+              "correct": [],
+              "points": 1,
+              "penalty": 0
+            }
+          }
+        ]
+      },
+      {
+        "id": "pmxufc3hzs1tnp",
+        "title": "صفحهٔ ۶",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxug3r0pciaul",
+            "type": "title",
+            "props": {
+              "text": "روانشناسی",
+              "sub": null,
+              "align": "right",
+              "size": 22,
+              "color": "#2563eb"
+            }
+          },
+          {
+            "id": "emxufcbl9rv5ku",
+            "type": "short",
+            "props": {
+              "label": "دو نقطه قوت خود در کار را بنویسید",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxufcw1fi6jxa",
+            "type": "short",
+            "props": {
+              "label": "دو نقطه ضعف خود در کار را بنویسید",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxufheqm4fsls",
+            "type": "short",
+            "props": {
+              "label": "در شرایط پر استرس چه واکنشی نشان میدهید ؟",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxufhw1vr9cki",
+            "type": "short",
+            "props": {
+              "label": "اگر همکارتان وظایف خود را انجام ندهد چه میکنید ؟",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxufixxtkxg0e",
+            "type": "short",
+            "props": {
+              "label": "ترجیح میدهید مستقل کار کنید یا تیمی ؟",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxufjujb2pjbh",
+            "type": "short",
+            "props": {
+              "label": "چه چیزی باعث میشود شغل خود را ترک کنید ؟",
+              "placeholder": null,
+              "help": null,
+              "required": true,
+              "isName": false
+            }
+          },
+          {
+            "id": "emxufkrbq4gwyz",
+            "type": "long",
+            "props": {
+              "label": "چرا فکر میکنید گزینه مناسبی برای این شغل هستید ؟",
+              "placeholder": "توضیحات خود را بنویسید",
+              "help": null,
+              "required": true,
+              "rows": 4
+            }
+          }
+        ]
+      },
+      {
+        "id": "pmxufvzi9hiday",
+        "title": "صفحهٔ ۷",
+        "nav": {
+          "nextText": "مرحلهٔ بعد",
+          "prevText": "مرحلهٔ قبل",
+          "submitText": "ارسال",
+          "color": null,
+          "textColor": "#ffffff",
+          "size": "md",
+          "radius": 12,
+          "align": "center"
+        },
+        "elements": [
+          {
+            "id": "emxufw8s1tseap",
+            "type": "file",
+            "props": {
+              "label": "آپلود عکس پرسنلی",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "accept": [
+                "image",
+                "pdf"
+              ],
+              "maxMb": 5,
+              "maxFiles": 1,
+              "resize": true
+            }
+          },
+          {
+            "id": "emxufxn959m2qj",
+            "type": "audio",
+            "props": {
+              "label": "درصورت نیاز میتوانید موارد دیگر را به صورت صدا برای ما ارسال کنید",
+              "placeholder": null,
+              "help": null,
+              "required": false,
+              "guideUrl": null,
+              "autoplay": false,
+              "record": true,
+              "maxSeconds": 120
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

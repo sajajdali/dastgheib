@@ -20,6 +20,7 @@ function createHarness(post) {
     JalaliDateInput: {},
     Multiselect: {},
     PatientAvatar: {},
+    FollowupPrompt: {},
     BufferedInput: {},
     LoadingImage: {},
     ElectronicPrescription: {},

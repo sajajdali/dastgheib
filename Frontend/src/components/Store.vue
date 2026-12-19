@@ -187,7 +187,15 @@
         </aside>
       </section>
 
-      <section class="store-layout">
+      <section v-if="catalogStatus !== 'ready'" class="cart-empty store-catalog-state" :role="catalogStatus === 'error' ? 'alert' : 'status'">
+        <template v-if="catalogStatus === 'loading'">در حال دریافت قیمت‌ها از سرور…</template>
+        <template v-else>
+          <span>{{ catalogError }}</span>
+          <button type="button" class="details-btn" @click="loadCatalog">تلاش دوباره</button>
+        </template>
+      </section>
+
+      <section v-else class="store-layout">
         <div class="store-catalog">
           <div class="store-toolbar">
             <div class="store-tabs">
@@ -205,6 +213,8 @@
               <input v-model.trim="search" type="search" placeholder="جستجوی ماژول">
             </label>
           </div>
+
+          <p v-if="!items.length" class="cart-empty">در حال حاضر ماژولی در فروشگاه ارائه نشده است.</p>
 
           <div class="plugin-grid">
             <article
@@ -372,6 +382,7 @@
 </template>
 
 <script>
+import axios from "axios";
 import { STORE_MODULES } from "../central/data/store-modules";
 
 const CART_KEY = "clinic_store_cart_v1"
@@ -405,8 +416,8 @@ export default {
       activeCategory: "all",
       step: "catalog",
       paying: false,
-      catalogLoading: false,
-      catalogFromApi: false,
+      catalogStatus: "loading",
+      catalogError: "",
       search: "",
       selectedKeys: [],
       selectedPeriods: {},
@@ -431,7 +442,7 @@ export default {
         { value: "finance", label: "مالی" },
         { value: "insight", label: "تحلیل" }
       ],
-      items: withStoreImages(STORE_MODULES)
+      items: []
     }
   },
   computed: {
@@ -506,7 +517,6 @@ export default {
       this.localPurchasedKeys = []
     }
     await this.loadCatalog()
-    this.addInitialModuleToCart()
   },
   watch: {
     initialModuleKey() {
@@ -514,25 +524,21 @@ export default {
     }
   },
   methods: {
+    // قیمت فقط از دیتابیس مرکزی می‌آید؛ اگر نرسد هیچ ماژول و قیمتی نشان داده نمی‌شود.
     async loadCatalog() {
-      this.catalogLoading = true
+      this.catalogStatus = "loading"
       try {
-        const response = await fetch("/api/store/modules")
-        const data = await response.json()
-        if (!response.ok) throw new Error(data.message || "دریافت کاتالوگ انجام نشد.")
-        const modules = withStoreImages(data.modules || [])
-        if (modules.length) {
-          this.items = modules
-          this.catalogFromApi = true
-        } else {
-          this.items = withStoreImages(STORE_MODULES)
-          this.catalogFromApi = false
-        }
-      } catch {
-        this.items = withStoreImages(STORE_MODULES)
-        this.catalogFromApi = false
-      } finally {
-        this.catalogLoading = false
+        const { data } = await axios.get("/api/store/modules")
+        if (!Array.isArray(data.modules)) throw new Error("invalid catalog")
+        this.items = withStoreImages(data.modules)
+        this.catalogStatus = "ready"
+        this.addInitialModuleToCart()
+      } catch (error) {
+        this.items = []
+        this.catalogError = error.response?.status === 403
+          ? "شما دسترسی مشاهدهٔ فروشگاه را ندارید."
+          : "دریافت قیمت‌ها از سرور انجام نشد. اتصال را بررسی کنید و دوباره تلاش کنید."
+        this.catalogStatus = "error"
       }
     },
     addInitialModuleToCart() {
@@ -683,6 +689,8 @@ export default {
 </script>
 
 <style scoped>
+.store-page:has(.store-catalog-state){align-content:start}.store-catalog-state{display:grid;align-content:center;justify-items:center;gap:14px;padding:48px 20px;line-height:2}.store-catalog-state .details-btn{padding:0 18px}
+
 .store-page{min-height:100vh;display:grid;gap:18px;padding:22px;background:#f6f8fb;color:#0f172a;font-family:"IranSans",Tahoma,sans-serif}.invoice-page{width:min(1040px,100%);display:grid;gap:16px;margin:0 auto}.invoice-document,.payment-card,.invoice-note{border:1px solid #e2e8f0;border-radius:8px;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.06)}.invoice-document{overflow:hidden}.invoice-head{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:28px 30px;background:linear-gradient(135deg,#f8fbff,#eef6ff);border-bottom:1px solid #dbeafe}.invoice-brand,.invoice-title-block,.invoice-meta-grid div,.invoice-summary div,.payment-card div,.invoice-note{display:grid;gap:5px}.invoice-brand{grid-template-columns:auto 1fr;align-items:center}.invoice-logo{width:46px;height:46px;display:grid;place-items:center;border-radius:8px;background:#2563eb;color:#fff;font-size:20px;font-weight:1000}.invoice-brand small,.invoice-title-block span,.invoice-meta-grid span,.invoice-summary span,.invoice-row small,.payment-card span,.invoice-note span{color:#64748b;font-size:12px;font-weight:800}.invoice-brand strong{font-size:17px}.invoice-title-block{text-align:left}.invoice-title-block span{color:#2563eb}.invoice-title-block h1{margin:0;color:#111827;font-size:26px;font-weight:1000}.invoice-meta-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e2e8f0}.invoice-meta-grid div{padding:18px 22px;background:#fff}.invoice-status{width:max-content;padding:5px 10px;border-radius:999px;background:#fff7ed;color:#c2410c;font-size:12px}.invoice-card{display:grid}.invoice-row{display:grid;grid-template-columns:minmax(0,1.5fr) 120px 180px;align-items:center;gap:18px;padding:18px 30px;border-top:1px solid #eef2f7}.invoice-title{border-top:0;background:#f8fafc;color:#475569;font-size:12px;font-weight:1000}.invoice-row strong{color:#111827;font-size:15px}.invoice-row>strong:last-child{text-align:left}.invoice-footer{display:grid;grid-template-columns:auto minmax(320px,420px);align-items:end;gap:18px;padding:22px 30px 28px;background:#fbfdff;border-top:1px solid #e2e8f0}.invoice-summary{display:grid;gap:10px}.invoice-summary div{grid-template-columns:1fr auto;align-items:center;padding:12px 14px;border-radius:8px;background:#f8fafc}.invoice-total{background:#eff6ff!important;color:#1d4ed8}.invoice-total strong{color:#1d4ed8;font-size:20px}.payment-card{display:grid;grid-template-columns:1fr 190px;align-items:center;gap:18px;padding:20px 24px}.payment-card strong,.invoice-note strong{font-size:16px}.invoice-note{padding:16px 20px}.store-hero{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:24px;border:1px solid #dbeafe;border-radius:8px;background:linear-gradient(135deg,#fff,#eff6ff);box-shadow:0 14px 40px rgba(15,23,42,.08)}.store-hero span{color:#2563eb;font-size:12px;font-weight:900}.store-hero h1{margin:5px 0;font-size:28px}.store-hero p{max-width:620px;margin:0;color:#64748b;line-height:1.9}.store-hero aside{min-width:150px;display:grid;place-items:center;gap:3px;padding:17px;border-radius:8px;background:#0f172a;color:#fff}.store-hero aside strong{font-size:30px}.store-hero aside small{color:#cbd5e1}.store-layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:start}.store-catalog{display:grid;gap:14px}.store-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#fff}.store-tabs{display:flex;gap:6px;overflow:auto}.store-tabs button{height:36px;padding:0 13px;border:1px solid transparent;border-radius:8px;background:#f8fafc;color:#475569;font-family:inherit;font-weight:900;white-space:nowrap;cursor:pointer}.store-tabs button.active{background:#2563eb;color:#fff}.store-search input{width:210px;height:38px;padding:0 12px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-family:inherit}.plugin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}.plugin-card{min-height:245px;display:flex;flex-direction:column;gap:13px;padding:16px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;box-shadow:0 8px 22px rgba(15,23,42,.05);transition:.18s}.plugin-card:hover{border-color:#bfdbfe;transform:translateY(-2px)}.plugin-card.selected{border-color:#60a5fa;background:#f8fbff}.plugin-card header{display:flex;align-items:center;gap:11px}.plugin-icon{width:48px;height:48px;flex:0 0 48px;display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--accent) 14%,#fff);color:var(--accent);font-weight:1000;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 28%,transparent)}.plugin-icon span{font-size:19px}.plugin-card h3{margin:0;color:#111827;font-size:15px}.plugin-card small{color:#64748b;font-size:10px;font-weight:800}.plugin-card p{flex:1;margin:0;color:#475569;font-size:12px;line-height:1.9}.plugin-meta{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px;border-radius:8px;background:#f8fafc}.plugin-meta strong{color:#0f172a}.plugin-meta span{color:#94a3b8;font-size:10px;font-weight:900}.plugin-card footer{display:flex;gap:8px}.plugin-card button,.checkout-btn,.cart-panel button,.store-modal button{font-family:inherit;cursor:pointer}.details-btn,.select-btn{height:38px;border-radius:8px;font-weight:900}.details-btn{flex:0 0 120px;border:1px solid #dbeafe;background:#fff;color:#2563eb}.select-btn{flex:1;border:0;background:#2563eb;color:#fff}.select-btn.selected{background:#64748b}.select-btn:disabled{background:#16a34a;cursor:default}.purchased-badge{min-height:38px;display:grid;flex:1;place-items:center;border-radius:8px;background:#dcfce7;color:#15803d;font-size:12px;font-weight:1000;text-align:center}.cart-panel{position:sticky;top:74px;display:grid;gap:13px;padding:16px;border:1px solid #e2e8f0;border-radius:8px;background:#fff;box-shadow:0 12px 32px rgba(15,23,42,.08)}.cart-panel header{display:flex;align-items:center;justify-content:space-between}.cart-panel header span{font-size:16px;font-weight:1000}.cart-panel header button{border:0;background:transparent;color:#dc2626;font-weight:900}.cart-list{display:grid;gap:8px;max-height:330px;overflow:auto}.cart-list article{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc}.cart-list article div{display:grid;gap:3px}.cart-list strong{font-size:12px}.cart-list small{color:#64748b}.cart-list button{width:28px;height:28px;border:0;border-radius:8px;background:#fee2e2;color:#dc2626;font-size:18px}.cart-empty{padding:28px 10px;border:1px dashed #cbd5e1;border-radius:8px;color:#64748b;text-align:center}.cart-total{display:flex;align-items:center;justify-content:space-between;padding-top:12px;border-top:1px solid #e2e8f0}.cart-total span{color:#64748b}.cart-total strong{font-size:18px}.checkout-btn{height:44px;border:0;border-radius:8px;background:#16a34a;color:#fff;font-weight:1000}.checkout-btn:disabled{background:#cbd5e1;cursor:not-allowed}.store-modal{position:fixed;inset:0;z-index:1000002;display:grid;place-items:center;padding:18px;background:rgba(15,23,42,.58);backdrop-filter:blur(5px)}.store-modal section{position:relative;width:min(480px,96vw);display:grid;gap:12px;padding:24px;border-radius:8px;background:#fff;box-shadow:0 30px 80px rgba(15,23,42,.35)}.modal-close{position:absolute;top:12px;left:12px;width:34px;height:34px;border:0;border-radius:8px;background:#f1f5f9;color:#64748b;font-size:22px}.modal-icon{width:62px;height:62px}.store-modal h2{margin:0;font-size:24px}.store-modal p{margin:0;color:#475569;line-height:2}.modal-price{display:flex;align-items:center;justify-content:space-between;padding:12px;border-radius:8px;background:#f8fafc}.modal-price span{color:#64748b}.modal-price strong{font-size:18px}@media(max-width:1100px){.store-layout{grid-template-columns:1fr}.cart-panel{position:static}.plugin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:680px){.store-page{padding:14px}.invoice-head,.payment-card,.store-hero,.store-toolbar{align-items:stretch;flex-direction:column}.invoice-meta-grid,.invoice-footer,.payment-card{grid-template-columns:1fr}.invoice-row{grid-template-columns:1fr}.invoice-title{display:none}.invoice-title-block{text-align:right}.store-hero aside{min-width:0}.store-search input{width:100%}.plugin-grid{grid-template-columns:1fr}.plugin-card footer{flex-direction:column}.details-btn{flex:auto}.store-layout{gap:14px}}
 
 .invoice-page {

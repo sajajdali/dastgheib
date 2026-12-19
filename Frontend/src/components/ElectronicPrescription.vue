@@ -94,6 +94,19 @@
             <input v-model="item.usage_method" :readonly="!canWrite" placeholder="مثلاً خوراکی بعد از غذا">
           </label>
           <button
+            v-if="canSendSms"
+            type="button"
+            class="epx-sms"
+            :class="{ sent: item.smsSent }"
+            :disabled="!itemReadyForSms(item) || item.smsSending"
+            :title="itemReadyForSms(item) ? (item.smsSent ? 'ارسال شد؛ ارسال دوباره' : 'پیامک این دارو برای بیمار') : 'ابتدا نام دارو و دوز یا مصرف را بنویسید'"
+            :aria-label="`پیامک ${item.drug_name || 'دارو'} برای بیمار`"
+            @click="sendItemSms(item)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-5 4v-4H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path v-if="item.smsSent" d="m8.5 11 2.5 2.5 4.5-5"/><path v-else d="M8 9.5h8M8 12.5h5"/></svg>
+          </button>
+          <small v-if="item.smsMessage" class="epx-sms-note" :class="{ ok: item.smsSent }" role="status">{{ item.smsMessage }}</small>
+          <button
             v-if="canWrite && form.items.length > 1"
             type="button"
             class="epx-remove"
@@ -151,6 +164,9 @@ export default {
   computed: {
     canWrite() {
       return this.serverCanWrite || this.permissions.includes('patients.profile.prescriptions.edit')
+    },
+    canSendSms() {
+      return this.canWrite || this.can('appointments.sms')
     },
     patientName() {
       return this.patient?.full_name
@@ -242,6 +258,31 @@ export default {
       this.mode = 'list'
       this.activeId = null
       this.form = emptyForm()
+    },
+    itemReadyForSms(item) {
+      const filled = (key) => Boolean(String(item[key] || '').trim())
+      return filled('drug_name') && (filled('dose') || filled('quantity') || filled('usage_method'))
+    },
+    async sendItemSms(item) {
+      if (!this.itemReadyForSms(item) || item.smsSending) return
+      item.smsSending = true
+      item.smsMessage = ''
+      item.smsSent = false
+      try {
+        await axios.post('/api/patient-prescriptions/item-sms', {
+          patient_id: this.patient.id,
+          drug_name: item.drug_name,
+          dose: item.dose,
+          quantity: item.quantity,
+          usage_method: item.usage_method,
+        })
+        item.smsSent = true
+        item.smsMessage = 'برای بیمار ارسال شد.'
+      } catch (error) {
+        item.smsMessage = error.response?.data?.message || 'ارسال پیامک انجام نشد.'
+      } finally {
+        item.smsSending = false
+      }
     },
     addItem() {
       this.form.items.push(emptyItem())
@@ -382,11 +423,20 @@ export default {
 .epx-drugs-head { display: flex; align-items: center; justify-content: space-between; }
 .epx-drugs-head h4 { margin: 0; color: #0f172a; }
 .epx-drug-row {
-  position: relative; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr; gap: 8px;
+  position: relative; display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.2fr auto; gap: 8px; align-items: end;
   padding: 12px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fbfdff;
 }
+.epx-sms {
+  width: 42px; height: 42px; display: grid; place-items: center; padding: 0; border: 1px solid #99f6e4;
+  border-radius: 11px; background: #f0fdfa; color: #0f766e; cursor: pointer;
+}
+.epx-sms svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.epx-sms:hover:not(:disabled), .epx-sms.sent { background: #0f766e; color: #fff; }
+.epx-sms:disabled { opacity: .45; cursor: not-allowed; }
+.epx-sms-note { grid-column: 1 / -1; color: #b91c1c; font-size: 12px; font-weight: 700; }
+.epx-sms-note.ok { color: #0f766e; }
 .epx-remove {
-  position: absolute; top: 8px; left: 8px; width: 28px; height: 28px; border-radius: 8px;
+  position: absolute; top: 5px; left: 16px; width: 22px; height: 22px; border-radius: 8px;
   background: #fee2e2; color: #b91c1c; font-size: 18px;
 }
 .epx-actions { display: flex; justify-content: flex-end; gap: 8px; }

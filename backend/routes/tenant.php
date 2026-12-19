@@ -69,6 +69,9 @@ Route::middleware([
             $frontend = public_path('app.html');
             return is_file($frontend) ? response()->file($frontend, ['Cache-Control'=>'no-store, no-cache, must-revalidate, max-age=0']) : view('welcome');
         })->where('token', '[A-Za-z0-9]{1,8}');
+        // لینک پیامکی که گوشی متن یا نشانهٔ چسبیده به آن را هم جزو نشانی گرفته است (/l/abcdبرای یا /r/ABCD.).
+        Route::get('/{page}/{glued}', fn (string $page, string $glued) => redirect("/{$page}/".preg_replace('/[^A-Za-z0-9].*$/s', '', $glued)))
+            ->where(['page' => '[rlp]', 'glued' => '[A-Za-z0-9]+[^A-Za-z0-9\/].*']);
     });
 
     // فقط گروه api: statefulApi() برای Origin فرانت‌اند نشست را می‌سازد.

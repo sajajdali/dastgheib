@@ -220,6 +220,8 @@ class PermissionCatalog
                 'followups.rows.delete', 'followups.sms', 'followups.auto_assign', 'followups.export',
                 'followups.photo_preview']);
             $add($prefixed('followups.columns.'));
+            $add(array_filter(FollowupCenters::permissionNames(),
+                fn ($name) => $name !== FollowupCenters::permission('landing') || $has->has('landing.leads')));
         }
 
         if ($has->has('beauty.view')) {
@@ -231,7 +233,7 @@ class PermissionCatalog
 
         if ($has->has('reports.view')) {
             $add(['reports.dashboard.view', 'reports.builder.view', 'reports.builder.saved',
-                'reports.builder.create', 'reports.export']);
+                'reports.builder.create', 'reports.export', 'reports.dashboard.export']);
         }
 
         if ($has->has('inventory.view')) {
