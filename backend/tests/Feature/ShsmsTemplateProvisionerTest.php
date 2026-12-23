@@ -59,6 +59,20 @@ class ShsmsTemplateProvisionerTest extends TestCase
         });
     }
 
+    public function test_provisions_only_selected_keys(): void
+    {
+        $provisioner = app(ShsmsTemplateProvisioner::class);
+
+        $result = $provisioner->provision(['sms.appointment', 'birthday']);
+
+        $this->assertSame(2, $result['created']);
+        $this->assertSame(['clinic_appointment', 'clinic_birthday'], array_keys($this->remote));
+        $names = $provisioner->currentNames();
+        $this->assertSame('clinic_appointment', $names['sms.appointment']);
+        $this->assertSame('clinic_birthday', $names['birthday']);
+        $this->assertSame('', $names['referral_reward']);
+    }
+
     public function test_provisions_all_defaults_saves_names_and_is_idempotent(): void
     {
         $provisioner = app(ShsmsTemplateProvisioner::class);

@@ -683,7 +683,7 @@
           </div>
           <div class="sms-provision-actions">
             <button type="button" class="sms-provision-btn" :disabled="provisioningSmsTemplates || !smsSettings.account_configured || !can('settings.sms.edit')" @click="provisionSmsTemplates">
-              {{ provisioningSmsTemplates ? 'در حال تعریف قالب‌ها…' : 'تعریف خودکار همهٔ قالب‌ها' }}
+              {{ provisioningSmsTemplates ? 'در حال تعریف قالب‌ها…' : 'تعریف خودکار قالب‌ها' }}
             </button>
             <button type="button" class="sms-provision-refresh" :disabled="loadingSmsTemplateStatus" @click="loadSmsTemplateStatus">{{ loadingSmsTemplateStatus ? 'در حال بررسی…' : 'بررسی وضعیت' }}</button>
           </div>
@@ -1413,20 +1413,73 @@ const loadSmsTemplateStatus = async () => {
     loadingSmsTemplateStatus.value = false;
   }
 };
-const provisionSmsTemplates = async () => {
-  const confirm = await Swal.fire({
-    icon: "question",
-    title: "تعریف خودکار قالب‌ها",
-    text: "همهٔ قالب‌های پیش‌فرض در حساب SHSMS این کلینیک ساخته و نامشان در تنظیمات ذخیره می‌شود. ادامه می‌دهید؟",
-    showCancelButton: true,
-    confirmButtonText: "بله، تعریف کن",
-    cancelButtonText: "انصراف"
+const escapeSmsHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+// فهرست قالب‌ها با تیک پیش‌فرض روی همه؛ کاربر می‌تواند هرکدام را که نمی‌خواهد بردارد.
+const pickSmsTemplatesToProvision = async () => {
+  if (!smsTemplateStatus.value.length) await loadSmsTemplateStatus();
+  const rows = smsTemplateStatus.value;
+  if (!rows.length) {
+    await Swal.fire({ icon: "error", title: "خطا", text: "فهرست قالب‌ها دریافت نشد." });
+    return null;
+  }
+  const groups = new Map();
+  rows.forEach(row => {
+    if (!groups.has(row.group)) groups.set(row.group, []);
+    groups.get(row.group).push(row);
   });
-  if (!confirm.isConfirmed) return;
+  const html = `
+    <div class="sms-pick">
+      <label class="sms-pick-all"><input type="checkbox" id="sms-pick-all" checked> <span>انتخاب همه</span> <b id="sms-pick-count">${rows.length} از ${rows.length}</b></label>
+      ${[...groups.entries()].map(([group, items]) => `
+        <div class="sms-pick-group">
+          <small>${escapeSmsHtml(group)}</small>
+          ${items.map(row => `
+            <label class="sms-pick-row">
+              <input type="checkbox" class="sms-pick-item" value="${escapeSmsHtml(row.key)}" checked>
+              <span>${escapeSmsHtml(row.title)}</span>
+              <em class="is-${smsTemplateStatusTone(row.status)}">${escapeSmsHtml(row.status ? smsTemplateStatusLabel(row.status) : "تعریف‌نشده")}</em>
+            </label>`).join("")}
+        </div>`).join("")}
+    </div>`;
+  const result = await Swal.fire({
+    title: "کدام قالب‌ها تعریف شوند؟",
+    html,
+    width: 560,
+    showCancelButton: true,
+    confirmButtonText: "تعریف قالب‌های انتخاب‌شده",
+    cancelButtonText: "انصراف",
+    customClass: { popup: "sms-pick-popup" },
+    didOpen: popup => {
+      const all = popup.querySelector("#sms-pick-all");
+      const items = [...popup.querySelectorAll(".sms-pick-item")];
+      const count = popup.querySelector("#sms-pick-count");
+      const sync = () => {
+        const checked = items.filter(item => item.checked).length;
+        all.checked = checked === items.length;
+        all.indeterminate = checked > 0 && checked < items.length;
+        count.textContent = `${checked} از ${items.length}`;
+      };
+      all.addEventListener("change", () => { items.forEach(item => { item.checked = all.checked; }); sync(); });
+      items.forEach(item => item.addEventListener("change", sync));
+    },
+    preConfirm: () => {
+      const keys = [...Swal.getPopup().querySelectorAll(".sms-pick-item:checked")].map(item => item.value);
+      if (!keys.length) {
+        Swal.showValidationMessage("دست‌کم یک قالب را انتخاب کنید.");
+        return false;
+      }
+      return keys;
+    }
+  });
+  return result.isConfirmed ? result.value : null;
+};
+const provisionSmsTemplates = async () => {
+  const keys = await pickSmsTemplatesToProvision();
+  if (!keys) return;
 
   provisioningSmsTemplates.value = true;
   try {
-    const { data } = await axios.post("/api/settings/sms/provision-templates");
+    const { data } = await axios.post("/api/settings/sms/provision-templates", { keys });
     smsTemplateStatus.value = data.templates || [];
     smsTemplateStatusError.value = "";
     applyProvisionedSmsNames(smsTemplateStatus.value);
@@ -3456,6 +3509,22 @@ select.wallet-control{appearance:none;padding-left:32px;background-color:#fff;ba
 </style>
 
 <style>
+/* پنجرهٔ انتخاب قالب‌های SHSMS؛ Swal بیرون از scope کامپوننت رندر می‌شود. */
+.sms-pick-popup .swal2-html-container{margin:12px 14px 0!important;text-align:right}
+.sms-pick{display:grid;gap:10px;max-height:min(58vh,520px);overflow:auto;padding:2px 2px 4px;direction:rtl}
+.sms-pick-all{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer}
+.sms-pick-all b{margin-inline-start:auto;font-size:11px}
+.sms-pick-group{display:grid;gap:6px}
+.sms-pick-group>small{color:#64748b;font-size:10px;font-weight:900}
+.sms-pick-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e7eef7;border-radius:12px;background:#f8fbff;color:#1e293b;font-size:12px;font-weight:800;cursor:pointer;transition:.15s}
+.sms-pick-row:has(input:not(:checked)){background:#fff;color:#94a3b8}
+.sms-pick input{width:17px;height:17px;margin:0;accent-color:#2563eb;cursor:pointer}
+.sms-pick-row em{padding:3px 8px;border-radius:999px;font-size:10px;font-style:normal;font-weight:900;white-space:nowrap;background:#f1f5f9;color:#64748b}
+.sms-pick-row em.is-approved{background:#dcfce7;color:#15803d}
+.sms-pick-row em.is-pending{background:#fef3c7;color:#b45309}
+.sms-pick-row em.is-missing{background:#fee2e2;color:#b91c1c}
+@media(max-width:560px){.sms-pick-row{grid-template-columns:auto minmax(0,1fr)}.sms-pick-row em{grid-column:2;justify-self:start}}
+
 /* Setting dark mode — charcoal for all sections/accordions/modals (forced reload) */
 html body.dark .settings-page,
 html #app.dark .settings-page {

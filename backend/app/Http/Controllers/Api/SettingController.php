@@ -1210,10 +1210,16 @@ class SettingController extends Controller
     }
 
     /** با یک کلیک همهٔ قالب‌های پیش‌فرض را در SHSMS می‌سازد و نام‌ها را در تنظیمات همین کلینیک ذخیره می‌کند. */
-    public function provisionSmsTemplates(\App\Services\ShsmsTemplateProvisioner $provisioner)
+    public function provisionSmsTemplates(Request $request, \App\Services\ShsmsTemplateProvisioner $provisioner)
     {
+        $known = collect($provisioner->catalog())->pluck('key')->all();
+        $validated = $request->validate([
+            'keys' => ['sometimes', 'array', 'min:1'],
+            'keys.*' => ['string', \Illuminate\Validation\Rule::in($known)],
+        ], ['keys.min' => 'دست‌کم یک قالب را انتخاب کنید.', 'keys.*.in' => 'قالب انتخاب‌شده معتبر نیست.']);
+
         try {
-            $result = $provisioner->provision();
+            $result = $provisioner->provision(array_key_exists('keys', $validated) ? array_values(array_unique($validated['keys'])) : null);
         } catch (\RuntimeException $exception) {
             return response()->json(['message' => $exception->getMessage()], 422);
         }

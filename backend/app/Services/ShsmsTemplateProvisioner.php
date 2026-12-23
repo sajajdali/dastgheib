@@ -87,10 +87,12 @@ class ShsmsTemplateProvisioner
      * قالب‌های بدون نام (یا با همان نام پیش‌فرض) را در SHSMS می‌سازد؛ نام‌های سفارشی‌ای که کاربر خودش
      * وارد کرده دست نمی‌خورند. اجرای دوباره چیزی تکراری نمی‌سازد چون SHSMS بر اساس عنوان idempotent است.
      */
-    public function provision(): array
+    /** @param  array<int,string>|null  $keys  فقط همین کلیدها تعریف می‌شوند؛ null یعنی همه. */
+    public function provision(?array $keys = null): array
     {
         $current = $this->currentNames();
         $toSync = collect($this->catalog())
+            ->filter(fn (array $item) => $keys === null || in_array($item['key'], $keys, true))
             ->filter(fn (array $item) => in_array($current[$item['key']], ['', $item['name']], true))
             ->values();
 
