@@ -1191,6 +1191,50 @@ class SettingController extends Controller
         ]);
     }
 
+    /** وضعیت قالب‌های پیش‌فرض پیامک در SHSMS (تأییدشده / در انتظار / تعریف‌نشده). */
+    public function smsTemplatesStatus(\App\Services\ShsmsTemplateProvisioner $provisioner)
+    {
+        try {
+            return response()->json(['templates' => $provisioner->status(), 'error' => null]);
+        } catch (\RuntimeException $exception) {
+            // بدون اتصال هم فهرست با نام‌های ذخیره‌شده نمایش داده می‌شود.
+            return response()->json([
+                'templates' => collect($provisioner->catalog())->map(fn (array $item) => [
+                    'key' => $item['key'], 'group' => $item['group'], 'title' => $item['title'],
+                    'name' => $provisioner->currentNames()[$item['key']] ?? '', 'default_name' => $item['name'],
+                    'status' => null, 'review_note' => null, 'body_matches' => null,
+                ])->values(),
+                'error' => $exception->getMessage(),
+            ]);
+        }
+    }
+
+    /** با یک کلیک همهٔ قالب‌های پیش‌فرض را در SHSMS می‌سازد و نام‌ها را در تنظیمات همین کلینیک ذخیره می‌کند. */
+    public function provisionSmsTemplates(\App\Services\ShsmsTemplateProvisioner $provisioner)
+    {
+        try {
+            $result = $provisioner->provision();
+        } catch (\RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        ActivityLogger::manual('sms_templates_provisioned', 'پیامک', null, [], [
+            'created' => $result['created'],
+            'auto_approved' => $result['auto_approved'],
+        ]);
+
+        $pending = collect($result['templates'])->whereIn('status', ['pending', 'rejected', 'missing'])->count();
+        $message = $result['created'] > 0
+            ? "{$result['created']} قالب در SHSMS ساخته شد"
+            : 'همهٔ قالب‌ها از قبل در SHSMS تعریف شده بودند';
+        $message .= $pending > 0 ? " و {$pending} قالب هنوز تأیید نشده است." : ' و همه تأییدشده‌اند.';
+
+        return response()->json([
+            'message' => $message,
+            ...$result,
+        ]);
+    }
+
     // ۳. ذخیره یا آپدیت کاربران و دسترسی‌های آن‌ها
     public function saveAccessSettings(Request $request)
     {

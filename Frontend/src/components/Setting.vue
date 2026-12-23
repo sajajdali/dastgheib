@@ -674,6 +674,36 @@
         <p class="sms-clinic-info-note"><b>اطلاعات پیامک:</b> آدرس، اینستاگرام، تلفن و لوکیشن از «تنظیمات داخلی ← اطلاعات مجموعه» خوانده می‌شود. پارامتر ۱ نیز نام بیمار است.</p>
       </section>
 
+      <section class="sms-provider-card sms-provision-card" aria-label="تعریف خودکار قالب‌ها در SHSMS">
+        <div class="sms-provision-head">
+          <div>
+            <span class="section-eyebrow">راه‌اندازی سریع</span>
+            <h3>تعریف خودکار قالب‌ها در SHSMS</h3>
+            <p>همهٔ قالب‌های پیش‌فرض با متن پیشنهادی در حساب SHSMS همین کلینیک ساخته و نامشان خودکار در این صفحه ذخیره می‌شود. قالب‌هایی که از قبل وجود دارند دوباره ساخته نمی‌شوند و نام‌های سفارشی شما تغییر نمی‌کنند.</p>
+          </div>
+          <div class="sms-provision-actions">
+            <button type="button" class="sms-provision-btn" :disabled="provisioningSmsTemplates || !smsSettings.account_configured || !can('settings.sms.edit')" @click="provisionSmsTemplates">
+              {{ provisioningSmsTemplates ? 'در حال تعریف قالب‌ها…' : 'تعریف خودکار همهٔ قالب‌ها' }}
+            </button>
+            <button type="button" class="sms-provision-refresh" :disabled="loadingSmsTemplateStatus" @click="loadSmsTemplateStatus">{{ loadingSmsTemplateStatus ? 'در حال بررسی…' : 'بررسی وضعیت' }}</button>
+          </div>
+        </div>
+        <p v-if="!smsSettings.account_configured" class="sms-provision-warning">ابتدا کلید API حساب SHSMS را ذخیره کنید.</p>
+        <p v-else-if="smsTemplateStatusError" class="sms-provision-warning">{{ smsTemplateStatusError }}</p>
+        <div v-if="smsTemplateStatus.length" class="sms-provision-summary">
+          <span class="is-approved">{{ smsTemplateStatusCounts.approved }} تأییدشده</span>
+          <span class="is-pending">{{ smsTemplateStatusCounts.pending }} در انتظار تأیید</span>
+          <span class="is-missing">{{ smsTemplateStatusCounts.missing }} تعریف‌نشده</span>
+        </div>
+        <ul v-if="smsTemplateStatus.length" class="sms-provision-list">
+          <li v-for="row in smsTemplateStatus" :key="row.key">
+            <div><strong>{{ row.title }}</strong><small>{{ row.group }}</small></div>
+            <code dir="ltr">{{ row.name || '—' }}</code>
+            <span class="sms-provision-badge" :class="`is-${smsTemplateStatusTone(row.status)}`" :title="row.review_note || ''">{{ smsTemplateStatusLabel(row.status) }}</span>
+          </li>
+        </ul>
+      </section>
+
 
       <article id="referral-reward-sms" class="birthday-sms-card">
         <div>
@@ -1341,6 +1371,72 @@ const smsTemplateGroups = computed(() => {
 });
 const smsVariables = ["{name}", "{date}", "{time}", "{doctor}", "{clinic}", "{code}", "{amount}", "{balance}", "{link}"];
 const savingSms = ref(false);
+const provisioningSmsTemplates = ref(false);
+const loadingSmsTemplateStatus = ref(false);
+const smsTemplateStatus = ref([]);
+const smsTemplateStatusError = ref("");
+const smsTemplateStatusLabels = { approved: "تأییدشده", pending: "در انتظار تأیید", rejected: "ردشده", missing: "در SHSMS تعریف نشده", unset: "تعریف‌نشده" };
+const smsTemplateStatusLabel = status => smsTemplateStatusLabels[status] || "نامشخص";
+const smsTemplateStatusTone = status => status === "approved" ? "approved" : status === "pending" ? "pending" : status ? "missing" : "unknown";
+const smsTemplateStatusCounts = computed(() => smsTemplateStatus.value.reduce((counts, row) => {
+  const tone = smsTemplateStatusTone(row.status);
+  if (tone in counts) counts[tone] += 1;
+  return counts;
+}, { approved: 0, pending: 0, missing: 0 }));
+// نام‌هایی که بک‌اند ذخیره کرده در فرم هم اعمال می‌شود تا «ذخیره تنظیمات» بعدی آن‌ها را پاک نکند.
+const applyProvisionedSmsNames = rows => {
+  rows.forEach(row => {
+    if (!row.name) return;
+    const [scope, sub] = String(row.key).split(".");
+    if (scope === "sms") {
+      const template = smsSettings.value.templates.find(item => item.category === sub);
+      if (template) template.content = row.name;
+    } else if (scope === "birthday") {
+      smsSettings.value.birthday.content = row.name;
+    } else if (scope === "referral_reward") {
+      walletSettings.value.sms_template_name = row.name;
+    } else if (scope === "lead_alerts") {
+      smsSettings.value.lead_alerts[`${sub}_template`] = row.name;
+    }
+  });
+};
+const loadSmsTemplateStatus = async () => {
+  if (!can("settings.sms.view")) return;
+  loadingSmsTemplateStatus.value = true;
+  try {
+    const { data } = await axios.get("/api/settings/sms/templates-status");
+    smsTemplateStatus.value = data.templates || [];
+    smsTemplateStatusError.value = data.error || "";
+  } catch {
+    smsTemplateStatusError.value = "وضعیت قالب‌ها دریافت نشد.";
+  } finally {
+    loadingSmsTemplateStatus.value = false;
+  }
+};
+const provisionSmsTemplates = async () => {
+  const confirm = await Swal.fire({
+    icon: "question",
+    title: "تعریف خودکار قالب‌ها",
+    text: "همهٔ قالب‌های پیش‌فرض در حساب SHSMS این کلینیک ساخته و نامشان در تنظیمات ذخیره می‌شود. ادامه می‌دهید؟",
+    showCancelButton: true,
+    confirmButtonText: "بله، تعریف کن",
+    cancelButtonText: "انصراف"
+  });
+  if (!confirm.isConfirmed) return;
+
+  provisioningSmsTemplates.value = true;
+  try {
+    const { data } = await axios.post("/api/settings/sms/provision-templates");
+    smsTemplateStatus.value = data.templates || [];
+    smsTemplateStatusError.value = "";
+    applyProvisionedSmsNames(smsTemplateStatus.value);
+    await Swal.fire({ icon: "success", title: "انجام شد", text: data.message });
+  } catch (error) {
+    await Swal.fire({ icon: "error", title: "خطا", text: error.response?.data?.message || "تعریف قالب‌ها در SHSMS انجام نشد." });
+  } finally {
+    provisioningSmsTemplates.value = false;
+  }
+};
 const profileFields = ref({ national_id: false, foreign_national_code: false, marriage_date: false, marital_status: false, education: false, father_name: false, second_phone: false, address: false, city: false, weight: false });
 const educationOptions = ref(["سیکل", "دیپلم", "کاردانی", "لیسانس", "فوق لیسانس", "دکتری", "تحصیلات تکمیلی"]);
 const addEducationOption = () => educationOptions.value.push("");
@@ -1835,6 +1931,7 @@ const copyVoip = async (text) => {
   }
 };
 watch(activeSection, (section) => { if (section === "voip") { loadVoip(); loadVoipRecording(); } }, { immediate: true });
+watch(activeSection, (section) => { if (section === "sms") loadSmsTemplateStatus(); }, { immediate: true });
 onMounted(() => { voipCallsTimer = window.setInterval(() => {
   if (activeSection.value === 'voip' && voip.value.incoming_calls_enabled && !voipCallsLoading.value) loadVoipCalls();
 }, 5000); });
@@ -2764,6 +2861,14 @@ textarea{ min-height:120px; resize:none; }
 .lead-alert-template-card{display:grid;gap:10px;padding:12px;border:1px solid #dbeafe;border-radius:13px;background:#fff}.lead-alert-template-card.active{border-color:#93c5fd;background:#f8fbff}.lead-alert-template-card>label{display:flex;align-items:center;gap:10px;cursor:pointer}.lead-alert-template-card>label input{width:18px;height:18px;accent-color:#2563eb}.lead-alert-template-card>label span{display:grid;gap:3px}.lead-alert-template-card>label b{color:#1e293b;font-size:11px}.lead-alert-template-card>label small{color:#64748b;font-size:9px}.lead-alert-template-card>input{width:100%;height:40px;padding:0 10px;border:1px solid #bfdbfe;border-radius:9px;background:#fff;color:#172033;font:800 11px inherit;outline:0}.lead-alert-template-card>input:focus{border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.1)}.lead-alert-template-card ol{display:grid;gap:5px;margin:0;padding:0;list-style:none}.lead-alert-template-card li{display:flex;align-items:center;gap:7px;color:#475569;font-size:10px;font-weight:800}.lead-alert-template-card li b{min-width:62px;padding:4px 5px;border-radius:6px;background:#dbeafe;color:#1d4ed8;font-size:9px;text-align:center}
 .required-fields-settings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:16px;padding:16px;border:1px solid #dbeafe;border-radius:16px;background:#f8fbff}.required-fields-head{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center}.required-fields-head small{color:#64748b}.required-fields-empty{grid-column:1/-1;color:#64748b;font-size:11px;line-height:1.8}.required-fields-settings label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px;border-radius:10px;background:#fff;color:#334155;font-size:11px;font-weight:800}.required-fields-settings select{height:34px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font-family:inherit}@media(max-width:800px){.required-fields-settings{grid-template-columns:1fr}.required-fields-head{align-items:flex-start;flex-direction:column}}
 .education-options-settings{flex:1 1 100%;display:grid;gap:12px;padding:14px;border:1px solid #dbeafe;border-radius:15px;background:#f8fbff}.education-options-settings header{display:flex;align-items:center;justify-content:space-between;gap:12px}.education-options-settings header span{display:grid;gap:4px}.education-options-settings header small{color:#64748b;font-size:10px}.education-options-settings header button{border:0;border-radius:9px;padding:8px 12px;background:#dbeafe;color:#1d4ed8;font-family:inherit;font-weight:900;cursor:pointer}.education-options-list{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.education-options-list label{display:grid;grid-template-columns:minmax(0,1fr) 36px;gap:6px}.education-options-list input{width:100%;height:40px}.education-options-list label button{border:0;border-radius:9px;background:#fee2e2;color:#b91c1c;font-size:20px;cursor:pointer}.education-options-list label button:disabled{opacity:.4;cursor:not-allowed}@media(max-width:800px){.education-options-settings header{align-items:flex-start;flex-direction:column}.education-options-list{grid-template-columns:1fr}}
+
+.sms-provision-card{margin-bottom:20px}.sms-provision-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}.sms-provision-actions{display:flex;flex-wrap:wrap;gap:8px;flex:0 0 auto}.sms-provision-btn{padding:11px 16px;border:0;border-radius:11px;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;font:900 12px inherit;cursor:pointer;box-shadow:0 8px 18px rgba(37,99,235,.2);transition:.18s}.sms-provision-btn:hover:not(:disabled){transform:translateY(-1px)}.sms-provision-btn:disabled,.sms-provision-refresh:disabled{opacity:.55;cursor:not-allowed}.sms-provision-refresh{padding:11px 14px;border:1px solid #93c5fd;border-radius:11px;background:#eff6ff;color:#1d4ed8;font:900 11px inherit;cursor:pointer}
+.sms-provision-warning{margin:0!important;padding:10px 12px;border:1px solid #fde68a;border-radius:11px;background:#fffbeb;color:#92400e!important;font-size:11px!important;font-weight:800}
+.sms-provision-summary{display:flex;flex-wrap:wrap;gap:8px}.sms-provision-summary span{padding:5px 10px;border-radius:999px;font-size:10px;font-weight:900}
+.sms-provision-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}.sms-provision-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e7eef7;border-radius:12px;background:#f8fbff}.sms-provision-list li div{display:grid;gap:2px;min-width:0}.sms-provision-list strong{color:#1e293b;font-size:11px}.sms-provision-list small{color:#64748b;font-size:9px}.sms-provision-list code{max-width:170px;overflow:hidden;color:#475569;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
+.sms-provision-badge{padding:4px 9px;border-radius:999px;font-size:10px;font-weight:900;white-space:nowrap}
+.is-approved{background:#dcfce7;color:#166534}.is-pending{background:#fef3c7;color:#92400e}.is-missing{background:#fee2e2;color:#b91c1c}.is-unknown{background:#e2e8f0;color:#475569}
+@media(max-width:800px){.sms-provision-head{flex-direction:column}.sms-provision-list{grid-template-columns:1fr}}
 
 .sms-provider-card {
   display: grid;

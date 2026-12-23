@@ -1,0 +1,114 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AppSetting;
+use App\Services\ShsmsTemplateProvisioner;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Tests\TestCase;
+
+class ShsmsTemplateProvisionerTest extends TestCase
+{
+    /** @var array<string, array> templates "stored" in the fake SHSMS account, keyed by title */
+    private array $remote = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        Schema::create('app_settings', function (Blueprint $table) {
+            $table->id();
+            $table->string('key')->unique();
+            $table->text('value')->nullable();
+            $table->timestamps();
+        });
+
+        config([
+            'services.shsms.sandbox' => false,
+            'shsms.sandbox' => false,
+            'services.shsms.endpoint' => 'https://sms.example.test/api/v1/sendms',
+            'services.shsms.api_base' => null,
+        ]);
+        AppSetting::updateOrCreate(['key' => 'shsms_api_token'], ['value' => Crypt::encryptString('test-token-value')]);
+
+        Http::fake(function (Request $request) {
+            if ($request->method() === 'POST' && str_ends_with($request->url(), '/api/v1/templates/sync')) {
+                $created = 0;
+                $data = [];
+                foreach ($request['templates'] as $item) {
+                    $result = isset($this->remote[$item['title']]) ? 'existing' : 'created';
+                    if ($result === 'created') {
+                        $created++;
+                        $this->remote[$item['title']] = ['id' => count($this->remote) + 1, 'title' => $item['title'], 'type' => 1, 'status' => 'approved', 'review_note' => null, 'body' => $item['body']];
+                    }
+                    $data[] = [...$this->remote[$item['title']], 'result' => $result, 'body_matches' => $this->remote[$item['title']]['body'] === $item['body']];
+                }
+
+                return Http::response(['auto_approved' => true, 'created' => $created, 'existing' => count($data) - $created, 'data' => $data], $created ? 201 : 200);
+            }
+
+            if ($request->method() === 'GET' && str_contains($request->url(), '/api/v1/templates')) {
+                return Http::response(['data' => array_values($this->remote)]);
+            }
+
+            return Http::response([], 404);
+        });
+    }
+
+    public function test_provisions_all_defaults_saves_names_and_is_idempotent(): void
+    {
+        $provisioner = app(ShsmsTemplateProvisioner::class);
+        $count = count($provisioner->catalog());
+
+        $first = $provisioner->provision();
+
+        $this->assertSame($count, $first['created']);
+        $this->assertCount($count, $this->remote);
+        $this->assertTrue(collect($first['templates'])->every(fn ($row) => $row['status'] === 'approved'));
+
+        $names = $provisioner->currentNames();
+        $this->assertSame('clinic_appointment', $names['sms.appointment']);
+        $this->assertSame('clinic_birthday', $names['birthday']);
+        $this->assertSame('clinic_lead_daily_financial', $names['lead_alerts.daily_financial']);
+        $this->assertSame('clinic_referral_reward', $names['referral_reward']);
+        $this->assertSame('clinic_appointment', AppSetting::getByKey('sms_appointment'));
+
+        // Templates that default to inactive must not be switched on just because they now have a name.
+        $fixed = collect(json_decode(AppSetting::getByKey('sms_templates'), true))->keyBy('category');
+        $this->assertFalse($fixed['cancel']['active']);
+        $this->assertTrue($fixed['appointment']['active']);
+        $this->assertTrue($fixed['appointment_reminder']['active']);
+
+        $second = $provisioner->provision();
+        $this->assertSame(0, $second['created']);
+        $this->assertCount($count, $this->remote);
+
+        Http::assertSent(fn (Request $request) => $request->hasHeader('Authorization', 'Bearer test-token-value'));
+    }
+
+    public function test_custom_names_are_kept_and_reported(): void
+    {
+        AppSetting::updateOrCreate(['key' => 'sms_templates'], ['value' => json_encode([
+            ['category' => 'appointment', 'content' => 'my_own_booking', 'active' => true],
+        ])]);
+
+        $result = app(ShsmsTemplateProvisioner::class)->provision();
+
+        $this->assertArrayNotHasKey('clinic_appointment', $this->remote);
+        $row = collect($result['templates'])->firstWhere('key', 'sms.appointment');
+        $this->assertSame('my_own_booking', $row['name']);
+        $this->assertSame('missing', $row['status']);
+    }
+
+    public function test_requires_api_token(): void
+    {
+        AppSetting::query()->where('key', 'shsms_api_token')->delete();
+
+        $this->expectException(\RuntimeException::class);
+        app(ShsmsTemplateProvisioner::class)->provision();
+    }
+}

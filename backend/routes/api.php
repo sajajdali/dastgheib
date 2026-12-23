@@ -193,6 +193,8 @@ Route::post('/settings/attendance-status', [SettingController::class, 'saveAtten
 Route::post('/settings/users/{user}/photo', [SettingController::class, 'uploadUserPhoto'])->middleware('permission:settings.users');
 Route::delete('/settings/users/{user}', [SettingController::class, 'destroyUser'])->middleware('permission:settings.users');
 Route::post('/settings/sms', [SettingController::class, 'saveSmsSettings'])->middleware('permission:settings.sms.edit');
+Route::get('/settings/sms/templates-status', [SettingController::class, 'smsTemplatesStatus'])->middleware('permission:settings.sms.view');
+Route::post('/settings/sms/provision-templates', [SettingController::class, 'provisionSmsTemplates'])->middleware(['permission:settings.sms.edit', 'throttle:6,1']);
 Route::get('/automatic-sms-scenarios', [AutomaticSmsScenarioController::class, 'index'])->middleware('permission:automatic_sms.view');
 Route::post('/automatic-sms-projects', [AutomaticSmsScenarioController::class, 'storeProject'])->middleware('permission:automatic_sms.manage');
 Route::put('/automatic-sms-projects/{automaticSmsProject}', [AutomaticSmsScenarioController::class, 'updateProject'])->middleware('permission:automatic_sms.manage');
