@@ -1414,50 +1414,101 @@ const loadSmsTemplateStatus = async () => {
   }
 };
 const escapeSmsHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-// فهرست قالب‌ها با تیک پیش‌فرض روی همه؛ کاربر می‌تواند هرکدام را که نمی‌خواهد بردارد.
+// قالب‌هایی که در SHSMS هستند (تأییدشده، در انتظار یا ردشده) دوباره ساخته نمی‌شوند؛
+// پس فقط تعریف‌نشده‌ها قابل انتخاب‌اند و همه از ابتدا تیک دارند.
+const SMS_DEFINED_STATUSES = ["approved", "pending", "rejected"];
+const smsPickIcon = {
+  check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.6 3.6c-.5.4-1.4.1-1.4-.6V5.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8 8.5h8M8 12h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'
+};
 const pickSmsTemplatesToProvision = async () => {
-  if (!smsTemplateStatus.value.length) await loadSmsTemplateStatus();
+  await loadSmsTemplateStatus();
   const rows = smsTemplateStatus.value;
   if (!rows.length) {
-    await Swal.fire({ icon: "error", title: "خطا", text: "فهرست قالب‌ها دریافت نشد." });
+    await Swal.fire({ icon: "error", title: "خطا", text: smsTemplateStatusError.value || "فهرست قالب‌ها دریافت نشد." });
     return null;
   }
+  const isDefined = row => SMS_DEFINED_STATUSES.includes(row.status);
+  const selectable = rows.filter(row => !isDefined(row));
+  if (!selectable.length) {
+    await Swal.fire({ icon: "success", title: "همه تعریف شده‌اند", text: "همهٔ قالب‌ها از قبل در SHSMS تعریف شده‌اند و نیازی به تعریف دوباره نیست." });
+    return null;
+  }
+  const definedCount = rows.length - selectable.length;
   const groups = new Map();
   rows.forEach(row => {
     if (!groups.has(row.group)) groups.set(row.group, []);
     groups.get(row.group).push(row);
   });
+  const pill = row => isDefined(row)
+    ? `<em class="is-${smsTemplateStatusTone(row.status)}">${escapeSmsHtml(smsTemplateStatusLabel(row.status))}</em>`
+    : `<em class="is-new">جدید</em>`;
   const html = `
     <div class="sms-pick">
-      <label class="sms-pick-all"><input type="checkbox" id="sms-pick-all" checked> <span>انتخاب همه</span> <b id="sms-pick-count">${rows.length} از ${rows.length}</b></label>
-      ${[...groups.entries()].map(([group, items]) => `
-        <div class="sms-pick-group">
-          <small>${escapeSmsHtml(group)}</small>
-          ${items.map(row => `
-            <label class="sms-pick-row">
-              <input type="checkbox" class="sms-pick-item" value="${escapeSmsHtml(row.key)}" checked>
-              <span>${escapeSmsHtml(row.title)}</span>
-              <em class="is-${smsTemplateStatusTone(row.status)}">${escapeSmsHtml(row.status ? smsTemplateStatusLabel(row.status) : "تعریف‌نشده")}</em>
-            </label>`).join("")}
-        </div>`).join("")}
+      <header class="sms-pick-head">
+        <span class="sms-pick-logo">${smsPickIcon.sms}</span>
+        <div>
+          <h2>تعریف قالب‌ها در SHSMS</h2>
+          <p>قالب‌های انتخاب‌شده با متن پیش‌فرض ساخته و همان لحظه تأیید می‌شوند.</p>
+        </div>
+      </header>
+      <div class="sms-pick-stats">
+        <span class="is-new"><b>${selectable.length}</b> آمادهٔ تعریف</span>
+        <span class="is-done"><b>${definedCount}</b> از قبل تعریف‌شده</span>
+      </div>
+      <label class="sms-pick-all">
+        <input type="checkbox" id="sms-pick-all" checked><i class="sms-pick-box">${smsPickIcon.check}</i>
+        <span>انتخاب همهٔ تعریف‌نشده‌ها</span>
+        <b id="sms-pick-count">${selectable.length} از ${selectable.length}</b>
+      </label>
+      <div class="sms-pick-scroll">
+        ${[...groups.entries()].map(([group, items]) => `
+          <section class="sms-pick-group">
+            <h3>${escapeSmsHtml(group)}</h3>
+            ${items.map(row => isDefined(row) ? `
+              <div class="sms-pick-row is-defined" title="${escapeSmsHtml(row.review_note || "")}">
+                <i class="sms-pick-done">${smsPickIcon.check}</i>
+                <span><strong>${escapeSmsHtml(row.title)}</strong><code dir="ltr">${escapeSmsHtml(row.name || row.default_name)}</code></span>
+                ${pill(row)}
+              </div>` : `
+              <label class="sms-pick-row">
+                <input type="checkbox" class="sms-pick-item" value="${escapeSmsHtml(row.key)}" checked><i class="sms-pick-box">${smsPickIcon.check}</i>
+                <span><strong>${escapeSmsHtml(row.title)}</strong><code dir="ltr">${escapeSmsHtml(row.default_name || row.name)}</code></span>
+                ${pill(row)}
+              </label>`).join("")}
+          </section>`).join("")}
+      </div>
     </div>`;
   const result = await Swal.fire({
-    title: "کدام قالب‌ها تعریف شوند؟",
     html,
-    width: 560,
+    width: 600,
+    padding: 0,
+    showCloseButton: true,
     showCancelButton: true,
-    confirmButtonText: "تعریف قالب‌های انتخاب‌شده",
+    reverseButtons: false,
+    buttonsStyling: false,
+    confirmButtonText: `تعریف ${selectable.length} قالب`,
     cancelButtonText: "انصراف",
-    customClass: { popup: "sms-pick-popup" },
+    customClass: {
+      popup: "sms-pick-popup",
+      htmlContainer: "sms-pick-container",
+      actions: "sms-pick-actions",
+      confirmButton: "sms-pick-confirm",
+      cancelButton: "sms-pick-cancel",
+      closeButton: "sms-pick-close"
+    },
     didOpen: popup => {
       const all = popup.querySelector("#sms-pick-all");
       const items = [...popup.querySelectorAll(".sms-pick-item")];
       const count = popup.querySelector("#sms-pick-count");
+      const confirmBtn = Swal.getConfirmButton();
       const sync = () => {
         const checked = items.filter(item => item.checked).length;
         all.checked = checked === items.length;
         all.indeterminate = checked > 0 && checked < items.length;
         count.textContent = `${checked} از ${items.length}`;
+        confirmBtn.textContent = checked ? `تعریف ${checked} قالب` : "قالبی انتخاب نشده";
+        confirmBtn.disabled = !checked;
       };
       all.addEventListener("change", () => { items.forEach(item => { item.checked = all.checked; }); sync(); });
       items.forEach(item => item.addEventListener("change", sync));
@@ -3510,20 +3561,70 @@ select.wallet-control{appearance:none;padding-left:32px;background-color:#fff;ba
 
 <style>
 /* پنجرهٔ انتخاب قالب‌های SHSMS؛ Swal بیرون از scope کامپوننت رندر می‌شود. */
-.sms-pick-popup .swal2-html-container{margin:12px 14px 0!important;text-align:right}
-.sms-pick{display:grid;gap:10px;max-height:min(58vh,520px);overflow:auto;padding:2px 2px 4px;direction:rtl}
-.sms-pick-all{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:8px;padding:10px 12px;border:1px solid #bfdbfe;border-radius:12px;background:#eff6ff;color:#1d4ed8;font-size:12px;font-weight:900;cursor:pointer}
-.sms-pick-all b{margin-inline-start:auto;font-size:11px}
-.sms-pick-group{display:grid;gap:6px}
-.sms-pick-group>small{color:#64748b;font-size:10px;font-weight:900}
-.sms-pick-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e7eef7;border-radius:12px;background:#f8fbff;color:#1e293b;font-size:12px;font-weight:800;cursor:pointer;transition:.15s}
-.sms-pick-row:has(input:not(:checked)){background:#fff;color:#94a3b8}
-.sms-pick input{width:17px;height:17px;margin:0;accent-color:#2563eb;cursor:pointer}
-.sms-pick-row em{padding:3px 8px;border-radius:999px;font-size:10px;font-style:normal;font-weight:900;white-space:nowrap;background:#f1f5f9;color:#64748b}
+.sms-pick-popup{overflow:hidden;border-radius:22px!important;box-shadow:0 30px 80px rgba(15,23,42,.28)!important}
+.sms-pick-popup .sms-pick-container{margin:0!important;padding:0!important;text-align:right;overflow:visible}
+.sms-pick{display:flex;flex-direction:column;max-height:min(78vh,720px);direction:rtl;background:#fff}
+.sms-pick-head{display:flex;align-items:center;gap:14px;padding:22px 22px 16px;background:linear-gradient(135deg,#eff6ff 0%,#f8fafc 70%);border-bottom:1px solid #e2e8f0}
+.sms-pick-logo{display:grid;place-items:center;flex:0 0 46px;height:46px;border-radius:14px;background:linear-gradient(135deg,#2563eb,#60a5fa);color:#fff;box-shadow:0 10px 22px rgba(37,99,235,.28)}
+.sms-pick-logo svg{width:24px;height:24px}
+.sms-pick-head h2{margin:0 0 4px;color:#0f172a;font-size:16px;font-weight:900}
+.sms-pick-head p{margin:0;color:#64748b;font-size:11.5px;font-weight:700;line-height:1.7}
+.sms-pick-stats{display:flex;gap:8px;padding:14px 22px 0}
+.sms-pick-stats span{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;font-size:11px;font-weight:800}
+.sms-pick-stats b{font-size:13px;font-weight:900}
+.sms-pick-stats .is-new{background:#eff6ff;color:#1d4ed8}
+.sms-pick-stats .is-done{background:#f0fdf4;color:#15803d}
+.sms-pick-all{display:flex;align-items:center;gap:10px;margin:12px 22px 0;padding:11px 14px;border:1.5px solid #bfdbfe;border-radius:14px;background:#f8fbff;color:#1e3a8a;font-size:12.5px;font-weight:900;cursor:pointer;user-select:none}
+.sms-pick-all b{margin-inline-start:auto;padding:3px 10px;border-radius:999px;background:#dbeafe;color:#1d4ed8;font-size:11px}
+.sms-pick-scroll{flex:1 1 auto;min-height:0;overflow:auto;padding:6px 22px 18px;overscroll-behavior:contain}
+.sms-pick-group{margin-top:14px}
+.sms-pick-group h3{margin:0 0 8px;padding-inline-start:4px;color:#94a3b8;font-size:10.5px;font-weight:900;letter-spacing:.02em}
+.sms-pick-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;margin-bottom:7px;padding:11px 13px;border:1.5px solid #e2e8f0;border-radius:14px;background:#fff;cursor:pointer;transition:border-color .15s,background .15s,box-shadow .15s;user-select:none}
+.sms-pick-row:hover{border-color:#93c5fd}
+.sms-pick-row:has(input:checked){border-color:#60a5fa;background:#f5f9ff;box-shadow:0 4px 14px rgba(37,99,235,.08)}
+.sms-pick-row>span{display:grid;gap:3px;min-width:0}
+.sms-pick-row strong{color:#0f172a;font-size:12.5px;font-weight:900}
+.sms-pick-row code{overflow:hidden;color:#64748b;font:600 10.5px ui-monospace,Menlo,monospace!important;text-overflow:ellipsis;white-space:nowrap;text-align:right}
+.sms-pick-row.is-defined{cursor:default;border-style:dashed;background:#fafafa}
+.sms-pick-row.is-defined:hover{border-color:#e2e8f0}
+.sms-pick-row.is-defined strong{color:#64748b}
+.sms-pick input{position:absolute;opacity:0;pointer-events:none}
+.sms-pick-box,.sms-pick-done{display:grid;place-items:center;width:22px;height:22px;border-radius:7px;font-style:normal}
+.sms-pick-box{border:2px solid #cbd5e1;background:#fff;color:transparent;transition:.15s}
+.sms-pick-box svg,.sms-pick-done svg{width:14px;height:14px}
+.sms-pick input:checked+.sms-pick-box{border-color:#2563eb;background:#2563eb;color:#fff}
+.sms-pick input:indeterminate+.sms-pick-box{border-color:#2563eb;background:#2563eb;color:transparent;background-image:linear-gradient(#fff,#fff);background-size:10px 2.5px;background-position:center;background-repeat:no-repeat}
+.sms-pick input:focus-visible+.sms-pick-box{outline:3px solid rgba(37,99,235,.3);outline-offset:2px}
+.sms-pick-done{background:#dcfce7;color:#16a34a}
+.sms-pick-row em{padding:4px 10px;border-radius:999px;font-size:10px;font-style:normal;font-weight:900;white-space:nowrap}
+.sms-pick-row em.is-new{background:#dbeafe;color:#1d4ed8}
 .sms-pick-row em.is-approved{background:#dcfce7;color:#15803d}
 .sms-pick-row em.is-pending{background:#fef3c7;color:#b45309}
 .sms-pick-row em.is-missing{background:#fee2e2;color:#b91c1c}
-@media(max-width:560px){.sms-pick-row{grid-template-columns:auto minmax(0,1fr)}.sms-pick-row em{grid-column:2;justify-self:start}}
+.sms-pick-actions{width:100%;margin:0!important;padding:14px 22px 18px!important;gap:10px;justify-content:flex-start!important;border-top:1px solid #e2e8f0;background:#fff}
+.sms-pick-confirm,.sms-pick-cancel{padding:12px 20px;border-radius:12px;font:900 12.5px Vazir,sans-serif;cursor:pointer;transition:.15s}
+.sms-pick-confirm{flex:1 1 auto;border:0;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;box-shadow:0 10px 20px rgba(37,99,235,.25)}
+.sms-pick-confirm:hover:not(:disabled){transform:translateY(-1px)}
+.sms-pick-confirm:disabled{opacity:.5;cursor:not-allowed;box-shadow:none}
+.sms-pick-cancel{border:1.5px solid #e2e8f0;background:#fff;color:#475569}
+.sms-pick-cancel:hover{background:#f8fafc}
+.sms-pick-close{top:14px!important;left:14px!important;right:auto!important;color:#94a3b8!important}
+.sms-pick-popup .swal2-validation-message{margin:0 22px 10px;border-radius:10px}
+body.dark .sms-pick,body.dark .sms-pick-row,body.dark .sms-pick-actions{background:#1f2228;border-color:#33373f}
+body.dark .sms-pick-head{background:linear-gradient(135deg,#1e293b,#1f2228);border-color:#33373f}
+body.dark .sms-pick-head h2,body.dark .sms-pick-row strong{color:#f1f5f9}
+body.dark .sms-pick-all{background:#18202e;border-color:#1e40af;color:#bfdbfe}
+body.dark .sms-pick-row:has(input:checked){background:#18202e;border-color:#3b82f6}
+body.dark .sms-pick-row.is-defined{background:#25282f}
+body.dark .sms-pick-cancel{background:#25282f;border-color:#33373f;color:#cbd5e1}
+@media(max-width:560px){
+  .sms-pick-popup{width:100%!important;margin:auto 0 0!important;border-radius:22px 22px 0 0!important}
+  .sms-pick{max-height:86dvh}
+  .sms-pick-head,.sms-pick-stats,.sms-pick-scroll,.sms-pick-actions{padding-inline:16px!important}
+  .sms-pick-all{margin-inline:16px}
+  .sms-pick-row{grid-template-columns:auto minmax(0,1fr)}
+  .sms-pick-row em{grid-column:2;justify-self:start}
+}
 
 /* Setting dark mode — charcoal for all sections/accordions/modals (forced reload) */
 html body.dark .settings-page,
