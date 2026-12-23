@@ -144,9 +144,31 @@ class ShsmsTemplateProvisioner
                 'remote_name' => $row['title'] ?? null,
                 'status' => $row['status'] ?? ($name === '' ? self::STATUS_UNSET : self::STATUS_MISSING),
                 'review_note' => $row['review_note'] ?? null,
+                // متن فعلی قالب در SHSMS (برای ویرایش قالب ردشده) و متن پیش‌فرض کلینیک.
+                'remote_body' => $row['body'] ?? null,
+                'default_body' => $item['body'],
                 'body_matches' => $row['body_matches'] ?? null,
             ];
         })->values()->all();
+    }
+
+    /**
+     * قالب ردشدهٔ یک مورد را با متن اصلاح‌شده دوباره برای بررسی در SHSMS می‌فرستد.
+     * فقط وقتی کار می‌کند که آن قالب الان در SHSMS «ردشده» باشد.
+     */
+    public function resubmit(string $key, string $body): array
+    {
+        $row = collect($this->status())->firstWhere('key', $key);
+        if (! $row) {
+            throw new \RuntimeException('قالب انتخاب‌شده معتبر نیست.');
+        }
+        if ($row['status'] !== self::STATUS_REJECTED || ! $row['remote_name']) {
+            throw new \RuntimeException('فقط قالب ردشده را می‌توان دوباره ارسال کرد.');
+        }
+
+        $this->sms->resubmitTemplate($row['remote_name'], $body);
+
+        return $this->status();
     }
 
     private function saveNames(array $names): void

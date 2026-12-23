@@ -67,6 +67,12 @@ class ShsmsService
         return $this->templatesRequest('post', '/templates/sync', ['templates' => array_values($templates)]);
     }
 
+    /** قالب ردشده را با متن اصلاح‌شده دوباره برای بررسی می‌فرستد (POST /api/v1/templates/resubmit). */
+    public function resubmitTemplate(string $title, string $body): array
+    {
+        return $this->templatesRequest('post', '/templates/resubmit', ['title' => $title, 'body' => $body])['data'] ?? [];
+    }
+
     /** وضعیت قالب‌های حساب (GET /api/v1/templates) با فیلتر عنوان. */
     public function listTemplates(array $titles): array
     {

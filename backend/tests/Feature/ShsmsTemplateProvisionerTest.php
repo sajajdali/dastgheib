@@ -51,6 +51,16 @@ class ShsmsTemplateProvisionerTest extends TestCase
                 return Http::response(['auto_approved' => true, 'created' => $created, 'existing' => count($data) - $created, 'data' => $data], $created ? 201 : 200);
             }
 
+            if ($request->method() === 'POST' && str_ends_with($request->url(), '/api/v1/templates/resubmit')) {
+                $title = $request['title'];
+                if (($this->remote[$title]['status'] ?? null) !== 'rejected') {
+                    return Http::response(['message' => 'Only rejected templates can be resubmitted.'], 422);
+                }
+                $this->remote[$title] = [...$this->remote[$title], 'body' => $request['body'], 'status' => 'pending', 'review_note' => null];
+
+                return Http::response(['data' => $this->remote[$title]]);
+            }
+
             if ($request->method() === 'GET' && str_contains($request->url(), '/api/v1/templates')) {
                 return Http::response(['data' => array_values($this->remote)]);
             }
@@ -69,6 +79,23 @@ class ShsmsTemplateProvisionerTest extends TestCase
         $this->assertSame('clinic_cancel', $row['remote_name']);
         $this->assertSame('rejected', $row['status']);
         $this->assertSame('متن اشتباه هست مجدد بفرستید', $row['review_note']);
+    }
+
+    public function test_resubmits_rejected_template_with_new_body(): void
+    {
+        $this->remote['clinic_cancel'] = ['id' => 1, 'title' => 'clinic_cancel', 'type' => 1, 'status' => 'rejected', 'review_note' => 'متن اشتباه', 'body' => 'old'];
+        $provisioner = app(ShsmsTemplateProvisioner::class);
+
+        $row = collect($provisioner->status())->firstWhere('key', 'sms.cancel');
+        $this->assertSame('old', $row['remote_body']);
+
+        $templates = $provisioner->resubmit('sms.cancel', 'نوبت %param1% لغو شد.');
+
+        $this->assertSame('نوبت %param1% لغو شد.', $this->remote['clinic_cancel']['body']);
+        $this->assertSame('pending', collect($templates)->firstWhere('key', 'sms.cancel')['status']);
+
+        $this->expectException(\RuntimeException::class);
+        $provisioner->resubmit('sms.cancel', 'again');
     }
 
     public function test_provisions_only_selected_keys(): void

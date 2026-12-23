@@ -1241,6 +1241,28 @@ class SettingController extends Controller
         ]);
     }
 
+    /** قالب ردشده در SHSMS را با متن اصلاح‌شده دوباره برای تأیید می‌فرستد. */
+    public function resubmitSmsTemplate(Request $request, \App\Services\ShsmsTemplateProvisioner $provisioner)
+    {
+        $validated = $request->validate([
+            'key' => ['required', 'string', \Illuminate\Validation\Rule::in(collect($provisioner->catalog())->pluck('key')->all())],
+            'body' => ['required', 'string', 'max:1000'],
+        ], ['body.required' => 'متن قالب را وارد کنید.', 'body.max' => 'متن قالب نباید بیشتر از ۱۰۰۰ کاراکتر باشد.']);
+
+        try {
+            $templates = $provisioner->resubmit($validated['key'], trim($validated['body']));
+        } catch (\RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        ActivityLogger::manual('sms_template_resubmitted', 'پیامک', null, [], ['key' => $validated['key']]);
+
+        return response()->json([
+            'message' => 'قالب با متن جدید دوباره برای تأیید به SHSMS ارسال شد.',
+            'templates' => $templates,
+        ]);
+    }
+
     // ۳. ذخیره یا آپدیت کاربران و دسترسی‌های آن‌ها
     public function saveAccessSettings(Request $request)
     {

@@ -701,10 +701,12 @@
             <div><strong>{{ row.title }}</strong><small>{{ row.group }}</small></div>
             <code dir="ltr">{{ row.name || row.remote_name || '—' }}</code>
             <span class="sms-provision-badge" :class="`is-${smsTemplateStatusTone(row.status)}`">{{ smsTemplateStatusLabel(row.status) }}</span>
-            <p v-if="row.status === 'rejected'" class="sms-provision-reject">
-              <b>دلیل رد در SHSMS:</b>
-              <span>{{ row.review_note || 'دلیلی ثبت نشده است.' }}</span>
-            </p>
+            <div v-if="row.status === 'rejected'" class="sms-provision-reject">
+              <p><b>دلیل رد در SHSMS:</b> <span>{{ row.review_note || 'دلیلی ثبت نشده است.' }}</span></p>
+              <button v-if="can('settings.sms.edit')" type="button" :disabled="resubmittingSmsKey === row.key" @click="resubmitSmsTemplate(row)">
+                {{ resubmittingSmsKey === row.key ? 'در حال ارسال…' : 'ویرایش و ارسال مجدد' }}
+              </button>
+            </div>
           </li>
         </ul>
       </section>
@@ -1434,7 +1436,9 @@ const pickSmsTemplatesToProvision = async () => {
     await Swal.fire({ icon: "error", title: "خطا", text: smsTemplateStatusError.value || "فهرست قالب‌ها دریافت نشد." });
     return null;
   }
-  const isDefined = row => SMS_DEFINED_STATUSES.includes(row.status);
+  // قالبی که در SHSMS هست ولی نامش در کلینیک ذخیره نشده، قابل انتخاب می‌ماند تا فقط نامش ثبت شود.
+  const isDefined = row => row.status === "rejected" || (SMS_DEFINED_STATUSES.includes(row.status) && !!row.name);
+  const onlySavesName = row => !isDefined(row) && !!row.remote_name;
   const selectable = rows.filter(row => !isDefined(row));
   if (!selectable.length) {
     await Swal.fire({ icon: "success", title: "همه تعریف شده‌اند", text: "همهٔ قالب‌ها از قبل در SHSMS تعریف شده‌اند و نیازی به تعریف دوباره نیست." });
@@ -1449,7 +1453,7 @@ const pickSmsTemplatesToProvision = async () => {
   });
   const pill = row => isDefined(row)
     ? `<em class="is-${smsTemplateStatusTone(row.status)}">${escapeSmsHtml(smsTemplateStatusLabel(row.status))}</em>`
-    : `<em class="is-new">جدید</em>`;
+    : onlySavesName(row) ? `<em class="is-link">موجود در SHSMS · ثبت نام</em>` : `<em class="is-new">جدید</em>`;
   const html = `
     <div class="sms-pick">
       <header class="sms-pick-head">
@@ -1478,7 +1482,7 @@ const pickSmsTemplatesToProvision = async () => {
                 <i class="sms-pick-done">${row.status === "rejected" ? smsPickIcon.cross : smsPickIcon.check}</i>
                 <span><strong>${escapeSmsHtml(row.title)}</strong><code dir="ltr">${escapeSmsHtml(row.name || row.remote_name || row.default_name)}</code></span>
                 ${pill(row)}
-                ${row.status === "rejected" ? `<p class="sms-pick-reject"><b>دلیل رد:</b> ${escapeSmsHtml(row.review_note || "دلیلی ثبت نشده است.")}</p>` : ""}
+                ${row.status === "rejected" ? `<p class="sms-pick-reject"><b>دلیل رد:</b> ${escapeSmsHtml(row.review_note || "دلیلی ثبت نشده است.")}<br><small>برای اصلاح، در فهرست وضعیت «ویرایش و ارسال مجدد» را بزنید.</small></p>` : ""}
               </div>` : `
               <label class="sms-pick-row">
                 <input type="checkbox" class="sms-pick-item" value="${escapeSmsHtml(row.key)}" checked><i class="sms-pick-box">${smsPickIcon.check}</i>
@@ -1532,6 +1536,81 @@ const pickSmsTemplatesToProvision = async () => {
     }
   });
   return result.isConfirmed ? result.value : null;
+};
+const resubmittingSmsKey = ref("");
+// قالب ردشده: متن فعلی‌اش در SHSMS را ویرایش و دوباره برای تأیید می‌فرستد.
+const resubmitSmsTemplate = async row => {
+  const result = await Swal.fire({
+    html: `
+      <div class="sms-resend">
+        <header class="sms-pick-head is-rejected">
+          <span class="sms-pick-logo">${smsPickIcon.sms}</span>
+          <div>
+            <h2>ارسال مجدد «${escapeSmsHtml(row.title)}»</h2>
+            <p dir="ltr">${escapeSmsHtml(row.remote_name || row.name)}</p>
+          </div>
+        </header>
+        <div class="sms-resend-body">
+          <p class="sms-pick-reject"><b>دلیل رد:</b> ${escapeSmsHtml(row.review_note || "دلیلی ثبت نشده است.")}</p>
+          <label for="sms-resend-text">متن اصلاح‌شدهٔ قالب</label>
+          <textarea id="sms-resend-text" rows="6" maxlength="1000"></textarea>
+          <div class="sms-resend-tools">
+            <small>متغیرها را به شکل <code dir="ltr">%param1%</code>، <code dir="ltr">%param2%</code>… بنویسید.</small>
+            <button type="button" id="sms-resend-default">متن پیش‌فرض</button>
+          </div>
+          <div class="sms-resend-preview"><small>پیش‌نمایش</small><p id="sms-resend-preview"></p></div>
+          <p class="sms-resend-note">بعد از ارسال، قالب در SHSMS «در انتظار تأیید» می‌شود.</p>
+        </div>
+      </div>`,
+    width: 600,
+    padding: 0,
+    showCloseButton: true,
+    showCancelButton: true,
+    buttonsStyling: false,
+    confirmButtonText: "ارسال برای تأیید",
+    cancelButtonText: "انصراف",
+    customClass: {
+      popup: "sms-pick-popup",
+      htmlContainer: "sms-pick-container",
+      actions: "sms-pick-actions",
+      confirmButton: "sms-pick-confirm",
+      cancelButton: "sms-pick-cancel",
+      closeButton: "sms-pick-close"
+    },
+    didOpen: popup => {
+      const text = popup.querySelector("#sms-resend-text");
+      const preview = popup.querySelector("#sms-resend-preview");
+      // متغیرها در پیش‌نمایش جدا (bdi) نشان داده می‌شوند تا ترتیب % و متن فارسی به‌هم نریزد.
+      const render = () => {
+        preview.innerHTML = escapeSmsHtml(text.value).replace(/%param(\d+)%/g, '<bdi class="sms-var" dir="ltr">%param$1%</bdi>').replace(/\n/g, "<br>") || "—";
+      };
+      text.value = row.remote_body || row.default_body || "";
+      render();
+      text.addEventListener("input", render);
+      popup.querySelector("#sms-resend-default").addEventListener("click", () => { text.value = row.default_body || ""; render(); text.focus(); });
+      text.focus();
+    },
+    preConfirm: () => {
+      const body = Swal.getPopup().querySelector("#sms-resend-text").value.trim();
+      if (!body) {
+        Swal.showValidationMessage("متن قالب را وارد کنید.");
+        return false;
+      }
+      return body;
+    }
+  });
+  if (!result.isConfirmed) return;
+
+  resubmittingSmsKey.value = row.key;
+  try {
+    const { data } = await axios.post("/api/settings/sms/resubmit-template", { key: row.key, body: result.value });
+    smsTemplateStatus.value = data.templates || smsTemplateStatus.value;
+    await Swal.fire({ icon: "success", title: "ارسال شد", text: data.message });
+  } catch (error) {
+    await Swal.fire({ icon: "error", title: "خطا", text: error.response?.data?.message || "ارسال مجدد قالب انجام نشد." });
+  } finally {
+    resubmittingSmsKey.value = "";
+  }
 };
 const provisionSmsTemplates = async () => {
   const keys = await pickSmsTemplatesToProvision();
@@ -2982,10 +3061,13 @@ textarea{ min-height:120px; resize:none; }
 .sms-provision-badge{padding:4px 9px;border-radius:999px;font-size:10px;font-weight:900;white-space:nowrap}
 .sms-provision-list li.is-rejected{border-color:#fca5a5;background:#fff7f7}
 .sms-provision-list li.is-rejected strong{color:#991b1b}
-.sms-provision-reject{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 6px;margin:2px 0 0!important;padding:8px 11px;border-radius:10px;background:#fee2e2;color:#7f1d1d!important;font-size:11px!important;font-weight:700;line-height:1.8}
+.sms-provision-reject{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:2px;padding:8px 11px;border-radius:10px;background:#fee2e2}
+.sms-provision-reject p{margin:0!important;color:#7f1d1d!important;font-size:11px!important;font-weight:700;line-height:1.8}
 .sms-provision-reject b{color:#b91c1c;font-weight:900}
+.sms-provision-reject button{width:auto!important;flex:0 0 auto;margin-inline-start:auto;padding:6px 12px;border:0;border-radius:9px;background:#dc2626;color:#fff;font:900 11px inherit;cursor:pointer;box-shadow:0 6px 14px rgba(220,38,38,.22);white-space:nowrap}
+.sms-provision-reject button:disabled{opacity:.6;cursor:wait}
 .sms-provision-badge.is-rejected,.sms-provision-summary .is-rejected{background:#fee2e2;color:#b91c1c}
-.is-approved{background:#dcfce7;color:#166534}.is-pending{background:#fef3c7;color:#92400e}.is-missing{background:#fee2e2;color:#b91c1c}.is-unknown{background:#e2e8f0;color:#475569}
+.is-approved{background:#dcfce7;color:#166534}.is-pending{background:#fef3c7;color:#92400e}.is-missing{background:#e2e8f0;color:#334155}.is-unknown{background:#f1f5f9;color:#94a3b8}
 @media(max-width:800px){.sms-provision-head{flex-direction:column}.sms-provision-list{grid-template-columns:1fr}}
 
 .sms-provider-card {
@@ -3614,7 +3696,31 @@ select.wallet-control{appearance:none;padding-left:32px;background-color:#fff;ba
 .sms-pick-row em.is-new{background:#dbeafe;color:#1d4ed8}
 .sms-pick-row em.is-approved{background:#dcfce7;color:#15803d}
 .sms-pick-row em.is-pending{background:#fef3c7;color:#b45309}
-.sms-pick-row em.is-missing,.sms-pick-row em.is-rejected{background:#fee2e2;color:#b91c1c}
+.sms-pick-row em.is-rejected{background:#fee2e2;color:#b91c1c}
+.sms-pick-row em.is-missing{background:#e2e8f0;color:#334155}
+.sms-pick-row em.is-link{background:#ede9fe;color:#6d28d9}
+.sms-pick-head.is-rejected{background:linear-gradient(135deg,#fef2f2 0%,#f8fafc 70%)}
+.sms-pick-head.is-rejected .sms-pick-logo{background:linear-gradient(135deg,#dc2626,#f87171);box-shadow:0 10px 22px rgba(220,38,38,.25)}
+.sms-pick-head p[dir=ltr]{font:600 11px ui-monospace,Menlo,monospace!important;text-align:right}
+.sms-resend{direction:rtl;background:#fff}
+.sms-resend-body{display:grid;gap:10px;padding:16px 22px 18px}
+.sms-resend-body label{color:#0f172a;font-size:12px;font-weight:900}
+.sms-resend-body textarea{width:100%;box-sizing:border-box;padding:12px 14px;border:1.5px solid #cbd5e1;border-radius:12px;background:#f8fafc;color:#0f172a;font-size:13px;line-height:1.9;resize:vertical;outline:none;transition:.15s}
+.sms-resend-body textarea:focus{border-color:#3b82f6;background:#fff;box-shadow:0 0 0 4px rgba(59,130,246,.12)}
+.sms-resend-tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.sms-resend-tools small{color:#64748b;font-size:11px;font-weight:700}
+.sms-resend-tools code{padding:1px 5px;border-radius:5px;background:#eef2ff;color:#4338ca;font:700 10.5px ui-monospace,Menlo,monospace!important}
+.sms-resend-tools button{padding:6px 12px;border:1.5px solid #bfdbfe;border-radius:9px;background:#eff6ff;color:#1d4ed8;font:900 11px Vazir,sans-serif;cursor:pointer}
+.sms-resend-preview{padding:10px 12px;border:1px dashed #cbd5e1;border-radius:12px;background:#fcfdff}
+.sms-resend-preview small{display:block;margin-bottom:4px;color:#94a3b8;font-size:10px;font-weight:900}
+.sms-resend-preview p{margin:0;color:#1e293b;font-size:12.5px;font-weight:700;line-height:2.1}
+.sms-var{display:inline-block;margin:0 2px;padding:0 7px;border-radius:7px;background:#eef2ff;color:#4338ca;font:700 11px/1.9 ui-monospace,Menlo,monospace!important}
+body.dark .sms-resend-preview{background:#25282f;border-color:#33373f}
+body.dark .sms-resend-preview p{color:#e2e8f0}
+.sms-resend-note{margin:0;padding:8px 11px;border-radius:10px;background:#fffbeb;color:#92400e;font-size:11px;font-weight:800}
+body.dark .sms-resend{background:#1f2228}
+body.dark .sms-resend-body label{color:#f1f5f9}
+body.dark .sms-resend-body textarea{background:#25282f;border-color:#33373f;color:#f1f5f9}
 .sms-pick-stats .is-rejected{background:#fef2f2;color:#b91c1c}
 .sms-pick-row.is-rejected{border:1.5px solid #fca5a5;background:#fff7f7}
 .sms-pick-row.is-rejected .sms-pick-done{background:#fee2e2;color:#dc2626}
