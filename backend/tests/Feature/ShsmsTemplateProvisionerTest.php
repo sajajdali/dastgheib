@@ -59,6 +59,18 @@ class ShsmsTemplateProvisionerTest extends TestCase
         });
     }
 
+    public function test_status_finds_rejected_default_template_without_saved_name(): void
+    {
+        $this->remote['clinic_cancel'] = ['id' => 1, 'title' => 'clinic_cancel', 'type' => 1, 'status' => 'rejected', 'review_note' => 'متن اشتباه هست مجدد بفرستید', 'body' => 'x'];
+
+        $row = collect(app(ShsmsTemplateProvisioner::class)->status())->firstWhere('key', 'sms.cancel');
+
+        $this->assertSame('', $row['name']);
+        $this->assertSame('clinic_cancel', $row['remote_name']);
+        $this->assertSame('rejected', $row['status']);
+        $this->assertSame('متن اشتباه هست مجدد بفرستید', $row['review_note']);
+    }
+
     public function test_provisions_only_selected_keys(): void
     {
         $provisioner = app(ShsmsTemplateProvisioner::class);

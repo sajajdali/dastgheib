@@ -116,7 +116,11 @@ class ShsmsTemplateProvisioner
     public function status(?array $known = null): array
     {
         $current = $this->currentNames();
-        $names = collect($current)->filter()->unique()->values();
+        // برای موردی که در کلینیک نامی ندارد، نام پیش‌فرضش هم در SHSMS جست‌وجو می‌شود تا قالبی که
+        // آنجا ساخته (و مثلاً رد) شده به‌اشتباه «تعریف‌نشده» نشان داده نشود.
+        $names = collect($this->catalog())
+            ->map(fn (array $item) => $current[$item['key']] !== '' ? $current[$item['key']] : $item['name'])
+            ->unique()->values();
 
         $remote = collect($known ?? []);
         $unknown = $names->reject(fn ($name) => $remote->has($name));
@@ -128,7 +132,7 @@ class ShsmsTemplateProvisioner
 
         return collect($this->catalog())->map(function (array $item) use ($current, $remote) {
             $name = $current[$item['key']];
-            $row = $name !== '' ? $remote->get($name) : null;
+            $row = $remote->get($name !== '' ? $name : $item['name']);
 
             return [
                 'key' => $item['key'],
@@ -136,7 +140,9 @@ class ShsmsTemplateProvisioner
                 'title' => $item['title'],
                 'name' => $name,
                 'default_name' => $item['name'],
-                'status' => $name === '' ? self::STATUS_UNSET : ($row['status'] ?? self::STATUS_MISSING),
+                // remote_name: عنوانی که در SHSMS پیدا شد (حتی اگر در کلینیک ذخیره نشده باشد).
+                'remote_name' => $row['title'] ?? null,
+                'status' => $row['status'] ?? ($name === '' ? self::STATUS_UNSET : self::STATUS_MISSING),
                 'review_note' => $row['review_note'] ?? null,
                 'body_matches' => $row['body_matches'] ?? null,
             ];

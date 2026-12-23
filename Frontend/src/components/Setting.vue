@@ -693,13 +693,18 @@
         <div v-if="smsTemplateStatus.length" class="sms-provision-summary">
           <span class="is-approved">{{ smsTemplateStatusCounts.approved }} تأییدشده</span>
           <span class="is-pending">{{ smsTemplateStatusCounts.pending }} در انتظار تأیید</span>
+          <span v-if="smsTemplateStatusCounts.rejected" class="is-rejected">{{ smsTemplateStatusCounts.rejected }} ردشده</span>
           <span class="is-missing">{{ smsTemplateStatusCounts.missing }} تعریف‌نشده</span>
         </div>
         <ul v-if="smsTemplateStatus.length" class="sms-provision-list">
-          <li v-for="row in smsTemplateStatus" :key="row.key">
+          <li v-for="row in smsTemplateStatus" :key="row.key" :class="{ 'is-rejected': row.status === 'rejected' }">
             <div><strong>{{ row.title }}</strong><small>{{ row.group }}</small></div>
-            <code dir="ltr">{{ row.name || '—' }}</code>
-            <span class="sms-provision-badge" :class="`is-${smsTemplateStatusTone(row.status)}`" :title="row.review_note || ''">{{ smsTemplateStatusLabel(row.status) }}</span>
+            <code dir="ltr">{{ row.name || row.remote_name || '—' }}</code>
+            <span class="sms-provision-badge" :class="`is-${smsTemplateStatusTone(row.status)}`">{{ smsTemplateStatusLabel(row.status) }}</span>
+            <p v-if="row.status === 'rejected'" class="sms-provision-reject">
+              <b>دلیل رد در SHSMS:</b>
+              <span>{{ row.review_note || 'دلیلی ثبت نشده است.' }}</span>
+            </p>
           </li>
         </ul>
       </section>
@@ -1377,12 +1382,12 @@ const smsTemplateStatus = ref([]);
 const smsTemplateStatusError = ref("");
 const smsTemplateStatusLabels = { approved: "تأییدشده", pending: "در انتظار تأیید", rejected: "ردشده", missing: "در SHSMS تعریف نشده", unset: "تعریف‌نشده" };
 const smsTemplateStatusLabel = status => smsTemplateStatusLabels[status] || "نامشخص";
-const smsTemplateStatusTone = status => status === "approved" ? "approved" : status === "pending" ? "pending" : status ? "missing" : "unknown";
+const smsTemplateStatusTone = status => status === "approved" ? "approved" : status === "pending" ? "pending" : status === "rejected" ? "rejected" : status ? "missing" : "unknown";
 const smsTemplateStatusCounts = computed(() => smsTemplateStatus.value.reduce((counts, row) => {
-  const tone = smsTemplateStatusTone(row.status);
+  const tone = row.status === "rejected" ? "rejected" : smsTemplateStatusTone(row.status);
   if (tone in counts) counts[tone] += 1;
   return counts;
-}, { approved: 0, pending: 0, missing: 0 }));
+}, { approved: 0, pending: 0, rejected: 0, missing: 0 }));
 // نام‌هایی که بک‌اند ذخیره کرده در فرم هم اعمال می‌شود تا «ذخیره تنظیمات» بعدی آن‌ها را پاک نکند.
 const applyProvisionedSmsNames = rows => {
   rows.forEach(row => {
@@ -1419,6 +1424,7 @@ const escapeSmsHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ 
 const SMS_DEFINED_STATUSES = ["approved", "pending", "rejected"];
 const smsPickIcon = {
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  cross: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
   sms: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.6 3.6c-.5.4-1.4.1-1.4-.6V5.5Z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8 8.5h8M8 12h5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>'
 };
 const pickSmsTemplatesToProvision = async () => {
@@ -1435,6 +1441,7 @@ const pickSmsTemplatesToProvision = async () => {
     return null;
   }
   const definedCount = rows.length - selectable.length;
+  const rejectedCount = rows.filter(row => row.status === "rejected").length;
   const groups = new Map();
   rows.forEach(row => {
     if (!groups.has(row.group)) groups.set(row.group, []);
@@ -1454,7 +1461,8 @@ const pickSmsTemplatesToProvision = async () => {
       </header>
       <div class="sms-pick-stats">
         <span class="is-new"><b>${selectable.length}</b> آمادهٔ تعریف</span>
-        <span class="is-done"><b>${definedCount}</b> از قبل تعریف‌شده</span>
+        <span class="is-done"><b>${definedCount - rejectedCount}</b> از قبل تعریف‌شده</span>
+        ${rejectedCount ? `<span class="is-rejected"><b>${rejectedCount}</b> ردشده در SHSMS</span>` : ""}
       </div>
       <label class="sms-pick-all">
         <input type="checkbox" id="sms-pick-all" checked><i class="sms-pick-box">${smsPickIcon.check}</i>
@@ -1466,10 +1474,11 @@ const pickSmsTemplatesToProvision = async () => {
           <section class="sms-pick-group">
             <h3>${escapeSmsHtml(group)}</h3>
             ${items.map(row => isDefined(row) ? `
-              <div class="sms-pick-row is-defined" title="${escapeSmsHtml(row.review_note || "")}">
-                <i class="sms-pick-done">${smsPickIcon.check}</i>
-                <span><strong>${escapeSmsHtml(row.title)}</strong><code dir="ltr">${escapeSmsHtml(row.name || row.default_name)}</code></span>
+              <div class="sms-pick-row is-defined${row.status === "rejected" ? " is-rejected" : ""}">
+                <i class="sms-pick-done">${row.status === "rejected" ? smsPickIcon.cross : smsPickIcon.check}</i>
+                <span><strong>${escapeSmsHtml(row.title)}</strong><code dir="ltr">${escapeSmsHtml(row.name || row.remote_name || row.default_name)}</code></span>
                 ${pill(row)}
+                ${row.status === "rejected" ? `<p class="sms-pick-reject"><b>دلیل رد:</b> ${escapeSmsHtml(row.review_note || "دلیلی ثبت نشده است.")}</p>` : ""}
               </div>` : `
               <label class="sms-pick-row">
                 <input type="checkbox" class="sms-pick-item" value="${escapeSmsHtml(row.key)}" checked><i class="sms-pick-box">${smsPickIcon.check}</i>
@@ -2971,6 +2980,11 @@ textarea{ min-height:120px; resize:none; }
 .sms-provision-summary{display:flex;flex-wrap:wrap;gap:8px}.sms-provision-summary span{padding:5px 10px;border-radius:999px;font-size:10px;font-weight:900}
 .sms-provision-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}.sms-provision-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:10px;padding:10px 12px;border:1px solid #e7eef7;border-radius:12px;background:#f8fbff}.sms-provision-list li div{display:grid;gap:2px;min-width:0}.sms-provision-list strong{color:#1e293b;font-size:11px}.sms-provision-list small{color:#64748b;font-size:9px}.sms-provision-list code{max-width:170px;overflow:hidden;color:#475569;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
 .sms-provision-badge{padding:4px 9px;border-radius:999px;font-size:10px;font-weight:900;white-space:nowrap}
+.sms-provision-list li.is-rejected{border-color:#fca5a5;background:#fff7f7}
+.sms-provision-list li.is-rejected strong{color:#991b1b}
+.sms-provision-reject{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 6px;margin:2px 0 0!important;padding:8px 11px;border-radius:10px;background:#fee2e2;color:#7f1d1d!important;font-size:11px!important;font-weight:700;line-height:1.8}
+.sms-provision-reject b{color:#b91c1c;font-weight:900}
+.sms-provision-badge.is-rejected,.sms-provision-summary .is-rejected{background:#fee2e2;color:#b91c1c}
 .is-approved{background:#dcfce7;color:#166534}.is-pending{background:#fef3c7;color:#92400e}.is-missing{background:#fee2e2;color:#b91c1c}.is-unknown{background:#e2e8f0;color:#475569}
 @media(max-width:800px){.sms-provision-head{flex-direction:column}.sms-provision-list{grid-template-columns:1fr}}
 
@@ -3600,7 +3614,15 @@ select.wallet-control{appearance:none;padding-left:32px;background-color:#fff;ba
 .sms-pick-row em.is-new{background:#dbeafe;color:#1d4ed8}
 .sms-pick-row em.is-approved{background:#dcfce7;color:#15803d}
 .sms-pick-row em.is-pending{background:#fef3c7;color:#b45309}
-.sms-pick-row em.is-missing{background:#fee2e2;color:#b91c1c}
+.sms-pick-row em.is-missing,.sms-pick-row em.is-rejected{background:#fee2e2;color:#b91c1c}
+.sms-pick-stats .is-rejected{background:#fef2f2;color:#b91c1c}
+.sms-pick-row.is-rejected{border:1.5px solid #fca5a5;background:#fff7f7}
+.sms-pick-row.is-rejected .sms-pick-done{background:#fee2e2;color:#dc2626}
+.sms-pick-row.is-rejected strong{color:#991b1b}
+.sms-pick-reject{grid-column:1/-1;margin:2px 0 0;padding:8px 11px;border-radius:10px;background:#fee2e2;color:#7f1d1d;font-size:11.5px;font-weight:700;line-height:1.8}
+.sms-pick-reject b{color:#b91c1c;font-weight:900}
+body.dark .sms-pick-row.is-rejected{background:#2a1d1f;border-color:#7f1d1d}
+body.dark .sms-pick-reject{background:#3b1d1f;color:#fecaca}
 .sms-pick-actions{width:100%;margin:0!important;padding:14px 22px 18px!important;gap:10px;justify-content:flex-start!important;border-top:1px solid #e2e8f0;background:#fff}
 .sms-pick-confirm,.sms-pick-cancel{padding:12px 20px;border-radius:12px;font:900 12.5px Vazir,sans-serif;cursor:pointer;transition:.15s}
 .sms-pick-confirm{flex:1 1 auto;border:0;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;box-shadow:0 10px 20px rgba(37,99,235,.25)}
