@@ -98,6 +98,36 @@ class ShsmsTemplateProvisionerTest extends TestCase
         $provisioner->resubmit('sms.cancel', 'again');
     }
 
+    public function test_body_errors_catch_bad_variables(): void
+    {
+        $provisioner = app(ShsmsTemplateProvisioner::class);
+        $cancel = collect($provisioner->catalog())->firstWhere('key', 'sms.cancel');
+
+        $this->assertSame([], $provisioner->bodyErrors($cancel, 'نوبت %param1% در %param2% ساعت %param3% لغو شد.'));
+        $this->assertSame([], $provisioner->bodyErrors($cancel, 'نوبت %param1% لغو شد. تخفیف ۲۰ درصد'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, 'نوبت %param4% لغو شد.'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, 'نوبت %param1 لغو شد.'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, 'نوبت param1% لغو شد.'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, 'نوبت %param۱% لغو شد.'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, 'نوبت %Param1% لغو شد.'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, 'نوبت {name} لغو شد.'));
+        $this->assertNotEmpty($provisioner->bodyErrors($cancel, '۲۰٪ یا 20% تخفیف'));
+    }
+
+    public function test_defines_single_template_and_rejects_bad_body(): void
+    {
+        $provisioner = app(ShsmsTemplateProvisioner::class);
+
+        $templates = $provisioner->define('sms.cancel', 'نوبت %param1% لغو شد.');
+
+        $this->assertSame('approved', collect($templates)->firstWhere('key', 'sms.cancel')['status']);
+        $this->assertSame('نوبت %param1% لغو شد.', $this->remote['clinic_cancel']['body']);
+        $this->assertSame('clinic_cancel', $provisioner->currentNames()['sms.cancel']);
+
+        $this->expectException(\RuntimeException::class);
+        $provisioner->define('sms.info', 'سلام %param9%');
+    }
+
     public function test_provisions_only_selected_keys(): void
     {
         $provisioner = app(ShsmsTemplateProvisioner::class);

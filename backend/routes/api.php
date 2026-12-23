@@ -196,6 +196,7 @@ Route::post('/settings/sms', [SettingController::class, 'saveSmsSettings'])->mid
 Route::get('/settings/sms/templates-status', [SettingController::class, 'smsTemplatesStatus'])->middleware('permission:settings.sms.view');
 Route::post('/settings/sms/provision-templates', [SettingController::class, 'provisionSmsTemplates'])->middleware(['permission:settings.sms.edit', 'throttle:6,1']);
 Route::post('/settings/sms/resubmit-template', [SettingController::class, 'resubmitSmsTemplate'])->middleware(['permission:settings.sms.edit', 'throttle:10,1']);
+Route::post('/settings/sms/define-template', [SettingController::class, 'defineSmsTemplate'])->middleware(['permission:settings.sms.edit', 'throttle:20,1']);
 Route::get('/automatic-sms-scenarios', [AutomaticSmsScenarioController::class, 'index'])->middleware('permission:automatic_sms.view');
 Route::post('/automatic-sms-projects', [AutomaticSmsScenarioController::class, 'storeProject'])->middleware('permission:automatic_sms.manage');
 Route::put('/automatic-sms-projects/{automaticSmsProject}', [AutomaticSmsScenarioController::class, 'updateProject'])->middleware('permission:automatic_sms.manage');

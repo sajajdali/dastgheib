@@ -701,6 +701,12 @@
             <div><strong>{{ row.title }}</strong><small>{{ row.group }}</small></div>
             <code dir="ltr">{{ row.name || row.remote_name || '—' }}</code>
             <span class="sms-provision-badge" :class="`is-${smsTemplateStatusTone(row.status)}`">{{ smsTemplateStatusLabel(row.status) }}</span>
+            <div v-if="canDefineSmsTemplate(row) && can('settings.sms.edit')" class="sms-provision-send">
+              <small>این قالب هنوز در SHSMS نیست.</small>
+              <button type="button" :disabled="resubmittingSmsKey === row.key" @click="defineSmsTemplate(row)">
+                {{ resubmittingSmsKey === row.key ? 'در حال ارسال…' : 'ارسال به SHSMS' }}
+              </button>
+            </div>
             <div v-if="row.status === 'rejected'" class="sms-provision-reject">
               <p><b>دلیل رد در SHSMS:</b> <span>{{ row.review_note || 'دلیلی ثبت نشده است.' }}</span></p>
               <button v-if="can('settings.sms.edit')" type="button" :disabled="resubmittingSmsKey === row.key" @click="resubmitSmsTemplate(row)">
@@ -1538,28 +1544,55 @@ const pickSmsTemplatesToProvision = async () => {
   return result.isConfirmed ? result.value : null;
 };
 const resubmittingSmsKey = ref("");
-// قالب ردشده: متن فعلی‌اش در SHSMS را ویرایش و دوباره برای تأیید می‌فرستد.
-const resubmitSmsTemplate = async row => {
+// همان قواعد بک‌اند (ShsmsTemplateProvisioner::bodyErrors): متغیر بدقواره یا خارج از بازه خطاست؛
+// متغیری که استفاده نشده فقط هشدار است.
+const smsTemplateBodyCheck = (body, row) => {
+  const max = Number(row.max_param) || 0;
+  const errors = [];
+  const used = new Set();
+  for (const [, number] of body.matchAll(/%param(\d+)%/g)) {
+    used.add(Number(number));
+    if (Number(number) < 1 || Number(number) > max) errors.push(`متغیر %param${number}% برای این قالب وجود ندارد؛ فقط %param1% تا %param${max}% مجاز است.`);
+  }
+  const rest = body.replace(/%param\d+%/g, " ");
+  for (const match of rest.matchAll(/%?\s*param\s*[0-9۰-۹٠-٩]*\s*%?|%\s*[0-9۰-۹٠-٩]+\s*%|%/giu)) {
+    const fragment = match[0].trim();
+    if (fragment === "%") errors.push("علامت «%» تنها مجاز نیست؛ برای درصد از «٪» یا کلمهٔ «درصد» استفاده کنید.");
+    else if (/[۰-۹٠-٩]/u.test(fragment)) errors.push(`در «${fragment}» عدد متغیر باید انگلیسی باشد (مثل %param1%).`);
+    else errors.push(`«${fragment}» درست نوشته نشده؛ متغیر باید به شکل %param1% باشد.`);
+  }
+  const curly = rest.match(/\{[^}]*\}/u);
+  if (curly) errors.push(`«${curly[0]}» در SHSMS کار نمی‌کند؛ به جای آن از %param1%… استفاده کنید.`);
+  const expected = [...new Set([...(row.default_body || "").matchAll(/%param(\d+)%/g)].map(m => Number(m[1])))];
+  const missing = expected.filter(number => !used.has(number)).map(number => `%param${number}%`);
+  return { errors: [...new Set(errors)], missing };
+};
+// ویرایشگر قالب: «define» برای قالب تعریف‌نشده، «resubmit» برای قالب ردشده.
+const openSmsTemplateEditor = async (row, mode) => {
+  const isResubmit = mode === "resubmit";
+  const max = Number(row.max_param) || 0;
   const result = await Swal.fire({
     html: `
       <div class="sms-resend">
-        <header class="sms-pick-head is-rejected">
+        <header class="sms-pick-head${isResubmit ? " is-rejected" : ""}">
           <span class="sms-pick-logo">${smsPickIcon.sms}</span>
           <div>
-            <h2>ارسال مجدد «${escapeSmsHtml(row.title)}»</h2>
-            <p dir="ltr">${escapeSmsHtml(row.remote_name || row.name)}</p>
+            <h2>${isResubmit ? "ارسال مجدد" : "ارسال به SHSMS"} «${escapeSmsHtml(row.title)}»</h2>
+            <p dir="ltr">${escapeSmsHtml(row.remote_name || row.name || row.default_name)}</p>
           </div>
         </header>
         <div class="sms-resend-body">
-          <p class="sms-pick-reject"><b>دلیل رد:</b> ${escapeSmsHtml(row.review_note || "دلیلی ثبت نشده است.")}</p>
-          <label for="sms-resend-text">متن اصلاح‌شدهٔ قالب</label>
+          ${isResubmit ? `<p class="sms-pick-reject"><b>دلیل رد:</b> ${escapeSmsHtml(row.review_note || "دلیلی ثبت نشده است.")}</p>` : ""}
+          <label for="sms-resend-text">${isResubmit ? "متن اصلاح‌شدهٔ قالب" : "متن قالب"}</label>
           <textarea id="sms-resend-text" rows="6" maxlength="1000"></textarea>
           <div class="sms-resend-tools">
-            <small>متغیرها را به شکل <code dir="ltr">%param1%</code>، <code dir="ltr">%param2%</code>… بنویسید.</small>
+            <small>متغیرهای مجاز: ${Array.from({ length: max }, (_, i) => `<code dir="ltr">%param${i + 1}%</code>`).join(" ")}</small>
             <button type="button" id="sms-resend-default">متن پیش‌فرض</button>
           </div>
+          <ul class="sms-resend-errors" id="sms-resend-errors" hidden></ul>
+          <p class="sms-resend-warn" id="sms-resend-warn" hidden></p>
           <div class="sms-resend-preview"><small>پیش‌نمایش</small><p id="sms-resend-preview"></p></div>
-          <p class="sms-resend-note">بعد از ارسال، قالب در SHSMS «در انتظار تأیید» می‌شود.</p>
+          <p class="sms-resend-note">${isResubmit ? "بعد از ارسال، قالب در SHSMS «در انتظار تأیید» می‌شود." : "قالب در حساب SHSMS همین کلینیک ساخته و همان لحظه تأیید می‌شود."}</p>
         </div>
       </div>`,
     width: 600,
@@ -1567,7 +1600,7 @@ const resubmitSmsTemplate = async row => {
     showCloseButton: true,
     showCancelButton: true,
     buttonsStyling: false,
-    confirmButtonText: "ارسال برای تأیید",
+    confirmButtonText: isResubmit ? "ارسال برای تأیید" : "ارسال به SHSMS",
     cancelButtonText: "انصراف",
     customClass: {
       popup: "sms-pick-popup",
@@ -1580,11 +1613,24 @@ const resubmitSmsTemplate = async row => {
     didOpen: popup => {
       const text = popup.querySelector("#sms-resend-text");
       const preview = popup.querySelector("#sms-resend-preview");
+      const errorsBox = popup.querySelector("#sms-resend-errors");
+      const warnBox = popup.querySelector("#sms-resend-warn");
+      const confirmBtn = Swal.getConfirmButton();
       // متغیرها در پیش‌نمایش جدا (bdi) نشان داده می‌شوند تا ترتیب % و متن فارسی به‌هم نریزد.
       const render = () => {
-        preview.innerHTML = escapeSmsHtml(text.value).replace(/%param(\d+)%/g, '<bdi class="sms-var" dir="ltr">%param$1%</bdi>').replace(/\n/g, "<br>") || "—";
+        const { errors, missing } = smsTemplateBodyCheck(text.value, row);
+        preview.innerHTML = escapeSmsHtml(text.value)
+          .replace(/%param(\d+)%/g, (token, number) => `<bdi class="sms-var${Number(number) > max || Number(number) < 1 ? " is-bad" : ""}" dir="ltr">${token}</bdi>`)
+          .replace(/\n/g, "<br>") || "—";
+        errorsBox.hidden = !errors.length;
+        const isolate = message => escapeSmsHtml(message).replace(/«([^»]+)»|(%param\d+%)/g, (all, quoted, token) => quoted ? `«<bdi dir="ltr">${quoted}</bdi>»` : `<bdi class="sms-var" dir="ltr">${token}</bdi>`);
+        errorsBox.innerHTML = errors.map(error => `<li>${isolate(error)}</li>`).join("");
+        warnBox.hidden = !missing.length || !!errors.length;
+        warnBox.innerHTML = missing.length ? `این متغیرها در متن نیستند و در پیامک نمی‌آیند: ${missing.map(token => `<bdi class="sms-var" dir="ltr">${token}</bdi>`).join(" ")}` : "";
+        text.classList.toggle("is-invalid", !!errors.length);
+        confirmBtn.disabled = !text.value.trim() || !!errors.length;
       };
-      text.value = row.remote_body || row.default_body || "";
+      text.value = (isResubmit ? row.remote_body : "") || row.default_body || "";
       render();
       text.addEventListener("input", render);
       popup.querySelector("#sms-resend-default").addEventListener("click", () => { text.value = row.default_body || ""; render(); text.focus(); });
@@ -1592,8 +1638,9 @@ const resubmitSmsTemplate = async row => {
     },
     preConfirm: () => {
       const body = Swal.getPopup().querySelector("#sms-resend-text").value.trim();
-      if (!body) {
-        Swal.showValidationMessage("متن قالب را وارد کنید.");
+      const { errors } = smsTemplateBodyCheck(body, row);
+      if (!body || errors.length) {
+        Swal.showValidationMessage(errors[0] || "متن قالب را وارد کنید.");
         return false;
       }
       return body;
@@ -1603,15 +1650,20 @@ const resubmitSmsTemplate = async row => {
 
   resubmittingSmsKey.value = row.key;
   try {
-    const { data } = await axios.post("/api/settings/sms/resubmit-template", { key: row.key, body: result.value });
+    const url = isResubmit ? "/api/settings/sms/resubmit-template" : "/api/settings/sms/define-template";
+    const { data } = await axios.post(url, { key: row.key, body: result.value });
     smsTemplateStatus.value = data.templates || smsTemplateStatus.value;
+    if (!isResubmit) applyProvisionedSmsNames(smsTemplateStatus.value.filter(item => item.key === row.key));
     await Swal.fire({ icon: "success", title: "ارسال شد", text: data.message });
   } catch (error) {
-    await Swal.fire({ icon: "error", title: "خطا", text: error.response?.data?.message || "ارسال مجدد قالب انجام نشد." });
+    await Swal.fire({ icon: "error", title: "خطا", text: error.response?.data?.message || "ارسال قالب انجام نشد." });
   } finally {
     resubmittingSmsKey.value = "";
   }
 };
+const resubmitSmsTemplate = row => openSmsTemplateEditor(row, "resubmit");
+const defineSmsTemplate = row => openSmsTemplateEditor(row, "define");
+const canDefineSmsTemplate = row => ["unset", "missing"].includes(row.status) && (!row.name || row.name === row.default_name);
 const provisionSmsTemplates = async () => {
   const keys = await pickSmsTemplatesToProvision();
   if (!keys) return;
@@ -3065,7 +3117,11 @@ textarea{ min-height:120px; resize:none; }
 .sms-provision-reject p{margin:0!important;color:#7f1d1d!important;font-size:11px!important;font-weight:700;line-height:1.8}
 .sms-provision-reject b{color:#b91c1c;font-weight:900}
 .sms-provision-reject button{width:auto!important;flex:0 0 auto;margin-inline-start:auto;padding:6px 12px;border:0;border-radius:9px;background:#dc2626;color:#fff;font:900 11px inherit;cursor:pointer;box-shadow:0 6px 14px rgba(220,38,38,.22);white-space:nowrap}
-.sms-provision-reject button:disabled{opacity:.6;cursor:wait}
+.sms-provision-reject button:disabled,.sms-provision-send button:disabled{opacity:.6;cursor:wait}
+.sms-provision-list li .sms-provision-send,.sms-provision-list li .sms-provision-reject{display:flex}
+.sms-provision-send{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:2px;padding:7px 11px;border-radius:10px;background:#f1f5f9}
+.sms-provision-send small{color:#475569!important;font-size:10.5px!important;font-weight:800}
+.sms-provision-send button{width:auto!important;flex:0 0 auto;padding:6px 12px;border:0;border-radius:9px;background:#2563eb;color:#fff;font:900 11px inherit;cursor:pointer;box-shadow:0 6px 14px rgba(37,99,235,.2);white-space:nowrap}
 .sms-provision-badge.is-rejected,.sms-provision-summary .is-rejected{background:#fee2e2;color:#b91c1c}
 .is-approved{background:#dcfce7;color:#166534}.is-pending{background:#fef3c7;color:#92400e}.is-missing{background:#e2e8f0;color:#334155}.is-unknown{background:#f1f5f9;color:#94a3b8}
 @media(max-width:800px){.sms-provision-head{flex-direction:column}.sms-provision-list{grid-template-columns:1fr}}
@@ -3714,6 +3770,11 @@ select.wallet-control{appearance:none;padding-left:32px;background-color:#fff;ba
 .sms-resend-preview{padding:10px 12px;border:1px dashed #cbd5e1;border-radius:12px;background:#fcfdff}
 .sms-resend-preview small{display:block;margin-bottom:4px;color:#94a3b8;font-size:10px;font-weight:900}
 .sms-resend-preview p{margin:0;color:#1e293b;font-size:12.5px;font-weight:700;line-height:2.1}
+.sms-resend-body textarea.is-invalid{border-color:#f87171;background:#fff7f7}
+.sms-resend-errors{display:grid;gap:4px;margin:0;padding:9px 12px 9px 12px;padding-inline-start:26px;border-radius:10px;background:#fee2e2;color:#991b1b;font-size:11.5px;font-weight:800;line-height:1.8}
+.sms-resend-errors[hidden],.sms-resend-warn[hidden]{display:none}
+.sms-resend-warn{margin:0;padding:8px 11px;border-radius:10px;background:#fef9c3;color:#854d0e;font-size:11px;font-weight:800}
+.sms-var.is-bad{background:#fee2e2;color:#b91c1c}
 .sms-var{display:inline-block;margin:0 2px;padding:0 7px;border-radius:7px;background:#eef2ff;color:#4338ca;font:700 11px/1.9 ui-monospace,Menlo,monospace!important}
 body.dark .sms-resend-preview{background:#25282f;border-color:#33373f}
 body.dark .sms-resend-preview p{color:#e2e8f0}

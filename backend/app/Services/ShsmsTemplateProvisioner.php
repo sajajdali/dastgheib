@@ -147,9 +147,98 @@ class ShsmsTemplateProvisioner
                 // متن فعلی قالب در SHSMS (برای ویرایش قالب ردشده) و متن پیش‌فرض کلینیک.
                 'remote_body' => $row['body'] ?? null,
                 'default_body' => $item['body'],
+                'max_param' => $this->maxParam($item),
                 'body_matches' => $row['body_matches'] ?? null,
             ];
         })->values()->all();
+    }
+
+    /** بیشترین شمارهٔ متغیری که کلینیک برای این قالب می‌فرستد (از متن پیش‌فرض). */
+    public function maxParam(array $item): int
+    {
+        preg_match_all('/%param(\d+)%/', $item['body'], $matches);
+
+        return max(array_map('intval', $matches[1] ?: [0]));
+    }
+
+    /**
+     * خطاهای متغیرهای متن قالب: متغیر بدقواره (مثل «%param1» یا «%param۱%») و متغیر خارج از بازه.
+     * نبودن یک متغیر خطا نیست؛ ممکن است عمداً حذف شده باشد.
+     *
+     * @return array<int,string>
+     */
+    public function bodyErrors(array $item, string $body): array
+    {
+        $max = $this->maxParam($item);
+        $errors = [];
+
+        preg_match_all('/%param(\d+)%/', $body, $valid);
+        foreach (array_unique($valid[1]) as $number) {
+            if ((int) $number < 1 || (int) $number > $max) {
+                $errors[] = "متغیر %param{$number}% برای این قالب وجود ندارد؛ فقط %param1% تا %param{$max}% مجاز است.";
+            }
+        }
+
+        // هر چیز شبیه متغیر که بعد از حذف متغیرهای درست باقی بماند، اشتباه نوشته شده است.
+        $rest = preg_replace('/%param\d+%/', ' ', $body);
+        if (preg_match_all('/%?\s*param\s*[0-9۰-۹٠-٩]*\s*%?|%\s*[0-9۰-۹٠-٩]+\s*%|%/iu', $rest, $bad)) {
+            foreach (array_unique(array_map('trim', $bad[0])) as $fragment) {
+                if ($fragment === '%') {
+                    $errors[] = 'علامت «%» تنها مجاز نیست؛ برای درصد از «٪» یا کلمهٔ «درصد» استفاده کنید.';
+                } elseif (preg_match('/[۰-۹٠-٩]/u', $fragment)) {
+                    $errors[] = "در «{$fragment}» عدد متغیر باید انگلیسی باشد (مثل %param1%).";
+                } else {
+                    $errors[] = "«{$fragment}» درست نوشته نشده؛ متغیر باید به شکل %param1% باشد.";
+                }
+            }
+        }
+        if (preg_match('/\{[^}]*\}/u', $rest, $curly)) {
+            $errors[] = "«{$curly[0]}» در SHSMS کار نمی‌کند؛ به جای آن از %param1%… استفاده کنید.";
+        }
+
+        return array_values(array_unique($errors));
+    }
+
+    private function ensureValidBody(array $item, string $body): void
+    {
+        if ($errors = $this->bodyErrors($item, $body)) {
+            throw new \RuntimeException(implode("\n", $errors));
+        }
+    }
+
+    private function catalogItem(string $key): array
+    {
+        $item = collect($this->catalog())->firstWhere('key', $key);
+        if (! $item) {
+            throw new \RuntimeException('قالب انتخاب‌شده معتبر نیست.');
+        }
+
+        return $item;
+    }
+
+    /**
+     * یک قالب تعریف‌نشده را با متن (پیش‌فرض یا ویرایش‌شده) در SHSMS می‌سازد و نامش را ذخیره می‌کند.
+     */
+    public function define(string $key, string $body): array
+    {
+        $item = $this->catalogItem($key);
+        $this->ensureValidBody($item, $body);
+
+        $row = collect($this->status())->firstWhere('key', $key);
+        if (in_array($row['status'], [self::STATUS_APPROVED, self::STATUS_PENDING, self::STATUS_REJECTED], true)) {
+            throw new \RuntimeException('این قالب از قبل در SHSMS تعریف شده است.');
+        }
+        if (! in_array($row['name'], ['', $item['name']], true)) {
+            throw new \RuntimeException('برای این مورد نام قالب سفارشی ثبت شده است؛ آن را در خود SHSMS تعریف کنید.');
+        }
+
+        $response = $this->sms->syncTemplates([['title' => $item['name'], 'body' => $body, 'type' => 1]]);
+        $synced = collect($response['data'] ?? [])->keyBy('title');
+        if ($synced->has($item['name'])) {
+            $this->saveNames([$key => $item['name']]);
+        }
+
+        return $this->status($synced->all());
     }
 
     /**
@@ -158,10 +247,8 @@ class ShsmsTemplateProvisioner
      */
     public function resubmit(string $key, string $body): array
     {
+        $this->ensureValidBody($this->catalogItem($key), $body);
         $row = collect($this->status())->firstWhere('key', $key);
-        if (! $row) {
-            throw new \RuntimeException('قالب انتخاب‌شده معتبر نیست.');
-        }
         if ($row['status'] !== self::STATUS_REJECTED || ! $row['remote_name']) {
             throw new \RuntimeException('فقط قالب ردشده را می‌توان دوباره ارسال کرد.');
         }

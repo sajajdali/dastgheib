@@ -1241,6 +1241,29 @@ class SettingController extends Controller
         ]);
     }
 
+    /** یک قالب تعریف‌نشده را با متن پیش‌فرض یا ویرایش‌شده در SHSMS می‌سازد. */
+    public function defineSmsTemplate(Request $request, \App\Services\ShsmsTemplateProvisioner $provisioner)
+    {
+        $validated = $request->validate([
+            'key' => ['required', 'string', \Illuminate\Validation\Rule::in(collect($provisioner->catalog())->pluck('key')->all())],
+            'body' => ['required', 'string', 'max:1000'],
+        ], ['body.required' => 'متن قالب را وارد کنید.', 'body.max' => 'متن قالب نباید بیشتر از ۱۰۰۰ کاراکتر باشد.']);
+
+        try {
+            $templates = $provisioner->define($validated['key'], trim($validated['body']));
+        } catch (\RuntimeException $exception) {
+            return response()->json(['message' => $exception->getMessage()], 422);
+        }
+
+        ActivityLogger::manual('sms_template_defined', 'پیامک', null, [], ['key' => $validated['key']]);
+        $row = collect($templates)->firstWhere('key', $validated['key']);
+
+        return response()->json([
+            'message' => ($row['status'] ?? null) === 'approved' ? 'قالب در SHSMS ساخته و تأیید شد.' : 'قالب در SHSMS ثبت شد.',
+            'templates' => $templates,
+        ]);
+    }
+
     /** قالب ردشده در SHSMS را با متن اصلاح‌شده دوباره برای تأیید می‌فرستد. */
     public function resubmitSmsTemplate(Request $request, \App\Services\ShsmsTemplateProvisioner $provisioner)
     {
