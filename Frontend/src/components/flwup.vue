@@ -673,12 +673,9 @@
       @click.self="activeBoard ? null : closeCampaignModal()"
     >
       <div class="campaign-table-modal active-campaign-modal" :class="{ danger: !activeBoard && hasTodayFollowups(activeCampaign), 'followup-board': activeBoard }">
-        <div class="campaign-modal-header">
-          <div v-if="activeBoard" class="campaign-modal-info followup-board-title">
-            <strong>{{ activeCampaign.title }}</strong>
-            <span>{{ activeBoard === 'missed' ? 'موعد این افراد گذشته؛ با ثبت تاریخ جدید به بخش خودشان برمی‌گردند.' : 'اول پیگیری‌های امروز، بعد روزهای آینده' }}</span>
-          </div>
-          <div v-else class="campaign-modal-info">
+        <!-- در نماهای «مراکز» و «عدم پیگیری» سربرگ نمایش داده نمی‌شود تا فضا به جدول برسد؛ ابزارها در نوار کنار جدول هستند. -->
+        <div v-if="!activeBoard" class="campaign-modal-header">
+          <div class="campaign-modal-info">
             <div class="campaign-modal-title-row">
               <div class="campaign-modal-title">{{ activeCampaign.title }}</div>
               <span
@@ -706,50 +703,7 @@
           </div>
 
           <div class="campaign-header-actions">
-            <div v-if="can('followups.auto_assign')" class="auto-assign-control" @click.stop>
-              <button
-                type="button"
-                class="auto-assign-toggle"
-                :class="{ active: autoAssign.enabled }"
-                role="switch"
-                :aria-checked="autoAssign.enabled"
-                :disabled="autoAssignSaving"
-                :title="autoAssign.enabled ? 'تقسیم خودکار روشن است؛ شماره‌های paste‌شده به‌ترتیب بین مشاوران تقسیم می‌شوند.' : 'با روشن‌کردن، شماره‌های paste‌شده به‌ترتیب بین مشاوران تقسیم می‌شوند.'"
-                @click="toggleAutoAssign"
-              >
-                <span class="auto-assign-switch" aria-hidden="true"><i></i></span>
-                <span class="auto-assign-copy">
-                  <b>تقسیم خودکار</b>
-                  <small>{{ autoAssign.enabled ? `بین ${autoAssignParticipants.length.toLocaleString('fa-IR')} مشاور` : 'خاموش' }}</small>
-                </span>
-              </button>
-              <button type="button" class="auto-assign-people" title="انتخاب مشاوران تقسیم خودکار" aria-label="انتخاب مشاوران تقسیم خودکار" @click="openAutoAssignPanel">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 14.2c2.3.2 4 1.8 4.7 4.8"/></svg>
-              </button>
-              <div v-if="autoAssignPanelOpen" class="auto-assign-panel" role="dialog" aria-label="مشاوران تقسیم خودکار">
-                <header>
-                  <strong>مشاوران تقسیم خودکار</strong>
-                  <small>شماره‌هایی که paste می‌کنید به‌ترتیب و مساوی بین این افراد تقسیم می‌شود و ترتیب از آخرین مشاورِ کمپین قبلی ادامه پیدا می‌کند.</small>
-                </header>
-                <div class="auto-assign-list">
-                  <label v-for="staff in staffOptions" :key="staff.id">
-                    <input type="checkbox" :checked="autoAssignDraft.includes(staff.id)" @change="toggleAutoAssignDraft(staff.id)" />
-                    <span>{{ staff.name }}</span>
-                  </label>
-                  <p v-if="!staffOptions.length" class="auto-assign-empty">هنوز پرسنلی تعریف نشده است.</p>
-                </div>
-                <button v-if="activeBoard" type="button" class="auto-assign-distribute" :disabled="autoAssignSaving || !autoAssign.staff_ids.length" @click="distributeBoardRows">تقسیم ردیف‌های بدون مشاور همین فهرست</button>
-                <p v-else-if="autoAssign.enabled && nextAutoAssignConsultant" class="auto-assign-next">نفر بعدی در این کمپین: <b>{{ nextAutoAssignConsultant }}</b></p>
-                <p v-if="autoAssignError" class="auto-assign-error">{{ autoAssignError }}</p>
-                <footer>
-                  <button type="button" class="ghost" @click="autoAssignPanelOpen = false">انصراف</button>
-                  <button type="button" class="primary" :disabled="autoAssignSaving || !autoAssignDraft.length" @click="saveAutoAssignPanel">
-                    {{ autoAssignSaving ? 'در حال ذخیره...' : autoAssign.enabled ? 'ذخیره مشاوران' : 'ذخیره و روشن‌کردن' }}
-                  </button>
-                </footer>
-              </div>
-            </div>
-            <button v-if="can('followups.export')" type="button" class="campaign-icon-action campaign-excel-action" title="خروجی اکسل از ردیف‌های نمایش‌داده‌شده" aria-label="خروجی اکسل" @click.stop="exportCampaignExcel">
+            <button v-if="!activeBoard && can('followups.export')" type="button" class="campaign-icon-action campaign-excel-action" title="خروجی اکسل از ردیف‌های نمایش‌داده‌شده" aria-label="خروجی اکسل" @click.stop="exportCampaignExcel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 11l5 6M14 11l-5 6"/></svg>
             </button>
             <button v-if="!isGeneralFollowupCampaign(activeCampaign) && can('followups.campaigns.edit')" type="button" class="campaign-icon-action" title="ویرایش اطلاعات کمپین" aria-label="ویرایش اطلاعات کمپین" @click.stop="openEditCampaignModal(activeCampaign)">
@@ -784,14 +738,53 @@
                 @input="onCampaignSearchInput"
               />
 
-              <button 
-                v-if="can('followups.sms')"
-                class="sms-send-btn"
-                @click.stop="openSmsPanel"
-                style="margin-right: 10px;"
-              >
-                ارسال پیامک
+              <div v-if="can('followups.auto_assign')" class="auto-assign-control" @click.stop>
+                <button
+                  type="button"
+                  class="auto-assign-toggle"
+                  :class="{ active: autoAssign.enabled }"
+                  role="switch"
+                  :aria-checked="autoAssign.enabled"
+                  :disabled="autoAssignSaving"
+                  :title="autoAssign.enabled ? 'تقسیم خودکار روشن است؛ شماره‌های paste‌شده به‌ترتیب بین مشاوران تقسیم می‌شوند.' : 'با روشن‌کردن، شماره‌های paste‌شده به‌ترتیب بین مشاوران تقسیم می‌شوند.'"
+                  @click="toggleAutoAssign"
+                >
+                  <span class="auto-assign-switch" aria-hidden="true"><i></i></span>
+                  <span class="auto-assign-copy">
+                    <b>تقسیم خودکار</b>
+                    <small>{{ autoAssign.enabled ? `بین ${autoAssignParticipants.length.toLocaleString('fa-IR')} مشاور` : 'خاموش' }}</small>
+                  </span>
+                </button>
+                <button type="button" class="auto-assign-people" title="انتخاب مشاوران تقسیم خودکار" aria-label="انتخاب مشاوران تقسیم خودکار" @click="openAutoAssignPanel">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M15.8 14.2c2.3.2 4 1.8 4.7 4.8"/></svg>
+                </button>
+                <div v-if="autoAssignPanelOpen" class="auto-assign-panel" role="dialog" aria-label="مشاوران تقسیم خودکار">
+                  <header>
+                    <strong>مشاوران تقسیم خودکار</strong>
+                    <small>شماره‌هایی که paste می‌کنید به‌ترتیب و مساوی بین این افراد تقسیم می‌شود و ترتیب از آخرین مشاورِ کمپین قبلی ادامه پیدا می‌کند.</small>
+                  </header>
+                  <div class="auto-assign-list">
+                    <label v-for="staff in staffOptions" :key="staff.id">
+                      <input type="checkbox" :checked="autoAssignDraft.includes(staff.id)" @change="toggleAutoAssignDraft(staff.id)" />
+                      <span>{{ staff.name }}</span>
+                    </label>
+                    <p v-if="!staffOptions.length" class="auto-assign-empty">هنوز پرسنلی تعریف نشده است.</p>
+                  </div>
+                  <button v-if="activeBoard" type="button" class="auto-assign-distribute" :disabled="autoAssignSaving || !autoAssign.staff_ids.length" @click="distributeBoardRows">تقسیم ردیف‌های بدون مشاور همین فهرست</button>
+                  <p v-else-if="autoAssign.enabled && nextAutoAssignConsultant" class="auto-assign-next">نفر بعدی در این کمپین: <b>{{ nextAutoAssignConsultant }}</b></p>
+                  <p v-if="autoAssignError" class="auto-assign-error">{{ autoAssignError }}</p>
+                  <footer>
+                    <button type="button" class="ghost" @click="autoAssignPanelOpen = false">انصراف</button>
+                    <button type="button" class="primary" :disabled="autoAssignSaving || !autoAssignDraft.length" @click="saveAutoAssignPanel">
+                      {{ autoAssignSaving ? 'در حال ذخیره...' : autoAssign.enabled ? 'ذخیره مشاوران' : 'ذخیره و روشن‌کردن' }}
+                    </button>
+                  </footer>
+                </div>
+              </div>
+              <button v-if="activeBoard && can('followups.export')" type="button" class="campaign-icon-action campaign-excel-action" title="خروجی اکسل از ردیف‌های نمایش‌داده‌شده" aria-label="خروجی اکسل" @click.stop="exportCampaignExcel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 11l5 6M14 11l-5 6"/></svg>
               </button>
+              <span v-if="activeBoard === 'missed'" class="followup-board-hint">موعد این افراد گذشته؛ با ثبت تاریخ جدید به بخش خودشان برمی‌گردند.</span>
               <div v-if="activeBoard" class="followup-board-filters" role="toolbar" aria-label="فیلتر نوع پیگیری">
                 <button v-if="activeBoard === 'centers'" type="button" class="followup-today-btn" :class="{ on: boardDueToday }" :aria-pressed="String(boardDueToday)" @click.stop="toggleBoardDueToday">
                   پیگیری امروز <b>{{ (activeBoardInfo.dueToday || 0).toLocaleString('fa-IR') }}</b>
@@ -822,7 +815,7 @@
             </div>
 
             <div class="table-scroll" @scroll="onFilterAnchorSync">
-              <table class="contacts-table" :style="{ tableLayout: 'fixed', minWidth: ((isGeneralFollowupCampaign(activeCampaign) ? 1530 : 1410) + rowNumberColWidth + (activeBoard ? 230 : 0)) + 'px' }" @input.capture="markCampaignInputActive">
+              <table class="contacts-table" :style="{ tableLayout: 'fixed', width: followupTableWidth + 'px', minWidth: '100%' }" @input.capture="markCampaignInputActive">
                 <thead>
                   <tr>
                     <th class="center row-number-head" :style="{ width: rowNumberColWidth + 'px' }"><div class="th-content">ردیف</div></th>
@@ -1042,7 +1035,7 @@
                       <div class="resizer" @mousedown.stop.prevent="initResize($event, 'interest')" @dblclick.stop="autoFitFollowupColumn('interest')"></div>
                     </th>
                     <th v-if="showRecordingsColumn" class="center" style="width: 76px"><div class="th-content">مکالمات</div></th>
-                    <th v-if="canDeleteFollowupRows" class="center followup-delete-head">حذف</th>
+                    <th v-if="canDeleteFollowupRows" class="center followup-delete-head" :style="{ width: deleteColWidth + 'px' }">حذف</th>
                   </tr>
                 </thead>
 
@@ -2376,12 +2369,12 @@ export default {
 
       colWidths: {
         campaignTitle: 128,
-        centerType: 128,
-        fullName: 136,
+        centerType: 116,
+        fullName: 140,
         phone: 104,
-        history: 72,
-        contactDate: 220,
-        followUpDate: 155,
+        history: 66,
+        contactDate: 150,
+        followUpDate: 132,
         gender: 64,
         consultant: 104,
         source: 92,
@@ -2443,6 +2436,39 @@ export default {
     activeBoard() { return this.activeCampaign?._board || ''; },
     activeBoardInfo() { return this.boardInfo[this.activeBoard] || { types: [], counts: {}, dueToday: 0 }; },
     showRecordingsColumn() { return Boolean(this.activeBoard) && this.can('followups.recordings'); },
+    deleteColWidth() { return 56; },
+    // عرض جدول برابر مجموع ستون‌های دیده‌شده است؛ قبلاً یک حداقل‌عرض ثابت (۱۴۰۰+ پیکسل) فضای اضافه را
+    // بین ستون‌ها (به‌ویژه «توضیحات» و «نوع پیگیری») پخش می‌کرد و اسکرول افقی بی‌دلیل زیاد می‌شد.
+    followupTableWidth() {
+      const campaign = this.activeCampaign;
+      if (!campaign) return 0;
+      const w = this.colWidths;
+      const general = this.isGeneralFollowupCampaign(campaign);
+      const columns = [
+        [Boolean(this.activeBoard), 'centerType'],
+        [this.colVisible('full_name'), 'fullName'],
+        [this.colVisible('phone'), 'phone'],
+        [this.colVisible('history'), 'history'],
+        [this.colVisible('contact_date'), 'contactDate'],
+        [this.colVisible('follow_up_date'), 'followUpDate'],
+        [this.colVisible('gender'), 'gender'],
+        [this.colVisible('consultant'), 'consultant'],
+        [general && this.colVisible('source'), 'source'],
+        [general && this.colVisible('subsection'), 'subsection'],
+        [this.colVisible('status'), 'status'],
+        [this.colVisible('description'), 'description'],
+        [this.colVisible('reason'), 'reason'],
+        [this.colVisible('landing_sms'), 'landingSms'],
+        [this.colVisible('automatic_sms'), 'automaticSms'],
+        [this.canOpenAppointments && this.colVisible('appointment'), 'appointment'],
+        [this.colVisible('interest'), 'interest'],
+      ];
+      let total = this.rowNumberColWidth;
+      for (const [visible, key] of columns) if (visible) total += Number(w[key]) || 0;
+      if (this.showRecordingsColumn) total += 76;
+      if (this.canDeleteFollowupRows) total += this.deleteColWidth;
+      return Math.ceil(total);
+    },
     canAddBoardRow() { return this.canAddFollowupRows && this.can('followups.centers.general'); },
     canViewCampaignCost() { return this.permissions.includes('followups.campaign_cost'); },
     canViewCampaignStats() { return this.permissions.includes('followups.campaigns.stats'); },
@@ -4377,7 +4403,7 @@ export default {
     },
 
     autoFitFollowupColumn(key) {
-      const fixed = { contactDate:220, followUpDate:155, gender:72, interest:88, landingSms:145, automaticSms:130, appointment:122, history:76 };
+      const fixed = { contactDate:150, followUpDate:132, gender:64, interest:80, landingSms:130, automaticSms:124, appointment:116, history:66 };
       if (fixed[key]) {
         this.colWidths[key] = fixed[key];
         return;
@@ -9502,7 +9528,7 @@ html body.dark .landing-multi-head,html #app.dark .landing-multi-head{border-bot
   font-size:12px;
   font-weight:1000;
 }
-.campaign-table-modal .contacts-table{width:max-content!important;min-width:1660px!important}
+/* عرض جدول پیگیری از مجموع ستون‌ها (followupTableWidth) می‌آید؛ max-content باعث کشیده شدن «توضیحات» و «بخش» می‌شد. */
 .campaign-table-modal .contacts-table{width:100%;min-width:1018px;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:10px}
 .campaign-table-modal .report-customers-table{
   width:max-content!important;
@@ -11089,4 +11115,20 @@ html body.dark .flwup-root .center-details{background:#0f172a}html body.dark .fl
 html body.dark .flwup-root .center-summary{color:#cbd5e1}
 html body.dark .flwup-root .campaign-table-modal .contacts-table tbody tr.followup-row-today:not(.followup-row-selected) td.row-number-cell{color:#e2e8f0}
 @media(max-width:760px){.followup-views{gap:6px}.followup-board-toolbar .toolbar-input{flex:1 1 0!important;width:auto!important;min-width:0!important}.followup-board-toolbar>button{margin:0!important}.followup-view{flex:1 1 0;min-width:0;padding:0 8px;gap:6px;font-size:12px}.followup-view svg{width:18px;height:18px}.campaign-table-modal.followup-board{height:auto;min-height:70dvh;padding:8px}.campaign-table-modal.followup-board .table-scroll{max-height:62dvh}.followup-board-filters{margin-right:0;width:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.fchip,.followup-today-btn{flex:0 0 auto}.followup-board-toolbar .toolbar-input{flex:1 1 auto}}
+/* بازچینی جدول پیگیری: جدول کل فضای صفحه را می‌گیرد، حاشیه‌ها کمتر و نوار اسکرول افقی همیشه داخل صفحه است */
+.followup-board-wrap{max-width:none}
+.campaign-table-modal.followup-board{height:calc(100dvh - 206px);min-height:420px;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}
+.campaign-table-modal.followup-board .table-panel{padding:10px 10px 8px;border-radius:14px}
+.campaign-table-modal.active-campaign-modal .table-panel{overflow:visible}
+.campaign-table-modal.active-campaign-modal .table-panel > .toolbar{position:relative;z-index:5;margin-bottom:8px;gap:8px}
+.campaign-table-modal.active-campaign-modal .table-panel > .toolbar .toolbar-input{padding:8px 12px}
+.campaign-table-modal.active-campaign-modal .table-scroll{min-height:200px;border-radius:12px;overflow-anchor:none}
+.campaign-table-modal.active-campaign-modal .table-scroll::-webkit-scrollbar{height:12px;width:10px}
+.campaign-table-modal.active-campaign-modal .table-scroll::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:999px;background:#94a3b8;background-clip:padding-box}
+.campaign-table-modal.active-campaign-modal .table-scroll::-webkit-scrollbar-track{background:#f1f5f9}
+.followup-board-hint{color:#64748b;font-size:11.5px;line-height:1.7}
+.toolbar .campaign-excel-action{flex:0 0 auto}
+html body.dark .flwup-root .campaign-table-modal.followup-board{background:transparent;border:0}
+html body.dark .flwup-root .campaign-table-modal.active-campaign-modal .table-scroll::-webkit-scrollbar-track{background:#1e293b}
+@media(max-width:760px){.campaign-table-modal.followup-board{height:auto;min-height:70dvh}.campaign-table-modal.followup-board .table-panel{padding:8px}}
 </style>
