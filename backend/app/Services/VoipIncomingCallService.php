@@ -70,9 +70,19 @@ class VoipIncomingCallService
 
     public function live(): array
     {
+        // A missing call.ended webhook must not leave an unanswered call on screen for hours.
+        $now = now('UTC');
         $calls = DB::table('voip_calls')
             ->whereNull('ended_at')
-            ->where('last_event_at', '>=', now('UTC')->subHours(6)->format('Y-m-d H:i:s'))
+            ->where(function ($query) use ($now): void {
+                $query->where(function ($query) use ($now): void {
+                    $query->whereIn('state', ['شروع تماس', 'منوی تلفنی', 'در صف انتظار', 'در حال زنگ خوردن', 'منتقل‌شده'])
+                        ->where('last_event_at', '>=', $now->copy()->subMinutes(5)->format('Y-m-d H:i:s'));
+                })->orWhere(function ($query) use ($now): void {
+                    $query->whereNotIn('state', ['شروع تماس', 'منوی تلفنی', 'در صف انتظار', 'در حال زنگ خوردن', 'منتقل‌شده'])
+                        ->where('last_event_at', '>=', $now->copy()->subHours(2)->format('Y-m-d H:i:s'));
+                });
+            })
             ->orderByDesc('last_event_at')->limit(40)->get();
         if ($calls->isEmpty()) return [];
 

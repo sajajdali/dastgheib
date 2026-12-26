@@ -40,6 +40,8 @@ class VoipIncomingCallServiceTest extends TestCase
         $calls->record($started, json_encode($started));
         $this->assertDatabaseCount('voip_call_events', 1);
         $this->assertDatabaseHas('voip_calls', ['call_id' => 'C123', 'phone' => '09121234567', 'patient_id' => 7, 'state' => 'شروع تماس']);
+        DB::table('voip_calls')->where('call_id', 'C123')->update(['last_event_at' => now('UTC')->subMinutes(6)]);
+        $this->assertSame([], $calls->live());
 
         $ringing = $this->event('call.ringing', 2, ['target' => 'extension', 'operator' => 'پذیرش']);
         $calls->record($ringing, json_encode($ringing));
