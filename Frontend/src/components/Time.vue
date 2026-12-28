@@ -12471,7 +12471,8 @@ this.calculateFinalAmount(row)
         '.swal2-container',
         '.section-filter-menu',
         '.section-filter-toggle',
-        '.service-type-picker'
+        '.service-type-picker',
+        '.fixed-bottom-bar'
       ].join(','));
 
       if (!isInsideOpenControl) {
