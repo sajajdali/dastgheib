@@ -183,6 +183,8 @@ export default {
     async submitForm(form) {
       await this.ensureCsrf()
       form.append('visitor', this.visitor)
+      const ref = new URLSearchParams(window.location.search).get('p')
+      if (ref) form.append('ref', ref.slice(0, 40))
       try {
         const url = this.internal ? `/api/forms/fill/${this.slug}` : `${this.base}/submit`
         const { data } = await axios.post(url, form)

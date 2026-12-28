@@ -385,7 +385,7 @@ class CampaignLeadSync
     /**
      * @return array{today: array<int, array>, missed: array<int, array>}
      */
-    public function alerts(Carbon|string|null $today = null, int $limit = 200, bool $includeGeneral = false): array
+    public function alerts(Carbon|string|null $today = null, int $limit = 200, bool $includeGeneral = false, bool $openOnly = false): array
     {
         $today = $this->normalizeDate($today ?? now());
         $campaignMeta = Campaign::query()
@@ -427,6 +427,9 @@ class CampaignLeadSync
                 ->where('follow_up_date', '!=', '')
                 ->where('follow_up_date', '<', $today)
                 ->where('appointment_registered', false)
+                // پیگیریِ پاسخ‌گرفته، اشتباه یا بسته‌شده «انجام‌نشده» نیست و سرنخ نمی‌شود.
+                ->when($openOnly, fn (Builder $q) => $q->whereNull('closed_at')->where(fn (Builder $inner) => $inner
+                    ->whereNull('status')->orWhereNotIn('status', ['پاسخ داد', 'اشتباه'])))
                 ->orderBy('follow_up_date')
                 ->orderBy('campaign_id')
                 ->limit($limit)
@@ -722,6 +725,7 @@ class CampaignLeadSync
             'followUpDate' => $lead->follow_up_date ?: '',
             'status' => $lead->status ?: '',
             'campaignId' => $campaign->getKey(),
+            'general' => $campaign->note === FollowupCenters::GENERAL_MARKER,
             'campaignTitle' => trim((string) ($payload['title'] ?? $campaign->name ?? '')),
         ];
     }

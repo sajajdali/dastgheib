@@ -53,6 +53,51 @@ class DefaultFormsTest extends TestCase
         $this->assertSame($before, $own->fresh()->getAttributes());
     }
 
+    public function test_untouched_default_form_follows_the_new_template_but_edited_or_answered_ones_stay(): void
+    {
+        $this->migrateDefaultForm();
+        $form = LandingPage::query()->sole();
+        $path = DefaultForms::syncedPath(DefaultForms::EMPLOYMENT);
+        $backup = is_file($path) ? file_get_contents($path) : null;
+        try {
+            $old = DefaultForms::bundled(DefaultForms::EMPLOYMENT);
+            $new = [...$old, 'title' => 'استخدام و ارسال رزومه', 'content' => ['pages' => [$old['content']['pages'][0]]]];
+            \Illuminate\Support\Facades\File::ensureDirectoryExists(dirname($path));
+            file_put_contents($path, json_encode($new));
+
+            $form->update(['settings' => [...$form->settings, 'accent' => '#ff0000']]);
+            $this->assertFalse(DefaultForms::refresh(DefaultForms::EMPLOYMENT, [$old]));
+
+            $form->update(['settings' => $old['settings']]);
+            $response = \App\Models\FormResponse::create(['landing_page_id' => $form->id, 'answers' => []]);
+            $this->assertFalse(DefaultForms::refresh(DefaultForms::EMPLOYMENT, [$old]));
+
+            $response->delete();
+            $this->assertTrue(DefaultForms::refresh(DefaultForms::EMPLOYMENT, [$old]));
+            $this->assertSame('استخدام و ارسال رزومه', $form->fresh()->title);
+            $this->assertCount(1, $form->fresh()->content['pages']);
+        } finally {
+            $backup === null ? @unlink($path) : file_put_contents($path, $backup);
+        }
+    }
+
+    public function test_auto_advance_keeps_one_question_per_page_and_hidden_questions_are_not_asked(): void
+    {
+        $q = fn (string $id, array $props = []) => ['id' => $id, 'type' => 'short', 'props' => ['label' => $id, ...$props]];
+        $title = ['id' => 't', 'type' => 'title', 'props' => ['text' => 'عنوان']];
+        $content = ['pages' => [
+            ['id' => 'p0', 'title' => 'شروع', 'nav' => [], 'elements' => [$title]],
+            ['id' => 'p1', 'title' => 'یک', 'nav' => [], 'elements' => [$q('a'), $q('b', ['required' => true, 'hidden' => true]), $q('c')]],
+        ]];
+        $split = FormPages::splitPages($content);
+        $this->assertSame([['t', 'a'], ['b'], ['c']], array_map(fn ($p) => array_column($p['elements'], 'id'), $split['pages']));
+        $this->assertSame($split, FormPages::splitPages($split));
+        $this->assertSame(['t', 'a', 'c'], array_column(FormPages::elements(FormPages::publicContent($content)), 'id'));
+
+        $page = new LandingPage(['content' => $content, 'settings' => []]);
+        $this->assertSame(['a', 'c'], array_keys(FormPages::evaluate($page, ['a' => 'x'], [])['answers']));
+    }
+
     public function test_sms_links_with_glued_text_redirect_to_the_clean_address(): void
     {
         $route = fn (string $path) => app('router')->getRoutes()->match(\Illuminate\Http\Request::create('http://demo.localhost'.$path));

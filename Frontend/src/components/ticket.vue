@@ -157,7 +157,7 @@
             <template #item="{ element, index }">
               <div
                 class="ticket-item"
-                :class="{ today: isToday(element.date) }"
+                :class="{ today: isToday(element.date), focused: String(element.id) === String(focusTicketId) }"
               >
                 <button type="button" class="drag-handle" aria-label="جابه‌جایی" tabindex="-1">☰</button>
 
@@ -198,6 +198,7 @@
             v-for="(ticket, index) in doneTickets"
             :key="ticket.id"
             class="ticket-item done"
+            :class="{ focused: String(ticket.id) === String(focusTicketId) }"
           >
             <div class="ticket-info">
               <div class="ticket-title">
@@ -235,6 +236,7 @@
             v-for="(ticket, index) in expiredTickets"
             :key="ticket.id"
             class="ticket-item expired"
+            :class="{ focused: String(ticket.id) === String(focusTicketId) }"
           >
             <div class="ticket-info">
               <div class="ticket-title">
@@ -279,7 +281,9 @@ export default defineComponent({
   },
 
   props: {
-    permissions: { type: Array, default: () => [] }
+    permissions: { type: Array, default: () => [] },
+    // تیکتی که از «سرنخ‌ها» باز شده؛ پس از بارگذاری پیدا و پررنگ می‌شود.
+    focusTicketId: { type: [Number, String], default: null }
   },
 
   data() {
@@ -334,7 +338,7 @@ export default defineComponent({
   },
 
   mounted() {
-    this.loadTickets();
+    this.loadTickets().then(this.scrollToFocusedTicket);
     this.loadStaffOptions();
     document.addEventListener("pointerdown", this.keepDatePickerOpen, true);
     document.addEventListener("click", this.closeOwnerMenu);
@@ -361,6 +365,10 @@ export default defineComponent({
   },
 
   methods: {
+    scrollToFocusedTicket() {
+      if (!this.focusTicketId) return;
+      this.$nextTick(() => this.$el?.querySelector?.(".ticket-item.focused")?.scrollIntoView({ behavior: "smooth", block: "center" }));
+    },
     openTicketForm() {
       this.showForm = true;
       this.ownerMenuOpen = false;
@@ -1240,6 +1248,8 @@ getFirstTodayIndex() {
   background: var(--tk-green-soft);
   border-color: #bbf7d0;
 }
+
+.ticket-item.focused { outline: 3px solid #2563eb; outline-offset: 2px; }
 
 .ticket-item.expired {
   background: var(--tk-amber-soft);

@@ -6,10 +6,13 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\FormResponse;
 use App\Models\LandingPage;
+use App\Models\Patient;
 use App\Models\User;
 use App\Services\TenantStorageService;
 use App\Support\FormPages;
+use App\Support\FormPatientLinks;
 use App\Support\PagePasswords;
+use App\Support\PatientPhoneVisibility;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -130,6 +133,44 @@ class FormController extends Controller
         return response()->json(['ok' => true]);
     }
 
+    /** «فرم‌ها و پاسخ‌ها» در پروندهٔ بیمار؛ فرم‌های داخلی کارکنان اینجا نمی‌آیند. */
+    public function patientResponses(Request $request, Patient $patient): JsonResponse
+    {
+        if (! FormPatientLinks::supported()) {
+            return response()->json(['responses' => []]);
+        }
+        $seesPhone = PatientPhoneVisibility::canView($request);
+
+        return response()->json([
+            'responses' => FormPatientLinks::responsesFor($patient)->map(function (FormResponse $r) use ($seesPhone) {
+                $answers = collect($r->answers ?: [])->map(function ($answer) use ($seesPhone) {
+                    if (! $seesPhone && ($answer['type'] ?? '') === 'phone' && ! empty($answer['value'])) {
+                        $answer['value'] = PatientPhoneVisibility::mask($answer['value']);
+                    }
+
+                    return $answer;
+                });
+                // ترتیب سؤال‌ها همان ترتیب فرم؛ سؤالی که بعداً از فرم حذف شده در انتها می‌آید.
+                $order = array_flip(array_column(FormPages::questions($r->landingPage?->content ?: []), 'id'));
+
+                return [
+                    'id' => $r->id,
+                    'form_id' => $r->landing_page_id,
+                    'title' => $r->landingPage?->title ?: 'فرم',
+                    'name' => $r->name,
+                    'phone' => $seesPhone ? $r->phone : PatientPhoneVisibility::mask($r->phone),
+                    'score' => $r->score,
+                    'max_score' => $r->max_score,
+                    // شماره بین چند پرونده مشترک است و هنوز معلوم نیست پاسخ مال کدام است.
+                    'shared_phone' => $r->patient_id === null && FormPatientLinks::patientFor($r->phone, $r->name) === null,
+                    'answers' => $answers->map(fn ($answer, $id) => ['id' => (string) $id, ...$answer])
+                        ->sortBy(fn ($answer) => $order[$answer['id']] ?? PHP_INT_MAX)->values(),
+                    'created_at' => $r->created_at?->toIso8601String(),
+                ];
+            })->values(),
+        ]);
+    }
+
     // ================================================================ پر کردن فرم
 
     /** ارسال فرم عمومی از لینک کوتاه (بدون ورود). */
@@ -185,7 +226,7 @@ class FormController extends Controller
     {
         $raw = json_decode((string) $request->input('answers', '{}'), true);
         $raw = is_array($raw) ? $raw : [];
-        $questions = collect(FormPages::questions($page->content ?: []))->keyBy('id');
+        $questions = collect(FormPages::visibleQuestions($page->content ?: []))->keyBy('id');
 
         $stored = [];
         try {
@@ -195,6 +236,9 @@ class FormController extends Controller
                 'landing_page_id' => $page->id,
                 'user_id' => $user?->id,
                 'name' => $user?->name ?: $result['name'],
+                ...($user === null && FormPatientLinks::supported() ? [
+                    'patient_id' => FormPatientLinks::resolve($page, $result['phone'], $result['name'], (string) $request->input('ref', '')),
+                ] : []),
                 'phone' => $result['phone'],
                 'answers' => $result['answers'],
                 'score' => $result['score'],

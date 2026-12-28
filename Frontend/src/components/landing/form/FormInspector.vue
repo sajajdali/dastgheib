@@ -21,12 +21,16 @@
         <button v-if="page.has_password" type="button" class="fi-wide" @click="clearStoredPassword">پاک کردن رمز ذخیره‌شده</button>
       </template>
 
+      <h5>مرحله‌ها</h5>
+      <ToggleField v-model="s.autoAdvance" label="رفتن خودکار به مرحلهٔ بعد" hint="بعد از ثبت پاسخ، سؤال بعدی خودش می‌آید و دکمهٔ «مرحلهٔ بعد» نمایش داده نمی‌شود. در این حالت هر صفحه فقط یک سؤال دارد؛ صفحه‌های چندسؤالی همین حالا جدا می‌شوند." />
+
       <h5>ظاهر</h5>
+      <LField label="رنگ پس‌زمینهٔ فرم"><ColorField v-model="s.bgColor" :colors="['#f5f7fb', '#ffffff', '#fdf2f8', '#f0fdf4', '#eff6ff', '#fff7ed', '#0f172a']" /></LField>
+      <LField label="رنگ کادر سؤال‌ها"><ColorField v-model="s.cardColor" :colors="['#ffffff', '#f8fafc', '#fdf2f8', '#f0fdf4', '#eff6ff', '#fff7ed', '#1e293b']" /></LField>
       <LField label="قالب سؤال‌ها"><SegField v-model="s.template" :options="TEMPLATES" /></LField>
       <LField label="فونت"><SegField v-model="s.font" :options="FORM_FONTS" /></LField>
       <LField label="رنگ اصلی (دکمه‌ها و انتخاب)"><ColorField v-model="s.accent" /></LField>
       <LField label="رنگ متن"><ColorField v-model="s.textColor" :colors="['#1e293b', '#0f172a', '#334155', '#ffffff', '#1e3a8a']" /></LField>
-      <LField label="رنگ پس‌زمینه"><ColorField v-model="s.bgColor" :colors="['#f5f7fb', '#ffffff', '#fdf2f8', '#f0fdf4', '#eff6ff', '#fff7ed', '#0f172a']" /></LField>
       <LField label="تصویر پس‌زمینه" hint="هنگام اسکرول ثابت می‌ماند.">
         <UploadField v-model="s.bgImage" kind="image" :page-id="page.id" label="آپلود تصویر پس‌زمینه" />
       </LField>
@@ -64,7 +68,7 @@
     <template v-else-if="kind === 'page' && target">
       <LField label="نام صفحه"><input v-model="target.title" class="fi-in" type="text" maxlength="120"></LField>
       <h5>دکمه‌های پایین این صفحه</h5>
-      <LField label="متن «مرحلهٔ بعد»"><input v-model="target.nav.nextText" class="fi-in" type="text" maxlength="40"></LField>
+      <LField v-if="!s.autoAdvance" label="متن «مرحلهٔ بعد»"><input v-model="target.nav.nextText" class="fi-in" type="text" maxlength="40"></LField>
       <LField label="متن «مرحلهٔ قبل»"><input v-model="target.nav.prevText" class="fi-in" type="text" maxlength="40"></LField>
       <LField label="متن «ارسال» (صفحهٔ آخر)"><input v-model="target.nav.submitText" class="fi-in" type="text" maxlength="40"></LField>
       <LField label="رنگ دکمه" hint="خالی = رنگ اصلی فرم"><ColorField v-model="target.nav.color" allow-empty /></LField>
@@ -115,6 +119,7 @@
 
       <!-- سؤال‌ها -->
       <template v-else>
+        <ToggleField :model-value="!p.hidden" label="نمایش در فرم منتشرشده" hint="خاموش: سؤال با همهٔ تنظیماتش اینجا می‌ماند ولی مخاطب آن را نمی‌بیند." @update:model-value="p.hidden = !$event" />
         <LField label="عنوان سؤال (لیبل)"><textarea v-model="p.label" class="fi-in" rows="2" maxlength="500"></textarea></LField>
         <LField v-if="hasPlaceholder" label="متن راهنمای داخل کادر (Placeholder)"><input v-model="p.placeholder" class="fi-in" type="text" maxlength="120"></LField>
         <LField label="توضیح زیر عنوان"><input v-model="p.help" class="fi-in" type="text" maxlength="300"></LField>

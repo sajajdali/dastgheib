@@ -195,7 +195,7 @@
 
       <!-- پیشفرض -->
       <StorageWidget v-if="can('settings.storage.view') && currentPage === null" @open="openStorageSettings" />
-      <Saranj v-if="currentPage === null" :current-user="user" :permissions="user.permissions || []" />
+      <Saranj v-if="currentPage === null" :current-user="user" :permissions="user.permissions || []" @open-lead="openLead" />
 
       <!-- صفحات -->
       <section v-if="currentPage === 'Profile' && can('profile.edit')" class="profile-page" dir="rtl">
@@ -306,11 +306,11 @@
         @open-photos="openPhotosFromNotification"
       />
 
-      <Gozaresh v-if="currentPage === 'Gozaresh'" :permissions="user.permissions || []" :modules="user.tenant?.module_ids || []" :initial-view="reportInitialView" :assistant-report="pendingAssistantReport" @open-bills="changePage('Bills')" />
+      <Gozaresh v-if="currentPage === 'Gozaresh'" :permissions="user.permissions || []" :modules="user.tenant?.module_ids || []" :initial-view="reportInitialView" :assistant-report="pendingAssistantReport" @open-bills="changePage('Bills')" @open-patient-profile="openPatientProfileFromNotification" />
       <ActivityLogs v-if="currentPage === 'ActivityLogs'" :permissions="user.permissions || []" />
       <AiUsageReport v-if="currentPage === 'AiUsage' && canViewAiUsage" api-base="/api/assistant" />
 
-      <Anbar ref="inventory" v-if="currentPage === 'Anbar'" :permissions="user.permissions || []" />
+      <Anbar ref="inventory" v-if="currentPage === 'Anbar'" :permissions="user.permissions || []" :initial-search="pendingInventorySearch" />
 
       <AutomaticSmsScenarios v-if="currentPage === 'AutomaticSms' && can('automatic_sms.view')" :can-manage="can('automatic_sms.manage')" />
 
@@ -322,7 +322,7 @@
         @open-patient-media="openPatientMediaFromBeauty"
       />
 
-      <Ticket v-if="currentPage === 'Ticket'" :permissions="user.permissions || []" />
+      <Ticket v-if="currentPage === 'Ticket'" :permissions="user.permissions || []" :focus-ticket-id="pendingTicketId" />
 
       <Products v-if="currentPage === 'Products'" />
 
@@ -697,6 +697,8 @@ export default {
       ,pendingAssistantReport: null
       ,pendingFollowupAppointmentResult: null
       ,pendingFollowupOpenRequest: null
+      ,pendingTicketId: null
+      ,pendingInventorySearch: ''
       ,pendingOpenServiceFollowupsRequest: null
       ,authNoticeOpen: false
       ,profileSaving: false
@@ -1942,6 +1944,11 @@ export default {
 
       if (!await this.confirmLeavingInventory(menuValue)) return;
 
+      // رفتن با منو یعنی خود صفحه؛ مورد بازشده از سرنخ‌ها دوباره باز نمی‌شود.
+      this.pendingTicketId = null;
+      this.pendingInventorySearch = '';
+      if (this.pendingFollowupOpenRequest?.lead) this.pendingFollowupOpenRequest = null;
+
       this.currentPage = menuValue;
 
       if (menuValue === "Peygiri") {
@@ -2050,6 +2057,25 @@ export default {
 
     featureEnabledForTenant(feature) {
       return !Array.isArray(this.tenantEnabledFeatures) || this.tenantEnabledFeatures.includes(feature);
+    },
+
+    // هر کارت «سرنخ‌ها» همان مورد را در بخش خودش باز می‌کند.
+    openLead({ target, payload = {} }) {
+      const allowed = (permission, feature) => this.user?.permissions?.includes(permission) && this.featureEnabledForTenant(feature);
+      if (target === 'followup' && allowed('followups.view', 'followups')) {
+        this.pendingFollowupOpenRequest = { lead: payload, requestedAt: Date.now() };
+        this.currentPage = 'Peygiri';
+      } else if (target === 'ticket' && allowed('tickets.view', 'tickets')) {
+        this.pendingTicketId = payload.id;
+        this.currentPage = 'Ticket';
+      } else if (target === 'inventory' && allowed('inventory.view', 'inventory')) {
+        this.pendingInventorySearch = String(payload.name || '');
+        this.currentPage = 'Anbar';
+      } else if (target === 'beauty') {
+        this.openBeautyRecordFromNotification({ id: payload.patient_id });
+      } else if (target === 'satisfaction') {
+        this.openPatientProfileFromNotification({ id: payload.patient_id, section: 'satisfaction' });
+      }
     },
 
     openInventoryFromNotification() {
@@ -2195,14 +2221,14 @@ export default {
 .subscription-status-alert {
   position: fixed;
   top: 23px;
-  left: 84px;
+  left: 76px;
   z-index: 2147483008;
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-height: 46px;
-  max-width: min(280px, calc(100vw - 160px));
+  max-width: min(230px, calc(100vw - 160px));
   padding: 0 13px;
   border: 1px solid #fdba74;
   border-radius: 15px;
@@ -2220,7 +2246,7 @@ export default {
   transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
 }
 #app.has-portal-bell .subscription-status-alert {
-  left: 140px;
+  left: 132px;
 }
 .subscription-status-alert:hover {
   transform: translateY(-1px);
@@ -2236,18 +2262,23 @@ export default {
 .subscription-status-alert__full { display: inline; overflow: hidden; text-overflow: ellipsis; }
 
 /* فضای اختصاصی تا آیتم‌های منو زیر همبرگری / زنگوله / هشدار اشتراک نروند */
-#app.has-portal-bell .menu:not(.menu-unpinned) {
-  width: calc(100% - 148px);
-  margin-left: 148px;
+/* همبرگری ۲۰–۶۶، زنگوله ۷۶–۱۲۲، هشدار تا ۲۳۰ پیکسل؛ همه با فاصلهٔ ۱۰ از هم و ۱۲ از منو. */
+#app { --menu-gutter: 58px; }
+#app.has-portal-bell { --menu-gutter: 114px; }
+#app.has-subscription-warning { --menu-gutter: 298px; }
+#app.has-subscription-warning.has-portal-bell { --menu-gutter: 354px; }
+
+/* هنگام پیمایش، نوشته‌های صفحه از لابه‌لای منو و دکمه‌ها دیده نشوند. */
+#app:not(.booking-page-active)::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto;
+  height: 96px;
+  z-index: 40;
+  pointer-events: none;
+  background: linear-gradient(#f4f7fb 78%, rgba(244, 247, 251, 0));
 }
-#app.has-subscription-warning .menu:not(.menu-unpinned) {
-  width: calc(100% - 300px);
-  margin-left: 300px;
-}
-#app.has-subscription-warning.has-portal-bell .menu:not(.menu-unpinned) {
-  width: calc(100% - 360px);
-  margin-left: 360px;
-}
+body.dark #app:not(.booking-page-active)::before { background: linear-gradient(#121417 78%, rgba(18, 20, 23, 0)); }
 
 body.dark .subscription-status-alert,
 #app.dark .subscription-status-alert {
@@ -3345,24 +3376,20 @@ html.dark-boot .auth-boot-spinner {
   .utility-menu-toggle { top: 26px; }
   #app .epn { top: 26px; }
   .subscription-status-alert { top: 26px; }
+  /* جدول نوبت‌دهی حاشیهٔ صفحه ندارد و منو به لبهٔ بالا چسبیده است؛ دکمه‌ها هم هم‌تراز آن می‌شوند. */
+  #app.booking-page-active:has(.time-page.table-view-active) { --menu-gutter: 78px; }
+  #app.booking-page-active.has-portal-bell:has(.time-page.table-view-active) { --menu-gutter: 134px; }
+  #app.booking-page-active.has-subscription-warning:has(.time-page.table-view-active) { --menu-gutter: 318px; }
+  #app.booking-page-active.has-subscription-warning.has-portal-bell:has(.time-page.table-view-active) { --menu-gutter: 374px; }
+  #app.booking-page-active:has(.time-page.table-view-active) :is(.utility-menu-toggle, .epn, .subscription-status-alert) { top: 7px; }
 }
 @media (min-width: 601px) and (max-width: 768px) {
   #app .menu:not(.menu-unpinned) { top: 14px; }
   .utility-menu-toggle { top: 20px; }
   #app .epn { top: 20px; }
   .subscription-status-alert { top: 20px; max-width: min(200px, calc(100vw - 150px)); }
-  #app.has-portal-bell .menu:not(.menu-unpinned) {
-    width: calc(100% - 140px);
-    margin-left: 140px;
-  }
-  #app.has-subscription-warning .menu:not(.menu-unpinned) {
-    width: calc(100% - 250px);
-    margin-left: 250px;
-  }
-  #app.has-subscription-warning.has-portal-bell .menu:not(.menu-unpinned) {
-    width: calc(100% - 300px);
-    margin-left: 300px;
-  }
+  #app.has-subscription-warning { --menu-gutter: 268px; }
+  #app.has-subscription-warning.has-portal-bell { --menu-gutter: 324px; }
 }
 
 /* حالت شب: دکمهٔ همبرگری و زنگوله هم‌رنگ منوی اصلی */
@@ -3411,34 +3438,26 @@ body.dark .epn-bell b { border-color: #1a1c22 !important; }
 }
 
 @media (max-width: 600px) {
-  .utility-menu-toggle { top: 30px; left: 14px; width: 42px; height: 42px; }
+  .utility-menu-toggle { top: 21px; left: 14px; width: 42px; height: 42px; }
   .status-indicators { top: 9px; right: 12px; }
   .storage-status-alert { right: 12px; bottom: 12px; max-width: calc(100vw - 24px); }
   .utility-menu-panel { top: 60px; left: 12px; width: min(230px, calc(100vw - 24px)); }
   .subscription-status-alert {
-    top: 29px;
-    left: 68px;
+    top: 21px;
+    left: 64px;
     min-height: 42px;
     max-width: min(132px, calc(100vw - 120px));
     padding: 0 10px;
     border-radius: 13px;
     font-size: 10px;
   }
-  #app.has-portal-bell .subscription-status-alert { left: 120px; }
+  #app.has-portal-bell .subscription-status-alert { left: 114px; }
   .subscription-status-alert__full { display: none; }
   .subscription-status-alert__short { display: inline; }
-  #app.has-portal-bell .menu:not(.menu-unpinned) {
-    width: calc(100% - 128px);
-    margin-left: 128px;
-  }
-  #app.has-subscription-warning .menu:not(.menu-unpinned) {
-    width: calc(100% - 200px);
-    margin-left: 200px;
-  }
-  #app.has-subscription-warning.has-portal-bell .menu:not(.menu-unpinned) {
-    width: calc(100% - 250px);
-    margin-left: 250px;
-  }
+  #app { --menu-gutter: 46px; }
+  #app.has-portal-bell { --menu-gutter: 96px; }
+  #app.has-subscription-warning { --menu-gutter: 186px; }
+  #app.has-subscription-warning.has-portal-bell { --menu-gutter: 236px; }
   .service-page-grid { grid-template-columns: 1fr; }
   .service-purchase-list { grid-template-columns: 1fr; }
   .service-page-hero,

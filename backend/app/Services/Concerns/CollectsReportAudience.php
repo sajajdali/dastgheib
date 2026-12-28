@@ -70,7 +70,7 @@ trait CollectsReportAudience
         $groups = $this->audienceFillPatients($groups);
 
         // در شمارش نوبتی، نوبت بدون شمارهٔ پرونده با پروندهٔ همان شماره تلفن یکی می‌شود تا یک نفر دو بار نیاید.
-        if (! in_array($dashboard, ['ctype', 'loyal', 'gender', 'newold'], true)) {
+        if (! in_array($dashboard, ['ctype', 'loyal', 'gender', 'newold', 'age'], true)) {
             $groups = array_map(fn (array $rows) => $this->audienceMergeByPhone($rows), $groups);
         }
 

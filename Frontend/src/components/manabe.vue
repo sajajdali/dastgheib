@@ -396,7 +396,7 @@
         <thead><tr><th>آیکون</th><th>نام کانال</th><th>تنظیمات</th><th>حذف / اضافه</th></tr></thead>
         <tbody>
           <tr v-for="(row, index) in channelRows" :key="row.id || index">
-            <td data-label="آیکون"><span class="channel-card-icon"><img v-if="channelImageUrl(row)" :src="channelImageUrl(row)" alt=""><template v-else>{{ row.icon || '📣' }}</template></span></td>
+            <td data-label="آیکون"><span class="channel-card-icon"><img v-if="channelImageUrl(row)" :src="channelImageUrl(row)" alt=""><template v-else>{{ channelDisplayGlyph(row.icon, row.name) }}</template></span></td>
             <td data-label="نام کانال"><strong class="channel-card-name">{{ row.name || 'کانال جدید' }}</strong></td>
             <td class="doctor-settings-cell" data-label="تنظیمات">
               <button type="button" class="doctor-settings-btn channel-settings-btn" @click="openChannelSettings(index)"><span class="doctor-settings-icon">✎</span><span><strong>تنظیم کانال</strong><small>{{ channelCommissionSummary(row) }}</small></span><b :class="{ 'commission-blocked': channelHasCommissionExclusion(row) }">{{ channelHasCommissionExclusion(row) ? 'محدود شده' : 'فعال' }}</b></button>
@@ -413,13 +413,13 @@
         <div class="doctor-settings-modal-body">
           <section class="channel-modal-form">
             <label><span>نام کانال</span><input v-model.trim="activeChannel.name" type="text" placeholder="نام کانال تبلیغات"></label>
-            <label><span>آیکون نمایشی</span><select v-model="activeChannel.icon"><option value="">آیکون پیش‌فرض</option><option v-for="icon in channelIconOptions" :key="icon" :value="icon">{{ icon }}</option></select></label>
+            <label><span>آیکون نمایشی</span><select :value="channelGlyph(activeChannel.icon)" @change="activeChannel.icon = $event.target.value"><option value="">آیکون پیش‌فرض</option><option v-for="icon in channelIconOptions" :key="icon" :value="icon">{{ icon }}</option></select></label>
             <p class="channel-commission-note">به‌صورت پیش‌فرض پورسانت پزشک، پرسنل و پاداش معرف محاسبه می‌شود. برای حذف هر مورد، تیک آن را بزنید. تغییرات فقط برای نوبت‌های بعدی است و مبلغ نوبت را عوض نمی‌کند.</p>
             <label class="channel-commission-rule" :class="{ active: activeChannel.exclude_doctor_commission }"><input v-model="activeChannel.exclude_doctor_commission" type="checkbox"><span><b>پورسانت پزشک محاسبه نشود</b><small>پورسانت خدمات و پاداش فروش پزشک برای نوبت‌های این کانال محاسبه نمی‌شود.</small></span></label>
             <label class="channel-commission-rule" :class="{ active: activeChannel.exclude_staff_commission }"><input v-model="activeChannel.exclude_staff_commission" type="checkbox"><span><b>پورسانت پرسنل محاسبه نشود</b><small>پورسانت خدمات و پاداش فروش پرسنل برای نوبت‌های این کانال محاسبه نمی‌شود.</small></span></label>
             <label class="channel-commission-rule" :class="{ active: activeChannel.exclude_referral_reward }"><input v-model="activeChannel.exclude_referral_reward" type="checkbox"><span><b>پاداش معرف پرداخت نشود</b><small>اگر نوبت معرف داشته باشد، برای این کانال پاداشی به کیف پول معرف واریز نمی‌شود.</small></span></label>
             <label class="channel-image-upload"><span>تصویر اختصاصی <small>اختیاری</small></span><input type="file" accept="image/png,image/jpeg,image/webp" @change="uploadChannelIcon"><b>انتخاب و بارگذاری تصویر</b><em>PNG، JPG یا WEBP تا ۲ مگابایت</em></label>
-            <div class="channel-modal-preview"><span><img v-if="channelImageUrl(activeChannel)" :src="channelImageUrl(activeChannel)" alt=""><template v-else>{{ activeChannel.icon || '📣' }}</template></span><strong>{{ activeChannel.name || 'پیش‌نمایش کانال' }}</strong></div>
+            <div class="channel-modal-preview"><span><img v-if="channelImageUrl(activeChannel)" :src="channelImageUrl(activeChannel)" alt=""><template v-else>{{ channelDisplayGlyph(activeChannel.icon, activeChannel.name) }}</template></span><strong>{{ activeChannel.name || 'پیش‌نمایش کانال' }}</strong></div>
           </section>
         </div>
         <footer class="doctor-settings-modal-actions"><span>تغییرات پس از بستن به‌صورت خودکار ذخیره می‌شوند.</span><button type="button" @click="closeChannelSettings">تأیید و بستن</button></footer>
@@ -444,6 +444,7 @@
 
 <script>
 import { avatarInitial, avatarUrl } from '@/utils/avatar'
+import { channelDisplayGlyph, channelGlyph } from '../utils/channelIcons'
 import CommissionRules from './CommissionRules.vue'
 import PersonalReportColumns from './PersonalReportColumns.vue'
 
@@ -1373,6 +1374,8 @@ export default {
       return avatarInitial(row);
     },
 
+    channelGlyph,
+    channelDisplayGlyph,
     channelImageUrl(row) {
       return String(row?.icon_image_url || row?.iconImageUrl || '').trim();
     },

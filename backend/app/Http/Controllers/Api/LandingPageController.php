@@ -182,6 +182,9 @@ class LandingPageController extends Controller
 
         $wasActive = $landingPage->is_active;
         $landingPage->fill($data);
+        if ($kind === FormPages::KIND && ! empty($landingPage->settings['autoAdvance'])) {
+            $landingPage->content = FormPages::splitPages($landingPage->content ?: []);
+        }
         \App\Support\PagePasswords::applyFromRequest($landingPage, array_filter(
             $passwordFields,
             fn ($v, $k) => $k === 'password' ? is_string($v) && $v !== '' : $v !== null,
@@ -654,7 +657,7 @@ class LandingPageController extends Controller
     private function sanitizeSettings(array $settings): array
     {
         $allowed = ['bgColor', 'accent', 'floatingCall', 'callPhone', 'font', 'thankYou', 'autosave', 'description', 'motion', 'textColor',
-            'bgImage', 'bgOpacity',
+            'bgImage', 'bgOpacity', 'cardColor', 'autoAdvance',
             // فرم‌ساز
             'topic', 'audience', 'template', 'inputBg', 'inputBgOpacity', 'inputBorder', 'inputRadius', 'afterSubmit', 'redirectUrl', 'quiz', 'quizReveal', 'scoreValue',
             // محل ارسال: نوبت‌دهی و پیگیری
@@ -663,6 +666,9 @@ class LandingPageController extends Controller
         $settings = array_intersect_key($settings, array_flip($allowed));
         if (array_key_exists('offer', $settings)) {
             $settings['offer'] = PageOffers::normalize($settings['offer']);
+        }
+        if (array_key_exists('autoAdvance', $settings)) {
+            $settings['autoAdvance'] = (bool) $settings['autoAdvance'];
         }
         if (array_key_exists('scoreValue', $settings)) {
             $settings['scoreValue'] = max(0, min(1_000_000_000, (float) $settings['scoreValue']));

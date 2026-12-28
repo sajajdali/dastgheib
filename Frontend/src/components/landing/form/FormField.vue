@@ -29,11 +29,11 @@
     </label>
     <p v-if="p.help" class="ff-help">{{ p.help }}</p>
 
-    <input v-if="type === 'short'" class="ff-in" type="text" :value="modelValue" :placeholder="p.placeholder" maxlength="500" @input="set($event.target.value)">
+    <input v-if="type === 'short'" class="ff-in" type="text" :value="modelValue" :placeholder="p.placeholder" maxlength="500" enterkeyhint="done" @input="set($event.target.value)" @keydown.enter.prevent="$emit('commit')">
 
     <textarea v-else-if="type === 'long'" class="ff-in" :rows="Number(p.rows || 4)" :value="modelValue" :placeholder="p.placeholder" maxlength="5000" @input="set($event.target.value)"></textarea>
 
-    <input v-else-if="type === 'phone'" class="ff-in ltr" type="tel" inputmode="tel" dir="ltr" :value="modelValue" :placeholder="p.placeholder" maxlength="16" @input="set($event.target.value)">
+    <input v-else-if="type === 'phone'" class="ff-in ltr" type="tel" inputmode="tel" dir="ltr" :value="modelValue" :placeholder="p.placeholder" maxlength="16" enterkeyhint="done" @input="set($event.target.value)" @keydown.enter.prevent="$emit('commit')">
 
     <div v-else-if="type === 'date'" class="ff-date">
       <DatePicker
@@ -150,7 +150,7 @@ export default {
     review: { type: Object, default: null }, // { is_correct, correct: [] } بعد از ارسال آزمون
     quiz: Boolean,
   },
-  emits: ['update:modelValue'],
+  emits: ['update:modelValue', 'commit'],
   data: () => ({ busy: false, files: [], recording: false, recSeconds: 0, recUrl: '', recError: '', drawing: false, last: null }),
   computed: {
     type() { return this.element.type },

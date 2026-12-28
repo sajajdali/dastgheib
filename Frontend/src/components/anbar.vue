@@ -36,9 +36,8 @@
 
     <aside v-if="inventoryView !== 'movements' && inventoryView !== 'service-tags'" class="section-panel">
       <div class="inventory-structure-head">
-        <button v-if="can('inventory.sections.create')" class="structure-add-root-btn" type="button" @click="addRootSection">
-          <span>+</span>
-          ایجاد بخش
+        <button v-if="can('inventory.sections.create')" class="structure-add-root-btn" type="button" title="ایجاد بخش" aria-label="ایجاد بخش" @click="addRootSection">
+          <span aria-hidden="true">+</span>
         </button>
         <div class="structure-title-wrap">
           <button
@@ -53,7 +52,6 @@
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </button>
-          <h3>ساختار خدمات</h3>
         </div>
       </div>
 
@@ -255,20 +253,20 @@
           >×</button>
         </div>
 
-        <div v-if="!needsCompletedHierarchy || isRootSelection || searchQuery" class="panel-head">
-          <div>
-            <h3>{{ lowStockOnly ? `آیتم‌های کم‌موجودی (${displayedRows.length.toLocaleString('fa-IR')})` : searchQuery ? 'نتایج جست‌وجو در کل خدمات' : isRootSelection ? `گروه کلی ${activeSectionName}` : inventoryTableTitle }}</h3>
-            <p>{{ lowStockOnly ? 'از همهٔ بخش‌ها؛ تمام‌شده‌ها اول. با کلیک روی نام بخش به همان زیرخدمت می‌روید.' : searchQuery ? 'نتایج همه بخش‌ها نمایش داده می‌شوند.' : isRootSelection ? 'پورسانت این گروه را از آیکون ٪ کنار نام بخش در درخت ساختار تنظیم کنید.' : inventoryTableSubtitle }}</p>
-          </div>
-          <div class="panel-actions">
-            <button
-              v-if="!isRootSelection && can('inventory.create')"
-              class="text-btn primary"
-              type="button"
-              :disabled="needsCompletedHierarchy"
-              :title="needsCompletedHierarchy ? 'ابتدا یک زیرشاخه انتخاب کنید' : 'افزودن ردیف جدید'"
-              @click="addRow"
-            >+ ردیف جدید</button>
+        <div v-if="can('inventory.create') || lowStockOnly || searchQuery" class="panel-head table-panel-head">
+          <button
+            v-if="!isRootSelection && !lowStockOnly && can('inventory.create')"
+            class="structure-add-root-btn"
+            type="button"
+            :disabled="needsCompletedHierarchy"
+            :title="needsCompletedHierarchy ? 'ابتدا یک زیرشاخه انتخاب کنید' : 'افزودن ردیف جدید'"
+            aria-label="افزودن ردیف جدید"
+            @click="addRow"
+          ><span aria-hidden="true">+</span></button>
+          <!-- توضیح فقط وقتی جدول چیزی غیر از بخش انتخاب‌شده را نشان می‌دهد. -->
+          <div v-if="lowStockOnly || searchQuery">
+            <h3>{{ lowStockOnly ? `آیتم‌های کم‌موجودی (${displayedRows.length.toLocaleString('fa-IR')})` : 'نتایج جست‌وجو در کل خدمات' }}</h3>
+            <p>{{ lowStockOnly ? 'از همهٔ بخش‌ها؛ تمام‌شده‌ها اول. با کلیک روی نام بخش به همان زیرخدمت می‌روید.' : 'نتایج همه بخش‌ها نمایش داده می‌شوند.' }}</p>
           </div>
         </div>
 
@@ -339,25 +337,19 @@
                   <small v-else-if="searchQuery" class="row-section-name">{{ sectionNameForRow(row) }}</small>
                 </td>
                 <td v-lock-controls="!rowGeneralEditable(row)" data-label="نواحی" class="mobile-service-tags">
-                  <div class="service-tags-editor" @click.stop>
-                    <span
-                      v-for="(tag, tagIndex) in row.serviceTags"
-                      :key="`${row.localId}-tag-${tagIndex}`"
-                      :title="tag"
-                    >
-                      <em>{{ tag }}</em>
-                      <button type="button" title="حذف ناحیه" @click.stop="removeServiceTag(row, tagIndex)">×</button>
-                    </span>
-                    <div class="service-tag-picker">
-                      <input
-                        v-model.trim="row.tagDraft"
-                        type="search"
-                        placeholder="جست‌وجو و انتخاب ناحیه"
-                        @focus="openServiceTagPicker(row, $event)"
-                        @input="openServiceTagPicker(row, $event)"
-                      >
-                    </div>
-                  </div>
+                  <!-- همیشه یک خط: همهٔ نواحی، حذف و افزودن داخل پنجرهٔ همین دکمه است. -->
+                  <button
+                    data-keep-enabled
+                    type="button"
+                    class="service-tags-compact"
+                    :class="{ empty: !row.serviceTags?.length }"
+                    :title="row.serviceTags?.length ? row.serviceTags.join('، ') : 'انتخاب ناحیه'"
+                    aria-haspopup="dialog"
+                    @click.stop="openServiceTagPicker(row, $event)"
+                  >
+                    <span>{{ row.serviceTags?.length ? row.serviceTags[0] : 'انتخاب ناحیه' }}</span>
+                    <b v-if="row.serviceTags?.length > 1">+{{ (row.serviceTags.length - 1).toLocaleString('fa-IR') }}</b>
+                  </button>
                 </td>
                 <td v-lock-controls="!rowGeneralEditable(row)" data-label="جانبی‌ها">
                   <button class="inventory-addons-btn" type="button" @click.stop="openDefaultAddonsModal(row)">
@@ -1199,17 +1191,25 @@
         :style="{ top: `${tagPicker.top}px`, left: `${tagPicker.left}px` }"
         @mousedown.stop
       >
-        <button
-          v-for="tag in filteredServiceTagOptions(tagPicker.row)"
-          :key="`popover-option-${tag}`"
-          type="button"
-          @click="selectServiceTag(tagPicker.row, tag)"
-        >
-          {{ tag }}
-        </button>
-        <small v-if="!filteredServiceTagOptions(tagPicker.row).length">
-          ناحیه‌ای پیدا نشد. نواحی را از صفحه «نواحی» ثبت کنید.
-        </small>
+        <div class="service-tag-selected">
+          <span v-for="(tag, tagIndex) in tagPicker.row.serviceTags" :key="`picked-${tag}`">
+            {{ tag }}
+            <button v-if="rowGeneralEditable(tagPicker.row)" type="button" :aria-label="`حذف ناحیهٔ ${tag}`" @click="removeServiceTag(tagPicker.row, tagIndex)">×</button>
+          </span>
+          <small v-if="!tagPicker.row.serviceTags?.length">هنوز ناحیه‌ای انتخاب نشده است.</small>
+        </div>
+        <template v-if="rowGeneralEditable(tagPicker.row)">
+          <input ref="tagSearch" v-model.trim="tagPicker.row.tagDraft" type="search" placeholder="جست‌وجو و افزودن ناحیه" aria-label="جست‌وجوی ناحیه">
+          <div class="service-tag-options">
+            <button
+              v-for="tag in filteredServiceTagOptions(tagPicker.row)"
+              :key="`popover-option-${tag}`"
+              type="button"
+              @click="selectServiceTag(tagPicker.row, tag)"
+            >{{ tag }}</button>
+            <small v-if="!filteredServiceTagOptions(tagPicker.row).length">ناحیهٔ دیگری پیدا نشد. نواحی را از صفحهٔ «نواحی» ثبت کنید.</small>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -1231,6 +1231,8 @@ const SERVICE_SECTION_COLORS_KEY = "service_section_colors_v1"
 export default {
   directives: { lockControls },
   props: {
+    // از «سرنخ‌ها»: جدول روی همان کالا باز می‌شود.
+    initialSearch: { type: String, default: '' },
     permissions: { type: Array, default: () => [] },
   },
   name: "InventoryTable",
@@ -1482,16 +1484,6 @@ export default {
 
     needsCompletedHierarchy() {
       return !this.searchQuery && !this.isSubsection(this.activeSection)
-    },
-
-    inventoryTableTitle() {
-      return this.needsCompletedHierarchy ? "شاخه‌بندی کامل نشده" : `آیتم‌های ${this.activeSectionName}`
-    },
-
-    inventoryTableSubtitle() {
-      return this.needsCompletedHierarchy
-        ? "ثبت خدمت در بخش اصلی امکان‌پذیر نیست؛ باید یک زیر‌بخش انتخاب یا ایجاد کنید."
-        : "خدمات این بخش را همراه موجودی و پورسانت معرف مدیریت کنید."
     },
 
     inventoryEmptyMessage() {
@@ -1782,6 +1774,7 @@ export default {
   },
 
   mounted() {
+    if (this.initialSearch) this.searchQuery = this.initialSearch
     window.addEventListener('scroll', this.onWindowScrollForFloatingHScroll, true)
     window.addEventListener('resize', this.updateFloatingHScroll)
     this.$nextTick(() => this.observeFloatingHScroll())
@@ -3322,22 +3315,24 @@ export default {
 
     openServiceTagPicker(row, event) {
       const rect = event.currentTarget.getBoundingClientRect()
-      const width = Math.min(320, Math.max(240, rect.width))
+      const width = Math.min(320, window.innerWidth - 24)
       const viewportPadding = 12
       const left = Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - width - viewportPadding))
       const below = rect.bottom + 8
-      const top = below + 260 > window.innerHeight
-        ? Math.max(viewportPadding, rect.top - 252)
+      const height = Math.min(380, window.innerHeight * 0.6)
+      const top = below + height > window.innerHeight
+        ? Math.max(viewportPadding, rect.top - height - 8)
         : below
 
       this.tagPicker = { row, top, left }
+      this.$nextTick(() => this.$refs.tagSearch?.focus())
     },
 
     selectServiceTag(row, tag) {
       row.serviceTags = this.normalizedServiceTags([...(row.serviceTags || []), tag])
-      row.tagDraft = ""
-      this.closeServiceTagPicker()
+      row.tagDraft = "" // پنجره باز می‌ماند تا چند ناحیه پشت سر هم انتخاب شود
       this.queueSave()
+      this.$nextTick(() => this.$refs.tagSearch?.focus())
     },
 
     closeServiceTagPicker() {
@@ -4289,9 +4284,9 @@ p {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-direction: row-reverse;
   gap: 12px;
-  margin-bottom: 18px;
+  margin-bottom: 10px;
+  padding-bottom: 8px;
 }
 
 .inventory-structure-head h3 {
@@ -4303,27 +4298,23 @@ p {
 }
 
 .structure-add-root-btn {
+  width: 40px;
   height: 40px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 14px;
+  flex: 0 0 40px;
+  display: grid;
+  place-items: center;
+  padding: 0;
   border: 0;
   border-radius: 10px;
-  background: #2f6df3;
+  background: #2563eb;
   color: #fff;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 900;
-  direction: rtl;
   cursor: pointer;
-  box-shadow: 0 12px 24px rgba(47, 109, 243, .22);
 }
-
-.structure-add-root-btn span {
-  font-size: 16px;
-  line-height: 1;
-}
+.structure-add-root-btn:hover { background: #1d4ed8; }
+.structure-add-root-btn:disabled { opacity: .45; cursor: not-allowed; }
+.structure-add-root-btn span { font-size: 22px; line-height: 1; }
+.panel-head.table-panel-head { justify-content: flex-start; margin-bottom: 10px; }
+.panel-head.table-panel-head:empty { display: none; }
 
 .structure-expand-all-btn {
   width: 40px;
@@ -4998,101 +4989,28 @@ select:focus {
   overflow: hidden;
 }
 
-.service-tags-editor {
+.service-tags-compact {
   width: 100%;
-  max-width: 100%;
   min-width: 0;
-  min-height: 54px;
+  height: 38px;
   display: flex;
+  align-items: center;
   justify-content: center;
-  align-content: flex-start;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 7px;
-  border: 1px solid #d8e3f3;
-  border-radius: 12px;
-  background: linear-gradient(145deg, #fbfdff, #f1f6ff);
-  box-shadow: inset 0 1px 0 rgba(255,255,255,.9);
-  box-sizing: border-box;
-  overflow: hidden;
-  transition: border-color .18s ease, box-shadow .18s ease;
-}
-
-.service-tags-editor:focus-within{border-color:#7aa7f8;box-shadow:0 0 0 3px rgba(37,99,235,.10),inset 0 1px 0 #fff}
-.service-tags-editor > span {
-  display: inline-flex;
-  align-items: center;
   gap: 6px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 5px 7px 5px 9px;
-  border-radius: 999px;
-  border:1px solid #d9e7ff;
-  background: linear-gradient(135deg,#fff,#eaf3ff);
-  color: #1e4fbf;
-  font-size: 10px;
-  font-weight: 900;
-  box-sizing: border-box;
-  overflow: hidden;
-  box-shadow:0 2px 5px rgba(37,99,235,.08);
-}
-
-.service-tags-editor > span em {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  font-style: normal;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.service-tags-editor > span button {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: #d7e7ff;
-  color: #2563eb;
-  cursor: pointer;
-  font-family: inherit;
-  line-height: 1;
-}
-.service-tags-editor > span button:hover{background:#fee2e2;color:#dc2626}
-
-.service-tags-editor input {
-  flex: 1 1 86px;
-  min-width: 0;
-  min-height: 30px;
   padding: 0 9px;
-  border: 1px dashed #b8cbea;
-  border-radius: 8px;
-  background:rgba(255,255,255,.82);
-  color:#475569;
-  font-size:10px;
-  box-shadow: none;
+  border: 1px solid #d8e3f3;
+  border-radius: 10px;
+  background: #f5f9ff;
+  color: #1e4fbf;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
 }
-
-.service-tags-editor input:focus {
-  box-shadow: none;
-}
-
-.service-tag-picker {
-  position: relative;
-  flex: 1 1 100%;
-  min-width: 0;
-  max-width: 100%;
-}
-
-.service-tag-picker input {
-  width: 100%;
-  min-width: 0;
-  text-align: center !important;
-}
+.service-tags-compact span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.service-tags-compact b { flex: 0 0 auto; padding: 1px 7px; border-radius: 99px; background: #2563eb; color: #fff; font-size: 11px; }
+.service-tags-compact.empty { border-style: dashed; background: transparent; color: #64748b; font-weight: 400; }
+.service-tags-compact:hover { border-color: #7aa7f8; }
 
 .service-tag-popover-backdrop {
   position: fixed;
@@ -5106,16 +5024,24 @@ select:focus {
   z-index: 1001;
   width: 320px;
   max-width: calc(100vw - 24px);
-  max-height: 240px;
-  overflow: auto;
-  padding: 7px;
+  max-height: min(380px, 60vh);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
   border: 1px solid #bfdbfe;
   border-radius: 12px;
   background: #fff;
   box-shadow: 0 20px 48px rgba(15, 23, 42, .2);
 }
 
-.service-tag-popover button {
+.service-tag-selected { display: flex; flex-wrap: wrap; gap: 6px; max-height: 130px; overflow: auto; flex: 0 0 auto; }
+.service-tag-selected > span { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 99px; background: #e8f0ff; color: #1e4fbf; font-size: 12px; font-weight: 700; }
+.service-tag-selected button { width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+.service-tag-selected button:hover { background: #fee2e2; color: #dc2626; }
+.service-tag-popover > input { flex: 0 0 auto; height: 38px; padding: 0 10px; border: 1px solid #dbe4ef; border-radius: 10px; font: inherit; font-size: 12px; text-align: right; }
+.service-tag-options { min-height: 60px; overflow: auto; }
+.service-tag-options button {
   width: 100%;
   min-height: 34px;
   padding: 7px 10px;
@@ -5124,16 +5050,11 @@ select:focus {
   background: transparent;
   color: #334155;
   cursor: pointer;
-  font-family: inherit;
+  font: inherit;
   font-size: 12px;
-  font-weight: 900;
   text-align: right;
 }
-
-.service-tag-popover button:hover {
-  background: #eff6ff;
-  color: #1d4ed8;
-}
+.service-tag-options button:hover { background: #eff6ff; color: #1d4ed8; }
 
 .service-tag-popover small {
   display: block;
@@ -6039,8 +5960,7 @@ tr.selected.stock-low-row td {
     border-bottom: 0;
   }
 
-  .table-section .table-wrap .row-actions,
-  .table-section .table-wrap .service-tags-editor {
+  .table-section .table-wrap .row-actions {
     justify-content: flex-start;
   }
 
@@ -6648,27 +6568,16 @@ html #app.dark .inventory-page .commission-panel select {
   box-shadow: none !important;
   -webkit-text-fill-color: #f1f3f4 !important;
 }
-html body.dark .inventory-page .service-tags-editor,
-html #app.dark .inventory-page .service-tags-editor {
-  background: #121417 !important;
-  border-color: #3a3f4a !important;
-  box-shadow: none !important;
-}
-html body.dark .inventory-page .service-tags-editor span,
-html #app.dark .inventory-page .service-tags-editor span {
-  background: #2a2f3a !important;
-  border-color: #3a3f4a !important;
-  color: #e8eaed !important;
-  box-shadow: none !important;
-}
-html body.dark .inventory-page .service-tags-editor input,
-html body.dark .inventory-page .service-tag-picker input,
-html #app.dark .inventory-page .service-tags-editor input,
-html #app.dark .inventory-page .service-tag-picker input {
-  background: #1a1c22 !important;
-  border-color: #3a3f4a !important;
-  color: #e8eaed !important;
-}
+html body.dark .inventory-page .service-tags-compact,
+html #app.dark .inventory-page .service-tags-compact { background: #22252d !important; border-color: #3a3f4a !important; color: #c7d7fe !important; }
+html body.dark .inventory-page .service-tag-selected > span,
+html #app.dark .inventory-page .service-tag-selected > span { background: #2a3552 !important; color: #dbe6ff !important; }
+html body.dark .inventory-page .service-tag-popover > input,
+html #app.dark .inventory-page .service-tag-popover > input { background: #121417 !important; border-color: #3a3f4a !important; color: #e8eaed !important; }
+html body.dark .inventory-page .service-tag-options button,
+html #app.dark .inventory-page .service-tag-options button { color: #e8eaed !important; }
+html body.dark .inventory-page .service-tag-options button:hover,
+html #app.dark .inventory-page .service-tag-options button:hover { background: #2a2f3a !important; }
 html body.dark .inventory-page .service-tag-popover,
 html #app.dark .inventory-page .service-tag-popover {
   background: #1a1c22 !important;

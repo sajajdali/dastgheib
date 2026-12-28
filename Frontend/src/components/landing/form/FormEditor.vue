@@ -84,7 +84,7 @@
                   @add="onAdded(pg, $event)"
                 >
                   <template #item="{ element: el, index: ei }">
-                    <div :id="`fe-${el.id}`" class="fe-el" :class="[`t-${el.type}`, { sel: sel.eid === el.id }]" @click.stop="selectElement(pg, el)">
+                    <div :id="`fe-${el.id}`" class="fe-el" :class="[`t-${el.type}`, { sel: sel.eid === el.id, 'is-hidden': el.props.hidden }]" @click.stop="selectElement(pg, el)">
                       <div class="fe-el__tools" @click.stop>
                         <span class="fe-el__drag" title="جابه‌جایی"><LIcon name="drag" :size="14" /></span>
                         <button
@@ -97,8 +97,18 @@
                           @click="el.props.required = !el.props.required"
                         ><LIcon name="star" :size="14" /></button>
                         <button type="button" title="تکثیر" aria-label="تکثیر" @click="duplicateElement(pg, ei)"><LIcon name="copy" :size="14" /></button>
+                        <button
+                          type="button"
+                          class="eye"
+                          :class="{ off: el.props.hidden }"
+                          :title="el.props.hidden ? 'در فرم منتشرشده پنهان است — برای نمایش بزنید' : 'نمایش داده می‌شود — برای پنهان‌کردن موقت بزنید'"
+                          :aria-label="el.props.hidden ? 'نمایش در فرم' : 'پنهان‌کردن از فرم'"
+                          :aria-pressed="!!el.props.hidden"
+                          @click="el.props.hidden = !el.props.hidden"
+                        ><LIcon :name="el.props.hidden ? 'eyeOff' : 'eye'" :size="14" /></button>
                         <button type="button" class="danger" title="حذف" aria-label="حذف" @click="removeElement(pg, ei)"><LIcon name="trash" :size="14" /></button>
                       </div>
+                      <span v-if="el.props.hidden" class="fe-el__hidden"><LIcon name="eyeOff" :size="13" /> پنهان از فرم منتشرشده</span>
                       <FormField :element="el" mode="edit" :template="page.settings.template" :quiz="!!page.settings.quiz" />
                       <button type="button" class="fe-el__add" title="افزودن آیتم بعدی" aria-label="افزودن آیتم بعدی" @click.stop="openInsert(pg, ei)"><LIcon name="plus" :size="14" /></button>
                       <div v-if="quick && quick.eid === el.id" class="fe-quick" @click.stop>
@@ -121,7 +131,8 @@
                 <!-- دکمه‌های این صفحه (برای تنظیم روی آن بزنید) -->
                 <div class="fe-nav" :style="{ justifyContent: { right: 'flex-start', left: 'flex-end', center: 'center' }[pg.nav.align || 'center'] }" title="تنظیم دکمه‌های این صفحه" @click.stop="selectPage(pg)">
                   <span v-if="pi > 0" class="fe-nav__btn ghost" :style="navStyle(pg, true)">{{ pg.nav.prevText || 'مرحلهٔ قبل' }}</span>
-                  <span class="fe-nav__btn" :style="navStyle(pg)">{{ pi === pages.length - 1 ? (pg.nav.submitText || 'ارسال') : (pg.nav.nextText || 'مرحلهٔ بعد') }}</span>
+                  <span v-if="page.settings.autoAdvance && pi < pages.length - 1" class="fe-nav__auto">بعد از پاسخ، خودکار به مرحلهٔ بعد می‌رود</span>
+                  <span v-else class="fe-nav__btn" :style="navStyle(pg)">{{ pi === pages.length - 1 ? (pg.nav.submitText || 'ارسال') : (pg.nav.nextText || 'مرحلهٔ بعد') }}</span>
                 </div>
               </section>
             </template>
@@ -199,7 +210,7 @@ import FormField from './FormField.vue'
 import FormInspector from './FormInspector.vue'
 import FormRenderer from './FormRenderer.vue'
 import FormResponses from './FormResponses.vue'
-import { FORM_ELEMENTS, FORM_GROUPS, createFormElement, createFormPage, defaultFormSettings, defaultNav, formDef, formVars, isQuestion, reidPage } from './formSchema'
+import { FORM_ELEMENTS, FORM_GROUPS, createFormElement, createFormPage, defaultFormSettings, defaultNav, formDef, formVars, isQuestion, reidPage, splitPagesForAutoAdvance } from './formSchema'
 
 const AUTOSAVE_MS = 4000
 
@@ -289,6 +300,12 @@ export default {
         }
       },
     },
+    'page.settings.autoAdvance'(on) {
+      if (!on) return
+      const before = this.pages.length
+      this.keepOneQuestionPerPage()
+      if (this.pages.length > before) this.toast('هر سؤال در صفحهٔ خودش قرار گرفت')
+    },
     previewOpen(v) { if (v) this.previewKey += 1 },
   },
   created() { this.lastSnapshot = this.snapshot() },
@@ -316,6 +333,15 @@ export default {
         passwordDraft: this.page.passwordDraft || '',
         clearPassword: !!this.page.clearPassword,
       })
+    },
+    /** در حالت خودکار، افزودن، کشیدن یا تکثیر سؤال هم نمی‌تواند دو سؤال را در یک صفحه نگه دارد. */
+    keepOneQuestionPerPage() {
+      if (!this.page.settings.autoAdvance) return
+      const next = splitPagesForAutoAdvance(this.pages)
+      if (next === this.pages) return
+      this.pages = next
+      if (this.sel.eid) this.sel = { ...this.sel, pid: next.find((p) => p.elements.some((e) => e.id === this.sel.eid))?.id || null }
+      else if (this.sel.pid && !next.some((p) => p.id === this.sel.pid)) this.selectSettings(false)
     },
     isMobile() { return window.matchMedia('(max-width: 1023px)').matches },
     navStyle(pg, ghost = false) {
@@ -396,12 +422,14 @@ export default {
       pg.elements.splice(index, 0, el)
       this.quick = null
       this.sel = { kind: 'element', pid: pg.id, eid: el.id }
+      if (isQuestion(type)) this.keepOneQuestionPerPage()
       this.sheet = this.isMobile() ? 'inspector' : null
       this.$nextTick(() => document.getElementById(`fe-${el.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }))
     },
     onAdded(pg, evt) {
       const el = pg.elements[evt.newIndex]
       if (el) this.sel = { kind: 'element', pid: pg.id, eid: el.id }
+      this.$nextTick(() => { if (this.pages.some((p) => p.elements.filter((e) => isQuestion(e.type)).length > 1)) this.keepOneQuestionPerPage() })
     },
     onPaletteDrop() { this.sheet = null },
     duplicateElement(pg, i) {
@@ -414,6 +442,7 @@ export default {
       }
       pg.elements.splice(i + 1, 0, copy)
       this.sel = { kind: 'element', pid: pg.id, eid: copy.id }
+      if (isQuestion(copy.type)) this.keepOneQuestionPerPage()
     },
     removeElement(pg, i) {
       pg.elements.splice(i, 1)
@@ -491,7 +520,8 @@ export default {
 </script>
 
 <style scoped>
-.fe { --bg: #eef2f7; --card: #fff; --border: #e5e9f0; --soft: #f1f5f9; --text: #0f172a; --muted: #64748b;
+/* کنترل‌های مشترک لندینگ (Field و ToggleField) رنگشان را از ‎--le-*‎ می‌گیرند. */
+.fe { --le-text: var(--text); --le-muted: var(--muted); --le-soft: var(--soft); --le-border: var(--border); --bg: #eef2f7; --card: #fff; --border: #e5e9f0; --soft: #f1f5f9; --text: #0f172a; --muted: #64748b;
   position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: Vazir, sans-serif; }
 .fe.is-dark { --bg: #121316; --card: #1a1c22; --border: #2c3038; --soft: #22252d; --text: #e8eaed; --muted: #a3aab5; }
 .fe-top { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--card); border-bottom: 1px solid var(--border); z-index: 5; }
@@ -533,7 +563,7 @@ export default {
 .fe-frame { position: relative; max-width: 680px; margin: 0 auto; min-height: 100%; padding: 18px 14px 28px; border-radius: 22px; box-shadow: 0 20px 60px rgba(15,23,42,.1); overflow: hidden; }
 .fe-frame__bg { position: absolute; inset: 0; background: center/cover no-repeat; pointer-events: none; }
 .fe-pages { position: relative; display: grid; gap: 18px; }
-.fe-page { position: relative; display: grid; gap: 14px; padding: 12px 16px 16px; border-radius: 18px; background: rgba(255,255,255,.9); color: var(--f-text); outline: 1.5px dashed #cbd5e1; outline-offset: -1px; }
+.fe-page { position: relative; display: grid; gap: 14px; padding: 12px 16px 16px; border-radius: 18px; background: var(--f-card, #fff); color: var(--f-text); outline: 1.5px dashed #cbd5e1; outline-offset: -1px; }
 .fe-page.sel { outline: 2px solid #2563eb; }
 .fe-page__bar { display: flex; align-items: center; gap: 4px; margin: 0 -6px; padding-bottom: 8px; border-bottom: 1px solid #eef2f7; }
 .fe-page__drag { width: 28px; height: 28px; display: grid; place-items: center; color: #94a3b8; cursor: grab; touch-action: none; }
@@ -556,6 +586,10 @@ export default {
 .fe-el__drag { cursor: grab; touch-action: none; }
 .fe-el__tools .star.on { color: #fbbf24; }
 .fe-el__tools .star.on :deep(svg) { fill: #fbbf24; }
+.fe-el__tools .eye.off { color: #fbbf24; }
+.fe-el.is-hidden > :not(.fe-el__tools):not(.fe-el__hidden):not(.fe-el__add):not(.fe-quick) { opacity: .4; }
+.fe-el__hidden { display: inline-flex; align-items: center; gap: 5px; margin-bottom: 6px; padding: 2px 9px; border-radius: 99px; background: #fef3c7; color: #92400e; font-size: 11px; font-weight: 700; }
+.fe-nav__auto { padding: 8px 14px; border-radius: 99px; background: #eff6ff; color: #1d4ed8; font-size: 12px; font-weight: 700; }
 .fe-el__tools .danger { color: #fca5a5; }
 .fe-el__add { position: absolute; z-index: 3; bottom: -12px; left: 50%; transform: translateX(-50%); width: 24px; height: 24px; border-radius: 50%; border: 1px solid #93c5fd; background: #fff; color: #2563eb; display: none; place-items: center; cursor: pointer; padding: 0; box-shadow: 0 2px 8px rgba(37,99,235,.2); }
 .fe-el:hover > .fe-el__add, .fe-el.sel > .fe-el__add { display: grid; }

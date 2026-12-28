@@ -121,6 +121,46 @@ export function reidPage(page) {
   return copy
 }
 
+/**
+ * حالت «رفتن خودکار به مرحلهٔ بعد»: هر صفحه دقیقاً یک سؤال. عنوان و عکسِ پیش از هر سؤال همراه همان سؤال می‌ماند
+ * و چیزی که بعد از آخرین سؤال آمده در صفحهٔ آخر می‌ماند. اگر چیدمان از قبل درست باشد همان آرایه برمی‌گردد.
+ * همین قاعده در سرور (FormPages::splitPages) هم اجرا می‌شود.
+ */
+export function splitPagesForAutoAdvance(pages = []) {
+  const count = (pg) => (pg.elements || []).filter((e) => isQuestion(e.type)).length
+  if (pages.every((pg) => count(pg) === 1)) return pages
+  if (!pages.some((pg) => count(pg))) return pages
+  const out = []
+  let waiting = []
+  for (const pg of pages) {
+    let first = true
+    const push = (elements) => {
+      out.push({ ...pg, id: first ? pg.id : uid('p'), nav: { ...(pg.nav || {}) }, elements })
+      first = false
+    }
+    let bucket = [...waiting]
+    waiting = []
+    for (const el of pg.elements || []) {
+      bucket.push(el)
+      if (isQuestion(el.type)) { push(bucket); bucket = [] }
+    }
+    if (!bucket.length) continue
+    if (first) waiting = bucket // صفحهٔ بدون سؤال به سؤال بعدی می‌چسبد
+    else out[out.length - 1].elements.push(...bucket)
+  }
+  if (waiting.length) out[out.length - 1].elements.push(...waiting)
+  // نام‌های پیش‌فرض دوباره شماره می‌خورند؛ نامی که کاربر گذاشته می‌ماند.
+  out.forEach((pg, i) => { if (/^صفحهٔ [۰-۹]+$/.test(pg.title || '')) pg.title = `صفحهٔ ${(i + 1).toLocaleString('fa-IR')}` })
+  return out
+}
+
+/** المان‌هایی که با آیکن چشم موقتاً پنهان شده‌اند در فرم منتشرشده نمی‌آیند؛ صفحهٔ خالی‌شده هم رد می‌شود. */
+export function publishedPages(pages = []) {
+  const shown = pages.filter(Boolean).map((pg) => ({ ...pg, elements: (pg.elements || []).filter((e) => !e.props?.hidden) }))
+  const filled = shown.filter((pg) => pg.elements.length)
+  return filled.length ? filled : shown.slice(0, 1)
+}
+
 export function defaultFormSettings({ topic = '', description = '', audience = 'public', template = 'box' } = {}) {
   return {
     topic,
@@ -130,6 +170,7 @@ export function defaultFormSettings({ topic = '', description = '', audience = '
     font: 'Vazir',
     textColor: '#1e293b',
     bgColor: '#f5f7fb',
+    cardColor: '#ffffff',
     bgImage: '',
     bgOpacity: 35,
     accent: '#2563eb',
@@ -140,6 +181,7 @@ export function defaultFormSettings({ topic = '', description = '', audience = '
     afterSubmit: 'message',
     thankYou: 'پاسخ شما با موفقیت ثبت شد. از همراهی شما سپاسگزاریم.',
     redirectUrl: '',
+    autoAdvance: false,
     quiz: false,
     quizReveal: false,
     autosave: true,
@@ -165,6 +207,7 @@ export function formVars(settings = {}) {
   const accent = settings.accent || '#2563eb'
   return {
     '--f-accent': accent,
+    '--f-card': withAlpha(settings.cardColor || '#ffffff', settings.bgImage ? 88 : 100),
     '--f-text': settings.textColor || '#1e293b',
     '--f-input-bg': withAlpha(settings.inputBg || '#ffffff', settings.inputBgOpacity ?? 100),
     '--f-input-border': settings.inputBorder || '#cbd5e1',

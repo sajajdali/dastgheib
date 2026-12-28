@@ -186,6 +186,9 @@ class PatientController extends Controller
             }
         }
 
+        // باز کردن پرونده از گزارش و سرنخ‌ها با شناسهٔ خود پرونده.
+        if ($request->filled('id')) $query->whereKey((int) $request->query('id'));
+
         if ($request->filled('file_number')) {
             $value = $this->normalizeDigits($request->file_number);
             $query->whereRaw($this->normalizedDigitColumn('file_number').' = ?', [$value]);

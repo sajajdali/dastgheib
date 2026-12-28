@@ -30,7 +30,7 @@ class DashboardAudienceTest extends TestCase
         }
         Schema::create('appointments', function (Blueprint $table) {
             $table->id();
-            foreach (['month', 'lastname', 'phone', 'file_number', 'time', 'description', 'status', 'done', 'amount', 'wallet_applied', 'debt', 'discount', 'source', 'doctor', 'consultant'] as $column) $table->string($column)->nullable();
+            foreach (['month', 'lastname', 'phone', 'file_number', 'time', 'description', 'status', 'done', 'amount', 'wallet_applied', 'debt', 'discount', 'source', 'doctor', 'consultant', 'gender'] as $column) $table->string($column)->nullable();
             $table->integer('day_num')->nullable();
             $table->json('services')->nullable();
             $table->json('payment_details')->nullable();
@@ -51,7 +51,7 @@ class DashboardAudienceTest extends TestCase
         });
         Schema::create('patients', function (Blueprint $table) {
             $table->id();
-            foreach (['file_number', 'first_name', 'last_name', 'phone', 'gender', 'customer_level'] as $column) $table->string($column)->nullable();
+            foreach (['file_number', 'first_name', 'last_name', 'phone', 'gender', 'birth_date', 'customer_level'] as $column) $table->string($column)->nullable();
             $table->softDeletes();
             $table->timestamps();
         });
@@ -124,6 +124,30 @@ class DashboardAudienceTest extends TestCase
         $this->assertSame(1, $groups['attended']['customers']);
         $this->assertSame(2, $groups['cancelled']['customers']);
         $this->assertEqualsCanonicalizing(['احمدی', 'نادری'], array_column($groups['cancelled']['rows'], 'name'));
+    }
+
+    public function test_visitor_card_new_old_and_age_groups_count_the_same_people(): void
+    {
+        foreach ([['501', '09120000501', '1390-01-01'], ['502', '09120000502', '1360-01-01'], ['503', '09120000503', null]] as [$file, $phone, $birth]) {
+            \Illuminate\Support\Facades\DB::table('patients')->insert(['file_number' => $file, 'phone' => $phone, 'birth_date' => $birth]);
+        }
+        $visit = fn (array $data) => Appointment::query()->create(['month' => '1404-09', 'day_num' => 3, 'lastname' => 'مراجع', 'status' => 'آمد', ...$data]);
+        $visit(['file_number' => '501', 'done' => 'انجام شد']);
+        $visit(['file_number' => '501', 'done' => 'انجام شد']); // نوبت دوم همان نفر
+        $visit(['phone' => '09120000501', 'done' => 'انجام شد']); // همان نفر، بدون شمارهٔ پرونده
+        $visit(['file_number' => '502', 'done' => 'مشاوره']);
+        $visit(['file_number' => '503', 'done' => 'انجام شد']);
+        $visit(['done' => 'انجام شد']); // نه پرونده، نه تلفن
+        $visit(['file_number' => '504', 'status' => 'کنسل شد']);
+
+        $reports = app(ClinicReportService::class);
+        $filters = $reports->normalizeFilters(['from' => '1404-09-01', 'to' => '1404-09-30']);
+        $age = $reports->ageStatisticsReport($filters);
+
+        $this->assertSame(4, $age['total']);
+        $this->assertSame(['زیر ۳۰' => 1, '۳۰ تا ۴۰' => 0, '۴۰ تا ۵۰' => 1, 'بالای ۵۰' => 0, 'سن نامشخص' => 2], array_column($age['rows'], 'count', 'range'));
+        $this->assertSame(4, $reports->customerOverviewPartReport($filters, 'newold')['customers']['total']);
+        $this->assertSame(4, array_sum(array_column($reports->audience('age', $filters), 'customers')));
     }
 
     public function test_missing_phone_is_filled_from_patient_file_and_status_lists_match(): void

@@ -324,78 +324,12 @@
                 تغییر نوع مشتری
               </button>
             </div>
-            <div class="profile-quick-actions">
-              <button v-if="can('patients.wallet.view')" type="button" class="profile-wallet-action" title="کیف پول مشتری" aria-label="کیف پول مشتری" @click="openWalletModal(activePatientProfile)">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5h-5a2 2 0 0 0 0 4h3a2 2 0 0 1 0 4h-5M12 6v12"/></svg>
+            <nav v-if="profileShortcuts.length" class="profile-shortcuts" :style="{ '--shortcut-columns': profileShortcutColumns }" aria-label="میان‌برهای پرونده">
+              <button v-for="item in profileShortcuts" :key="item.key" type="button" :title="item.title" @click="item.run()">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path v-for="path in item.paths" :key="path" :d="path" /></svg>
+                <span>{{ item.label }}</span>
               </button>
-              <button
-                v-if="can('patients.update')"
-                type="button"
-                class="profile-edit-action"
-                title="ویرایش اطلاعات پرونده"
-                aria-label="ویرایش اطلاعات پرونده"
-                @click="openEditModal(activePatientProfile)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z" />
-                  <path d="m13.5 6.5 4 4" />
-                </svg>
-              </button>
-              <button
-                v-if="canUseGallery && canViewProfilePhotos"
-                type="button"
-                class="profile-gallery-action"
-                title="مشاهده عکس‌ها و گالری پرونده"
-                aria-label="مشاهده عکس‌ها و گالری پرونده"
-                @click="openMediaModal(activePatientProfile)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <circle cx="9" cy="10" r="2" />
-                  <path d="m4 17 5-4 4 3 3-2 4 3" />
-                </svg>
-              </button>
-              <button
-                v-if="canUseBeauty && can('patients.profile.beauty') && can('beauty.view')"
-                type="button"
-                class="profile-beauty-action"
-                title="باز کردن پرونده زیبایار در صفحه جدید"
-                aria-label="باز کردن پرونده زیبایار در صفحه جدید"
-                @click="$emit('open-beauty-record', activePatientProfile)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 3c1.2 3.7 2.3 4.8 6 6-3.7 1.2-4.8 2.3-6 6-1.2-3.7-2.3-4.8-6-6 3.7-1.2 4.8-2.3 6-6Z" />
-                  <path d="M18.5 15.5c.5 1.6 1 2.1 2.5 2.5-1.5.5-2 1-2.5 2.5-.5-1.5-1-2-2.5-2.5 1.5-.4 2-1 2.5-2.5Z" />
-                </svg>
-              </button>
-              <button
-                v-if="can('patients.profile.followups.view') && can('followups.view')"
-                type="button"
-                class="profile-followup-action"
-                title="مشاهده پیگیری‌های این مراجعه‌کننده"
-                aria-label="مشاهده پیگیری‌های این مراجعه‌کننده"
-                @click="$emit('open-followups', activePatientProfile)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 5h16v10H8l-4 4V5Z" />
-                  <path d="M8 9h8M8 12h5" />
-                </svg>
-              </button>
-              <button
-                v-if="can('patients.profile.prescriptions.view') || can('patients.profile.prescriptions.edit')"
-                type="button"
-                class="profile-prescription-action"
-                title="نسخهٔ الکترونیک"
-                aria-label="نسخهٔ الکترونیک"
-                @click="openPrescriptionModal(activePatientProfile)"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M7 3h7l4 4v14H7z" />
-                  <path d="M14 3v4h4" />
-                  <path d="M10 12h6M10 16h6M10 8h2" />
-                </svg>
-              </button>
-            </div>
+            </nav>
             <label
               v-if="can('patients.update')"
               class="problematic-profile-toggle"
@@ -409,7 +343,6 @@
               />
               <span>{{ customerLevelSaving ? 'در حال ذخیره...' : 'مشتری دردسرساز' }}</span>
             </label>
-            <p>شماره پرونده {{ activePatientProfile.file_number || '-' }}</p>
           </div>
 
           <div v-if="profileUnifiedFields.length" class="profile-info-grid profile-unified-grid">
@@ -430,23 +363,6 @@
           </div>
         </section>
 
-        <section v-if="profileReferralPeople.length && can('patients.profile.summary')" class="profile-referral-card">
-          <div class="profile-card-title">
-            <h3>افراد معرفی‌شده</h3>
-            <span>{{ profileReferralPeople.length }} نفر</span>
-          </div>
-          <ul class="profile-referral-list">
-            <li v-for="person in profileReferralPeople" :key="person.key">
-              <b>{{ person.name }}</b>
-              <strong>{{ formatMoneyValue(person.amount) }}</strong>
-            </li>
-          </ul>
-          <div class="profile-referral-total">
-            <span>جمع درآمد از معرفی</span>
-            <strong>{{ formatMoneyValue(profileReferralTotal) }}</strong>
-          </div>
-        </section>
-
         <section v-if="can('patients.profile.summary')" class="profile-report-card">
           <div class="profile-stats-grid">
             <article
@@ -460,12 +376,36 @@
               </div>
               <div class="stat-body">
                 <small>{{ card.title }}</small>
-                <strong>{{ card.value }}</strong>
+                <button
+                  v-if="card.key === 'referrals' && profileReferralPeople.length"
+                  type="button"
+                  class="stat-details"
+                  :aria-expanded="profileReferralOpen"
+                  aria-controls="profile-referral-people"
+                  @click="profileReferralOpen = !profileReferralOpen"
+                ><strong>{{ card.value }}</strong><em>{{ profileReferralOpen ? 'بستن' : 'جزئیات' }}</em></button>
+                <strong v-else>{{ card.value }}</strong>
                 <div class="stat-line">
                   <i></i>
                 </div>
               </div>
             </article>
+          </div>
+          <div v-if="profileReferralOpen && profileReferralPeople.length" id="profile-referral-people" class="profile-referral-card">
+            <div class="profile-card-title">
+              <h3>افراد معرفی‌شده</h3>
+              <span>{{ profileReferralPeople.length.toLocaleString('fa-IR') }} نفر</span>
+            </div>
+            <ul class="profile-referral-list">
+              <li v-for="person in profileReferralPeople" :key="person.key">
+                <b>{{ person.name }}</b>
+                <strong>{{ formatMoneyValue(person.amount) }}</strong>
+              </li>
+            </ul>
+            <div class="profile-referral-total">
+              <span>جمع درآمد از معرفی</span>
+              <strong>{{ formatMoneyValue(profileReferralTotal) }}</strong>
+            </div>
           </div>
         </section>
 
@@ -914,6 +854,7 @@
       </div>
     </div>
 
+    <PatientFormResponses v-if="formResponsesOpen && activePatientProfile" :patient="activePatientProfile" @close="formResponsesOpen = false" />
     <Teleport to="body">
     <div v-if="showWalletModal" class="modal-overlay wallet-modal-overlay" @click.self="showWalletModal = false">
       <div class="wallet-modal" @click.stop>
@@ -1785,6 +1726,7 @@ import iranCitiesData from '@/data/iran-cities.json'
 import { lockControls } from '../utils/lockControls'
 import { moduleOn, visibleCustomerLevel } from '../utils/tenantModules'
 import PatientAvatar from './PatientAvatar.vue'
+import PatientFormResponses from './PatientFormResponses.vue'
 import LoadingImage from './LoadingImage.vue'
 import ElectronicPrescription from './ElectronicPrescription.vue'
 import PatientImportWizard from './PatientImportWizard.vue'
@@ -1823,6 +1765,7 @@ export default {
     JalaliDateInput,
     Multiselect,
     PatientAvatar,
+    PatientFormResponses,
     LoadingImage,
     ElectronicPrescription,
     PatientImportWizard,
@@ -1999,6 +1942,8 @@ export default {
       activePatientProfile: null,
 
       showWalletModal: false,
+      formResponsesOpen: false,
+      profileReferralOpen: false,
       activeWalletPatient: {},
       showPrescriptionModal: false,
       activePrescriptionPatient: null,
@@ -2171,6 +2116,15 @@ export default {
         shown.add(field.key)
         fields.push(field)
       }
+
+      const fileNumber = String(patient.file_number || '').trim()
+      add({
+        key: 'file_number',
+        label: 'شماره پرونده',
+        icon: '#',
+        hasValue: Boolean(fileNumber),
+        displayValue: fileNumber || '-'
+      })
 
       const phone = this.displayPatientPhone(patient.phone)
       add({
@@ -2619,6 +2573,33 @@ export default {
       return this.profileReferralPeople.reduce((sum, person) => sum + Number(person.amount || 0), 0)
     },
 
+    /** میان‌برهای بالای پرونده؛ هر ابزار فقط با مجوز و ماژول خودش دیده می‌شود. */
+    profileShortcuts() {
+      const patient = this.activePatientProfile
+      return [
+        { key: 'wallet', label: 'کیف پول', title: 'کیف پول مشتری', show: this.can('patients.wallet.view'), run: () => this.openWalletModal(patient),
+          paths: ['M4 7h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7Z', 'M4 7a2 2 0 0 1 2-2h10v2', 'M16 13.5h.01'] },
+        { key: 'photos', label: 'عکس‌ها', title: 'عکس‌ها و گالری پرونده', show: this.canUseGallery && this.canViewProfilePhotos, run: () => this.openMediaModal(patient),
+          paths: ['M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'M9 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z', 'm4 17 5-4 4 3 3-2 4 3'] },
+        { key: 'beauty', label: 'زیبایار', title: 'باز کردن پروندهٔ زیبایار', show: this.canUseBeauty && this.can('patients.profile.beauty') && this.can('beauty.view'), run: () => this.$emit('open-beauty-record', patient),
+          paths: ['M12 3c1.2 3.7 2.3 4.8 6 6-3.7 1.2-4.8 2.3-6 6-1.2-3.7-2.3-4.8-6-6 3.7-1.2 4.8-2.3 6-6Z', 'M18.5 15.5c.5 1.6 1 2.1 2.5 2.5-1.5.5-2 1-2.5 2.5-.5-1.5-1-2-2.5-2.5 1.5-.4 2-1 2.5-2.5Z'] },
+        { key: 'followups', label: 'پیگیری‌ها', title: 'پیگیری‌های این مشتری', show: this.can('patients.profile.followups.view') && this.can('followups.view'), run: () => this.$emit('open-followups', patient),
+          paths: ['M4 5h16v10H8l-4 4V5Z', 'M8 9h8M8 12h5'] },
+        { key: 'forms', label: 'فرم‌ها', title: 'فرم‌ها و پاسخ‌ها', show: this.can('patients.profile.forms'), run: () => { this.formResponsesOpen = true },
+          paths: ['M9 4h6v3H9z', 'M9 5H6v16h12V5h-3', 'm8.5 13 1.5 1.5 3-3M9 18h6'] },
+        { key: 'prescription', label: 'نسخه', title: 'نسخهٔ الکترونیک', show: this.can('patients.profile.prescriptions.view') || this.can('patients.profile.prescriptions.edit'), run: () => this.openPrescriptionModal(patient),
+          paths: ['M7 3h7l4 4v14H7z', 'M14 3v4h4', 'M10 12h6M10 16h6M10 8h2'] },
+        { key: 'edit', label: 'ویرایش', title: 'ویرایش اطلاعات پرونده', show: this.can('patients.update'), run: () => this.openEditModal(patient),
+          paths: ['M4 20h4l11-11a2.8 2.8 0 0 0-4-4L4 16v4Z', 'm13.5 6.5 4 4'] },
+      ].filter((item) => item.show)
+    },
+
+    /** همیشه حداکثر دو ردیف. */
+    profileShortcutColumns() {
+      const count = this.profileShortcuts.length
+      return count <= 3 ? count : Math.ceil(count / 2)
+    },
+
     profileStatCards() {
       const stats = this.profileStats
 
@@ -2640,7 +2621,8 @@ export default {
         {
           key: 'referrals',
           title: 'تعداد معرفی‌ها',
-          value: `${stats.referrals} نفر`,
+          // همان افرادی که با «جزئیات» باز می‌شوند شمرده می‌شوند.
+          value: `${(this.profileReferralPeople.length || stats.referrals).toLocaleString('fa-IR')} نفر`,
           accent: '#8b5cf6',
           percent: this.statPercent(stats.referrals, Math.max(stats.totalVisits, 1))
         },
@@ -3103,6 +3085,8 @@ export default {
       if (!this.can('patients.open')) return
       this.activePatientProfile = patient
       this.profileViewOpen = true
+      this.formResponsesOpen = false
+      this.profileReferralOpen = false
       this.satisfactionExpanded = false
       this.profileAutomaticSmsExpanded = false
       this.profileAutomaticSmsFilter = 'all'
@@ -3122,8 +3106,10 @@ export default {
     async openRequestedPatientProfile(request) {
       const fileNumber = String(request?.file_number || request?.fileNumber || '').trim()
       const phone = String(request?.phone || '').trim()
+      // شناسهٔ پرونده دقیق‌ترین نشانی است؛ شماره پرونده و تلفن فقط وقتی نباشد به کار می‌روند.
+      const patientId = Number(request?.id) || 0
 
-      if (!fileNumber && !phone) return
+      if (!patientId && !fileNumber && !phone) { this.openingRequestedProfile = false; return }
 
       this.openingRequestedProfile = true
 
@@ -3134,8 +3120,11 @@ export default {
 
       try {
         const params = new URLSearchParams()
-        if (fileNumber) params.append('file_number', fileNumber)
-        if (phone) params.append('phone', phone)
+        if (patientId) params.append('id', patientId)
+        else {
+          if (fileNumber) params.append('file_number', fileNumber)
+          if (phone) params.append('phone', phone)
+        }
 
         const res = await fetch(`/api/patients/search?${params.toString()}`)
         const data = await res.json()
@@ -3146,6 +3135,10 @@ export default {
 
         if (rows.length) {
           this.openPatientProfile(rows[0])
+          if (request?.section === 'satisfaction') {
+            this.satisfactionExpanded = true
+            setTimeout(() => this.$el?.querySelector?.('.profile-satisfaction-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 900)
+          }
           if (request?.open_media) {
             await this.$nextTick()
             await this.openMediaModal(rows[0])
@@ -6433,65 +6426,67 @@ select:focus {
   background: rgba(248, 251, 255, .9);
 }
 
-.profile-quick-actions {
-  display: flex;
+.profile-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(var(--shortcut-columns, 4), minmax(0, 72px));
   justify-content: center;
-  gap: 8px;
-  margin: 12px 0 8px;
+  gap: 6px;
+  margin: 14px 0 12px;
 }
-
-.profile-edit-action,
-.profile-wallet-action,
-.profile-beauty-action,
-.profile-followup-action,
-.profile-gallery-action,
-.profile-prescription-action {
-  width: 40px;
-  min-width: 40px;
-  height: 40px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
+.profile-shortcuts button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 58px;
+  padding: 7px 2px;
   border: 1px solid #dbeafe;
-  border-radius: 11px;
-  background: #eff6ff;
+  border-radius: 12px;
+  background: #fff;
   color: #2563eb;
+  font: inherit;
   cursor: pointer;
-  transition: background-color .18s ease, border-color .18s ease, transform .18s ease;
+  transition: background-color .15s ease, border-color .15s ease;
 }
-.profile-edit-action svg,
-.profile-wallet-action svg,
-.profile-beauty-action svg,
-.profile-followup-action svg,
-.profile-gallery-action svg,
-.profile-prescription-action svg {
-  width: 19px;
-  height: 19px;
+.profile-shortcuts svg {
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.profile-edit-action:hover,
-.profile-wallet-action:hover,
-.profile-beauty-action:hover,
-.profile-followup-action:hover,
-.profile-gallery-action:hover,
-.profile-prescription-action:hover {
-  border-color: #93c5fd;
-  background: #dbeafe;
-  transform: translateY(-1px);
+.profile-shortcuts span {
+  color: #334155;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
 }
-.profile-edit-action:focus-visible,
-.profile-wallet-action:focus-visible,
-.profile-beauty-action:focus-visible,
-.profile-followup-action:focus-visible,
-.profile-gallery-action:focus-visible,
-.profile-prescription-action:focus-visible {
-  outline: 3px solid rgba(37, 99, 235, .2);
-  outline-offset: 2px;
+.profile-shortcuts button:hover { border-color: #93c5fd; background: #eff6ff; }
+.profile-shortcuts button:focus-visible,
+.stat-details:focus-visible { outline: 3px solid rgba(37, 99, 235, .25); outline-offset: 2px; }
+.stat-details {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.stat-body .stat-details em {
+  min-height: 0;
+  padding: 3px 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--stat-accent) 14%, transparent);
+  color: var(--stat-accent);
+  font-size: 12px;
+  font-weight: 700;
 }
 .prescription-modal-overlay {
   z-index: 1000000;
@@ -6722,6 +6717,7 @@ select:focus {
 .profile-info-icon[data-icon="father_name"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2'/%3E%3Ccircle cx='9' cy='7' r='4'/%3E%3Cpath d='M23 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'/%3E%3C/svg%3E");
 }
+.profile-info-icon[data-icon="file_number"],
 .profile-info-icon[data-icon="national_id"],
 .profile-info-icon[data-icon="foreign_national_code"] {
   --profile-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='5' width='20' height='14' rx='2'/%3E%3Cpath d='M2 10h20M6 15h4'/%3E%3C/svg%3E");
@@ -10956,38 +10952,18 @@ html #app.dark .patient-page .profile-hero {
   background: #22252d !important;
   border-color: #3a3f4a !important;
 }
-html body.dark .patient-page .profile-edit-action,
-html body.dark .patient-page .profile-wallet-action,
-html body.dark .patient-page .profile-beauty-action,
-html body.dark .patient-page .profile-followup-action,
-html body.dark .patient-page .profile-gallery-action,
-html body.dark .patient-page .profile-prescription-action,
-html #app.dark .patient-page .profile-edit-action,
-html #app.dark .patient-page .profile-wallet-action,
-html #app.dark .patient-page .profile-beauty-action,
-html #app.dark .patient-page .profile-followup-action,
-html #app.dark .patient-page .profile-gallery-action,
-html #app.dark .patient-page .profile-prescription-action {
-  background: #1e3a5f !important;
-  border-color: #3b82f6 !important;
+html body.dark .patient-page .profile-shortcuts button,
+html #app.dark .patient-page .profile-shortcuts button {
+  background: #1a1c22 !important;
+  border-color: #3a3f4a !important;
   color: #93c5fd !important;
 }
-html body.dark .patient-page .profile-edit-action:hover,
-html body.dark .patient-page .profile-wallet-action:hover,
-html body.dark .patient-page .profile-beauty-action:hover,
-html body.dark .patient-page .profile-followup-action:hover,
-html body.dark .patient-page .profile-gallery-action:hover,
-html body.dark .patient-page .profile-prescription-action:hover,
-html #app.dark .patient-page .profile-edit-action:hover,
-html #app.dark .patient-page .profile-wallet-action:hover,
-html #app.dark .patient-page .profile-beauty-action:hover,
-html #app.dark .patient-page .profile-followup-action:hover,
-html #app.dark .patient-page .profile-gallery-action:hover,
-html #app.dark .patient-page .profile-prescription-action:hover {
-  background: #254a78 !important;
-  border-color: #60a5fa !important;
-  color: #dbeafe !important;
-}
+html body.dark .patient-page .profile-shortcuts button:hover,
+html #app.dark .patient-page .profile-shortcuts button:hover { background: #2a2f3a !important; }
+html body.dark .patient-page .profile-shortcuts span,
+html #app.dark .patient-page .profile-shortcuts span { color: #e8eaed !important; }
+html body.dark .patient-page .stat-body .stat-details em,
+html #app.dark .patient-page .stat-body .stat-details em { color: #c4b5fd !important; }
 html body.dark .patient-page .profile-photo-large,
 html #app.dark .patient-page .profile-photo-large {
   border-color: #2c3038 !important;

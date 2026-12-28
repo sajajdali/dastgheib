@@ -34,7 +34,12 @@
               :template="tpl"
               :error="errors[el.id] || ''"
               @update:model-value="setAnswer(el.id, $event)"
+              @commit="onCommit(el)"
             />
+          </div>
+          <div v-if="auto && !isLast && question" class="fr-auto">
+            <button v-if="showConfirm" type="button" class="fr-btn" :style="navStyle()" @click="next">ثبت پاسخ</button>
+            <button v-else-if="!question.props?.required && isEmpty(question, answers[question.id])" type="button" class="fr-skip" @click="next">رد کردن این سؤال</button>
           </div>
           <p v-if="!visibleElements.length" class="fr-empty">این صفحه هنوز سؤالی ندارد.</p>
         </div>
@@ -43,8 +48,8 @@
 
         <div class="fr-nav" :style="{ justifyContent: navJustify }">
           <button v-if="step > 0" type="button" class="fr-btn ghost" :style="navStyle(true)" @click="go(-1)">{{ nav.prevText || 'مرحلهٔ قبل' }}</button>
-          <button v-if="!isLast" type="button" class="fr-btn" :style="navStyle()" @click="next">{{ nav.nextText || 'مرحلهٔ بعد' }}</button>
-          <button v-else type="button" class="fr-btn" :style="navStyle()" :disabled="sending" @click="send">{{ sending ? 'در حال ارسال…' : (nav.submitText || 'ارسال') }}</button>
+          <button v-if="!isLast && (!auto || !question)" type="button" class="fr-btn" :style="navStyle()" @click="next">{{ nav.nextText || 'مرحلهٔ بعد' }}</button>
+          <button v-if="isLast" type="button" class="fr-btn" :style="navStyle()" :disabled="sending" @click="send">{{ sending ? 'در حال ارسال…' : (nav.submitText || 'ارسال') }}</button>
         </div>
       </template>
 
@@ -59,7 +64,11 @@
 <script>
 import LIcon from '../LIcon.vue'
 import FormField from './FormField.vue'
-import { formVars, isQuestion } from './formSchema'
+import { formVars, isQuestion, publishedPages, splitPagesForAutoAdvance } from './formSchema'
+
+/** پاسخ این نوع‌ها با یک انتخاب کامل می‌شود؛ بقیه (چندانتخابی، فایل، امضا، متن بلند…) با «ثبت پاسخ» ثبت می‌شوند. */
+const AUTO_DELAY_MS = 380
+const instantType = (el) => (el.type === 'choice' && el.props?.mode !== 'checkbox') || ['rating', 'date', 'phone'].includes(el.type)
 
 const SIZES = { sm: { padding: '8px 16px', fontSize: '13px' }, md: { padding: '11px 22px', fontSize: '14px' }, lg: { padding: '14px 30px', fontSize: '16px' } }
 
@@ -77,9 +86,18 @@ export default {
     clinic: { type: Object, default: null },
     inDevice: Boolean,
   },
-  data: () => ({ step: 0, answers: {}, errors: {}, sending: false, submitError: '', done: null, reviewOpen: false }),
+  data: () => ({ step: 0, answers: {}, errors: {}, sending: false, submitError: '', done: null, reviewOpen: false, revisited: false }),
   computed: {
-    pages() { return (this.content?.pages || []).filter((p) => p) },
+    auto() { return !!this.settings.autoAdvance },
+    pages() {
+      const pages = publishedPages(this.content?.pages || [])
+      return this.auto ? splitPagesForAutoAdvance(pages) : pages
+    },
+    question() { return (this.page.elements || []).find((e) => isQuestion(e.type)) || null },
+    /** «ثبت پاسخ» فقط وقتی پاسخی هست که با یک انتخاب تمام نمی‌شود، یا کاربر به سؤال پاسخ‌داده برگشته است. */
+    showConfirm() {
+      return !this.isEmpty(this.question, this.answers[this.question.id]) && (this.revisited || this.question.type === 'phone' || !instantType(this.question))
+    },
     page() { return this.pages[this.step] || { elements: [], nav: {} } },
     isLast() { return this.step >= this.pages.length - 1 },
     tpl() { return this.settings.template === 'line' ? 'line' : 'box' },
@@ -96,17 +114,34 @@ export default {
       return this.step > 0 ? [...this.repeatedCovers, ...own] : own
     },
   },
+  beforeUnmount() { clearTimeout(this.advanceTimer) },
   methods: {
     isQuestion,
     fa(v) { return Number(v || 0).toLocaleString('fa-IR', { maximumFractionDigits: 2 }) },
     setAnswer(id, value) {
+      const changed = this.answers[id] !== value
       this.answers[id] = value
+      if (changed) this.planAdvance(id)
       if (this.errors[id]) {
         const next = { ...this.errors }
         delete next[id]
         this.errors = next
       }
     },
+    planAdvance(id) {
+      clearTimeout(this.advanceTimer)
+      const q = this.question
+      if (!this.auto || this.isLast || q?.id !== id || !instantType(q) || this.isEmpty(q, this.answers[id])) return
+      // شمارهٔ نیمه‌کاره هنوز پاسخ نیست؛ خطا هم وسط تایپ نشان داده نمی‌شود.
+      if (q.type === 'phone' && !/^0\d{10}$/.test(this.digits(this.answers[id]))) return
+      const step = this.step
+      this.advanceTimer = setTimeout(() => { if (this.step === step) this.next() }, AUTO_DELAY_MS)
+    },
+    /** Enter در پاسخ یک‌خطی = ثبت همان پاسخ. */
+    onCommit(el) {
+      if (this.auto && !this.isLast && this.question?.id === el.id && !this.isEmpty(el, this.answers[el.id])) this.next()
+    },
+    digits(v) { return String(v ?? '').replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\D/g, '') },
     navStyle(ghost = false) {
       const size = SIZES[this.nav.size] || SIZES.md
       const color = this.nav.color || this.settings.accent || '#2563eb'
@@ -131,7 +166,7 @@ export default {
         const v = this.answers[el.id]
         if (el.props?.required && this.isEmpty(el, v)) errors[el.id] = 'پاسخ به این سؤال الزامی است.'
         else if (el.type === 'phone' && !this.isEmpty(el, v)) {
-          const d = String(v).replace(/[۰-۹]/g, (c) => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\D/g, '')
+          const d = this.digits(v)
           if (!/^(0|98)?9\d{9}$/.test(d) && !/^0\d{9,10}$/.test(d)) errors[el.id] = 'شماره معتبر نیست.'
         }
       }
@@ -158,8 +193,10 @@ export default {
       this.go(1)
     },
     go(dir) {
+      clearTimeout(this.advanceTimer)
       this.step = Math.max(0, Math.min(this.pages.length - 1, this.step + dir))
       this.submitError = ''
+      this.revisited = !!this.question && !this.isEmpty(this.question, this.answers[this.question.id])
       this.scrollToTop()
     },
     async send() {
@@ -214,10 +251,13 @@ export default {
 .fr-steps { display: flex; gap: 5px; }
 .fr-steps i { flex: 1; height: 5px; border-radius: 99px; background: rgba(148,163,184,.35); }
 .fr-steps i.on { background: var(--f-accent); }
-.fr-page { display: grid; gap: 18px; padding: 20px 18px; border-radius: 20px; background: rgba(255,255,255,.86); box-shadow: 0 12px 34px rgba(15,23,42,.08); }
+.fr-page { display: grid; gap: 18px; padding: 20px 18px; border-radius: 20px; background: var(--f-card, #fff); box-shadow: 0 12px 34px rgba(15,23,42,.08); }
 .fr-el.t-cover { margin: -20px -18px 0; overflow: hidden; border-radius: 20px 20px 0 0; }
 .fr-empty { margin: 0; text-align: center; opacity: .55; font-size: 13px; padding: 20px 0; }
 .fr-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.fr-auto { display: flex; justify-content: center; }
+.fr-auto:empty { display: none; }
+.fr-skip { border: 0; background: transparent; color: inherit; opacity: .65; font: inherit; font-size: 13px; text-decoration: underline; text-underline-offset: 4px; padding: 10px 14px; cursor: pointer; }
 .fr-btn { border: 1.5px solid var(--f-accent); background: var(--f-accent); color: #fff; padding: 11px 22px; border-radius: 12px; font: inherit; font-weight: 800; cursor: pointer; box-shadow: 0 8px 18px rgba(15,23,42,.12); }
 .fr-btn.ghost { background: transparent; color: var(--f-accent); box-shadow: none; }
 .fr-btn:disabled { opacity: .6; cursor: default; }

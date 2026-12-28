@@ -33,6 +33,8 @@ class ClinicReportService
 {
     use Concerns\CollectsReportAudience;
 
+    private const UNKNOWN_AGE = 'سن نامشخص';
+
     public function __construct(private readonly CustomerLevelService $customerLevels) {}
 
     public function dashboard(array $filters, ?callable $progress = null): array
@@ -54,7 +56,6 @@ class ClinicReportService
         // بدهی ذخیره‌شده یا ماندهٔ محاسبه‌شده وقتی فیلد debt خالی مانده باشد.
         $receivables = $paidCompleted->sum(fn ($row) => $this->outstandingReceivable($row, $ledgerReceipts));
         $discountTotal = $paidCompleted->sum(fn ($row) => $this->number($row->discount));
-        $visitorCount = $completed->count();
         $materialPrices = $this->materialPrices();
         $materialsTotal = $paidCompleted->sum(fn ($row) => $this->appointmentMaterialCost($row, $materialPrices));
         if ($progress) $progress(22, 'محاسبه درآمد، تخفیف و مراجعین');
@@ -116,7 +117,8 @@ class ClinicReportService
                 'staff_cost' => round($resourceCosts['staff_total']),
                 'materials_cost' => round($materialsTotal),
                 'discount_total' => round($discountTotal),
-                'visitors_count' => $visitorCount,
+                // افراد یکتا، همان مبنای «مشتریان جدید و قدیم» و «آمار سنی»؛ نه تعداد نوبت.
+                'visitors_count' => $customerOverview['customers']['total'],
                 // تبلیغات از بودجهٔ کمپین، جدا از «سایر هزینه‌ها»؛ خرید مواد در expenseTotal نیست.
                 'net_profit' => round($netProfitRaw),
                 'forecast_revenue' => round($forecast['value']),
@@ -313,51 +315,70 @@ class ClinicReportService
         })->sortByDesc('conversion_rate')->values()->all()];
     }
 
+    /** سن هر مراجعِ بازه، با همان تعریف کارت «تعداد مراجعین»؛ جمع گروه‌ها همیشه با آن کارت برابر است. */
     public function ageStatisticsReport(array $filters): array
     {
         $this->primeReceiptsFor($this->appointments($filters)->where('done', 'انجام شد'));
-        $groups = [
-            'زیر ۳۰' => ['count' => 0, 'payment' => 0, 'services' => []],
-            '۳۰ تا ۴۰' => ['count' => 0, 'payment' => 0, 'services' => []],
-            '۴۰ تا ۵۰' => ['count' => 0, 'payment' => 0, 'services' => []],
-            'بالای ۵۰' => ['count' => 0, 'payment' => 0, 'services' => []],
-        ];
-        $patients = Patient::query()->whereNotNull('birth_date')->get(['id','file_number','phone','birth_date']);
-        $byFile = $patients->filter(fn ($p) => trim((string) $p->file_number) !== '')->keyBy(fn ($p) => trim((string) $p->file_number));
-        $byPhone = $patients->filter(fn ($p) => trim((string) $p->phone) !== '')->keyBy(fn ($p) => trim((string) $p->phone));
-        $today = now();
-        $ageOf = function ($birth) use ($today): ?int {
-            $text = strtr(trim((string) $birth), ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','/'=>'-']);
-            if (!preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})$/', $text, $m)) return null;
-            try {
-                if ((int) $m[1] > 1700) return \Carbon\Carbon::create((int)$m[1], (int)$m[2], (int)$m[3])->age;
-                $gy = (int)$m[1] + 621;
-                return max(0, $today->year - $gy - (($today->month < (int)$m[2] || ($today->month === (int)$m[2] && $today->day < (int)$m[3])) ? 1 : 0));
-            } catch (\Throwable) { return null; }
-        };
+        $groups = array_fill_keys(['زیر ۳۰', '۳۰ تا ۴۰', '۴۰ تا ۵۰', 'بالای ۵۰', self::UNKNOWN_AGE], ['count' => 0, 'payment' => 0, 'services' => []]);
+        $birthDates = [];
+        foreach (Patient::query()->whereNotNull('birth_date')->get(['file_number', 'phone', 'birth_date']) as $patient) {
+            $file = trim((string) $patient->file_number);
+            $phone = $this->campaignPhone($patient->phone);
+            if ($file !== '') $birthDates['file:'.$file] = $patient->birth_date;
+            elseif ($phone !== '') $birthDates['phone:'.$phone] = $patient->birth_date;
+        }
+
+        $fileByPhone = $this->uniqueFileByPhone();
+        $visitors = [];
         foreach ($this->appointments($filters)->lazyById(500) as $appointment) {
-            if (!$this->isRevenueRecognized($appointment)) continue;
-            $patient = $byFile->get(trim((string) $appointment->file_number)) ?: $byPhone->get(trim((string) $appointment->phone));
-            $age = $patient ? $ageOf($patient->birth_date) : null;
-            if ($age === null || $age < 0) continue;
-            $range = $age < 30 ? 'زیر ۳۰' : ($age < 40 ? '۳۰ تا ۴۰' : ($age < 50 ? '۴۰ تا ۵۰' : 'بالای ۵۰'));
-            $groups[$range]['count']++;
-            $this->audienceAdd($range, $appointment);
-            $groups[$range]['payment'] += $this->incomeValue($appointment);
+            if (! $this->isVisit($appointment)) continue;
+            $key = $this->visitorKey($appointment, $fileByPhone);
+            $this->audienceRemember($key, $appointment);
+            $visitors[$key] ??= ['payment' => 0.0, 'services' => []];
+            $visitors[$key]['payment'] += $this->incomeValue($appointment);
+            if (! $this->isCompleted($appointment)) continue;
             foreach (collect($appointment->services ?: []) as $service) {
-                $name = trim((string)($service['name'] ?? $service['title'] ?? ''));
-                if ($name !== '') $groups[$range]['services'][$name] = ($groups[$range]['services'][$name] ?? 0) + 1;
+                $name = trim((string) ($service['name'] ?? $service['title'] ?? ''));
+                if ($name !== '') $visitors[$key]['services'][] = $name;
             }
         }
-        $totalCount = array_sum(array_column($groups, 'count'));
-        $weightedAge = 0; $ageRows = [];
-        foreach ($groups as $range => $row) {
-            $ages = ['زیر ۳۰'=>15,'۳۰ تا ۴۰'=>35,'۴۰ تا ۵۰'=>45,'بالای ۵۰'=>60];
-            $weightedAge += $ages[$range] * $row['count'];
-            arsort($row['services']);
-            $ageRows[] = ['range'=>$range,'count'=>$row['count'],'payment'=>round($row['payment']),'top_service'=>array_key_first($row['services']) ?: '—'];
+
+        $ages = [];
+        foreach ($visitors as $key => $visitor) {
+            $age = $this->ageFromBirthDate($birthDates[$key] ?? null);
+            if ($age !== null) $ages[] = $age;
+            $range = match (true) {
+                $age === null => self::UNKNOWN_AGE,
+                $age < 30 => 'زیر ۳۰',
+                $age < 40 => '۳۰ تا ۴۰',
+                $age < 50 => '۴۰ تا ۵۰',
+                default => 'بالای ۵۰',
+            };
+            $groups[$range]['count']++;
+            $groups[$range]['payment'] += $visitor['payment'];
+            foreach ($visitor['services'] as $name) $groups[$range]['services'][$name] = ($groups[$range]['services'][$name] ?? 0) + 1;
+            $this->audienceAddKeys($range, [(string) $key]);
         }
-        return ['rows'=>$ageRows,'average_age'=>$totalCount ? round($weightedAge / $totalCount, 1) : 0,'total'=>$totalCount];
+
+        $rows = [];
+        foreach ($groups as $range => $row) {
+            arsort($row['services']);
+            $rows[] = ['range' => $range, 'count' => $row['count'], 'payment' => round($row['payment']), 'top_service' => array_key_first($row['services']) ?: '—'];
+        }
+
+        return ['rows' => $rows, 'average_age' => $ages ? round(array_sum($ages) / count($ages), 1) : 0, 'total' => count($visitors)];
+    }
+
+    /** سن از تاریخ تولد شمسی یا میلادی؛ null یعنی ثبت نشده یا نامعتبر. */
+    private function ageFromBirthDate(mixed $birth): ?int
+    {
+        $text = strtr(trim((string) $birth), ['۰'=>'0','۱'=>'1','۲'=>'2','۳'=>'3','۴'=>'4','۵'=>'5','۶'=>'6','۷'=>'7','۸'=>'8','۹'=>'9','/'=>'-']);
+        if (! preg_match('/^(\d{4})-(\d{1,2})-(\d{1,2})(?:\D|$)/', $text, $m)) return null;
+        $today = (int) $m[1] > 1700 ? now()->format('Y-m-d') : strtr($this->gregorianToJalaliDate(now()), ['/' => '-']);
+        [$year, $month, $day] = array_map('intval', explode('-', $today));
+        $age = $year - (int) $m[1] - ([$month, $day] < [(int) $m[2], (int) $m[3]] ? 1 : 0);
+
+        return $age >= 0 && $age <= 120 ? $age : null;
     }
 
     public function cityStatisticsReport(array $filters): array
@@ -385,6 +406,39 @@ class ClinicReportService
     private function reportNameKey(mixed $value): string
     {
         return mb_strtolower(trim(preg_replace('/\s+/u', ' ', (string) $value)));
+    }
+
+    /** مراجعه = آمد، مشاوره یا انجام کار. مبنای مشترک «تعداد مراجعین»، جنسیت، جدید/قدیم و سن. */
+    private function isVisit($appointment): bool
+    {
+        return $this->isCompleted($appointment)
+            || trim((string) $appointment->done) === 'مشاوره'
+            || trim((string) $appointment->status) === 'آمد';
+    }
+
+    /**
+     * کلید یکتای هر مراجع تا یک نفر دو بار شمرده نشود: نوبت بدون شمارهٔ پرونده با پروندهٔ همان تلفن یکی است.
+     * نوبتی که نه پرونده دارد و نه تلفن، یک نفر جدا حساب می‌شود.
+     */
+    private function visitorKey($appointment, array $fileByPhone): string
+    {
+        $key = $this->reportPatientKey($appointment);
+        if ($key === '') return 'appointment:'.$appointment->id;
+
+        return str_starts_with($key, 'phone:') ? ($fileByPhone[substr($key, 6)] ?? $key) : $key;
+    }
+
+    /** تلفن => کلید پرونده، فقط وقتی تلفن مال یک پرونده است (تلفن مشترک خانواده حدس زده نمی‌شود). */
+    private function uniqueFileByPhone(): array
+    {
+        $files = [];
+        foreach (Patient::query()->whereNotNull('phone')->toBase()->get(['file_number', 'phone']) as $patient) {
+            $phone = $this->campaignPhone($patient->phone);
+            $file = trim((string) $patient->file_number);
+            if ($phone !== '' && $file !== '') $files[$phone]['file:'.$file] = true;
+        }
+
+        return array_map(fn (array $keys) => (string) array_key_first($keys), array_filter($files, fn (array $keys) => count($keys) === 1));
     }
 
     private function reportPatientKey($appointment): string
@@ -1180,14 +1234,18 @@ class ClinicReportService
             // همان درآمد نوبت در خلاصهٔ گزارش، تا جمع خدمات با درآمد کل یکی باشد.
             // فقط پولِ دریافت‌شدهٔ نوبت بین خدماتش تقسیم می‌شود.
             $targetRevenue = $this->incomeValue($appointment);
+            // انجام‌شده ولی دریافت‌نشده؛ علت رایج سود منفی، چون مواد و پورسانت کامل کم می‌شوند.
+            $unpaidTotal = max(0, $this->appointmentValue($appointment) - $targetRevenue);
             $weightTotal = collect($calculatedLines)->sum(fn (array $line) => max(1, $line['quantity']));
 
             foreach ($calculatedLines as $calculated) {
-                $revenue = $rawRevenue > 0
-                    ? $targetRevenue * ($calculated['revenue'] / $rawRevenue)
-                    : ($weightTotal > 0 ? $targetRevenue * (max(1, $calculated['quantity']) / $weightTotal) : 0);
+                $share = $rawRevenue > 0
+                    ? $calculated['revenue'] / $rawRevenue
+                    : ($weightTotal > 0 ? max(1, $calculated['quantity']) / $weightTotal : 0);
+                $revenue = $targetRevenue * $share;
                 $name = $calculated['name'];
-                $rows[$name] ??= ['name'=>$name, 'count'=>0, 'revenue'=>0, 'material_cost'=>0, 'commission'=>0, 'profit'=>0];
+                $rows[$name] ??= ['name'=>$name, 'count'=>0, 'revenue'=>0, 'material_cost'=>0, 'commission'=>0, 'profit'=>0, 'unpaid'=>0];
+                $rows[$name]['unpaid'] += $unpaidTotal * $share;
                 $rows[$name]['count'] += $calculated['quantity'];
                 $rows[$name]['revenue'] += $revenue;
                 $rows[$name]['material_cost'] += $calculated['materialCost'];
@@ -1204,6 +1262,7 @@ class ClinicReportService
             'material_cost' => round($row['material_cost']),
             'commission' => round($row['commission']),
             'profit' => round($row['profit']),
+            'unpaid' => round($row['unpaid']),
         ])->sortByDesc('revenue')->values();
 
         return [
@@ -1241,6 +1300,7 @@ class ClinicReportService
                 'material_cost' => (int) $rows->sum('material_cost'),
                 'commission' => (int) $rows->sum('commission'),
                 'profit' => (int) $rows->sum('profit'),
+                'unpaid' => (int) $rows->sum('unpaid'),
             ])->filter(fn (array $row) => $row['revenue'] != 0 || $row['profit'] != 0)->sortByDesc('revenue')->values()->all();
     }
 
@@ -1732,6 +1792,7 @@ class ClinicReportService
                 if ($this->campaignPhone($patient->phone) !== '') $patientGender['phone:'.$this->campaignPhone($patient->phone)] = $patient->gender;
             }
         }
+        $fileByPhone = $needVisitors ? $this->uniqueFileByPhone() : [];
         $visitors = [];
         $statuses = [];
         $workOrder = ['انجام شد', 'انجام نشد', 'ترمیم', 'مشاوره'];
@@ -1786,9 +1847,8 @@ class ClinicReportService
             if (! $needVisitors) {
                 continue;
             }
-            $patientKey = $this->reportPatientKey($appointment);
-            $visited = $this->isCompleted($appointment) || trim((string) $appointment->done) === 'مشاوره' || $status === 'آمد';
-            if ($patientKey === '' || ! $visited) continue;
+            if (! $this->isVisit($appointment)) continue;
+            $patientKey = $this->visitorKey($appointment, $fileByPhone);
             $this->audienceRemember($patientKey, $appointment);
             $date = $this->dateOf($appointment);
             $visitors[$patientKey] ??= [

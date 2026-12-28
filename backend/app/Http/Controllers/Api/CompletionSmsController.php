@@ -360,12 +360,15 @@ class CompletionSmsController extends Controller
         $template = $this->activeTemplate('landing_page');
         $sent = 0;
         $failed = [];
+        // لینک فرم نشانهٔ پروندهٔ گیرنده را دارد تا پاسخش، حتی بدون پرسیدن شماره، به پروندهٔ همان شخص وصل شود.
+        $personal = $kind === \App\Support\FormPages::KIND && \App\Support\FormPatientLinks::supported();
         foreach ($phones as $phone) {
             try {
+                $patient = $personal ? \App\Support\FormPatientLinks::patientFor($phone, $name) : null;
                 $this->sendTemplateSms($phone, $template, $this->paramsFor('landing_page', [
                     'name' => $name,
                     'title' => $landingPage->title,
-                    'link' => $link,
+                    'link' => $patient ? $link.'?p='.\App\Support\FormPatientLinks::token($landingPage, $patient) : $link,
                 ]));
                 $sent++;
             } catch (\Throwable $e) {

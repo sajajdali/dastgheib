@@ -483,19 +483,9 @@
 
 <script>
 import axios from 'axios'
+import { channelDisplayGlyph } from '../utils/channelIcons'
 import Swal from 'sweetalert2'
 import { brandEmblemUrl, brandMeta, normalizeBrand } from '../utils/branding'
-
-const CHANNEL_ICON_GLYPHS = {
-  instagram: '📷',
-  users: '👥',
-  globe: '🌐',
-  phone: '☎️',
-  sms: '💬',
-  google: '🔍',
-  store: '📍',
-  other: '📣',
-}
 
 const WEEK_DAYS = [
   { key: 'saturday', label: 'شنبه' },
@@ -694,12 +684,7 @@ export default {
       this.message = ''
     },
     channelIconGlyph(channel) {
-      const raw = String(channel?.icon || '').trim()
-      if (!raw) return '📣'
-      if (CHANNEL_ICON_GLYPHS[raw]) return CHANNEL_ICON_GLYPHS[raw]
-      // Already an emoji / display glyph from settings.
-      if ([...raw].length <= 3) return raw
-      return CHANNEL_ICON_GLYPHS[raw.toLowerCase()] || '📣'
+      return channelDisplayGlyph(channel?.icon, channel?.name)
     },
     emptyDoctor() {
       return { id: null, name: '', bonus: null, available_days: ['saturday', 'monday', 'wednesday'], salary: null, save_version: null }

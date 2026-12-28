@@ -57,6 +57,7 @@ return [
                         $toggle('patients.profile.summary', 'گزارش کلی (تعداد مراجعات و مبالغ پرداختی)'),
                         $toggle('patients.profile.auto_reports', 'اطلاعات و گزارش‌های خودکار پرونده'),
                         $toggle('patients.profile.services', 'سوابق خدمات'),
+                        $toggle('patients.profile.forms', 'فرم‌ها و پاسخ‌های مشتری'),
                         $toggle('patients.profile.satisfaction', 'اطلاعات رضایت‌مندی', 'satisfaction'),
                     ],
                 ],

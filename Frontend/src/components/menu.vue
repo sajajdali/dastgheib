@@ -26,9 +26,13 @@
           active: currentPage === item.value || (item.value === 'Peygiri' && currentPage === 'ServiceFollowups')
         }"
         :title="menuBadgeTitle(item)"
+        role="button"
+        tabindex="0"
+        :aria-current="currentPage === item.value ? 'page' : null"
         @click="select(item.value)"
+        @keydown.enter.prevent="select(item.value)"
+        @keydown.space.prevent="select(item.value)"
       >
-        <div class="menu-dot"></div>
         <span>{{ item.label }}</span>
         <span
           v-if="item.value !== 'Photos' && visibleMenuBadgeCount(item) > 0"
@@ -79,16 +83,20 @@
         </div>
       </li>
 
-      <!-- دکمه بستن -->
-      <li class="menu-item close-btn" @click="$emit('close-all')">
-        <svg
-          viewBox="0 0 24 24"
-          width="16"
-          height="16"
-          class="close-icon"
-        >
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
+      <!-- برگشت به صفحهٔ اصلی (سرنخ‌ها) -->
+      <li
+        class="menu-item close-btn"
+        :class="{ active: currentPage === null }"
+        role="button"
+        tabindex="0"
+        title="صفحهٔ اصلی"
+        aria-label="صفحهٔ اصلی"
+        @click="$emit('close-all')"
+        @keydown.enter.prevent="$emit('close-all')"
+        @keydown.space.prevent="$emit('close-all')"
+      >
+        <svg viewBox="0 0 24 24" width="20" height="20" class="close-icon" aria-hidden="true">
+          <path d="M4 11.2 12 4.5l8 6.7M6.2 9.6V19h11.6V9.6M10 19v-5h4v5"/>
         </svg>
       </li>
     </ul>
@@ -352,15 +360,17 @@ export default {
       }
       return false
     },
-    // عرض تقریبی هر گزینه ~۸۶px (موبایل ~۷۴px) و دکمهٔ «بیشتر» ~۵۲px.
+    // عرض تقریبی هر گزینه همراه نشان عددی ~۹۶px (موبایل ~۶۲px) و دکمهٔ «بیشتر» ~۵۲px.
     measurePrimaryCapacity() {
       const width = this.$el?.clientWidth || window.innerWidth
-      const itemWidth = width < 520 ? 74 : 86
+      const narrow = width < 520
+      const itemWidth = narrow ? 62 : 96
       // چراغ اتصال در حالت وصل فقط ~۵۰px جا می‌گیرد؛ متن قطعی فقط موقع قطع اضافه می‌شود.
       const lampHasText = ['offline', 'server'].includes(this.connectionStatus)
-      const lampWidth = lampHasText ? (width < 768 ? 120 : 160) : 50
-      const capacity = Math.floor((width - 60 - lampWidth) / itemWidth)
-      this.primaryCapacity = Math.max(2, Math.min(8, capacity))
+      const lampWidth = lampHasText ? (width < 768 ? 120 : 160) : (narrow ? 36 : 50)
+      // «بیشتر» و «صفحهٔ اصلی» هم باید داخل نوار جا شوند.
+      const capacity = Math.floor((width - (narrow ? 94 : 130) - lampWidth) / itemWidth)
+      this.primaryCapacity = Math.max(1, Math.min(8, capacity))
     },
     closeOverflowOnOutsidePointer(event) {
       if (!this.overflowOpen) return
@@ -1130,16 +1140,16 @@ export default {
      controls such as date pickers on every module. */
   /* مدال‌های صفحه باید بتوانند روی ناوبری باز شوند. */
   z-index: 2147483000;
-  /* سمت چپ برای دکمهٔ منوی کاربری و دکمهٔ بستن ناوبری رزرو می‌شود. */
-  width: calc(100% - 92px);
+  /* جای همبرگری، زنگوله و هشدار اشتراک در سمت چپ؛ مقدارش در App.vue تعیین می‌شود. */
+  width: calc(100% - var(--menu-gutter, 58px));
   min-width: 0;
-  margin: 0 0 0 92px;
+  margin: 0 0 0 var(--menu-gutter, 58px);
   padding: 7px 8px;
   overflow: visible;
   direction: rtl;
   border: 1px solid rgba(219, 234, 254, .9);
   border-radius: 20px;
-  background: rgba(255, 255, 255, .84);
+  background: rgba(255, 255, 255, .97);
   box-shadow: 0 10px 30px rgba(15, 23, 42, .08);
   backdrop-filter: blur(18px) saturate(150%);
   scrollbar-width: thin;
@@ -1171,7 +1181,7 @@ export default {
   margin: 0;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   flex-wrap: nowrap;
   width: max-content;
   min-width: 100%;
@@ -1181,116 +1191,77 @@ export default {
   flex: 0 0 auto;
   white-space: nowrap;
   cursor: pointer;
-  min-height: 42px;
-  padding: 0 14px;
-  color: #475569;
+  /* تمام ارتفاع نوار قابل کلیک است. */
+  min-height: 44px;
+  padding: 0 13px;
+  color: #334155;
   position: relative;
   user-select: none;
-  transition: color 180ms ease, background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
-
+  transition: color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
   border: 1px solid transparent;
   border-radius: 13px;
-  font-size: 12px;
+  font-size: 13.5px;
   font-weight: 800;
-
   background: transparent;
-
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.menu-dot {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 7px;
-  border-radius: 50%;
-  background: #94a3b8;
-  box-shadow: 0 0 0 3px rgba(148, 163, 184, .12);
-  transition: background-color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+  gap: 7px;
 }
 
 .menu-item:hover {
   border-color: #dbeafe;
-  color: #2563eb;
-  background: rgba(239, 246, 255, .9);
+  color: #1d4ed8;
+  background: #eff6ff;
 }
-
-.menu-item:hover .menu-dot {
-  background: #3b82f6;
-  box-shadow: 0 0 0 4px rgba(59, 130, 246, .12);
-  transform: scale(1.08);
-}
+.menu-item:focus-visible { outline: 2px solid #2563eb; outline-offset: 1px; }
 
 .menu-item.active {
   border-color: transparent;
-  background: linear-gradient(135deg, #2563eb, #3b82f6);
-  color: white;
-  box-shadow: 0 7px 18px rgba(37, 99, 235, .24);
-  transform: translateY(-1px);
-}
-
-.menu-item.active .menu-dot {
-  background: white;
-  box-shadow: 0 0 0 4px rgba(255, 255, 255, .18);
+  background: #2563eb;
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(37, 99, 235, .24);
 }
 
 .more-menu-item { min-width: 44px; justify-content: center; overflow: visible; padding: 0 10px; }
 .more-backdrop{position:fixed;inset:0;z-index:2147483001;border:0;background:transparent;cursor:default}
 .more-arrow{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 3px rgba(15,23,42,.16));transition:transform 180ms ease,filter 180ms ease}.more-menu-item:hover .more-arrow,.more-menu-item.active .more-arrow{filter:drop-shadow(0 3px 6px rgba(37,99,235,.3))}.more-arrow.open{transform:rotate(180deg)}
 .more-submenu{position:absolute;top:calc(100% + 8px);right:0;z-index:2147483002;width:190px;padding:8px;display:grid;gap:5px;border:1px solid #dbe3ed;border-radius:12px;background:#fff;box-shadow:0 18px 48px rgba(15,23,42,.18)}
-.more-submenu button{min-height:36px;padding:0 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-radius:8px;background:transparent;color:#475569;cursor:pointer;font-size:12px;font-weight:850;text-align:right}.more-submenu button:hover,.more-submenu button.active{background:#eff6ff;color:#2563eb}.more-submenu button b{min-width:20px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:999px;background:#dc2626;color:#fff;font-size:10px}
+.more-submenu button{min-height:42px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-radius:8px;background:transparent;color:#475569;cursor:pointer;font-size:13px;font-weight:850;text-align:right}.more-submenu button:hover,.more-submenu button.active{background:#eff6ff;color:#2563eb}.more-submenu button b{min-width:20px;height:20px;padding:0 6px;display:inline-grid;place-items:center;border-radius:999px;background:#dc2626;color:#fff;font-size:10px}
 
+/* عدد کنار نام می‌نشیند تا روی نوشته یا گزینهٔ بغلی نیفتد. */
 .notification-badge {
-  position: absolute;
-  top: -7px;
-  left: -7px;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 6px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid #fff;
   border-radius: 999px;
-  background: linear-gradient(145deg, #ff453a, #dc2626);
+  background: #dc2626;
   color: #fff;
-  box-shadow: 0 4px 12px rgba(220, 38, 38, 0.42);
   font-size: 11px;
   font-weight: 900;
   line-height: 1;
-  z-index: 2;
   animation: notification-pop 0.28s ease-out;
 }
-
-.menu-item.active .notification-badge { border-color: #318dfd; }
-.notification-badge.doctor-note-badge {
-  background: linear-gradient(145deg, #38bdf8, #2563eb);
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.42);
-}
+.notification-badge.doctor-note-badge { background: #2563eb; }
+.menu-item.active .notification-badge { background: #fff; color: #1d4ed8; }
 
 @keyframes notification-pop {
   from { opacity: 0; transform: scale(0.45); }
   to { opacity: 1; transform: scale(1); }
 }
 
-/* دکمه ضربدر */
+/* صفحهٔ اصلی */
 .close-btn {
-  min-width: 42px;
+  min-width: 44px;
   justify-content: center;
   padding: 0;
-  color: #94a3b8;
-}
-
-.close-btn:hover {
-  border-color: #e2e8f0;
-  color: #475569;
-  background: #f8fafc;
 }
 
 .close-icon {
   stroke: currentColor;
-  stroke-width: 2.4;
+  stroke-width: 2;
   fill: none;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1378,25 +1349,25 @@ export default {
 
 /* موبایل */
 @media (max-width: 768px) {
-  .connection-lamp { min-height: 38px; padding: 0 6px; }
+  .connection-lamp { min-height: 42px; margin-left: 0; }
+  .connection-lamp.is-online, .connection-lamp.is-checking { padding: 0 3px; }
   .connection-lamp-copy small { display: none; }
   .menu {
-    width: calc(100% - 72px);
-    margin-left: 72px;
     top: 7px;
     padding: 6px 7px;
     border-radius: 16px;
   }
   .menu-items {
-    gap: 3px;
+    gap: 2px;
   }
-  .menu-item { min-height: 38px; padding: 0 11px; font-size: 11px; }
-  .menu-dot { width: 6px; height: 6px; flex-basis: 6px; }
+  .menu-item { min-height: 42px; padding: 0 8px; font-size: 12.5px; gap: 4px; }
+  .close-btn { min-width: 38px; padding: 0; }
+  .more-menu-item { min-width: 36px; padding: 0 4px; }
+  .more-menu-item > .notification-badge { position: absolute; top: -3px; left: -3px; min-width: 17px; height: 17px; font-size: 9px; }
   .notification-badge {
-    top: -6px;
-    left: -6px;
-    min-width: 21px;
-    height: 21px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 4px;
     font-size: 10px;
   }
 }
@@ -1422,11 +1393,6 @@ export default {
   background: #2f3542 !important;
   color: #fff !important;
   box-shadow: inset 0 0 0 1px #5b6472;
-}
-
-:global(.dark) .menu-dot {
-  background: #9aa0a6;
-  box-shadow: 0 0 0 3px rgba(154, 160, 166, .15);
 }
 
 :global(.dark) .more-submenu {

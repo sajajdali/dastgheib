@@ -1,13 +1,40 @@
 <template>
   <div class="nsr" dir="rtl" :style="nsrShellStyle">
   
-    <div style="height:8px"></div>
-    <main style="max-width:1440px;margin:0 auto;padding:8px 24px 0">
-  
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px">
+    <main class="nsr-main">
+      <!-- یک نوار مشترک: داشبورد/گزارش‌ساز، بازهٔ تاریخ، مدیریت داشبوردها -->
+      <div class="nsr-bar" data-screen-label="نوار ابزار گزارش‌ها">
         <div class="nsr-tabs">
-          <button :style="v.tR" @click="v.onTR">داشبورد</button>
-          <button v-if="canOpenBuilder" :style="v.tA" @click="$emit('open-builder')">گزارش‌ساز</button>
+          <button type="button" :style="v.tR" @click="v.onTR">داشبورد</button>
+          <button v-if="canOpenBuilder" type="button" :style="v.tA" @click="$emit('open-builder')">گزارش‌ساز</button>
+        </div>
+        <div v-if="v.isR" class="nsr-dates">
+            <span>از تاریخ</span>
+            <date-picker
+              :model-value="v.fromV"
+              format="jYYYY/jMM/jDD"
+              display-format="jYYYY/jMM/jDD"
+              auto-submit
+              popover="bottom-right"
+              append-to="body"
+              input-class="report-date-input"
+              placeholder="انتخاب تاریخ شروع"
+              color="#2563eb"
+              @update:model-value="updateReportDate('from', $event)"
+            />
+            <span>تا تاریخ</span>
+            <date-picker
+              :model-value="v.toV"
+              format="jYYYY/jMM/jDD"
+              display-format="jYYYY/jMM/jDD"
+              auto-submit
+              popover="bottom-right"
+              append-to="body"
+              input-class="report-date-input"
+              placeholder="انتخاب تاریخ پایان"
+              color="#2563eb"
+              @update:model-value="updateReportDate('to', $event)"
+            />
         </div>
         <div style="position:relative">
           <button type="button" class="nsr-manage" title="مدیریت داشبوردها" aria-label="مدیریت داشبوردها" :aria-expanded="s.mngOpen" @click="v.toggleMng">
@@ -26,38 +53,6 @@
   
       <template v-if="v.isR">
       <section data-screen-label="تب گزارش">
-  
-        <div style="background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px" data-screen-label="نوار تاریخ و ابزارها">
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <span style="font-size:13px;font-weight:600;color:#334155">از تاریخ</span>
-            <date-picker
-              :model-value="v.fromV"
-              format="jYYYY/jMM/jDD"
-              display-format="jYYYY/jMM/jDD"
-              auto-submit
-              popover="bottom-right"
-              append-to="body"
-              input-class="report-date-input"
-              placeholder="انتخاب تاریخ شروع"
-              color="#2563eb"
-              @update:model-value="updateReportDate('from', $event)"
-            />
-            <span style="font-size:13px;font-weight:600;color:#334155">تا تاریخ</span>
-            <date-picker
-              :model-value="v.toV"
-              format="jYYYY/jMM/jDD"
-              display-format="jYYYY/jMM/jDD"
-              auto-submit
-              popover="bottom-right"
-              append-to="body"
-              input-class="report-date-input"
-              placeholder="انتخاب تاریخ پایان"
-              color="#2563eb"
-              @update:model-value="updateReportDate('to', $event)"
-            />
-          </div>
-        </div>
-  
         <div>
   
           <section class="kpi-summary-section" data-screen-label="شاخص‌های کلیدی گزارش">
@@ -585,12 +580,12 @@
               </div>
               <div v-if="v.ageCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه آمار سنی</strong><small>اطلاعات مراجعین و پرداختی‌های این بازه بررسی می‌شود</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               <div v-else-if="!v.ageReady || !v.ageRows.length" class="report-widget-empty">{{ v.ageReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
-              <div v-if="v.ageReady && v.ageRows.length" style="display:grid;grid-template-columns:70px 1fr 55px 70px 90px;gap:10px;align-items:center;font-size:11px;color:#94a3b8;font-weight:700">
-                <span>بازه سنی</span><span></span><span>تعداد</span><span>پرداختی</span><span>خدمت پرتکرار</span>
+              <div v-if="v.ageReady && v.ageRows.length" style="display:grid;grid-template-columns:80px minmax(40px,1fr) 45px 125px 90px;gap:10px;align-items:center;font-size:11px;color:#94a3b8;font-weight:700">
+                <span>بازه سنی</span><span></span><span>مشتری</span><span>پرداختی</span><span>خدمت پرتکرار</span>
               </div>
               <div v-if="v.ageReady && v.ageRows.length" class="report-card-scroll report-list-stack">
                 <template v-for="(r, rI) in v.ageRows" :key="rI">
-                  <div v-bind="hit('age', r.rng, r.rng)" style="display:grid;grid-template-columns:70px 1fr 55px 70px 90px;gap:10px;align-items:center;font-size:12px">
+                  <div v-bind="hit('age', r.rng, r.rng)" style="display:grid;grid-template-columns:80px minmax(40px,1fr) 45px 125px 90px;gap:10px;align-items:center;font-size:12px">
                     <span style="font-weight:700;color:#0f172a">{{ r.rng }}</span>
                     <div style="height:12px;background:#f1f5f9;border-radius:999px;overflow:hidden"><div :style="'height:100%;width:' + (r.w) + ';background:linear-gradient(90deg,#60a5fa,#2563eb);border-radius:999px'"></div></div>
                     <span style="font-weight:800;color:#0f172a">{{ r.cnt }}</span>
@@ -599,12 +594,17 @@
                   </div>
                 </template>
               </div>
+              <small v-if="v.ageReady && v.ageRows.length" style="color:#64748b;font-size:11.5px">جمع: {{ v.ageTotal }} مشتری · میانگین سن فقط از مشتریان دارای تاریخ تولد</small>
             </div>
   
             <div :draggable="false" @dragstart="v.dh.sect" @dragover="v.dv.sect" @drop="v.dp.sect" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:span 3;display:' + (v.dsp.sect) + ';order:' + (v.o.sect)" data-screen-label="درآمد بخش‌ها">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc">⠿</span>
                 <span style="font-weight:800;font-size:15px;color:#0f172a;flex:1">درآمد و سود بخش‌ها</span>
+                <small v-if="v.topServicesCompletedAt" class="report-calculated-at">محاسبه: {{ v.topServicesCompletedAt }}</small>
+                <button type="button" :disabled="v.topServicesCalculating" @click="calculateTopServices" :title="v.topServicesReady ? 'به‌روزرسانی گزارش' : 'محاسبهٔ گزارش'" aria-label="محاسبه یا به‌روزرسانی درآمد و سود بخش‌ها" class="report-refresh-button">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg>
+                </button>
                 <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'sect'" :title="`خروجی اکسل ${NAMES.sect}`" @click="exportDashboard('sect')" />
               </div>
               <div v-if="v.sectRows.length" class="report-card-scroll report-list-stack">
@@ -612,16 +612,19 @@
                   <div v-bind="hit('sect', r.n, r.n)" style="display:flex;flex-direction:column;gap:5px">
                     <div style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px">
                       <span style="font-weight:700;color:#0f172a">{{ r.n }} <span style="color:#94a3b8;font-weight:600;font-size:11px">{{ r.p }}</span></span>
-                      <span style="color:#64748b">درآمد <b class="rpt-money" style="color:#0f172a">{{ r.rev }}</b> · سود <b class="rpt-money" style="color:#15803d">{{ r.prof }}</b></span>
+                      <span style="color:#64748b">درآمد <b class="rpt-money" style="color:#0f172a">{{ r.rev }}</b> · سود <b class="rpt-money" style="color:#15803d" :class="{ 'report-negative': r.why }">{{ r.prof }}</b></span>
                     </div>
                     <div style="height:11px;background:#f1f5f9;border-radius:999px;overflow:hidden;display:flex">
                       <div :style="'height:100%;width:' + (r.wp) + ';background:#16a34a'"></div>
                       <div :style="'height:100%;width:' + (r.wr) + ';background:#93c5fd'"></div>
                     </div>
+                    <small v-if="r.why" class="report-negative-note">{{ r.why }}</small>
                   </div>
                 </template>
               </div>
-              <div v-else class="report-widget-empty">برای ایجاد گزارش، دکمه محاسبه «پردرآمدترین خدمات» را بزنید</div>
+              <div v-else-if="v.topServicesError" class="report-widget-empty" style="color:#b91c1c;border-color:#fecaca;background:#fff7f7">{{ v.topServicesError }}</div>
+              <div v-else-if="!v.topServicesCalculating" class="report-widget-empty">{{ v.topServicesReady ? 'اطلاعاتی در این بازه ثبت نشده است' : 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
+              <div v-if="v.topServicesCalculating" class="staff-income-loading" aria-live="polite"><div class="staff-income-loading-card"><div class="staff-income-loading-ring"></div><strong>در حال محاسبه درآمد و سود بخش‌ها</strong><small>درآمد، مواد و پورسانت‌های این بازه بررسی می‌شوند</small><div class="staff-income-loading-track top-services-loading-track"><div></div></div></div></div>
               <div v-if="v.sectRows.length" style="display:flex;gap:16px;font-size:11px;color:#64748b">
                 <span style="display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;border-radius:3px;background:#16a34a;display:inline-block"></i>سود</span>
                 <span style="display:flex;align-items:center;gap:5px"><i style="width:9px;height:9px;border-radius:3px;background:#93c5fd;display:inline-block"></i>سایر درآمد</span>
@@ -650,7 +653,8 @@
                       <div style="height:8px;background:#f1f5f9;border-radius:999px;overflow:hidden"><div :style="'height:100%;width:' + r.wp + ';background:#16a34a;border-radius:999px'"></div></div>
                     </div>
                     <span class="rpt-money" style="color:#1d4ed8;font-weight:700">{{ r.rev }}</span>
-                    <span class="rpt-money" style="color:#15803d;font-weight:700">{{ r.prof }}</span>
+                    <span class="rpt-money" style="color:#15803d;font-weight:700" :class="{ 'report-negative': r.why }">{{ r.prof }}</span>
+                    <small v-if="r.why" class="report-negative-note">{{ r.why }}</small>
                   </div>
                 </template>
               </div>
@@ -738,14 +742,19 @@
                 <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'reasons'" :title="`خروجی اکسل ${NAMES.reasons}`" @click="exportDashboard('reasons')" />
               </div>
               <div v-if="v.reasonsReady" class="report-list-stack" style="display:flex;flex-direction:column;gap:6px">
-                <div v-for="r in v.reasonRows" :key="r.n" v-bind="hit('reasons', r.n, r.n, r.v > 0)" style="display:flex;flex-direction:column;gap:5px;padding:5px 6px">
-                  <div style="display:flex;align-items:center;gap:8px;font-size:12.5px">
-                    <span style="flex:1;font-weight:700;color:#0f172a;overflow-wrap:anywhere">{{ r.n }}</span>
-                    <span style="font-weight:800;color:#0f172a">{{ r.cnt }} لید</span>
-                    <span style="width:40px;text-align:left;color:#64748b;font-size:11.5px">{{ r.p }}</span>
+                <div v-if="v.reasonRows.length" class="reason-chart" role="group" aria-label="تعداد لید به تفکیک علت">
+                  <div class="reason-axis" aria-hidden="true"><span v-for="tick in v.reasonTicks" :key="tick.v" :style="{ bottom: tick.at }">{{ tick.t }}</span></div>
+                  <div class="reason-scroll">
+                    <div class="reason-plot">
+                      <div class="reason-grid" aria-hidden="true"><i v-for="tick in v.reasonTicks" :key="tick.v" :style="{ bottom: tick.at }"></i></div>
+                      <div v-for="r in v.reasonRows" :key="r.n" v-bind="hit('reasons', r.n, r.n)" class="reason-col" :title="`${r.n}: ${r.cnt} لید (${r.p})`">
+                        <div class="reason-col__area"><b>{{ r.cnt }}</b><i :style="{ height: r.h }"></i></div>
+                        <span>{{ r.n }}</span>
+                      </div>
+                    </div>
                   </div>
-                  <div style="height:9px;background:#f1f5f9;border-radius:999px;overflow:hidden"><div :style="'height:100%;width:' + r.w + ';background:#2563eb;border-radius:999px'"></div></div>
                 </div>
+                <div v-else class="report-widget-empty">در این بازه علتی برای لیدها ثبت نشده است</div>
                 <small v-if="v.reasonsWithout" v-bind="hit('reasons', 'بدون علت', 'بدون علت')" style="color:#64748b;font-size:11.5px;padding:5px 6px">برای {{ v.reasonsWithout }} لید هنوز علتی ثبت نشده است</small>
               </div>
               <div v-else-if="!leadReasonsLoading" class="report-widget-empty">{{ leadReasonsSnapshot?.error || 'برای ایجاد گزارش، دکمه محاسبه را بزنید' }}</div>
@@ -1011,7 +1020,7 @@
                 <ExcelIconButton v-if="canExportDashboards" :busy="exportingDashboard === 'topcust'" :title="`خروجی اکسل ${NAMES.topcust}`" @click="exportDashboard('topcust')" />
               </div>
               <div v-if="v.topcustReady && v.topCustomerRows.length" class="report-card-scroll top-customers-scroll" style="display:flex;flex-direction:column;gap:8px;max-height:340px">
-                <article v-for="row in v.topCustomerRows" :key="row.key" class="top-customer-row" :aria-label="'رتبه ' + row.rankLabel + '، ' + row.name">
+                <article v-for="row in v.topCustomerRows" :key="row.key" class="top-customer-row" :class="{ clickable: row.open }" :aria-label="'رتبه ' + row.rankLabel + '، ' + row.name" :role="row.open ? 'button' : null" :tabindex="row.open ? 0 : null" :title="row.open ? 'باز کردن پروندهٔ ' + row.name : null" @click="row.open?.()" @keydown.enter="row.open?.()">
                   <span class="top-customer-rank" :title="'رتبه ' + row.rankLabel">{{ row.rankLabel }}</span>
                   <PatientAvatar :patient="row.patient" :src="row.avatar" :level="row.level" :size="36" :alt="row.name" />
                   <div class="top-customer-details">
@@ -1321,6 +1330,20 @@ function savedOpenReportGroups() {
   }
 }
 
+const REPORT_ORDER_STORAGE_KEY = 'report_dashboard_order';
+
+/** ترتیب ذخیره‌شدهٔ کاربر؛ داشبوردی که بعداً اضافه شده در آخر می‌آید و کلید ناشناخته حذف می‌شود. */
+function savedReportOrder(keys) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(REPORT_ORDER_STORAGE_KEY));
+    if (!Array.isArray(saved)) return keys.slice();
+    const known = [...new Set(saved)].filter(key => keys.includes(key));
+    return [...known, ...keys.filter(key => !known.includes(key))];
+  } catch {
+    return keys.slice();
+  }
+}
+
 export default {
   name: 'ClinicReport',
   components: {
@@ -1334,7 +1357,7 @@ export default {
     // همان کامپوننت نوبت‌دهی در حالت «فقط گزارش روز»؛ فقط هنگام کلیک روی یک روز بارگذاری می‌شود.
     DayReportHost: defineAsyncComponent(() => import('./Time.vue')),
   },
-  emits: ['open-builder', 'open-bills'],
+  emits: ['open-builder', 'open-bills', 'open-patient-profile'],
   props: {
     canOpenBuilder: { type: Boolean, default: true },
     permissions: { type: Array, default: () => [] },
@@ -1365,7 +1388,7 @@ export default {
       NAMES: {tasks:'تسک‌ها',landings:'لندینگ‌ها',sales:'تایم‌لاین فروش',ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',reasons:'تحلیل علت‌های لیدها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
       s: {
       tab:'r', filterOpen:false, mngOpen:false,
-      filters:{}, bdFrom:'', bdTo:'', hidden:{}, openGroups:savedOpenReportGroups(), order:KEYS.slice(), ddOpen:null, ddQ:'',
+      filters:{}, bdFrom:'', bdTo:'', hidden:{}, openGroups:savedOpenReportGroups(), order:savedReportOrder(KEYS), ddOpen:null, ddQ:'',
       monthSel:3, loyalRange:6, staff:'همه', cap:String(this.capacityDefault ?? 2500),
       reportSummary:null, reportLoading:false, reportError:'', topServicesExpanded:false, campSort:'quality', from:`${currentYear}/${currentMonthText}/01`, to:`${currentYear}/${currentMonthText}/${currentMonthLastDayText}`}
       ,cancellationReport: null, cancellationLoading: false, expenseReport: null, expenseLoading: false, expenseError: '', reportSummary: null, reportLoading: false
@@ -1932,11 +1955,18 @@ export default {
     const SE = sectionsReady ? this.topServicesSnapshot.result.sections : [];
     const seSum = SE.reduce((total, section) => total + Math.max(0, Number(section.revenue) || 0), 0) || 1;
     const seMax = Math.max(1, ...SE.map(section => Math.max(0, Number(section.revenue) || 0)));
+    // سود = دریافتی منهای مواد و پورسانت؛ خدمت انجام‌شدهٔ بدون دریافتی منفی می‌شود، پس علتش کنار عدد نوشته می‌شود.
+    const negativeReason = row => {
+      if (!(Number(row.profit) < 0)) return '';
+      const costs = `هزینهٔ مواد ${toman(row.material_cost || 0)}` + (Number(row.commission) > 0 ? ` و پورسانت ${toman(row.commission)}` : '');
+      if (Number(row.unpaid) > 0) return `سود منفی: ${costs} کم شده، ولی ${toman(row.unpaid)} از مبلغ خدمت هنوز دریافت یا ثبت نشده است.`;
+      return Number(row.revenue) > 0 ? `سود منفی: ${costs} بیشتر از دریافتی است.` : `سود منفی: خدمت رایگان یا با تخفیف کامل بوده، ولی ${costs} داشته است.`;
+    };
     const sectRows = sectionsReady
       ? SE.map(section => {
           const revenue = Number(section.revenue) || 0;
           const profit = Number(section.profit) || 0;
-          return {n: section.name, rev: reportMoney(revenue / 1000000), prof: reportMoney(profit / 1000000), p: pc(Math.round(Math.max(0, revenue) / seSum * 100)),
+          return {n: section.name, why: negativeReason(section), rev: reportMoney(revenue / 1000000), prof: reportMoney(profit / 1000000), p: pc(Math.round(Math.max(0, revenue) / seSum * 100)),
             wp: Math.round(Math.max(0, profit) / seMax * 100) + '%', wr: Math.round(Math.max(0, revenue - Math.max(0, profit)) / seMax * 100) + '%'};
         })
       : [];
@@ -1945,7 +1975,7 @@ export default {
     const topServicesReady = this.topServicesSnapshot?.status === 'completed';
     const SV = topServicesReady ? (this.topServicesSnapshot?.result?.rows || []) : [];
     const maxServiceValue = Math.max(1, ...SV.flatMap(s => [Number(s.revenue)||0, Math.max(0,Number(s.profit)||0)]));
-    const serviceRow = (s, i) => ({key:s.name, i:fa(i+1), n:s.name, rev:mm((Number(s.revenue)||0)/1000000), prof:mm((Number(s.profit)||0)/1000000),
+    const serviceRow = (s, i) => ({key:s.name, why:negativeReason(s), i:fa(i+1), n:s.name, rev:mm((Number(s.revenue)||0)/1000000), prof:mm((Number(s.profit)||0)/1000000),
       wr:Math.round((Number(s.revenue)||0)/maxServiceValue*100)+'%', wp:Math.round(Math.max(0,Number(s.profit)||0)/maxServiceValue*100)+'%'});
     const allServiceRows = SV.slice().sort((a,b)=>Number(b.revenue)-Number(a.revenue)).map(serviceRow);
     const svcRows = allServiceRows;
@@ -2101,6 +2131,7 @@ export default {
           // API rank (1…n) is authoritative; fall back to list position if an older snapshot lacks it.
           rankLabel: fa(Number(row.rank || index + 1)),
           name: row.name || 'بدون نام',
+          open: row.id && (this.permissions || []).includes('patients.view') ? () => this.$emit('open-patient-profile', { id: row.id }) : null,
           paidLabel: toman(Number(row.paid || 0)),
           level: ['problematic', 'blue', 'silver', 'gold'].includes(row.customer_level) ? row.customer_level : 'silver',
           avatar: row.avatar_url || '',
@@ -2114,8 +2145,14 @@ export default {
     // علت‌های لیدها
     const reasonsReady = this.leadReasonsSnapshot?.status === 'completed';
     const RS = reasonsReady ? (this.leadReasonsSnapshot.result?.rows || []) : [];
+    // محور عمودی با گام صحیح و خوش‌خوان؛ ستون‌ها روی همان مقیاس‌اند (بالای ستون جای عدد خودش می‌ماند).
     const reasonMax = Math.max(1, ...RS.map(row => Number(row.count || 0)));
-    const reasonRows = RS.map(row => ({n:row.reason, v:Number(row.count || 0), cnt:fa(row.count || 0), p:pc(Math.round(Number(row.percent || 0))), w:Math.round(Number(row.count || 0) / reasonMax * 100)+'%'}));
+    const reasonRaw = reasonMax / 4, reasonPow = 10 ** Math.floor(Math.log10(reasonRaw));
+    const reasonStep = Math.max(1, Math.ceil([1, 2, 5, 10].find(n => n * reasonPow >= reasonRaw) * reasonPow));
+    const reasonTop = Math.ceil(reasonMax / reasonStep) * reasonStep;
+    const reasonTicks = Array.from({length: reasonTop / reasonStep + 1}, (_, i) => ({v: i * reasonStep, t: fa(i * reasonStep), at: i * reasonStep / reasonTop * 100 + '%'}));
+    // بلندی به پیکسل است تا عددِ بالای ستون، مقیاس را فشرده نکند.
+    const reasonRows = RS.filter(row => Number(row.count) > 0).map(row => ({n:row.reason, cnt:fa(row.count), p:pc(Math.round(Number(row.percent || 0))), h:Number(row.count) / reasonTop * 200 + 'px'}));
 
     const ring = (dashboard, ready, parts) => ready ? {dashboard, parts} : null;
 
@@ -2150,7 +2187,7 @@ export default {
       cnRing: ring('cancel', cancellationReady && Number(cancellationResult.eligible || 0), [{p:Number(cancellationResult?.rate || 0)/100,key:'cancelled',label:'کنسل کردند'},{p:1,key:'attended',label:'آمدند'}]),
       loyBar: loyaltyReady && L.tot ? {dashboard:'loyal',p:loyP,first:{key:`${S.loyalRange}:returned`,label:'برگشتی‌ها'},second:{key:`${S.loyalRange}:churned`,label:'ریزش'}} : null,
       genderReady, newoldReady,
-      reasonsReady, reasonRows, reasonsCompletedAt:this.formatSnapshotDate(this.leadReasonsSnapshot?.completed_at),
+      reasonsReady, reasonRows, reasonTicks, reasonsCompletedAt:this.formatSnapshotDate(this.leadReasonsSnapshot?.completed_at),
       reasonsWithout: reasonsReady && Number(this.leadReasonsSnapshot.result?.without_reason || 0) ? fa(this.leadReasonsSnapshot.result.without_reason) : '',
       // kpis & months
       kpis, estV, estOpen, monthsV,
@@ -2248,7 +2285,7 @@ export default {
       phRows, phTotal,
       photoReady, photoCalculating: this.photoLoading,
       photoCompletedAt: this.formatSnapshotDate(this.photoSnapshot?.completed_at),
-      cityRows, cityDots, cityReady, cityCalculating:this.cityStatisticsLoading, cityProgress:this.cityStatisticsProgress, cityCompletedAt:this.formatSnapshotDate(this.cityStatisticsSnapshot?.completed_at), ageRows, ageReady, ageCalculating:this.ageStatisticsLoading, ageProgress:this.ageStatisticsProgress, ageCompletedAt:this.formatSnapshotDate(this.ageStatisticsSnapshot?.completed_at), avgAge: ageReady ? Number(this.ageStatisticsSnapshot?.result?.average_age || 0).toLocaleString('fa-IR') + ' سال' : '—',
+      cityRows, cityDots, cityReady, cityCalculating:this.cityStatisticsLoading, cityProgress:this.cityStatisticsProgress, cityCompletedAt:this.formatSnapshotDate(this.cityStatisticsSnapshot?.completed_at), ageTotal:fa(this.ageStatisticsSnapshot?.result?.total || 0), ageRows, ageReady, ageCalculating:this.ageStatisticsLoading, ageProgress:this.ageStatisticsProgress, ageCompletedAt:this.formatSnapshotDate(this.ageStatisticsSnapshot?.completed_at), avgAge: ageReady ? Number(this.ageStatisticsSnapshot?.result?.average_age || 0).toLocaleString('fa-IR') + ' سال' : '—',
       sectRows, svcRows, topServicesReady, topServicesCalculating:this.topServicesLoading,
       topServicesCompletedAt:this.formatSnapshotDate(this.topServicesSnapshot?.completed_at),
       topServicesError:this.topServicesSnapshot?.status === 'failed' ? (this.topServicesSnapshot.error || 'محاسبه گزارش خدمات ناموفق بود.') : '',
@@ -2356,6 +2393,9 @@ export default {
         document.body.style.userSelect = '';
         document.body.style.cursor = '';
         this._drag = null;
+        try {
+          localStorage.setItem(REPORT_ORDER_STORAGE_KEY, JSON.stringify(this.s.order));
+        } catch { /* ذخیره نشدن فقط یعنی دفعهٔ بعد ترتیب پیش‌فرض می‌آید */ }
         document.querySelectorAll('[data-drag]').forEach(x => x.removeAttribute('data-drag'));
       };
       document.addEventListener('pointermove', move);
@@ -4079,6 +4119,54 @@ html body.dark .nsr input::placeholder,
 html body.dark .nsr textarea::placeholder { color: #7b818b !important; }
 </style>
 <style>
+.nsr-main { max-width:1440px; margin:0 auto; padding:10px 24px 0; }
+.nsr-bar { display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; margin-bottom:12px; padding:8px 12px; border-radius:16px; background:#fff; box-shadow:0 1px 3px rgba(15,23,42,.06); }
+.nsr-dates { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-inline-start:auto; font-size:13px; font-weight:600; color:#334155; }
+html body.dark .nsr .nsr-bar,
+html #app.dark .nsr .nsr-bar { background:#1a1c22; }
+html body.dark .nsr .nsr-dates,
+html #app.dark .nsr .nsr-dates { color:#c5cad3; }
+@media (max-width:640px) {
+  .nsr-main { padding:8px 12px 0; }
+  .nsr-bar { justify-content:space-between; }
+  .nsr-dates { order:3; width:100%; margin:0; display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); }
+  .nsr-dates { gap:6px; font-size:11.5px; }
+  .nsr-dates .vpd-icon-btn { padding:0 6px!important; }
+  .nsr-dates .report-date-input { width:100%!important; min-width:0!important; padding:8px 4px!important; font-size:12px!important; text-align:center; }
+}
+.report-negative { color:#b91c1c !important; }
+.report-negative-note { grid-column:2 / -1; color:#b45309; font-size:11px; line-height:1.7; }
+html body.dark .nsr .report-negative,
+html #app.dark .nsr .report-negative { color:#f87171 !important; }
+html body.dark .nsr .report-negative-note,
+html #app.dark .nsr .report-negative-note { color:#fbbf24; }
+/* نمودار ستونی علت‌های لیدها */
+.reason-chart { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px; }
+.reason-axis { position:relative; height:200px; margin-top:22px; min-width:24px; color:#64748b; font-size:11px; }
+.reason-axis span { position:absolute; inset-inline-end:0; transform:translateY(50%); }
+.reason-scroll { overflow-x:auto; padding-bottom:4px; }
+.reason-plot { position:relative; min-width:100%; width:max-content; display:flex; padding-top:22px; }
+.reason-grid { position:absolute; inset:22px 0 auto; height:200px; pointer-events:none; }
+.reason-grid i { position:absolute; inset-inline:0; border-top:1px solid #e8edf4; }
+.reason-col { flex:1 0 64px; position:relative; min-width:64px; padding:0 4px; border:0; background:none; font:inherit; text-align:center; }
+.reason-col__area { height:200px; overflow:visible; display:flex; flex-direction:column; align-items:center; justify-content:flex-end; }
+.reason-col__area b { margin-bottom:4px; color:#0f172a; font-size:12px; }
+.reason-col__area i { flex:0 0 auto; width:min(44px,72%); min-height:2px; border-radius:4px 4px 0 0; background:#01b8aa; }
+.reason-col:hover .reason-col__area i { filter:brightness(.92); }
+.reason-col > span { display:block; margin-top:8px; color:#334155; font-size:11px; font-weight:600; line-height:1.6; overflow-wrap:anywhere; }
+html body.dark .nsr .reason-col__area b,
+html #app.dark .nsr .reason-col__area b { color:#f1f3f4; }
+html body.dark .nsr .reason-col > span,
+html #app.dark .nsr .reason-col > span { color:#c5cad3; }
+html body.dark .nsr .reason-axis,
+html #app.dark .nsr .reason-axis { color:#9aa0a6; }
+html body.dark .nsr .reason-grid i,
+html #app.dark .nsr .reason-grid i { border-color:#2c3038; }
+.top-customer-row.clickable { cursor:pointer; }
+.top-customer-row.clickable:hover { background:#eaf2ff; }
+.top-customer-row.clickable:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+html body.dark .nsr .top-customer-row.clickable:hover,
+html #app.dark .nsr .top-customer-row.clickable:hover { background:#2a2f3a !important; }
 .nsr-manage { width:40px; height:40px; display:inline-flex; align-items:center; justify-content:center; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; color:#334155; cursor:pointer; }
 .nsr-manage:hover { background:#f8fafc; }
 .nsr-manage:focus-visible { outline:2px solid #2563eb; outline-offset:2px; }

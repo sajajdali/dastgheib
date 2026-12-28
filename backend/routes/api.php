@@ -202,6 +202,7 @@ Route::get('/settings/voip/incoming-calls', [VoipCallEventController::class, 'in
 Route::get('/settings/voip/incoming-calls/users', [VoipIntegrationController::class, 'incomingCallUsers'])->middleware('permission:settings.voip.view');
 Route::put('/settings/voip/incoming-calls/users/{user}', [VoipIntegrationController::class, 'updateIncomingCallUser'])->middleware('permission:settings.voip.edit');
 Route::get('/voip/incoming-calls/live', [VoipCallEventController::class, 'live'])->middleware('permission:voip.incoming.view');
+Route::get('/patients/{patient}/form-responses', [\App\Http\Controllers\Api\FormController::class, 'patientResponses'])->middleware('permission:patients.profile.forms');
 Route::get('/patients/{patient}/satisfaction', [SatisfactionController::class, 'patientResponses'])->middleware('permission:patients.profile.satisfaction');
 Route::get('/calendar/events', [CalendarController::class, 'index']);
 Route::put('/calendar/overrides/{date}', [CalendarController::class, 'saveOverride'])->middleware('permission:settings.internal.schedule.edit');

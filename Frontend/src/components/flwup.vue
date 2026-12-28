@@ -3480,7 +3480,40 @@ export default {
       }
     },
 
+    // از «سرنخ‌ها»: همان ردیف داخل کمپین خودش باز و پررنگ می‌شود.
+    openRequestedLead(request) {
+      const { campaignId, localId, general, missed, name } = request.lead;
+      if (this._openedLeadRequest === request.requestedAt) return;
+      if (general) {
+        // «پیگیری کلی» کمپین جدا ندارد و ردیفش در جدول مراکز یا عدم پیگیری است.
+        const view = [missed ? 'missed' : 'centers', 'centers', 'missed'].find(key => this.availableViews.some(item => item.key === key));
+        if (!view) return;
+        this._openedLeadRequest = request.requestedAt;
+        this.mainView = view;
+        sessionStorage.setItem('followups_view', view);
+        this.boardType = 'all';
+        this.boardDueToday = false;
+        this.openCampaign(this.boards[view].id, localId);
+        this.campaignSearchDraft = this.campaignSearch = name || '';
+        return;
+      }
+      // تا رسیدن فهرست سرور صبر می‌شود (وگرنه جای کمپینِ بازشده عوض و جدولش خالی می‌شود)؛ پس از دریافت، همین درخواست دوباره اجرا می‌شود.
+      if (!this._campaignsLoadedOnce || this.campaignsLoadingFromServer) return;
+      if (!this.findCampaign(campaignId)) {
+        this._openedLeadRequest = request.requestedAt;
+        this.notify('این کمپین پیدا نشد؛ ممکن است حذف یا آرشیو شده باشد.');
+        return;
+      }
+      this._openedLeadRequest = request.requestedAt;
+      if (this.availableViews.some(item => item.key === 'campaigns')) {
+        this.mainView = 'campaigns';
+        sessionStorage.setItem('followups_view', 'campaigns');
+      }
+      this.openCampaign(campaignId, localId);
+    },
+
     openRequestedFollowups(request) {
+      if (request.lead) { this.$nextTick(() => this.openRequestedLead(request)); return; }
       const rows = this.followupHistoryRows(request);
       if (!rows.length) {
         if (this.campaignsLoadingFromServer) return;
@@ -7297,6 +7330,7 @@ export default {
         this.applyCampaignNameDedupe();
       } finally {
         this.campaignsLoadingFromServer = false;
+        this._campaignsLoadedOnce = true;
         // ردیفی که از همین پیگیری نوبت گرفته ولی تمایلش خالی مانده، «وقت داده شد» می‌شود.
         if (this.markBookedRowsInterest()) this.debouncedSaveLocal?.();
         this.loadFollowupAppointmentStatuses();

@@ -33,6 +33,8 @@ class FormPages
         'video' => ['mp4', 'mov', 'webm'],
     ];
     public const MAX_FILE_MB = 20;
+    /** حالت خودکار برای هر سؤال یک صفحه می‌سازد. */
+    public const MAX_PAGES = 150;
 
     public static function supported(): bool
     {
@@ -111,11 +113,69 @@ class FormPages
         return array_values(array_filter(self::elements($content), fn ($e) => in_array($e['type'] ?? '', self::QUESTIONS, true)));
     }
 
+    /** سؤال‌هایی که مخاطب می‌بیند و باید پاسخ دهد (بدون سؤال‌های پنهان‌شده با آیکن چشم). */
+    public static function visibleQuestions(array $content): array
+    {
+        return array_values(array_filter(self::questions($content), fn ($q) => ! self::isHidden($q)));
+    }
+
+    private static function isHidden(array $element): bool
+    {
+        return ! empty($element['props']['hidden']);
+    }
+
+    /**
+     * حالت «رفتن خودکار به مرحلهٔ بعد»: هر صفحه یک سؤال؛ همان قاعدهٔ splitPagesForAutoAdvance در formSchema.js.
+     */
+    public static function splitPages(array $content): array
+    {
+        $isQuestion = fn ($e) => in_array($e['type'] ?? '', self::QUESTIONS, true);
+        $pages = $content['pages'] ?? [];
+        $counts = array_map(fn ($p) => count(array_filter($p['elements'] ?? [], $isQuestion)), $pages);
+        if ($counts === [] || max($counts) === 0 || (min($counts) === 1 && max($counts) === 1)) {
+            return $content;
+        }
+        $out = [];
+        $waiting = [];
+        foreach ($pages as $page) {
+            $part = 0;
+            $bucket = $waiting;
+            $waiting = [];
+            foreach ($page['elements'] ?? [] as $element) {
+                $bucket[] = $element;
+                if ($isQuestion($element)) {
+                    $out[] = [...$page, 'id' => $part === 0 ? $page['id'] : $page['id'].'-'.$part, 'elements' => $bucket];
+                    $bucket = [];
+                    $part++;
+                }
+            }
+            if ($bucket === []) {
+                continue;
+            }
+            if ($part === 0) {
+                $waiting = $bucket;
+            } else {
+                array_push($out[count($out) - 1]['elements'], ...$bucket);
+            }
+        }
+        if ($waiting !== []) {
+            array_push($out[count($out) - 1]['elements'], ...$waiting);
+        }
+        // نام‌های پیش‌فرض دوباره شماره می‌خورند؛ نامی که کاربر گذاشته می‌ماند.
+        foreach ($out as $i => $page) {
+            if (preg_match('/^صفحهٔ [۰-۹]+$/u', (string) ($page['title'] ?? ''))) {
+                $out[$i]['title'] = 'صفحهٔ '.strtr((string) ($i + 1), ['0' => '۰', '1' => '۱', '2' => '۲', '3' => '۳', '4' => '۴', '5' => '۵', '6' => '۶', '7' => '۷', '8' => '۸', '9' => '۹']);
+            }
+        }
+
+        return ['pages' => $out];
+    }
+
     public static function sanitizeContent(array $content): array
     {
         $pages = array_values(array_filter($content['pages'] ?? [], 'is_array'));
-        if (count($pages) > 40) {
-            throw ValidationException::withMessages(['content' => 'حداکثر ۴۰ صفحه در هر فرم مجاز است.']);
+        if (count($pages) > self::MAX_PAGES) {
+            throw ValidationException::withMessages(['content' => 'حداکثر ۱۵۰ صفحه در هر فرم مجاز است.']);
         }
         $allowed = array_merge(self::DECOR, self::QUESTIONS);
         $total = 0;
@@ -143,7 +203,8 @@ class FormPages
     public static function publicContent(array $content): array
     {
         foreach (($content['pages'] ?? []) as $pi => $page) {
-            foreach (($page['elements'] ?? []) as $ei => $element) {
+            $content['pages'][$pi]['elements'] = array_values(array_filter($page['elements'] ?? [], fn ($e) => is_array($e) && ! self::isHidden($e)));
+            foreach ($content['pages'][$pi]['elements'] as $ei => $element) {
                 unset($content['pages'][$pi]['elements'][$ei]['props']['correct'],
                     $content['pages'][$pi]['elements'][$ei]['props']['points'],
                     $content['pages'][$pi]['elements'][$ei]['props']['penalty']);
@@ -172,7 +233,7 @@ class FormPages
         $phone = null;
         $errors = [];
 
-        foreach (self::questions($page->content ?: []) as $q) {
+        foreach (self::visibleQuestions($page->content ?: []) as $q) {
             $id = (string) $q['id'];
             $type = (string) $q['type'];
             $p = is_array($q['props'] ?? null) ? $q['props'] : [];

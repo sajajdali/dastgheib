@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../src/components/manabe.vue', import.meta.
   .split('<script>')[1].split('</script>')[0]
   .replace(/^import .*$/gm, '').replace('export default', 'globalThis.component =');
 function setup(fetch) {
-  const context = vm.createContext({ CommissionRules: {}, PersonalReportColumns: {}, fetch, setTimeout, clearTimeout, console });
+  const context = vm.createContext({ channelGlyph: value => value, channelDisplayGlyph: value => value, CommissionRules: {}, PersonalReportColumns: {}, fetch, setTimeout, clearTimeout, console });
   vm.runInContext(source, context);
   const component = context.component;
   const state = reactive(component.data());

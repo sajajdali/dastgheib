@@ -3146,6 +3146,7 @@
 
 <script>
 import { computed as vueComputed } from 'vue';
+import { channelDisplayGlyph, channelGlyph } from "../utils/channelIcons";
 import axios from "axios";
 import DatePicker from "vue3-persian-datetime-picker";
 import JalaliDateInput from "./JalaliDateInput.vue";
@@ -6223,17 +6224,12 @@ export default {
 
     defaultSourceIconForName(label) {
       const key = this.normalizeSourceLabel(label);
-      if (!key) return "";
-      if (/(اینستاگرام|اینستا|instagram|insta)/.test(key)) return "📷";
-      if (/(وب\s*سایت|وبسایت|website|\bsite\b)/.test(key)) return "🌐";
-      if (/(^معرف$|معرفی|\breferral\b)/.test(key)) return "🤝";
-      if (/(تماس\s*مستقیم|تماس مستقیم|تماس|تلفن|direct\s*call|phone|call)/.test(key)) return "☎️";
-      return "📣";
+      return key ? channelDisplayGlyph("", key) : "";
     },
 
     enrichSourceChannel(channel) {
       if (!channel || typeof channel !== "object") return channel;
-      const icon = String(channel.icon || "").trim() || this.defaultSourceIconForName(channel.name);
+      const icon = channelGlyph(channel.icon) || this.defaultSourceIconForName(channel.name);
       return { ...channel, icon };
     },
 

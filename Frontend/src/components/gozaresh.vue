@@ -1,7 +1,7 @@
 <template>
   <section class="reports-page" dir="rtl">
     <div v-if="!canDashboard && !canBuilder" class="reports-empty" role="status">داشبورد و گزارش‌ساز برای نقش شما فعال نیست.</div>
-    <NativeStaticReports v-else-if="effectiveView === 'reports'" :can-open-builder="canBuilder" :permissions="permissions" :modules="modules" @open-builder="activeView = 'builder'" @open-bills="$emit('open-bills')" />
+    <NativeStaticReports v-else-if="effectiveView === 'reports'" :can-open-builder="canBuilder" :permissions="permissions" :modules="modules" @open-builder="activeView = 'builder'" @open-bills="$emit('open-bills')" @open-patient-profile="$emit('open-patient-profile', $event)" />
     <template v-else>
       <div class="builder-page-tabs">
         <button v-if="canDashboard" type="button" @click="activeView = 'reports'">داشبورد</button>
@@ -19,7 +19,7 @@ import ReportBuilder from './ReportBuilder.vue'
 export default {
   name: 'Gozaresh',
   components: { NativeStaticReports, ReportBuilder },
-  emits: ['open-bills'],
+  emits: ['open-bills', 'open-patient-profile'],
   props: {
     permissions: { type: Array, default: () => [] },
     modules: { type: Array, default: () => [] },
@@ -45,7 +45,7 @@ export default {
 <style scoped>
 .reports-page { width: 100%; min-height: calc(100vh - 150px); background: #f1f4f9; }
 .reports-empty { margin: 40px auto; max-width: 420px; padding: 24px; text-align: center; border-radius: 14px; background: #fff; color: #475569; }
-.builder-page-tabs { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 24px 0; }
+.builder-page-tabs { display: flex; justify-content: flex-end; gap: 8px; padding: 10px 24px 0; }
 .builder-page-tabs button {
   appearance: none; border: 0; border-radius: 999px; background: #e6ebf3; color: #64748b;
   padding: 8px 22px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;

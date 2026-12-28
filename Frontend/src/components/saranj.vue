@@ -48,6 +48,7 @@
 
     <iframe
       v-if="canViewLeads"
+      ref="frame"
       :key="activeReport"
       class="leads-frame"
       :src="activeReportSrc"
@@ -71,6 +72,7 @@ const SHOW_LEGACY_REPORT = false;
 
 export default {
   name: "Saranj",
+  emits: ["open-lead"],
   props: {
     currentUser: {
       type: Object,
@@ -94,10 +96,12 @@ export default {
     };
   },
   mounted() {
+    window.addEventListener("message", this.onFrameMessage);
     this.ensurePresence();
     this.reconnectTimer = window.setTimeout(this.ensurePresence, 1500);
   },
   beforeUnmount() {
+    window.removeEventListener("message", this.onFrameMessage);
     if (this.reconnectTimer) window.clearTimeout(this.reconnectTimer);
   },
   watch: {
@@ -131,6 +135,11 @@ export default {
     },
   },
   methods: {
+    // صفحهٔ سرنخ‌ها داخل iframe است؛ «مشاهده» هر کارت از همین راه به برنامه می‌رسد.
+    onFrameMessage(event) {
+      if (event.origin !== window.location.origin || event.source !== this.$refs.frame?.contentWindow) return;
+      if (event.data?.type === "leads:open" && event.data.target) this.$emit("open-lead", event.data);
+    },
     ensurePresence() {
       startPresence(this.currentUser);
     },

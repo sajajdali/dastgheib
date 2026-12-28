@@ -45,6 +45,7 @@ html.dark .leads-group.a .leads-card{border-right-color:#fbbf24 !important}
 html.dark .leads-group.g .leads-card{border-right-color:#4ade80 !important}
 html.dark .leads-tag{background:#22252d !important;color:#c5cad3 !important}
 html.dark .leads-done{background:#22252d !important;border-color:#3a3f4a !important;color:#c5cad3 !important}
+html.dark .leads-open{background:#1e3a5f !important;color:#93c5fd !important}
 html.dark .leads-rule{background:#3a3f4a !important}
 html.dark .leads-chip{background:#22252d !important;border-color:#3a3f4a !important;color:#e8eaed !important;box-shadow:none !important}
 html.dark .leads-chip.is-on{background:#4f8cff !important;border-color:#4f8cff !important;color:#fff !important}
@@ -101,8 +102,9 @@ html.dark ::-webkit-scrollbar-thumb{background:#3a3f4a}
                     <span class="leads-meta" style="font-size:10.5px;color:#94a3b8;display:{{ it.dDsp }}">{{ it.d }}</span>
                   </div>
                 </div>
-                <div style="display:flex;flex-direction:column;gap:6px;flex-shrink:0">
-                  <button class="leads-done" onClick="{{ it.onDone }}" title="انجام شد (تا پایان امروز پنهان می‌شود)" style="width:26px;height:26px;border-radius:50%;border:1.5px solid #e2e8f0;background:#ffffff;color:#94a3b8;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s" style-hover="border-color:#16a34a;color:#16a34a;background:#f0fdf4">
+                <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;flex-shrink:0">
+                  <button class="leads-open" onClick="{{ it.onOpen }}" title="{{ it.openTitle }}" style="display:{{ it.openDsp }};height:28px;align-items:center;border:0;border-radius:9px;padding:0 12px;background:#eff6ff;color:#1d4ed8;font-size:11.5px;font-weight:800;cursor:pointer" style-hover="background:#dbeafe">مشاهده</button>
+                  <button class="leads-done" onClick="{{ it.onDone }}" title="{{ it.doneTitle }}" style="width:26px;height:26px;border-radius:50%;border:1.5px solid #e2e8f0;background:#ffffff;color:#94a3b8;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .15s" style-hover="border-color:#16a34a;color:#16a34a;background:#f0fdf4">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"></path></svg>
                   </button>
                 </div>
@@ -113,6 +115,11 @@ html.dark ::-webkit-scrollbar-thumb{background:#3a3f4a}
       </sc-for>
 
       <div class="leads-state" style="display:{{ loadingDsp }};align-items:center;justify-content:center;padding:60px 20px;background:#ffffff;border-radius:16px;color:#64748b;font-size:13px;font-weight:700">در حال دریافت سرنخ‌ها…</div>
+
+      <div class="leads-state" style="display:{{ errorDsp }};flex-direction:column;align-items:center;gap:12px;padding:60px 20px;background:#ffffff;border-radius:16px;color:#b91c1c;font-size:13px;font-weight:700">
+        <span>دریافت سرنخ‌ها انجام نشد.</span>
+        <button class="leads-open" onClick="{{ onRetry }}" style="height:34px;border:0;border-radius:10px;padding:0 18px;background:#eff6ff;color:#1d4ed8;font-size:12.5px;font-weight:800;cursor:pointer">تلاش دوباره</button>
+      </div>
 
       <div class="leads-state" style="display:{{ emptyDsp }};flex-direction:column;align-items:center;gap:10px;padding:60px 20px;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06)">
         <span class="leads-empty-icon" style="width:56px;height:56px;border-radius:50%;background:#f0fdf4;color:#16a34a;display:flex;align-items:center;justify-content:center">
@@ -157,7 +164,8 @@ class Component extends DCLogic {
     };
     this.IC = IC;
     this.ITEMS = [];
-    this.state = {filter: 'all', done: this.readDone(), loading: true};
+    this.state = {filter: 'all', done: this.readDone(), loading: true, failed: false};
+    this.canOpen = {};
   }
 
   fa(n) {
@@ -217,7 +225,18 @@ class Component extends DCLogic {
   readDone() {
     try {
       const value = JSON.parse(localStorage.getItem('leads_feed_done_v1') || '{}');
-      return value && value.date === this.todayKey() && value.keys && typeof value.keys === 'object' ? value.keys : {};
+      const today = value && value.date === this.todayKey() && value.keys && typeof value.keys === 'object' ? value.keys : {};
+      return {...today, ...this.readSeen()};
+    } catch {
+      return this.readSeen();
+    }
+  }
+
+  // خبرهای یک‌باره (مثل پاسخ رضایت‌مندی) بعد از «انجام شد» فردا دوباره برنمی‌گردند.
+  readSeen() {
+    try {
+      const keys = JSON.parse(localStorage.getItem('leads_feed_seen_v1') || '[]');
+      return Array.isArray(keys) ? Object.fromEntries(keys.map(key => [key, true])) : {};
     } catch {
       return {};
     }
@@ -245,13 +264,14 @@ class Component extends DCLogic {
   buildFollowupItems(followups) {
     const today = this.todayKey();
     const item = (row, kind) => {
+      const open = {target: 'followup', payload: {campaignId: row.campaignId, localId: row._localId, general: !!row.general, missed: kind === 'missed', name: String(row.fullName || '').trim()}};
       const date = this.dateKey(row.followUpDate);
       const name = String(row.fullName || '').trim() || this.maskPhone(row.phone) || 'مشتری';
       const id = `${row.campaignId}:${row._localId || row.phone || name}:${date}`;
-      const title = row.campaignTitle || '';
+      const title = [row.campaignTitle, row.consultant && `مشاور: ${row.consultant}`, row.status].filter(Boolean).join(' — ');
       return kind === 'today'
-        ? {key: `fu:${id}`, p: 'r', ic: this.IC.phone, tag: 'پیگیری امروز', d: title, t: `${name} را امروز پیگیری کنید`}
-        : {key: `miss:${id}`, p: 'a', ic: this.IC.clock, tag: 'پیگیری عقب‌افتاده', d: `${title} — ${this.faDate(date)}`, t: `پیگیری ${name} انجام نشده است`};
+        ? {key: `fu:${id}`, p: 'r', ic: this.IC.phone, tag: 'پیگیری امروز', open, d: title, t: `${name} را امروز پیگیری کنید`}
+        : {key: `miss:${id}`, p: 'a', ic: this.IC.clock, tag: 'پیگیری عقب‌افتاده', open, d: `${title} — ${this.faDate(date)}`, t: `پیگیری ${name} انجام نشده است`};
     };
     return [
       ...(followups?.today || []).filter(row => this.dateKey(row.followUpDate) === today).map(row => item(row, 'today')),
@@ -264,7 +284,7 @@ class Component extends DCLogic {
     return (Array.isArray(beauty) ? beauty : []).map(entry => {
       const date = this.dateKey(entry.date);
       const what = [entry.area, entry.problem].filter(Boolean).join(' — ');
-      return {key: `beauty:${entry.id}`, p: 'a', ic: this.IC.star, tag: 'زیبایار', d: date ? this.faDate(date) : '', t: `برنامهٔ زیبایی ${entry.patient || 'مراجعه‌کننده'} عقب افتاده است${what ? `: ${what}` : ''}`};
+      return {key: `beauty:${entry.id}`, p: 'a', ic: this.IC.star, tag: 'زیبایار', open: entry.patient_id ? {target: 'beauty', payload: {patient_id: entry.patient_id}} : null, d: date ? this.faDate(date) : '', t: `برنامهٔ زیبایی ${entry.patient || 'مراجعه‌کننده'} عقب افتاده است${what ? `: ${what}` : ''}`};
     });
   }
 
@@ -273,48 +293,79 @@ class Component extends DCLogic {
     const today = this.todayKey();
     return tickets.flatMap(ticket => {
       const subject = ticket.subject ? `: ${ticket.subject}` : '';
-      if (ticket.status === 'expired') {
-        return [{key: `ticket-expired:${ticket.id}`, p: 'r', ic: this.IC.ticket, tag: 'تیکت', d: 'منقضی شده', t: `تیکت منقضی شده دارید${subject}`}];
+      const open = {target: 'ticket', payload: {id: ticket.id}};
+      const due = this.dateKey(ticket.date);
+      // تیکتِ فعالِ تاریخ‌گذشته تا وقتی کسی صفحهٔ تیکت را باز نکند در سرور «منقضی» نمی‌شود.
+      if (ticket.status === 'expired' || (ticket.status === 'active' && due && due < today)) {
+        return [{key: `ticket-expired:${ticket.id}`, p: 'r', ic: this.IC.ticket, tag: 'تیکت', open, d: due ? `سررسید: ${this.faDate(due)}` : 'منقضی شده', t: `تیکت منقضی شده دارید${subject}`}];
       }
-      if (ticket.status === 'active' && this.dateKey(ticket.date) === today) {
-        return [{key: `ticket:${ticket.id}:${today}`, p: 'r', ic: this.IC.ticket, tag: 'تیکت', d: 'امروز', t: `شما امروز تیکت فعال دارید${subject}`}];
+      if (ticket.status === 'active' && due === today) {
+        return [{key: `ticket:${ticket.id}:${today}`, p: 'r', ic: this.IC.ticket, tag: 'تیکت', open, d: 'امروز', t: `شما امروز تیکت فعال دارید${subject}`}];
       }
       return [];
     });
   }
 
-  // کالایی که هنوز موجودی دارد ولی به حداقل موجودی رسیده؛ در دستهٔ زرد «نیاز به اقدام».
+  // کالای تمام‌شده قرمز و کالایی که به حداقل موجودی رسیده زرد است.
   buildLowStockItems(inventory) {
     return (Array.isArray(inventory) ? inventory : [])
       .filter(item => item && item.active !== false)
       .map(item => ({ item, stock: Number(item.stock) || 0, minStock: Number(item.min_stock ?? 5) || 0 }))
-      .filter(({ stock, minStock }) => stock > 0 && stock <= minStock)
+      .filter(({ stock, minStock }) => stock <= 0 || stock <= minStock)
+      .sort((a, b) => a.stock - b.stock)
       .map(({ item, stock, minStock }) => ({
         key: `stock:${item.id}:${stock}`,
-        p: 'a',
+        p: stock <= 0 ? 'r' : 'a',
         ic: this.IC.box,
         tag: 'انبار',
+        open: {target: 'inventory', payload: {name: String(item.name || '').trim()}},
         d: `حداقل موجودی: ${this.fa(minStock)}`,
-        t: `موجودی «${String(item.name || 'کالای بدون نام').trim()}» به ${this.fa(stock)} رسیده است`
+        t: `موجودی «${String(item.name || 'کالای بدون نام').trim()}» ${stock <= 0 ? 'تمام شده است' : `به ${this.fa(stock)} رسیده است`}`
       }));
+  }
+
+  // پاسخ مشتری به نظرسنجی رضایت‌مندی؛ سبز.
+  buildSatisfactionItems(responses) {
+    return (Array.isArray(responses) ? responses : []).map(row => {
+      const who = [row.title, row.name || 'مشتری'].filter(Boolean).join(' ');
+      const date = this.dateKey(row.date);
+      const score = row.average == null ? '' : `میانگین ${Number(row.average).toLocaleString('fa-IR')} از ۵`;
+      // نمرهٔ پایین «رضایت» نیست؛ فقط ثبت پاسخ خبر داده می‌شود.
+      const text = row.average != null && row.average < 3 ? 'به نظرسنجی رضایت‌مندی پاسخ داد' : 'رضایت خود را اعلام کرد';
+      return {key: `sat:${row.id}`, once: true, p: 'g', ic: this.IC.check, tag: 'رضایت‌مندی', d: [score, date && this.faDate(date)].filter(Boolean).join(' — '),
+        open: row.patient_id ? {target: 'satisfaction', payload: {patient_id: row.patient_id}} : null, t: `${who} ${text}`};
+    });
   }
 
   componentDidMount() {
     this.loadItems();
+    // صفحه باز بماند، پاسخ‌ها و موارد تازه خودشان می‌آیند.
+    setInterval(() => { if (!document.hidden) this.loadItems(); }, 60000);
+  }
+
+  openItem(open) {
+    window.parent.postMessage({type: 'leads:open', target: open.target, payload: open.payload}, window.location.origin);
   }
 
   async loadItems() {
     const feed = await this.getJson('/api/leads/feed');
-    this.ITEMS = feed ? [
+    // خطای یک نوبتِ تازه‌سازی، فهرست قبلی را پاک نمی‌کند.
+    if (!feed) { this.setState({loading: false, failed: this.ITEMS.length === 0}); return; }
+    this.canOpen = feed.can_open || {};
+    this.ITEMS = [
       ...this.buildFollowupItems(feed.followups),
       ...this.buildTicketItems(feed.tickets),
       ...this.buildLowStockItems(feed.inventory),
       ...this.buildBeautyItems(feed.beauty),
-    ] : [];
-    this.setState({loading: false});
+      ...this.buildSatisfactionItems(feed.satisfaction),
+    ];
+    this.setState({loading: false, failed: false});
   }
 
-  markDone(key) {
+  markDone({key, once}) {
+    if (once) {
+      try { localStorage.setItem('leads_feed_seen_v1', JSON.stringify([...Object.keys(this.readSeen()), key].slice(-500))); } catch {}
+    }
     const keys = {...this.readDone(), ...this.state.done, [key]: true};
     this.writeDone(keys);
     this.setState({done: keys});
@@ -337,7 +388,11 @@ class Component extends DCLogic {
       const items = alive.filter(it => it.p === p).map(it => ({
         t: it.t, tag: it.tag, d: it.d, dDsp: it.d ? 'inline' : 'none',
         icon: it.ic, c: cfg.c, bd: cfg.bd, iconBg: cfg.iconBg,
-        onDone: () => this.markDone(it.key)
+        onOpen: () => it.open && this.openItem(it.open),
+        openDsp: it.open && this.canOpen[it.open.target] && window.parent !== window ? 'inline-flex' : 'none',
+        openTitle: `باز کردن در ${{followup: 'پیگیری', ticket: 'تیکت', inventory: 'خدمات و انبار', beauty: 'زیبایار', satisfaction: 'پروندهٔ مشتری'}[it.open?.target] || 'بخش مربوط'}`,
+        doneTitle: it.once ? 'دیده شد (دیگر نمایش داده نمی‌شود)' : 'انجام شد (تا پایان امروز پنهان می‌شود)',
+        onDone: () => this.markDone(it)
       }));
       const show = (S.filter === 'all' || S.filter === p) && items.length > 0;
       return {title: cfg.title, tone: p, c: cfg.c, badgeBg: cfg.badgeBg, badgeC: cfg.badgeC,
@@ -368,7 +423,9 @@ class Component extends DCLogic {
       onFGreen: () => this.setState({filter: 'g'}),
       groups,
       loadingDsp: S.loading ? 'flex' : 'none',
-      emptyDsp: anyShown || S.loading ? 'none' : 'flex'
+      errorDsp: S.failed && !S.loading ? 'flex' : 'none',
+      onRetry: () => { this.setState({loading: true, failed: false}); this.loadItems(); },
+      emptyDsp: anyShown || S.loading || S.failed ? 'none' : 'flex'
     };
   }
 }

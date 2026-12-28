@@ -3,15 +3,19 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\Appointment;
 use App\Models\BeautyAnnotation;
 use App\Models\Campaign;
 use App\Models\Inventory;
+use App\Models\Patient;
+use App\Models\SatisfactionResponse;
 use App\Models\Ticket;
 use App\Services\CampaignLeadSync;
 use App\Support\FollowupLeadPhoneVisibility;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 /**
  * دادهٔ صفحهٔ «سرنخ‌ها» (iframe صفحهٔ اول).
@@ -32,7 +36,7 @@ class LeadsFeedController extends Controller
         Campaign::query()->orderBy('id')->chunkById(50, function ($campaigns) use ($sync): void {
             foreach ($campaigns as $campaign) $sync->ensureSyncedFromPayload($campaign);
         });
-        $alerts = $sync->alerts(now(), 300, includeGeneral: true);
+        $alerts = $sync->alerts(now(), 300, includeGeneral: true, openOnly: true);
         $visible = FollowupLeadPhoneVisibility::visibleConsultants($request);
         $scopeRows = fn (array $rows) => array_values(array_filter(
             FollowupLeadPhoneVisibility::maskRows($rows, $visible),
@@ -46,7 +50,7 @@ class LeadsFeedController extends Controller
 
         $lowStock = ($all ? $user->can('inventory.stock.view') : $user->can('inventory.stock.edit'))
             ? Inventory::query()->where(fn ($q) => $q->whereNull('active')->orWhere('active', true))
-                ->get(['id', 'name', 'stock', 'min_stock'])->values()
+                ->where('track_stock', true)->get(['id', 'name', 'stock', 'min_stock'])->values()
             : collect();
 
         $beauty = $user->can('beauty.view')
@@ -61,6 +65,7 @@ class LeadsFeedController extends Controller
                 ->get(['id', 'patient_id', 'annotation_date', 'area', 'problem'])
                 ->map(fn (BeautyAnnotation $item) => [
                     'id' => $item->id,
+                    'patient_id' => $item->patient_id,
                     'date' => (string) $item->annotation_date,
                     'area' => $item->area,
                     'problem' => $item->problem,
@@ -77,6 +82,61 @@ class LeadsFeedController extends Controller
             'tickets' => $tickets,
             'inventory' => $lowStock,
             'beauty' => $beauty,
+            'satisfaction' => $this->satisfaction($user, $all, $mine),
+            // دکمهٔ «مشاهده» فقط برای بخشی نشان داده می‌شود که کاربر می‌تواند بازش کند.
+            'can_open' => [
+                'followup' => $user->can('followups.view') && $user->can('followups.table.view'),
+                'ticket' => $user->can('tickets.view'),
+                'inventory' => $user->can('inventory.view'),
+                'beauty' => $user->can('beauty.view'),
+                'satisfaction' => $user->can('patients.view') && $user->can('patients.open'),
+            ],
         ]);
+    }
+
+    /** پاسخ‌های هفت روز اخیر نظرسنجی رضایت‌مندی؛ اعلان سبز «… رضایت خود را اعلام کرد». */
+    private function satisfaction($user, bool $all, callable $mine): Collection
+    {
+        // این مجوز به ماژول رضایت‌مندی وصل است؛ بدون ماژول هم رد می‌شود.
+        if (! $user->can('patients.profile.satisfaction')) return collect();
+
+        $responses = SatisfactionResponse::query()
+            ->with(['patient:id,first_name,last_name,gender', 'appointment:id,lastname,gender,phone,file_number,consultant'])
+            ->withAvg('answers', 'score')
+            ->where('created_at', '>=', now()->subDays(7)->startOfDay())
+            ->latest('id')->limit(100)->get()
+            ->filter(fn (SatisfactionResponse $response) => $all || $mine($response->appointment?->consultant ?? ''));
+
+        return $responses->map(function (SatisfactionResponse $response) {
+            $appointment = $response->appointment;
+            $patient = $response->patient ?? $this->patientOf($appointment);
+            $gender = trim((string) ($patient?->gender ?: $appointment?->gender));
+            $average = $response->answers_avg_score;
+
+            return [
+                'id' => $response->id,
+                'patient_id' => $patient?->id,
+                'name' => trim(($patient?->first_name ?? '').' '.($patient?->last_name ?? '')) ?: trim((string) $appointment?->lastname),
+                'title' => match (true) {
+                    in_array($gender, ['خانم', 'زن', 'female', 'Female'], true) => 'خانم',
+                    in_array($gender, ['آقا', 'مرد', 'male', 'Male'], true) => 'آقای',
+                    default => '',
+                },
+                'date' => (string) $response->answered_on,
+                'average' => $average === null ? null : round((float) $average, 1),
+            ];
+        })->values();
+    }
+
+    private function patientOf(?Appointment $appointment): ?Patient
+    {
+        $file = trim((string) $appointment?->file_number);
+        if ($file !== '') return Patient::query()->where('file_number', $file)->first();
+        $phone = trim((string) $appointment?->phone);
+        if ($phone === '') return null;
+        // تلفن مشترک چند پرونده حدس زده نمی‌شود.
+        $matches = Patient::query()->where('phone', $phone)->limit(2)->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
     }
 }
