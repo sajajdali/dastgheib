@@ -24,6 +24,9 @@ class CentralAdmin extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'is_super' => 'boolean',
+            'is_active' => 'boolean',
+            'permissions' => 'array',
         ];
     }
 }

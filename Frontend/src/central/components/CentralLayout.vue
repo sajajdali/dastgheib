@@ -51,6 +51,7 @@
 
 <script setup>
 import { computed } from "vue";
+import { canOpenTab } from "../data/permissions";
 
 const props = defineProps({
   activeTab: { type: String, required: true },
@@ -62,7 +63,7 @@ const props = defineProps({
 
 defineEmits(["change-tab", "refresh", "logout"]);
 
-const navItems = [
+const allNavItems = [
   {
     key: "dashboard",
     label: "داشبورد",
@@ -147,9 +148,16 @@ const navItems = [
     title: "مدیریت سایت‌ها",
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg>',
   },
+  {
+    key: "users",
+    label: "کاربران پنل",
+    title: "کاربران پنل و دسترسی‌ها",
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/></svg>',
+  },
 ];
+const navItems = computed(() => allNavItems.filter((item) => canOpenTab(props.admin, item.key)));
 
-const pageTitle = computed(() => navItems.find((item) => item.key === props.activeTab)?.title || "مدیریت مرکزی");
+const pageTitle = computed(() => allNavItems.find((item) => item.key === props.activeTab)?.title || "مدیریت مرکزی");
 const adminInitial = computed(() => props.admin?.name?.charAt(0) || "A");
 </script>
 

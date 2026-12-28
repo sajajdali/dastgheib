@@ -22,6 +22,7 @@ class CentralAuthController extends Controller
         if (! Auth::guard('central')->attempt([
             'email' => $credentials['email'],
             'password' => $credentials['password'],
+            'is_active' => true,
         ], $credentials['remember'] ?? false)) {
             throw ValidationException::withMessages([
                 'email' => ['ایمیل یا رمز عبور صحیح نیست.'],
@@ -76,11 +77,9 @@ class CentralAuthController extends Controller
 
     private function quickLoginAdmin(): ?CentralAdmin
     {
-        return CentralAdmin::query()
-            ->where('email', 'admin@central.local')
-            ->orderBy('id')
-            ->first()
-            ?? CentralAdmin::query()->orderBy('id')->first();
+        $admins = CentralAdmin::query()->where('is_super', true)->where('is_active', true)->orderBy('id');
+
+        return (clone $admins)->where('email', 'admin@central.local')->first() ?? $admins->first();
     }
 
     private function adminData(Request $request): array
@@ -91,6 +90,8 @@ class CentralAuthController extends Controller
             'id' => $admin->id,
             'name' => $admin->name,
             'email' => $admin->email,
+            'is_super' => $admin->is_super,
+            'permissions' => $admin->permissions ?? [],
         ];
     }
 }

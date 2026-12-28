@@ -4,12 +4,12 @@
       <div class="central-login-brand">
         <div class="central-logo">ک</div>
         <strong>پنل کلینیک‌یار</strong>
-        <span>ورود مدیر کل سیستم</span>
+        <span>ورود به مدیریت مرکزی</span>
       </div>
 
       <div class="central-form-stack">
         <label class="central-form-label">
-          ایمیل مدیر کل
+          ایمیل
           <input v-model.trim="form.email" class="central-input central-ltr" type="email" autocomplete="username" required />
         </label>
 
@@ -47,7 +47,7 @@
       </div>
 
       <div class="central-login-footer">
-        دسترسی این صفحه ویژه مدیر کل سیستم است
+        دسترسی این صفحه ویژهٔ مدیر و کاربران پنل است
       </div>
     </form>
   </main>

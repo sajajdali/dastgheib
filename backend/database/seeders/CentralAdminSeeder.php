@@ -15,6 +15,6 @@ class CentralAdminSeeder extends Seeder
                 'name' => 'مدیر مرکزی',
                 'password' => '12345678',
             ]
-        );
+        )->forceFill(['is_super' => true])->save();
     }
 }

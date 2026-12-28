@@ -83,7 +83,8 @@
     />
 
     <CentralLawyerAssistant v-else-if="activeTab === 'lawyer'" @changed="loadLawyerSummary" />
-    <CentralPodcast v-else-if="activeTab === 'podcast'" />
+    <CentralPodcast v-else-if="activeTab === 'podcast'" :can-edit-content="adminCan(admin, 'podcast')" :can-edit-settings="adminCan(admin, 'podcast_settings')" />
+    <CentralUsers v-else-if="activeTab === 'users'" :admin-id="admin.id" />
     <CentralCalendar v-else-if="activeTab === 'calendar'" />
     <CentralAi v-else-if="activeTab === 'ai'" />
     <CentralAppVersion v-else-if="activeTab === 'appVersion'" />
@@ -123,6 +124,8 @@ import CentralPackages from "../central/components/CentralPackages.vue";
 import CentralServiceTickets from "../central/components/CentralServiceTickets.vue";
 import CentralLawyerAssistant from "../central/components/CentralLawyerAssistant.vue";
 import CentralPodcast from "../central/components/CentralPodcast.vue";
+import CentralUsers from "../central/components/CentralUsers.vue";
+import { adminCan, canOpenTab } from "../central/data/permissions";
 import CentralCalendar from "../central/components/CentralCalendar.vue";
 import CentralAi from "../central/components/CentralAi.vue";
 import CentralAppVersion from "../central/components/CentralAppVersion.vue";
@@ -219,11 +222,21 @@ function formatMoney(value) {
   return amount === 0 ? "رایگان" : `${amount.toLocaleString("fa-IR")} تومان`;
 }
 
+const TABS = ["dashboard", "podcast", "sites", "packages", "storage", "discounts", "storeTerms", "modules", "ai", "appVersion", "serviceTickets", "lawyer", "calendar"];
+
+// کاربر محدود از اولین بخش مجازش شروع می‌کند، نه از داشبوردی که به آن دسترسی ندارد.
+function enterPanel(nextAdmin) {
+  admin.value = nextAdmin;
+  if (!canOpenTab(nextAdmin, activeTab.value)) {
+    activeTab.value = TABS.find((tab) => canOpenTab(nextAdmin, tab)) || "dashboard";
+  }
+}
+
 async function checkAuth() {
   authLoading.value = true;
   try {
     const { data } = await axios.get("/central-api/me");
-    admin.value = data.admin;
+    enterPanel(data.admin);
     await refreshAll();
   } catch {
     admin.value = null;
@@ -237,7 +250,7 @@ async function login(payload) {
   loginError.value = "";
   try {
     const { data } = await axios.post("/central-api/login", payload);
-    admin.value = data.admin;
+    enterPanel(data.admin);
     await refreshAll();
   } catch (requestError) {
     loginError.value = responseMessage(requestError, "ورود انجام نشد.");
@@ -248,7 +261,7 @@ async function login(payload) {
 
 async function onQuickAuthenticated(nextAdmin) {
   loginError.value = "";
-  admin.value = nextAdmin;
+  enterPanel(nextAdmin);
   await refreshAll();
 }
 
@@ -265,10 +278,13 @@ async function logout() {
 }
 
 async function refreshAll() {
-  await Promise.allSettled([loadBilling(), loadStoreTerms(), loadModulesCatalog(), loadTenants(), loadServiceTickets(), loadStorage(), loadLawyerSummary()]);
+  await Promise.allSettled([
+    loadBilling(), loadStoreTerms(), loadModulesCatalog(), loadTenants(), loadServiceTickets(), loadStorage(), loadLawyerSummary(),
+  ]);
 }
 
 async function loadModulesCatalog() {
+  if (!adminCan(admin.value, "modules", "sites")) return;
   modulesError.value = "";
   try {
     const { data } = await axios.get("/central-api/modules");
@@ -310,6 +326,7 @@ async function saveModulesCatalog(nextModules) {
 }
 
 async function loadStorage() {
+  if (!adminCan(admin.value, "storage")) return;
   try {
     const { data } = await axios.get('/central-api/storage');
     storagePackages.value = data.packages || [];
@@ -352,6 +369,7 @@ async function renewStorageOrder(order) {
 }
 
 async function loadBilling() {
+  if (!adminCan(admin.value, "packages", "discounts", "sites", "dashboard")) return;
   billingError.value = "";
   try {
     const { data } = await axios.get("/central-api/billing");
@@ -365,6 +383,7 @@ async function loadBilling() {
 }
 
 async function loadStoreTerms() {
+  if (!adminCan(admin.value, "storeTerms")) return;
   billingError.value = "";
   try {
     const { data } = await axios.get("/central-api/store-terms");
@@ -376,6 +395,7 @@ async function loadStoreTerms() {
 }
 
 async function loadTenants() {
+  if (!adminCan(admin.value, "sites", "dashboard")) return;
   loading.value = true;
   error.value = "";
   try {
@@ -393,7 +413,7 @@ async function loadTenants() {
 const lawyerSummary = ref({ unread_questions: 0, pending_consultations: 0 });
 let lawyerSummaryReady = false;
 async function loadLawyerSummary() {
-  if (!admin.value) return;
+  if (!adminCan(admin.value, "lawyer")) return;
   try {
     const { data } = await axios.get("/central-api/lawyer-assistant/summary");
     const previous = lawyerSummary.value;
@@ -413,6 +433,7 @@ const lawyerTimer = window.setInterval(() => { if (!document.hidden) loadLawyerS
 onBeforeUnmount(() => window.clearInterval(lawyerTimer));
 
 async function loadServiceTickets() {
+  if (!adminCan(admin.value, "serviceTickets", "dashboard")) return;
   try {
     const { data } = await axios.get("/central-api/service-tickets");
     serviceTickets.value = data.tickets || [];

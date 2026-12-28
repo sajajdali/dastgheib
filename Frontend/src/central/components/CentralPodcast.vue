@@ -1,6 +1,6 @@
 <template>
   <div class="central-view central-stack" dir="rtl">
-    <nav class="cpo-tabs" aria-label="بخش‌های پادکست">
+    <nav v-if="canEditContent && canEditSettings" class="cpo-tabs" aria-label="بخش‌های پادکست">
       <button type="button" :aria-pressed="tab === 'content'" @click="tab = 'content'">محتوا و بنرها</button>
       <button type="button" :aria-pressed="tab === 'settings'" @click="tab = 'settings'">دسترسی مراکز و انتشار عمومی</button>
     </nav>
@@ -67,7 +67,12 @@ import { onMounted, ref } from "vue";
 import PodcastManager from "../../components/podcast/PodcastManager.vue";
 import { requestMessage } from "../../utils/podcast";
 
-const tab = ref("content");
+const props = defineProps({
+  canEditContent: { type: Boolean, default: false },
+  canEditSettings: { type: Boolean, default: false },
+});
+
+const tab = ref(props.canEditContent ? "content" : "settings");
 const settings = ref(null);
 const tenants = ref([]);
 const busy = ref(false);
@@ -99,7 +104,7 @@ async function save() {
   }
 }
 
-onMounted(load);
+onMounted(() => { if (props.canEditSettings) load(); });
 </script>
 
 <style scoped>

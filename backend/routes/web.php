@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\CentralAdminUserController;
 use App\Http\Controllers\CentralAuthController;
 use App\Http\Controllers\CentralBillingController;
 use App\Http\Controllers\CentralModuleCatalogController;
@@ -22,7 +23,12 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
             Route::post('/logout', [CentralAuthController::class, 'logout'])->middleware('central.admin');
             Route::get('/me', [CentralAuthController::class, 'me'])->middleware('central.admin');
 
+            // دسترسی هر مسیر در App\Support\CentralPermissions تعیین می‌شود؛ مسیر بدون قانون فقط برای مدیر کامل است.
             Route::middleware('central.admin')->group(function () {
+                Route::get('/admins', [CentralAdminUserController::class, 'index']);
+                Route::post('/admins', [CentralAdminUserController::class, 'store']);
+                Route::patch('/admins/{user}', [CentralAdminUserController::class, 'update'])->whereNumber('user');
+
                 Route::get('/billing', [CentralBillingController::class, 'index']);
                 Route::post('/billing/plans', [CentralBillingController::class, 'storePlan']);
                 Route::patch('/billing/plans/{plan}', [CentralBillingController::class, 'updatePlan']);
