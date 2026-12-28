@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Route;
 */
 
 use App\Http\Controllers\ContactController;
+use App\Http\Controllers\Api\NoVisitSmsController;
 use App\Http\Controllers\Api\PatientController;
 use App\Http\Controllers\Api\PatientImportController;
 use App\Http\Controllers\Api\PatientPrescriptionController;
@@ -203,6 +204,9 @@ Route::post('/settings/company-logo', [SettingController::class, 'uploadCompanyL
 Route::post('/settings/attendance-status', [SettingController::class, 'saveAttendanceStatus'])->middleware('permission:attendance.manage');
 Route::post('/settings/users/{user}/photo', [SettingController::class, 'uploadUserPhoto'])->middleware('permission:settings.users');
 Route::delete('/settings/users/{user}', [SettingController::class, 'destroyUser'])->middleware('permission:settings.users');
+Route::get('/settings/no-visit-sms', [NoVisitSmsController::class, 'show'])->middleware('permission:settings.internal.birthday_sms.view');
+Route::get('/settings/no-visit-sms/preview', [NoVisitSmsController::class, 'preview'])->middleware(['permission:settings.internal.birthday_sms.view', 'throttle:60,1']);
+Route::put('/settings/no-visit-sms', [NoVisitSmsController::class, 'update'])->middleware(['permission:settings.internal.birthday_sms.edit', 'throttle:20,1']);
 Route::post('/settings/sms', [SettingController::class, 'saveSmsSettings'])->middleware('permission:settings.sms.edit');
 Route::get('/settings/sms/templates-status', [SettingController::class, 'smsTemplatesStatus'])->middleware('permission:settings.sms.view');
 Route::post('/settings/sms/provision-templates', [SettingController::class, 'provisionSmsTemplates'])->middleware(['permission:settings.sms.edit', 'throttle:6,1']);
@@ -227,8 +231,8 @@ Route::patch('/followup-automatic-sms/enrollments/{enrollmentKey}', [FollowupAut
 Route::get('/followups/board/counts', [FollowupBoardController::class, 'counts'])->middleware('permission:followups.view');
 Route::post('/followups/board/booked', [FollowupBoardController::class, 'booked'])->middleware('permission:followups.view');
 Route::get('/followups/board/history', [FollowupBoardController::class, 'history'])->middleware('permission:followups.view');
-Route::get('/followups/board/recordings', [FollowupBoardController::class, 'recordings'])->middleware('permission:followups.recordings');
-Route::get('/followups/recordings/{recording}/audio', [FollowupBoardController::class, 'recordingAudio'])->whereNumber('recording')->middleware('permission:followups.recordings');
+Route::get('/followups/board/recordings', [FollowupBoardController::class, 'recordings'])->middleware(['tenant.module:voip', 'permission:followups.recordings']);
+Route::get('/followups/recordings/{recording}/audio', [FollowupBoardController::class, 'recordingAudio'])->whereNumber('recording')->middleware(['tenant.module:voip', 'permission:followups.recordings']);
 Route::get('/followups/board/{view}', [FollowupBoardController::class, 'index'])->whereIn('view', ['centers', 'missed'])->middleware('permission:followups.view');
 Route::post('/followups/board/{view}/sync', [FollowupBoardController::class, 'sync'])->whereIn('view', ['centers', 'missed'])->middleware('permission:followups.view');
 Route::post('/followups/board/{view}/distribute', [FollowupBoardController::class, 'distribute'])->whereIn('view', ['centers', 'missed'])->middleware('permission:followups.auto_assign');

@@ -136,6 +136,13 @@ class ShsmsService
         return $parts['scheme'].'://'.$parts['host'].(isset($parts['port']) ? ':'.$parts['port'] : '').$prefix.'/api/v1';
     }
 
+    /** درخواست به SHSMS رسیده ولی پاسخ به‌موقع نیامده؛ شاید پیام ارسال شده باشد. */
+    public static function mayHaveBeenDelivered(\Throwable $error): bool
+    {
+        return $error instanceof \Illuminate\Http\Client\ConnectionException
+            && str_contains($error->getMessage(), 'Operation timed out');
+    }
+
     /** Each clinic must use the SHSMS account saved in its own tenant settings. */
     public function hasCredentials(): bool
     {

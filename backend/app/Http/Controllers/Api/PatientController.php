@@ -19,6 +19,7 @@ use App\Models\AppSetting;
 use App\Models\BeautyAnnotation;
 use App\Services\WalletAllocationService;
 use App\Support\PatientPhoneVisibility;
+use App\Support\JalaliBirthday;
 use Carbon\Carbon;
 
 class PatientController extends Controller
@@ -231,13 +232,7 @@ class PatientController extends Controller
     {
         $days = max(0, min(30, (int) $request->query('days', 7)));
         $today = Carbon::today();
-        $gregorianDates = collect(range(0, $days))->map(fn ($offset) => $today->copy()->addDays($offset));
-        $gregorianMonthDays = $gregorianDates
-            ->map(fn (Carbon $date) => $date->format('m-d'))
-            ->all();
-        $jalaliMonthDays = $gregorianDates
-            ->map(fn (Carbon $date) => $this->gregorianToJalaliMonthDay($date))
-            ->all();
+        $dates = collect(range(0, $days))->map(fn ($offset) => $today->copy()->addDays($offset));
 
         $patients = Patient::query()
             ->whereNotNull('birth_date')
@@ -245,61 +240,9 @@ class PatientController extends Controller
             ->get(['id', 'first_name', 'last_name', 'gender', 'phone', 'file_number', 'birth_date']);
 
         return response()->json($patients
-            ->map(function (Patient $patient) use ($gregorianMonthDays, $jalaliMonthDays) {
-                $birthDate = $this->normalizeDateText($patient->birth_date);
-                $monthDay = substr($birthDate, 5, 5);
-                if (! in_array($monthDay, $gregorianMonthDays, true) && ! in_array($monthDay, $jalaliMonthDays, true)) {
-                    return null;
-                }
-
-                return $patient;
-            })
-            ->filter()
+            ->filter(fn (Patient $patient) => $dates->contains(fn (Carbon $date) => JalaliBirthday::fallsOn($patient->birth_date, $date)))
             ->values()
             ->tap(fn ($items) => $this->hidePatientPhones($items, $request)));
-    }
-
-    private function normalizeDateText(?string $value): string
-    {
-        return strtr(trim((string) $value), [
-            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-            '/' => '-',
-        ]);
-    }
-
-    private function gregorianToJalaliMonthDay(Carbon $date): string
-    {
-        $gy = (int) $date->format('Y') - 1600;
-        $gm = (int) $date->format('n') - 1;
-        $gd = (int) $date->format('j') - 1;
-        $gregorianMonthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-        $jalaliMonthDays = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
-
-        $days = 365 * $gy + intdiv($gy + 3, 4) - intdiv($gy + 99, 100) + intdiv($gy + 399, 400);
-        for ($i = 0; $i < $gm; $i += 1) {
-            $days += $gregorianMonthDays[$i];
-        }
-
-        $year = $gy + 1600;
-        if ($gm > 1 && ($year % 4 === 0 && ($year % 100 !== 0 || $year % 400 === 0))) {
-            $days += 1;
-        }
-        $days += $gd - 79;
-
-        $days %= 12053;
-        $days %= 1461;
-        if ($days >= 366) {
-            $days = ($days - 1) % 365;
-        }
-
-        for ($jm = 0; $jm < 11 && $days >= $jalaliMonthDays[$jm]; $jm += 1) {
-            $days -= $jalaliMonthDays[$jm];
-        }
-
-        return str_pad((string) ($jm + 1), 2, '0', STR_PAD_LEFT).'-'.str_pad((string) ($days + 1), 2, '0', STR_PAD_LEFT);
     }
 
     public function update(Request $request, $id)

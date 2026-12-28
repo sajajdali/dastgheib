@@ -4,7 +4,11 @@ namespace App\Jobs;
 
 use App\Models\AppSetting;
 use App\Models\Patient;
+use App\Reporting\DynamicReports\JalaliMonthWindow;
+use App\Services\FollowupAutomaticSmsService;
 use App\Services\ShsmsService;
+use App\Support\ActivityLogger;
+use App\Support\JalaliBirthday;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Carbon;
@@ -43,73 +47,63 @@ class SendBirthdaySms implements ShouldQueue
             ? max(1, min(30, (int) $automation['days_before']))
             : 0;
         $birthdayDate = $today->copy()->addDays($daysBefore);
-        [, $jalaliMonth, $jalaliDay] = $this->gregorianToJalali($birthdayDate);
-        $monthDays = collect([
-            [(int) $birthdayDate->month, (int) $birthdayDate->day],
-            [$jalaliMonth, $jalaliDay],
-        ])->unique(fn (array $date) => $date[0].'-'.$date[1])->values();
+        $dates = new JalaliMonthWindow;
+        $birthdayYear = (int) substr($dates->date($birthdayDate), 0, 4);
+        $sendDate = str_replace('-', '/', $dates->date($today));
+        $clinic = AppSetting::clinicName();
 
         Patient::query()->whereNotNull('birth_date')->whereNotNull('phone')
-            ->where(function ($query) use ($monthDays) {
-                foreach ($monthDays as [$month, $day]) {
+            ->where(function ($query) use ($birthdayDate) {
+                foreach (JalaliBirthday::candidateMonthDays($birthdayDate) as [$month, $day]) {
                     $query->orWhere(fn ($date) => $date->whereMonth('birth_date', $month)->whereDay('birth_date', $day));
                 }
             })
-            ->chunkById(100, function ($patients) use ($sms, $template, $today, $birthdayDate) {
+            ->chunkById(100, function ($patients) use ($sms, $template, $birthdayDate, $birthdayYear, $sendDate, $clinic) {
                 foreach ($patients as $patient) {
-                    // ابتدا رکورد همان بیمار/سال را به‌صورت اتمیک رزرو می‌کنیم.
+                    if (! JalaliBirthday::fallsOn($patient->birth_date, $birthdayDate)) continue;
+                    $phone = FollowupAutomaticSmsService::normalizePhone($patient->phone);
+                    if (preg_match('/^09\d{9}$/', $phone) !== 1) continue;
+                    // رکوردهای قدیمی با سال میلادی ثبت شده‌اند؛ تبریک همین تولد دوباره فرستاده نشود.
+                    if (DB::table('birthday_sms_logs')->where('patient_id', $patient->id)->where('sent_at', '>', now()->subDays(60))->exists()) continue;
+
+                    // ابتدا رکورد همان بیمار/سال شمسی را به‌صورت اتمیک رزرو می‌کنیم.
                     // کلید یکتا اجازه نمی‌دهد اجرای هم‌زمان Scheduler یا Queue پیام را دوبار بفرستد.
                     $reserved = DB::table('birthday_sms_logs')->insertOrIgnore([
                         'patient_id' => $patient->id,
-                        'birthday_year' => $birthdayDate->year,
-                        'recipient' => $patient->phone,
+                        'birthday_year' => $birthdayYear,
+                        'recipient' => $phone,
                         'sent_at' => now(),
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
                     if ($reserved !== 1) continue;
+                    $name = trim($patient->first_name.' '.$patient->last_name);
                     try {
-                        $sms->sendTemplate($patient->phone, $template, [
-                            trim($patient->first_name.' '.$patient->last_name),
+                        $sms->sendTemplate($phone, $template, [
+                            $name,
                             trim((string) $patient->first_name),
                             (string) ($patient->file_number ?? ''),
-                            (string) ($patient->birth_date ?? ''),
-                            AppSetting::clinicName(),
-                            $today->format('Y/m/d'),
+                            str_replace('-', '/', (string) JalaliBirthday::jalali($patient->birth_date)),
+                            $clinic,
+                            $sendDate,
                         ]);
                     } catch (Throwable $e) {
-                        // در خطای واقعی ارسال، رزرو آزاد می‌شود تا تلاش بعدی امکان‌پذیر باشد.
-                        DB::table('birthday_sms_logs')
-                            ->where('patient_id', $patient->id)
-                            ->where('birthday_year', $birthdayDate->year)
-                            ->delete();
                         report($e);
+                        // در خطای واقعی ارسال، رزرو آزاد می‌شود تا اجرای ساعت بعد دوباره تلاش کند.
+                        if (! ShsmsService::mayHaveBeenDelivered($e)) {
+                            DB::table('birthday_sms_logs')
+                                ->where('patient_id', $patient->id)
+                                ->where('birthday_year', $birthdayYear)
+                                ->delete();
+                        }
+                        continue;
                     }
+                    ActivityLogger::manual('sms_sent', 'پیامک', $patient, [], [
+                        'type' => 'birthday',
+                        'recipient' => $phone,
+                        'patient_name' => $name,
+                    ]);
                 }
             });
-    }
-
-    private function gregorianToJalali(Carbon $date): array
-    {
-        $gy = (int) $date->format('Y') - 1600;
-        $gm = (int) $date->format('n') - 1;
-        $gd = (int) $date->format('j') - 1;
-        $gregorianMonthDays = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-        $jalaliMonthDays = [31, 31, 31, 31, 31, 31, 30, 30, 30, 30, 30, 29];
-        $days = 365 * $gy + intdiv($gy + 3, 4) - intdiv($gy + 99, 100) + intdiv($gy + 399, 400);
-        for ($index = 0; $index < $gm; $index++) $days += $gregorianMonthDays[$index];
-        if ($gm > 1 && (($gy + 1600) % 4 === 0 && (($gy + 1600) % 100 !== 0 || ($gy + 1600) % 400 === 0))) $days++;
-        $days += $gd - 79;
-        $cycle = intdiv($days, 12053);
-        $days %= 12053;
-        $jy = 979 + 33 * $cycle + 4 * intdiv($days, 1461);
-        $days %= 1461;
-        if ($days >= 366) {
-            $jy += intdiv($days - 1, 365);
-            $days = ($days - 1) % 365;
-        }
-        for ($jm = 0; $jm < 11 && $days >= $jalaliMonthDays[$jm]; $jm++) $days -= $jalaliMonthDays[$jm];
-
-        return [$jy, $jm + 1, $days + 1];
     }
 }

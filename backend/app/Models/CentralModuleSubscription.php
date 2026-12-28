@@ -3,9 +3,13 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Stancl\Tenancy\Database\Concerns\CentralConnection;
 
 class CentralModuleSubscription extends Model
 {
+    // داخل درخواست‌های کلینیک هم باید از دیتابیس مرکزی خوانده شود.
+    use CentralConnection;
+
     public const STATUS_ACTIVE = 'active';
     public const STATUS_EXPIRED = 'expired';
     public const STATUS_CANCELLED = 'cancelled';

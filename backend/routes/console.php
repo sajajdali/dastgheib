@@ -6,19 +6,29 @@ use Illuminate\Support\Facades\Schedule;
 use App\Jobs\SendAppointmentReminderSms;
 use App\Jobs\SendBirthdaySms;
 use App\Jobs\SendLeadAlertSms;
+use App\Services\NoVisitSmsService;
 use App\Services\ShsmsService;
 use App\Models\Tenant;
 
-Schedule::call(function () {
-    Tenant::query()->get()->each(function (Tenant $tenant) {
+// خطای یک کلینیک نباید ارسال بقیهٔ کلینیک‌ها را متوقف کند.
+$forEachTenant = function (Closure $callback): void {
+    Tenant::query()->get()->each(function (Tenant $tenant) use ($callback) {
         try {
             tenancy()->initialize($tenant);
-            (new SendBirthdaySms)->handle(app(ShsmsService::class));
+            $callback();
+        } catch (Throwable $exception) {
+            report($exception);
         } finally {
             tenancy()->end();
         }
     });
-})->name('birthday-sms-all-tenants')->dailyAt('09:00')->timezone('Asia/Tehran')->withoutOverlapping();
+};
+// ارسال اصلی ساعت ۹ است؛ اجراهای بعدی فقط موارد ناموفق (قطعی سرور یا SHSMS) را جبران می‌کنند و لاگ، تکرار را می‌گیرد.
+Schedule::call(fn () => $forEachTenant(fn () => (new SendBirthdaySms)->handle(app(ShsmsService::class))))
+    ->name('birthday-sms-all-tenants')->cron('0 9-13 * * *')->timezone('Asia/Tehran')->withoutOverlapping();
+// مشتریانی که مدتی مراجعه نکرده‌اند؛ هر ساعت یک دسته تا فهرست بزرگ یک‌باره ارسال نشود.
+Schedule::call(fn () => $forEachTenant(fn () => app(NoVisitSmsService::class)->sendDue()))
+    ->name('no-visit-sms-all-tenants')->cron('30 10-18 * * *')->timezone('Asia/Tehran')->withoutOverlapping();
 // پیامک سرنخ باید با تنظیمات و دادهٔ هر کلینیک اجرا شود، نه دیتابیس مرکزی.
 $leadAlertsForAllTenants = function (string $report): void {
     Tenant::query()->get()->each(function (Tenant $tenant) use ($report) {

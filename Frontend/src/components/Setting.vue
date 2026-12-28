@@ -230,7 +230,7 @@
               <span class="birthday-automation-icon" aria-hidden="true">✦</span>
               <div class="birthday-automation-intro">
                 <strong>تبریک تولد خودکار</strong>
-                <small>برای هر بیمار، سالی یک پیامک در ساعت ۹ صبح ارسال می‌شود.</small>
+                <small>برای هر بیمار، سالی یک پیامک در ساعت ۹ صبح و بر اساس تاریخ تولد شمسی ارسال می‌شود.</small>
               </div>
               <label class="birthday-automation-switch">
                 <input v-model="birthdaySmsAutomation.enabled" type="checkbox" @change="handleBirthdayAutomationToggle">
@@ -268,6 +268,15 @@
               <div><input v-model.number="birthdaySmsAutomation.days_before" type="number" min="1" max="30" aria-label="تعداد روز قبل از تولد"><b>روز قبل</b></div>
             </label>
           </section>
+        </div>
+      </div>
+
+      <div v-if="canViewInternal('birthday_sms')" class="accordion">
+        <div class="accordion-header" @click="toggleAccordion('noVisitSms')">
+          پیامک عدم مراجعه
+        </div>
+        <div v-if="openAccordion === 'noVisitSms'" class="accordion-body">
+          <NoVisitSmsSettings ref="noVisitSmsRef" :editable="canEditInternal('birthday_sms')" :clinic-name="company.name || ''" />
         </div>
       </div>
 
@@ -547,7 +556,7 @@
           </div>
         </div>
       </div>
-      <button v-if="canEditAnyInternal" class="save-all-btn" @click="saveInternalSettings">ذخیره تنظیمات داخلی</button>
+      <button v-if="canEditAnyInternal" class="save-all-btn" @click="saveAllInternalSettings">ذخیره تنظیمات داخلی</button>
 
     </div>
 
@@ -1187,6 +1196,7 @@ import Swal from "sweetalert2";
 import Roles from "./Roles.vue";
 import { lockControls as vLockControls } from "@/utils/lockControls";
 import Manabe from "./manabe.vue";
+import NoVisitSmsSettings from "./NoVisitSmsSettings.vue";
 import StorageDashboard from "./StorageDashboard.vue";
 import axios from "axios";
 
@@ -2622,6 +2632,13 @@ const warnDisabledWeekdaysWithFutureAppointments = async () => {
     });
     return result.isConfirmed;
   }
+};
+
+// کارت «پیامک عدم مراجعه» ذخیرهٔ جدا دارد؛ دکمهٔ کلی هم تغییر ذخیره‌نشدهٔ آن را جا نمی‌گذارد.
+const noVisitSmsRef = ref(null);
+const saveAllInternalSettings = async () => {
+  if (noVisitSmsRef.value?.dirty && !(await noVisitSmsRef.value.save())) return;
+  await saveInternalSettings();
 };
 
 // ۲. ذخیره تنظیمات داخلی به لاراول

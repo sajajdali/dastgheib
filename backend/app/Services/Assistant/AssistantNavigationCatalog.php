@@ -32,6 +32,7 @@ final class AssistantNavigationCatalog
         'settings_company' => ['تنظیمات ← تنظیمات داخلی ← اطلاعات مجموعه', 'settings.internal.company.view'],
         'settings_appointment_columns' => ['تنظیمات ← تنظیمات داخلی ← ستون‌های نوبت‌دهی', 'settings.internal.appointment_columns.view'],
         'settings_birthday_sms' => ['تنظیمات ← تنظیمات داخلی ← پیامک تولد', 'settings.internal.birthday_sms.view'],
+        'settings_no_visit_sms' => ['تنظیمات ← تنظیمات داخلی ← پیامک عدم مراجعه', 'settings.internal.birthday_sms.view'],
         'settings_wallet' => ['تنظیمات ← تنظیمات داخلی ← کیف پول مشتری و پاداش معرف', 'settings.internal.wallet.view'],
         'settings_report_target' => ['گزارش ← داشبورد ← تارگت پرسنل و گنجایش مجموعه', 'reports.dashboard.view'],
         'settings_clinic_schedule' => ['تنظیمات ← تنظیمات داخلی ← ساعت کاری کلینیک', 'settings.internal.schedule.view'],

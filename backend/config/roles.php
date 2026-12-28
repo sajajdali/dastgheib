@@ -513,7 +513,7 @@ return [
                         $level('settings.internal.profile', 'فیلدهای پرونده'),
                         $level('settings.internal.company', 'اطلاعات مجموعه'),
                         $level('settings.internal.appointment_columns', 'ستون‌های نوبت‌دهی'),
-                        $level('settings.internal.birthday_sms', 'پیامک خودکار تولد'),
+                        $level('settings.internal.birthday_sms', 'پیامک خودکار تولد و عدم مراجعه'),
                         $level('settings.internal.wallet', 'کیف پول مشتری و پاداش معرف'),
                         $level('settings.internal.schedule', 'برنامهٔ کاری مجموعه'),
                         ['type' => 'level', 'label' => 'تعریف و مدیریت کاربران دیگر', 'view' => 'settings.users.view', 'edit' => 'settings.users'],

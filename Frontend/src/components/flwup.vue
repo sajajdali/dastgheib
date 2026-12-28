@@ -2169,6 +2169,7 @@ export default {
     openFollowupRequest: { type: Object, default: null },
     openServiceFollowupsRequest: { type: Object, default: null },
     enabledFeatures: { type: Array, default: null },
+    voipEnabled: { type: Boolean, default: false },
   },
 
   components: {
@@ -2435,7 +2436,7 @@ export default {
     availableViews() { return FOLLOWUP_VIEWS.filter(view => this.can(view.permission)); },
     activeBoard() { return this.activeCampaign?._board || ''; },
     activeBoardInfo() { return this.boardInfo[this.activeBoard] || { types: [], counts: {}, dueToday: 0 }; },
-    showRecordingsColumn() { return Boolean(this.activeBoard) && this.can('followups.recordings'); },
+    showRecordingsColumn() { return this.voipEnabled && Boolean(this.activeBoard) && this.can('followups.recordings'); },
     deleteColWidth() { return 56; },
     // عرض جدول برابر مجموع ستون‌های دیده‌شده است؛ قبلاً یک حداقل‌عرض ثابت (۱۴۰۰+ پیکسل) فضای اضافه را
     // بین ستون‌ها (به‌ویژه «توضیحات» و «نوع پیگیری») پخش می‌کرد و اسکرول افقی بی‌دلیل زیاد می‌شد.

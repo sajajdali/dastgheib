@@ -279,6 +279,7 @@
         v-if="currentPage === 'Peygiri'"
         :permissions="user.permissions || []"
         :current-user="user"
+        :voip-enabled="voipModuleEnabled"
         :enabled-features="tenantEnabledFeatures"
         :appointment-result="pendingFollowupAppointmentResult"
         :open-followup-request="pendingFollowupOpenRequest"
@@ -908,6 +909,11 @@ export default {
         store: 'online_store',
       };
       return features.map((feature) => aliases[feature] || feature);
+    },
+
+    // برخلاف tenantEnabledFeatures، روی لوکال هم وضعیت واقعی ماژول همین مرکز را نشان می‌دهد.
+    voipModuleEnabled() {
+      return (this.user?.tenant?.module_ids || []).includes('voip');
     },
 
     attendanceModuleEnabled() {
@@ -1792,7 +1798,7 @@ export default {
       }
       const internalAccordions = {
         settings_profile: 'profile', settings_company: 'company',
-        settings_appointment_columns: 'appointmentColumns', settings_birthday_sms: 'birthdaySmsAutomation',
+        settings_appointment_columns: 'appointmentColumns', settings_birthday_sms: 'birthdaySmsAutomation', settings_no_visit_sms: 'noVisitSms',
         settings_wallet: 'customerWallet',
         settings_clinic_schedule: 'clinicSchedule', settings_password: 'password',
         settings_customer_levels: 'customerLevels',
