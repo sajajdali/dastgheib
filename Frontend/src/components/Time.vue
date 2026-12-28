@@ -30,7 +30,18 @@
       </div>
     </section>
 
-    <div v-if="appointmentView === 'table'" class="top-actions">
+    <div v-if="appointmentView === 'table'" class="top-actions" :class="{ 'mobile-open': mobileToolbarOpen || assistantTyping }">
+      <button
+        type="button"
+        class="mobile-toolbar-toggle"
+        :class="{ 'has-active': mobileToolbarHasActive }"
+        :aria-expanded="mobileToolbarOpen"
+        @click.stop="mobileToolbarOpen = !mobileToolbarOpen"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        <span>{{ mobileToolbarLabel }}</span>
+        <svg class="mobile-toolbar-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
       <button
         v-if="appointmentView === 'table'"
         class="collapse-all-btn search-collapse-btn"
@@ -1037,6 +1048,7 @@
 
       </table>
     </div>
+    <HorizontalScrollTrack v-if="appointmentView === 'table'" />
 
     <div v-if="automaticSmsModalRow" class="automatic-sms-modal-overlay" @click.self="closeAutomaticSmsModal">
       <section class="automatic-sms-modal" role="dialog" aria-modal="true" aria-labelledby="automatic-sms-modal-title" @click.stop>
@@ -1128,7 +1140,18 @@
       </section>
     </div>
 
-    <div v-if="appointmentView === 'timeline'" class="timeline-actions" @click.stop>
+    <div v-if="appointmentView === 'timeline'" class="timeline-actions" :class="{ 'mobile-open': mobileToolbarOpen || assistantTyping }" @click.stop>
+      <button
+        type="button"
+        class="mobile-toolbar-toggle"
+        :class="{ 'has-active': mobileToolbarHasActive }"
+        :aria-expanded="mobileToolbarOpen"
+        @click.stop="mobileToolbarOpen = !mobileToolbarOpen"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
+        <span>{{ mobileToolbarLabel }}</span>
+        <svg class="mobile-toolbar-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
       <button
         class="sms-send-btn icon-sms-btn"
         type="button"
@@ -1305,6 +1328,7 @@
             >+</button>
           </template>
         </div>
+        <HorizontalScrollTrack />
       </div>
     </section>
 
@@ -3038,7 +3062,15 @@
       </section>
     </div>
 
-    <div class="fixed-bottom-bar">
+    <div class="fixed-bottom-bar" :class="{ 'months-open': monthPickerOpen }" @keydown.esc="monthPickerOpen = false">
+      <!-- موبایل: یک کلید که انتخاب سال و ماه را باز می‌کند؛ در دسکتاپ همان نوار ماه‌ها دیده می‌شود. -->
+      <div v-if="monthPickerOpen" class="month-picker-backdrop" @click.stop="monthPickerOpen = false"></div>
+      <button type="button" class="month-picker-toggle" aria-controls="schedule-month-picker" :aria-expanded="monthPickerOpen" @click.stop="monthPickerOpen = !monthPickerOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3M17 3v3M4 9h16M5 5h14v15H5z"/></svg>
+        <span>{{ currentScheduleMonthLabel }}</span>
+        <svg class="month-picker-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg>
+      </button>
+      <div id="schedule-month-picker" class="month-picker-panel" @click.stop>
 
       <label class="schedule-year-picker" title="انتخاب سال نوبت‌دهی">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v3M17 3v3M4 9h16M5 5h14v15H5z"/></svg>
@@ -3050,10 +3082,10 @@
       </label>
 
       <button
-        class="month-action-btn"
+        class="month-action-btn month-remove-btn"
         @click.stop="removeMonth"
       >
-        -
+        -<span class="month-action-label">حذف {{ currentScheduleMonthLabel }}</span>
       </button>
 
       <div class="months-scroll-area">
@@ -3064,7 +3096,7 @@
           type="button"
           class="month-pill"
           :class="{ active: currentMonth === item.index }"
-          @click.stop="currentMonth = item.index"
+          @click.stop="selectScheduleMonth(item.index)"
         >
           {{ scheduleMonthLabel(item.month) }}
         </button>
@@ -3072,14 +3104,15 @@
       </div>
 
       <button
-        class="month-action-btn"
+        class="month-action-btn month-add-btn"
         :disabled="String(selectedScheduleYear) !== String(getCurrentJalaliMonth()).slice(0, 4)"
         :title="String(selectedScheduleYear) !== String(getCurrentJalaliMonth()).slice(0, 4) ? 'افزودن ماه فقط برای سال جاری فعال است' : 'افزودن ماه'"
         @click.stop="addMonth"
       >
-        +
+        +<span class="month-action-label">افزودن ماه بعد</span>
       </button>
 
+      </div>
     </div>
 
     <Teleport to="body">
@@ -3124,6 +3157,7 @@ import BufferedInput from './BufferedInput.vue';
 import LoadingImage from './LoadingImage.vue';
 import ElectronicPrescription from './ElectronicPrescription.vue';
 import TableColumnFilterMenu from './booking/TableColumnFilterMenu.vue';
+import HorizontalScrollTrack from './booking/HorizontalScrollTrack.vue';
 import { subscribeAppointmentChanges, subscribeAppointmentNoteChanges } from '../services/presence';
 import { isBookingDayCapacityFull as bookingDayCapacityFull } from '../utils/bookingDayCapacity';
 import { appointmentPhotosRequired as appointmentNeedsPhotos } from '../utils/appointmentPhotosRequired';
@@ -3176,6 +3210,7 @@ export default {
     LoadingImage,
     ElectronicPrescription,
     TableColumnFilterMenu,
+    HorizontalScrollTrack,
   },
 
   data() {
@@ -3187,6 +3222,8 @@ export default {
       failedSaveRowIds: {},
       appointmentView: "table",
       bookingFiltersOpen: false,
+      mobileToolbarOpen: false,
+      monthPickerOpen: false,
       appointmentReady: false,
       handledOpenViewRequestAt: null,
       handledLinkedPatientFileAt: null,
@@ -4003,6 +4040,18 @@ export default {
 
     canViewDailyFinancialSummary() {
       return this.canViewAppointmentIncome || this.canViewClinicProfit;
+    },
+
+    mobileToolbarHasActive() {
+      return Boolean(this.searchQuery.trim() || this.bookingTimelineFilterActive || this.timelineSlotFilter !== 'all');
+    },
+
+    // وقتی نوار موبایل بسته است، جست‌وجو یا فیلتر فعال نباید از چشم پنهان بماند.
+    mobileToolbarLabel() {
+      if (this.mobileToolbarOpen) return 'بستن ابزارها';
+      const query = this.searchQuery.trim();
+      if (query) return `جست‌وجو: ${query}`;
+      return this.mobileToolbarHasActive ? 'فیلتر فعال است' : 'جست‌وجو، فیلتر و ابزارها';
     },
 
     currentScheduleMonthLabel() {
@@ -12299,6 +12348,7 @@ this.calculateFinalAmount(row)
       this.activeServiceTagPicker = null;
       this.activeRowActionMenu = null;
       this.monthlyFinancialSummaryOpen = false;
+      this.monthPickerOpen = false;
 
       this.showStatusFilter = false;
       this.showDoctorFilter = false;
@@ -14682,6 +14732,11 @@ smsColor(val) {
         if (!doctorSections.length) return true;
         return doctorSections.some(sectionId => selectedSections.includes(sectionId));
       });
+    },
+
+    selectScheduleMonth(index) {
+      this.currentMonth = index;
+      this.monthPickerOpen = false;
     },
 
     async removeMonth() {
@@ -22825,5 +22880,85 @@ html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-r
   .table-view-active .top-actions .appointment-search-cluster,
   .table-view-active .top-actions .appointment-search-input-wrap,
   .table-view-active .top-actions .global-search-box { width: 100% !important; min-width: 0 !important; }
+}
+
+/* ---------- نوبت‌دهی در موبایل: ابزارهای جمع‌شونده، یک کلید برای ماه و نوار پیمایش پیدا ---------- */
+.mobile-toolbar-toggle,
+.month-picker-toggle,
+.month-picker-backdrop,
+.month-action-label { display: none; }
+.month-picker-panel { display: contents; }
+
+@media (max-width: 700px) {
+  /* نوار بالا: بسته فقط یک کلید؛ باز همهٔ ابزارها در ردیف‌های منظم */
+  .time-page .top-actions,
+  .time-page .timeline-actions { gap: 8px; min-height: 0; padding: 8px 12px; margin-bottom: 0; }
+  .time-page .top-actions:not(.mobile-open) > :not(.mobile-toolbar-toggle),
+  .time-page .timeline-actions:not(.mobile-open) > :not(.mobile-toolbar-toggle) { display: none !important; }
+  .mobile-toolbar-toggle { flex: 1 0 100%; min-width: 0; height: 42px; display: flex; align-items: center; gap: 9px; padding: 0 13px; border: 1px solid #dbe5f1; border-radius: 12px; background: #fff; color: #334155; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+  /* سمت چپ خالی می‌ماند: هنگام پیمایش تایم‌لاین، کلید منو و زنگوله روی همان قسمت قرار می‌گیرند */
+  .mobile-toolbar-toggle span { max-width: calc(100% - 170px); min-width: 0; overflow: hidden; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-toolbar-toggle svg,
+  .month-picker-toggle svg { flex: none; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .mobile-toolbar-toggle.has-active { border-color: #60a5fa; background: #eff6ff; color: #1d4ed8; }
+  .mobile-toolbar-chevron,
+  .month-picker-chevron { transition: transform .18s ease; }
+  .mobile-toolbar-toggle[aria-expanded="true"] .mobile-toolbar-chevron,
+  .month-picker-toggle[aria-expanded="true"] .month-picker-chevron { transform: rotate(180deg); }
+  .mobile-open > .appointment-search-wrap { order: 1; flex: 1 0 100% !important; flex-wrap: wrap; margin: 0; }
+  .mobile-open .appointment-search-cluster,
+  .mobile-open .appointment-search-input-wrap,
+  .mobile-open .global-search-box { flex: 1; width: 100% !important; min-width: 0 !important; margin: 0; }
+  .mobile-open > :is(.collapse-all-btn, .sms-send-btn, .booking-filters-toggle, .monthly-financial-summary, .appointment-view-switch) { order: 2; }
+  .mobile-open > .appointment-view-switch { order: 3; flex: 1; width: auto; min-width: 0; height: 42px; margin: 0; }
+  .mobile-open > .appointment-view-switch button { flex: 1; width: auto; height: 34px; }
+  .mobile-open > :is(.collapse-all-btn, .sms-send-btn, .booking-filters-toggle),
+  .mobile-open .monthly-financial-toggle { position: relative !important; top: auto !important; width: 42px !important; min-width: 42px !important; height: 42px !important; border: 1px solid #bfdbfe !important; border-radius: 11px !important; background: #eff6ff !important; color: #2563eb !important; box-shadow: none !important; }
+  .mobile-open > .monthly-financial-summary.is-open { order: 4; flex: 1 0 100%; }
+  .mobile-open > .booking-timeline-filters { order: 5; flex: 1 0 100%; box-sizing: border-box; flex-wrap: wrap; }
+  .mobile-open > .booking-timeline-filters label { flex: 1 1 calc(50% - 7px); min-width: 0; }
+  .mobile-open > .booking-timeline-filters select { width: 100%; min-height: 40px; font-size: 12px; }
+  .mobile-open > .best-staff-month-card { order: 6; }
+
+  /* پایین صفحه: کلید ماه بین دو کلید شناور گفتگو و دستیار */
+  .fixed-bottom-bar,
+  .table-view-active .fixed-bottom-bar { right: 0; left: 0; bottom: 24px; transform: none; display: block; width: max-content; max-width: calc(100% - 184px); margin: 0 auto; padding: 0; border: 0; border-radius: 15px; background: transparent; box-shadow: none; }
+  .table-view-active .fixed-bottom-bar { right: auto; left: auto; bottom: auto; align-self: center; margin: 9px auto 22px; }
+  .month-picker-toggle { position: relative; width: 100%; min-width: 172px; height: 48px; display: flex; align-items: center; justify-content: center; gap: 9px; padding: 0 16px; border: 0; border-radius: 15px; background: #2563eb; color: #fff; box-shadow: 0 8px 20px rgba(37, 99, 235, .3); font: inherit; font-size: 14.5px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+  .month-picker-backdrop { position: fixed; inset: 0; display: block; background: rgba(15, 23, 42, .28); }
+  .month-picker-panel { display: none; }
+  .months-open .month-picker-panel { position: fixed; right: 12px; bottom: 92px; left: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-height: calc(100dvh - 190px); padding: 14px; overflow-y: auto; border-radius: 18px; background: #fff; box-shadow: 0 18px 48px rgba(15, 23, 42, .25); }
+  .month-picker-panel .schedule-year-picker { grid-column: 1 / -1; height: 46px; justify-content: center; border-radius: 12px; }
+  .month-picker-panel .schedule-year-picker svg { display: block; width: 18px; height: 18px; }
+  .month-picker-panel .schedule-year-picker select { width: auto; min-width: 90px; font-size: 16px; }
+  .month-picker-panel .months-scroll-area { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; overflow: visible; touch-action: auto; }
+  .month-picker-panel .month-pill { min-width: 0; min-height: 46px; border-radius: 12px; font-size: 14px; }
+  .month-picker-panel .month-action-btn { width: 100% !important; height: 42px !important; display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid #dbe5f1; border-radius: 12px; color: #475569; font-size: 18px; }
+  .month-picker-panel .month-add-btn { order: 1; }
+  .month-picker-panel .month-remove-btn { order: 2; color: #b91c1c; }
+  .month-action-label { display: inline; font-size: 12.5px; font-weight: 700; }
+
+  /* نوار پیمایش اختصاصی (HorizontalScrollTrack) جای نوار پنهان مرورگر را می‌گیرد */
+  .table-view-active .table-container,
+  .appointment-timeline .timeline-slots { scrollbar-width: none; }
+  .table-view-active .table-container::-webkit-scrollbar,
+  .appointment-timeline .timeline-slots::-webkit-scrollbar { display: none; }
+  .appointment-timeline .timeline-slots { padding-bottom: 8px; scroll-snap-type: none; }
+  .timeline-day-label { grid-row: 1 / span 2; }
+  .timeline-day-row .h-scroll-track { grid-column: 2; background: transparent; }
+  .time-page:not(.table-view-active) { padding-bottom: 100px; }
+
+  /* منوی وقت‌دهی به لبهٔ بالا چسبیده است؛ کلید منو و زنگوله هم‌تراز آن می‌شوند تا روی نوار ابزار نیفتند */
+  #app.booking-page-active .utility-menu-toggle,
+  #app.booking-page-active .epn { top: 5px; }
+  #app.booking-page-active.has-portal-bell:has(.time-page.table-view-active) > .menu { width: calc(100% - 116px); margin-left: 116px; }
+
+  body.dark .mobile-toolbar-toggle { border-color: #3a3f4a; background: #22252d; color: #e8eaed; }
+  body.dark .mobile-toolbar-toggle.has-active { border-color: #3b82f6; color: #93c5fd; }
+  body.dark .mobile-open > :is(.collapse-all-btn, .sms-send-btn, .booking-filters-toggle),
+  body.dark .mobile-open .monthly-financial-toggle { border-color: #3a3f4a !important; background: #22252d !important; color: #93c5fd !important; }
+  html body.dark .fixed-bottom-bar { border: 0 !important; background: transparent !important; box-shadow: none !important; }
+  body.dark .months-open .month-picker-panel { background: #1a1c22; }
+  body.dark .month-picker-panel .month-action-btn { border-color: #3a3f4a; }
 }
 </style>

@@ -25,6 +25,7 @@ function createHarness(post) {
     LoadingImage: {},
     ElectronicPrescription: {},
     TableColumnFilterMenu: {},
+    HorizontalScrollTrack: {},
     lockControls: {},
     access: () => true,
     columnAccess: () => ({ visible: true, editable: true }),
