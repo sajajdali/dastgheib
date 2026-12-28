@@ -626,6 +626,9 @@ class LandingPageController extends Controller
     {
         if ($kind === FormPages::KIND) {
             // فرم‌ها دسترسی جداگانهٔ هر حساب دارند: مشاهده، ویرایش یا سازنده؛ ساخت فرم جدید = forms.manage.
+            if (tenant() && ! $this->modules->tenantHasModule(tenant(), 'forms')) {
+                abort(response()->json(['message' => 'ماژول «فرم‌ساز» برای این مجموعه فعال نیست.', 'code' => 'forms_module_disabled'], 403));
+            }
             if (! FormPages::supported() || ! $request->user()?->can('forms.view')) {
                 abort(response()->json(['message' => 'دسترسی به فرم‌ساز ندارید.'], 403));
             }

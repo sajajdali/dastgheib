@@ -57,7 +57,7 @@ return [
                         $toggle('patients.profile.summary', 'گزارش کلی (تعداد مراجعات و مبالغ پرداختی)'),
                         $toggle('patients.profile.auto_reports', 'اطلاعات و گزارش‌های خودکار پرونده'),
                         $toggle('patients.profile.services', 'سوابق خدمات'),
-                        $toggle('patients.profile.forms', 'فرم‌ها و پاسخ‌های مشتری'),
+                        $toggle('patients.profile.forms', 'فرم‌ها و پاسخ‌های مشتری', 'forms'),
                         $toggle('patients.profile.satisfaction', 'اطلاعات رضایت‌مندی', 'satisfaction'),
                     ],
                 ],
@@ -356,7 +356,7 @@ return [
         [
             'key' => 'forms',
             'label' => 'فرم‌ساز',
-            'feature' => null,
+            'feature' => 'forms',
             'permission' => 'forms.view',
             'items' => [
                 $toggle('forms.manage', 'ساخت فرم جدید'),
@@ -380,7 +380,7 @@ return [
         [
             'key' => 'leads',
             'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
-            'feature' => null,
+            'feature' => 'leads',
             'permission' => null,
             'items' => [
                 [
@@ -416,7 +416,7 @@ return [
         [
             'key' => 'payroll',
             'label' => 'حقوق، تسویه و گزارش شخصی',
-            'feature' => null,
+            'feature' => 'payroll',
             'permission' => null,
             'items' => [
                 $toggle('payroll.view', 'ورود به حقوق و تسویه'),

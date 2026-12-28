@@ -17,7 +17,7 @@ const modules = [
   ] },
   { key: "booking", feature: "booking", permission: "appointments.view", items: [] },
   { key: "gallery", feature: "gallery", permission: "photos.view", items: [] },
-  { key: "leads", feature: null, permission: null, items: [
+  { key: "leads", feature: "leads", permission: null, items: [
     { type: "choice", key: "leads_scope", options: [
       { label: "همه", permissions: ["leads.view", "leads.view_all"] },
       { label: "خود", permissions: ["leads.view"] },
@@ -28,7 +28,7 @@ const modules = [
 
 test("modules and items whose features are not enabled are hidden", () => {
   const filtered = filterRolePermissionModules(modules, ["patients", "booking"]);
-  assert.deepEqual(filtered.map(module => module.key), ["patients", "booking", "leads"]);
+  assert.deepEqual(filtered.map(module => module.key), ["patients", "booking"]);
   const profile = filtered[0].items[1];
   assert.deepEqual(profile.items.map(item => item.view), ["patients.profile.photos.view"]);
 });

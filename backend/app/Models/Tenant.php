@@ -17,7 +17,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         'tickets',
         'services',
         'resources',
-        'payroll',
+        'booking',
         'settings',
         'lawyer_assistant',
     ];

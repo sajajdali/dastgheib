@@ -26,7 +26,12 @@
       <span v-else-if="presence.connected" class="online-empty">کاربر دیگری آنلاین نیست</span>
     </div>
 
-    <div v-if="!canViewLeads" class="leads-disabled" role="status">
+    <div v-if="!leadsModuleEnabled" class="leads-disabled" role="status">
+      <strong>سرنخ‌ها فعال نیست</strong>
+      <small>ماژول سرنخ‌ها برای این مرکز فعال نیست.</small>
+    </div>
+
+    <div v-else-if="!canViewLeads" class="leads-disabled" role="status">
       <strong>سرنخ‌ها برای نقش شما فعال نیست</strong>
       <small>برای دسترسی به سرنخ‌ها و اعلان‌های صفحهٔ اول با مدیر مجموعه هماهنگ کنید.</small>
     </div>
@@ -82,6 +87,10 @@ export default {
       type: Array,
       default: () => [],
     },
+    leadsModuleEnabled: {
+      type: Boolean,
+      default: true,
+    },
   },
   data() {
     return {
@@ -117,7 +126,7 @@ export default {
       return this.permissions.includes("presence.view");
     },
     canViewLeads() {
-      return this.permissions.includes("leads.view");
+      return this.leadsModuleEnabled && this.permissions.includes("leads.view");
     },
     visibleReports() {
       return this.reports.filter((report) => report.visible !== false);

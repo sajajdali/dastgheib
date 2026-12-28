@@ -173,11 +173,11 @@ export default {
         { label: 'اتوماسیون', value: 'Automation', feature: 'automation' },
         { label: 'هزینه‌ها', value: 'Bills', feature: 'bills' },
         { label: 'حضور غیاب', value: 'HRtimes', feature: 'attendance' },
-        { label: 'حقوق و تسویه', value: 'Payroll', feature: null },
+        { label: 'حقوق و تسویه', value: 'Payroll', feature: 'payroll' },
         { label: 'وظایف', value: 'StaffTasks', feature: 'staff_tasks' },
         { label: 'لندینگ', value: 'Landing', feature: 'service_landing' },
         { label: 'مراقبت‌ها', value: 'Care', feature: 'care_sms' },
-        { label: 'فرم‌ساز', value: 'Forms', feature: null },
+        { label: 'فرم‌ساز', value: 'Forms', feature: 'forms' },
         { label: 'وکیل‌یار', value: 'LawyerAssistant', feature: 'lawyer_assistant' },
         { label: 'پادکست پزشکی', value: 'Podcast', feature: null },
         { label: 'پیامک اتوماتیک', value: 'AutomaticSms', feature: 'auto_sms' }
@@ -1073,7 +1073,7 @@ export default {
 
       // اعلان‌ها و نشان‌های منو بخشی از «سرنخ‌ها» هستند: غیرفعال ⇒ هیچ نشانی،
       // «مرتبط با خود» ⇒ نشان پیگیری فقط از موارد همین کاربر (فیلترشده روی سرور).
-      if (!this.permissions.includes('leads.view')) {
+      if (!this.featureEnabled('leads') || !this.permissions.includes('leads.view')) {
         Object.keys(this.notificationCounts).forEach(key => { this.notificationCounts[key] = 0 })
         return
       }

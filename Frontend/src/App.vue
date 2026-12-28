@@ -195,7 +195,7 @@
 
       <!-- پیشفرض -->
       <StorageWidget v-if="can('settings.storage.view') && currentPage === null" @open="openStorageSettings" />
-      <Saranj v-if="currentPage === null" :current-user="user" :permissions="user.permissions || []" @open-lead="openLead" />
+      <Saranj v-if="currentPage === null" :current-user="user" :permissions="user.permissions || []" :leads-module-enabled="featureEnabledForTenant('leads')" @open-lead="openLead" />
 
       <!-- صفحات -->
       <section v-if="currentPage === 'Profile' && can('profile.edit')" class="profile-page" dir="rtl">
@@ -337,7 +337,7 @@
       />
 
       <PayrollSettlement
-        v-if="currentPage === 'Payroll' && user.permissions?.includes('payroll.view')"
+        v-if="currentPage === 'Payroll' && featureEnabledForTenant('payroll') && user.permissions?.includes('payroll.view')"
         :current-user-id="Number(user?.id || 0)"
         :initial-resource="pendingPayrollResource"
         :can-manage-employee-portal="canManageEmployeePortal"
@@ -363,7 +363,7 @@
 
       <!-- فرم‌ساز: همان موتور لندینگ با نوع «form»؛ رایگان، دسترسی هر فرم جدا -->
       <LandingBuilder
-        v-if="currentPage === 'Forms' && can('forms.view')"
+        v-if="currentPage === 'Forms' && featureEnabledForTenant('forms') && can('forms.view')"
         key="form-builder"
         kind="form"
         :permissions="user.permissions || []"
@@ -976,13 +976,15 @@ export default {
     },
 
     canViewPersonalReport() {
-      return this.user?.has_personal_report_resource === true
+      return this.featureEnabledForTenant("payroll")
+        && this.user?.has_personal_report_resource === true
         && this.user?.can_view_personal_report !== false
         && this.user?.permissions?.includes("personal_report.view");
     },
 
     canManageEmployeePortal() {
-      return this.user?.permissions?.includes("employee_portal.manage");
+      return this.featureEnabledForTenant("payroll")
+        && this.user?.permissions?.includes("employee_portal.manage");
     },
 
     userAvatarUrl() {
@@ -1562,7 +1564,7 @@ export default {
         dermatracker: 'beauty', Photos: 'gallery', Gozaresh: 'report',
         Anbar: 'inventory', Ticket: 'tickets', Products: 'finder',
         Automation: 'automation', Bills: 'bills', HRtimes: 'attendance', Setting: 'settings', Satisfaction: 'satisfaction', AutomaticSms: 'auto_sms',
-        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms', Notif: 'followups', LawyerAssistant: 'lawyer_assistant'
+        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms', Forms: 'forms', Payroll: 'payroll', Notif: 'followups', LawyerAssistant: 'lawyer_assistant'
       };
       const feature = featureMap[page];
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return false;
@@ -1906,10 +1908,11 @@ export default {
         AutomaticSms: 'auto_sms',
         Bills: 'bills',
         HRtimes: 'attendance',
-        Payroll: null,
+        Payroll: 'payroll',
         StaffTasks: 'staff_tasks',
         Landing: 'service_landing',
         Care: 'care_sms',
+        Forms: 'forms',
         LawyerAssistant: 'lawyer_assistant',
         Store: null,
         Setting: 'settings',

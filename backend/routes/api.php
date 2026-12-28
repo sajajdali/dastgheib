@@ -347,8 +347,9 @@ Route::post('/tickets', [TicketController::class, 'store'])->middleware('permiss
 Route::match(['put', 'patch'], '/tickets/{ticket}', [TicketController::class, 'update'])->middleware('permission:tickets.update|tickets.close');
 Route::delete('/tickets/{ticket}', [TicketController::class, 'destroy'])->middleware('permission:tickets.delete');
 // سرنخ‌های صفحهٔ اول (iframe): همه یا فقط موارد مربوط به خود کاربر.
-Route::get('/leads/feed', \App\Http\Controllers\Api\LeadsFeedController::class)->middleware('permission:leads.view');
-Route::get('/personal-report', [PersonalReportController::class, 'show'])->middleware('permission:personal_report.view');
+Route::get('/leads/feed', \App\Http\Controllers\Api\LeadsFeedController::class)->middleware(['tenant.module:leads', 'permission:leads.view']);
+Route::get('/personal-report', [PersonalReportController::class, 'show'])->middleware(['tenant.module:payroll', 'permission:personal_report.view']);
+Route::middleware('tenant.module:payroll')->group(function () {
 Route::get('/employee-portal/leaves', [EmployeePortalController::class, 'leaves']);
 Route::post('/employee-portal/leaves', [EmployeePortalController::class, 'storeLeave']);
 Route::patch('/employee-portal/leaves/{leave}/cancel', [EmployeePortalController::class, 'cancelLeave']);
@@ -368,6 +369,7 @@ Route::patch('/employee-portal/notifications/read-all', [EmployeePortalControlle
 Route::patch('/employee-portal/notifications/{notification}/read', [EmployeePortalController::class, 'readNotification']);
 Route::get('/employee-portal/report-columns', [EmployeePortalController::class, 'columnOptions']);
 Route::put('/employee-portal/report-columns', [EmployeePortalController::class, 'saveColumns']);
+});
 Route::get('/clinic-report/cancellation-rate', [ClinicReportController::class, 'cancellationRate'])->middleware('permission:reports.dashboard.view');
 Route::get('/clinic-report/expenses', [ClinicReportController::class, 'expenses'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/dashboard', [ClinicReportController::class, 'dashboard'])->middleware('permission:reports.dashboard.view');
@@ -430,11 +432,11 @@ Route::get('/followups/customers', [CampaignController::class, 'customers'])->mi
 Route::get('/campaigns/{campaign}/leads', [CampaignController::class, 'leads'])->middleware('permission:followups.view');
 Route::post('/campaigns/{campaign}/leads/sync', [CampaignController::class, 'syncLeads'])->middleware('permission:followups.view');
 Route::apiResource('campaigns', CampaignController::class)->middleware('permission:followups.view');
-Route::get('/payroll/resources', [PayrollReportController::class, 'resources'])->middleware('permission:payroll.view');
-Route::get('/payroll/report', [PayrollReportController::class, 'show'])->middleware('permission:payroll.view');
-Route::patch('/payroll/lines/{line}', [PayrollReportController::class, 'updateLine'])->middleware('permission:payroll.view');
-Route::post('/payroll/lines/{line}/restore', [PayrollReportController::class, 'restoreLine'])->middleware('permission:payroll.view');
-Route::delete('/payroll/lines/{line}', [PayrollReportController::class, 'destroyLine'])->middleware('permission:payroll.view');
+Route::get('/payroll/resources', [PayrollReportController::class, 'resources'])->middleware(['tenant.module:payroll', 'permission:payroll.view']);
+Route::get('/payroll/report', [PayrollReportController::class, 'show'])->middleware(['tenant.module:payroll', 'permission:payroll.view']);
+Route::patch('/payroll/lines/{line}', [PayrollReportController::class, 'updateLine'])->middleware(['tenant.module:payroll', 'permission:payroll.view']);
+Route::post('/payroll/lines/{line}/restore', [PayrollReportController::class, 'restoreLine'])->middleware(['tenant.module:payroll', 'permission:payroll.view']);
+Route::delete('/payroll/lines/{line}', [PayrollReportController::class, 'destroyLine'])->middleware(['tenant.module:payroll', 'permission:payroll.view']);
 
 Route::get('/staff-tasks/bootstrap', [StaffTaskController::class, 'bootstrap'])->middleware('permission:staff_tasks.view');
 Route::get('/staff-tasks/report', [StaffTaskController::class, 'report'])->middleware('permission:staff_tasks.report');

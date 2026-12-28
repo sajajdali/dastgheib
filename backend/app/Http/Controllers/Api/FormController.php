@@ -35,6 +35,7 @@ class FormController extends Controller
 
     public function users(Request $request): JsonResponse
     {
+        abort_unless(! tenant() || app(\App\Services\ModuleSubscriptionService::class)->tenantHasModule(tenant(), 'forms'), 403);
         abort_unless($request->user()?->can('forms.view'), 403);
 
         return response()->json([
@@ -366,6 +367,7 @@ class FormController extends Controller
     private function authorizeForm(Request $request, LandingPage $page, string $needed): void
     {
         abort_unless(FormPages::isForm($page), 404);
+        abort_unless(! tenant() || app(\App\Services\ModuleSubscriptionService::class)->tenantHasModule(tenant(), 'forms'), 403);
         if (! FormPages::allows(FormPages::levelOf($request->user(), $page), $needed)) {
             abort(response()->json(['message' => 'دسترسی به این فرم ندارید.'], 403));
         }
