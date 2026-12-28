@@ -123,6 +123,17 @@
           </section>
   
           <div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-flow:dense;gap:16px" data-screen-label="داشبوردها">
+            <template v-for="group in v.dashGroups" :key="group.id">
+              <h2 class="report-group-head" :style="{ order: group.order }">
+                <button type="button" :aria-expanded="group.open" @click="toggleReportGroup(group.id)">
+                  <span>{{ group.title }}</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+              </h2>
+              <p v-if="group.open && !group.count" class="report-group-note" :style="{ order: group.order + 1 }">{{ group.assigned ? 'همهٔ داشبوردهای این گروه از «مدیریت داشبوردها» پنهان شده‌اند.' : 'داشبوردهای این گروه هنوز مشخص نشده‌اند.' }}</p>
+            </template>
+            <p v-if="v.ungroupedOrder !== null" class="report-group-note report-group-rest" :style="{ order: v.ungroupedOrder }">داشبوردهای دسته‌بندی‌نشده</p>
+
   
             <div :draggable="false" @dragstart="v.dh.sales" @dragover="v.dv.sales" @drop="v.dp.sales" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.sales) + ';order:' + (v.o.sales)" data-screen-label="تایم‌لاین فروش">
               <div style="display:flex;align-items:center;gap:10px">
@@ -1254,6 +1265,25 @@ const KPI_ICONS = {
   forecast: '<path d="M4 19h16"/><path d="M6 15l4-4 3 3 5-6"/><path d="M18 4l.8 1.7L20.5 6.5l-1.7.8L18 9l-.8-1.7-1.7-.8 1.7-.8z"/>',
 };
 
+// گروه‌های صفحهٔ گزارشات. جای هر داشبورد را مشتری اعلام می‌کند؛ کلید آن (از KEYS) در keys گروهش نوشته می‌شود.
+// داشبوردی که در هیچ گروهی نیست زیر گروه‌ها و بدون جمع‌شدن نمایش داده می‌شود.
+const REPORT_GROUPS = [
+  { id: 'finance', title: 'مالی', keys: [] },
+  { id: 'hr', title: 'منابع انسانی', keys: [] },
+  { id: 'media', title: 'رسانه', keys: [] },
+  { id: 'sales', title: 'عملکرد فروش', keys: [] },
+  { id: 'other', title: 'غیره', keys: [] },
+];
+const REPORT_GROUPS_STORAGE_KEY = 'report_open_groups';
+
+function savedOpenReportGroups() {
+  try {
+    return JSON.parse(localStorage.getItem(REPORT_GROUPS_STORAGE_KEY)) || {};
+  } catch {
+    return {};
+  }
+}
+
 export default {
   name: 'ClinicReport',
   components: {
@@ -1295,7 +1325,7 @@ export default {
       NAMES: {sales:'تایم‌لاین فروش',ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',reasons:'تحلیل علت‌های لیدها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
       s: {
       tab:'r', filterOpen:false, mngOpen:false,
-      filters:{}, bdFrom:'', bdTo:'', hidden:{}, order:KEYS.slice(), ddOpen:null, ddQ:'',
+      filters:{}, bdFrom:'', bdTo:'', hidden:{}, openGroups:savedOpenReportGroups(), order:KEYS.slice(), ddOpen:null, ddQ:'',
       monthSel:3, loyalRange:6, staff:'همه', cap:String(this.capacityDefault ?? 2500),
       reportSummary:null, reportLoading:false, reportError:'', topServicesExpanded:false, campSort:'quality', from:`${currentYear}/${currentMonthText}/01`, to:`${currentYear}/${currentMonthText}/${currentMonthLastDayText}`}
       ,cancellationReport: null, cancellationLoading: false, expenseReport: null, expenseLoading: false, expenseError: '', reportSummary: null, reportLoading: false
@@ -1449,9 +1479,28 @@ export default {
       S.order.splice(workAt === -1 ? S.order.length : workAt + 1, 0, 'topcust');
     }
     const o = {}, dsp = {}, ck = {}, hide = {}, dh = {}, dv = {}, dp = {};
+    // هر گروه بازهٔ ۱۰۰تایی خودش را در order شبکه دارد: اول عنوان، بعد داشبوردها به ترتیب دلخواه کاربر.
+    const groupIndexOf = key => {
+      const at = REPORT_GROUPS.findIndex(group => group.keys.includes(key));
+      return at === -1 ? REPORT_GROUPS.length : at;
+    };
+    const dashGroups = REPORT_GROUPS.map((group, index) => ({
+      id: group.id,
+      title: group.title,
+      order: index * 100,
+      open: !!S.openGroups[group.id],
+      assigned: group.keys.length,
+      count: group.keys.filter(key => !S.hidden[key]).length,
+    }));
+    const ungroupedOrder = this.KEYS.some(key => groupIndexOf(key) === REPORT_GROUPS.length && !S.hidden[key])
+      ? REPORT_GROUPS.length * 100 : null;
+    const keyByOrder = {};
     this.KEYS.forEach(key => {
-      o[key] = S.order.indexOf(key);
-      dsp[key] = S.hidden[key] ? 'none' : 'flex';
+      const groupIndex = groupIndexOf(key);
+      o[key] = groupIndex * 100 + 1 + S.order.indexOf(key);
+      keyByOrder[o[key]] = key;
+      const collapsed = groupIndex < REPORT_GROUPS.length && !dashGroups[groupIndex].open;
+      dsp[key] = S.hidden[key] || collapsed ? 'none' : 'flex';
       ck[key] = !S.hidden[key];
       hide[key] = () => this.set(s => ({hidden: {...s.hidden, [key]: !s.hidden[key]}}));
       dh[key] = e => { e.preventDefault(); };
@@ -2073,7 +2122,7 @@ export default {
       otherExpensesDetailOpen: this.otherExpensesDetailOpen,
       closeOtherExpensesDetail: () => { this.otherExpensesDetailOpen = false; },
       // dash maps
-      o, dsp, ck, hide, dh, dv, dp,
+      o, dsp, ck, hide, dh, dv, dp, dashGroups, ungroupedOrder, keyByOrder,
       // ctype
       cs1, cs2, cs3, cs4, ctLegend, ctTotal: ctReady ? fa(ctT) : '--',
       ctReady,
@@ -2231,7 +2280,7 @@ export default {
       if (!card) return;
       e.preventDefault();
       const idx = parseInt(getComputedStyle(card).order || '0', 10);
-      const dragKey = this.s.order[idx];
+      const dragKey = this.v.keyByOrder[idx];
       if (!dragKey) return;
       this._drag = dragKey;
       card.setAttribute('data-drag', '1');
@@ -2243,9 +2292,12 @@ export default {
         const over = el.closest('[draggable]');
         if (!over || over === card) return;
         const cur = this.s.order;
-        const ti = parseInt(getComputedStyle(over).order || '0', 10);
-        const tKey = cur[ti];
+        const overOrder = parseInt(getComputedStyle(over).order || '0', 10);
+        const tKey = this.v.keyByOrder[overOrder];
         if (!tKey || tKey === this._drag) return;
+        // جابه‌جایی فقط داخل همان گروه؛ گروه هر داشبورد ثابت است.
+        if (Math.floor(overOrder / 100) !== Math.floor(this.v.o[this._drag] / 100)) return;
+        const ti = cur.indexOf(tKey);
         const ci = cur.indexOf(this._drag);
         const ord = cur.filter(x => x !== this._drag);
         const ins = ord.indexOf(tKey);
@@ -2295,6 +2347,14 @@ export default {
     document.removeEventListener('pointerdown', this._onPointerDown, true);
   },
   methods: {
+    toggleReportGroup(id) {
+      const openGroups = {...this.s.openGroups, [id]: !this.s.openGroups[id]};
+      this.set({openGroups});
+      try {
+        localStorage.setItem(REPORT_GROUPS_STORAGE_KEY, JSON.stringify(openGroups));
+      } catch { /* ذخیره نشدن فقط یعنی دفعهٔ بعد گروه‌ها بسته‌اند */ }
+    },
+
     syncDarkUi() {
       const appDark = !!document.getElementById('app')?.classList.contains('dark');
       const bodyDark = document.body.classList.contains('dark');
@@ -3538,6 +3598,17 @@ input,button,select{font-family:'Vazirmatn',sans-serif}
 @keyframes top-services-loading-slide{0%{transform:translateX(145%)}50%{transform:translateX(0)}100%{transform:translateX(-145%)}}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:3px}
+.report-group-head,.report-group-note{grid-column:1/-1;margin:0}
+.report-group-head button{width:100%;display:flex;align-items:center;gap:8px;padding:13px 18px;border:1px solid #e2e8f0;border-radius:14px;background:#fff;color:#0f172a;font:inherit;font-size:15px;font-weight:800;text-align:right;cursor:pointer;transition:border-color .15s}
+.report-group-head button:hover{border-color:#93c5fd}
+.report-group-head button:focus-visible{outline:2px solid #2563eb;outline-offset:2px}
+.report-group-head svg{width:17px;height:17px;flex:none;fill:none;stroke:#64748b;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s ease}
+.report-group-head button[aria-expanded="true"] svg{transform:rotate(180deg)}
+.report-group-note{padding:4px 18px;color:#64748b;font-size:13px}
+.report-group-rest{margin-top:8px;font-weight:700}
+body.dark .nsr .report-group-head button{border-color:#2c3038;background:#1a1c22;color:#e8eaed}
+body.dark .nsr .report-group-head svg{stroke:#9aa0a6}
+body.dark .nsr .report-group-note{color:#9aa0a6}
 [data-drag="1"]{opacity:0.45;outline:2px dashed #2563eb;outline-offset:-3px}
 [data-drag-handle]{transition:background 0.15s,color 0.15s;touch-action:none;user-select:none}
 [data-drag-handle]:hover{background:#e2e8f0 !important;color:#475569 !important}
