@@ -1,16 +1,17 @@
 <template>
-  <!-- صفحهٔ پهن: داخل فضای خالی سمت چپ نوار بالا؛ صفحهٔ باریک: نوار کشیده زیر منو -->
+  <!-- داخل فضای خالی سمت چپ نوار بالا؛ اگر جا نباشد، یک ردیف زیر منو -->
   <Teleport v-if="banner" to=".menu" :disabled="!inline">
     <component
       :is="banner.url ? 'a' : 'button'"
       class="pc-banner"
       :class="{ 'is-inline': inline }"
-      :style="inline ? { left: `${left}px` } : null"
+      :style="inline ? { left: `${left}px`, width: `${width}px` } : null"
       v-bind="banner.url ? { href: banner.url, target: '_blank', rel: 'noopener noreferrer' } : { type: 'button' }"
       :title="banner.title"
       @click="open"
     >
       <img :src="banner.image_url" :alt="banner.title" @error="banner = null">
+      <span v-if="!inline" class="pc-banner-title" aria-hidden="true">{{ banner.title }}</span>
     </component>
   </Teleport>
 </template>
@@ -22,11 +23,13 @@ import "./podcast.css";
 
 const emit = defineEmits(["open-episode"]);
 
-const INLINE_WIDTH = 276;
+const MAX_WIDTH = 276;
+const MIN_WIDTH = 150;
 const REFRESH_MS = 5 * 60 * 1000;
 const banner = ref(null);
 const inline = ref(false);
 const left = ref(8);
+const width = ref(MAX_WIDTH);
 let timer = 0;
 let endsAt = 0;
 let resizeObserver = null;
@@ -59,7 +62,9 @@ function measure() {
   // در نمای تمام‌عرض، دکمهٔ اعلان روی گوشهٔ چپ نوار می‌نشیند؛ بنر از کنار آن شروع می‌شود.
   const bell = document.querySelector(".epn-bell")?.getBoundingClientRect();
   left.value = Math.max(8, bell ? Math.ceil(bell.right - menuLeft) + 10 : 0);
-  inline.value = last.getBoundingClientRect().left - menuLeft >= left.value + INLINE_WIDTH + 8;
+  const free = Math.floor(last.getBoundingClientRect().left - menuLeft - left.value - 8);
+  width.value = Math.min(MAX_WIDTH, free);
+  inline.value = free >= MIN_WIDTH;
 }
 
 function open() {

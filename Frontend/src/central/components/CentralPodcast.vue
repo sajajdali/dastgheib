@@ -17,17 +17,16 @@
           <label class="cpo-check"><input v-model="settings.audience" type="radio" value="all">همهٔ مراکز</label>
           <div class="wide cpo-tenants">
             <table>
-              <thead><tr><th>مرکز</th><th>دیدن پادکست</th><th>مدیریت محتوا</th></tr></thead>
+              <thead><tr><th>مرکز</th><th>دیدن پادکست</th></tr></thead>
               <tbody>
                 <tr v-for="tenant in tenants" :key="tenant.id">
                   <td>{{ tenant.name }} <small dir="ltr">{{ tenant.id }}</small></td>
                   <td><input v-if="settings.audience === 'selected'" v-model="settings.tenant_ids" type="checkbox" :value="tenant.id" :aria-label="`دیدن پادکست در ${tenant.name}`"><span v-else>فعال</span></td>
-                  <td><input v-model="settings.editor_tenant_ids" type="checkbox" :value="tenant.id" :disabled="settings.audience === 'selected' && !settings.tenant_ids.includes(tenant.id)" :aria-label="`مدیریت محتوا در ${tenant.name}`"></td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <p class="wide central-field-note">محتوا بین همهٔ مراکز مشترک است. «مدیریت محتوا» را فقط برای مرکزی روشن کنید که تیم خودتان در آن کار می‌کند؛ پس از انتشار می‌توانید آن را خاموش و محتوا را فقط از همین پنل مدیریت کنید.</p>
+          <p class="wide central-field-note">محتوا بین همهٔ مراکز مشترک است و فقط از همین پنل ثبت و ویرایش می‌شود.</p>
         </section>
 
         <section class="central-panel cpo-grid">
@@ -122,4 +121,5 @@ onMounted(load);
 .cpo-tenants small{color:var(--central-muted)}
 .cpo-links{display:flex;gap:20px;flex-wrap:wrap}.cpo-links a{color:var(--central-green);text-decoration:underline;text-underline-offset:5px}
 @media(max-width:800px){.cpo-grid{grid-template-columns:1fr}}
+.central-view :deep(.pc-ui){--pc-primary:var(--central-green);--pc-accent:var(--central-green)}
 </style>

@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\EnsureCentralAdmin;
-use App\Http\Middleware\EnsurePodcastEditor;
 use App\Http\Middleware\EnsureTenantModuleEnabled;
 use App\Models\PodcastBanner;
 use App\Models\PodcastEpisode;
@@ -17,9 +16,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 final class PodcastTest extends TestCase
@@ -45,7 +44,7 @@ final class PodcastTest extends TestCase
         Carbon::setTestNow(Carbon::parse('2026-12-28 12:00:00', 'Asia/Tehran'));
         $this->library = app(PodcastLibrary::class);
         $this->settings = app(PodcastSettings::class);
-        $this->settings->save(['audience' => 'selected', 'tenant_ids' => ['demo'], 'editor_tenant_ids' => ['demo']]);
+        $this->settings->save(['audience' => 'selected', 'tenant_ids' => ['demo']]);
     }
 
     protected function tearDown(): void
@@ -81,13 +80,13 @@ final class PodcastTest extends TestCase
         $this->assertNotContains('medical_podcast', app(ModuleSubscriptionService::class)->enabledModuleIds('clinic-a'));
     }
 
-    public function test_only_editor_clinics_can_change_shared_content(): void
+    public function test_clinics_have_no_route_to_change_shared_content(): void
     {
-        $this->settings->save(['audience' => 'all']);
-        $this->assertSame(200, $this->editorGate('demo'));
-        $this->assertSame(403, $this->editorGate('clinic-a'));
-        $this->settings->save(['editor_tenant_ids' => []]);
-        $this->assertSame(403, $this->editorGate('demo'));
+        $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => preg_match('~(^|/)podcast(/|$)~', $route->uri()));
+        $writes = $routes->reject(fn ($route) => in_array('GET', $route->methods(), true));
+        $this->assertNotEmpty($writes);
+        $this->assertSame([], $writes->reject(fn ($route) => str_starts_with($route->uri(), 'central-api/podcast'))->map->uri()->values()->all());
+        $this->assertSame([], $routes->filter(fn ($route) => str_contains($route->uri(), 'manage'))->map->uri()->values()->all());
     }
 
     public function test_login_payload_survives_missing_podcast_table(): void
@@ -361,15 +360,6 @@ final class PodcastTest extends TestCase
     private function moduleGate(string $tenantId): int
     {
         return app(EnsureTenantModuleEnabled::class)->handle($this->tenantRequest($tenantId), fn () => response()->json([]), 'medical_podcast')->getStatusCode();
-    }
-
-    private function editorGate(string $tenantId): int
-    {
-        try {
-            return app(EnsurePodcastEditor::class)->handle($this->tenantRequest($tenantId), fn () => response()->json([]))->getStatusCode();
-        } catch (HttpException $exception) {
-            return $exception->getStatusCode();
-        }
     }
 
     private function tenantRequest(string $tenantId): Request

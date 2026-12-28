@@ -7,7 +7,7 @@ use Illuminate\Database\Connection;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 
-/** تنظیمات «پادکست پزشکی» در دیتابیس مرکزی: چه مرکزی می‌بیند، چه مرکزی محتوا وارد می‌کند و صفحه‌های عمومی. */
+/** تنظیمات «پادکست پزشکی» در دیتابیس مرکزی: چه مرکزی می‌بیند و صفحه‌های عمومی. */
 final class PodcastSettings
 {
     public const MODULE = 'medical_podcast';
@@ -16,7 +16,6 @@ final class PodcastSettings
         // selected: فقط tenant_ids | all: همهٔ مراکز
         'audience' => 'selected',
         'tenant_ids' => [],
-        'editor_tenant_ids' => [],
         'public_enabled' => false,
         // فقط مبدأ، مثل https://example.ir ؛ صفحه‌ها زیر /podcast همین دامنه‌اند.
         'public_origin' => '',
@@ -67,12 +66,6 @@ final class PodcastSettings
         $settings = $this->all();
 
         return $settings['audience'] === 'all' || in_array($tenantId, $settings['tenant_ids'], true);
-    }
-
-    /** محتوا بین همهٔ مراکز مشترک است؛ پس فقط مرکزهای تعیین‌شده در پنل مرکزی می‌توانند تغییرش دهند. */
-    public function canEdit(?string $tenantId): bool
-    {
-        return $tenantId && in_array($tenantId, $this->all()['editor_tenant_ids'], true) && $this->enabledFor($tenantId);
     }
 
     /** وضعیت این ماژول همیشه از تنظیمات پادکست می‌آید، نه از فهرست ذخیره‌شدهٔ مرکز. */

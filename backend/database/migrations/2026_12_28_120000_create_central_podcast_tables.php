@@ -66,11 +66,11 @@ return new class extends Migration
             ['پوست و زیبایی', 'دندان‌پزشکی', 'زنان و زایمان', 'قلب و عروق', 'تغذیه'],
         ));
 
-        // فعلاً فقط مرکز دمو ماژول را می‌بیند و محتوا وارد می‌کند؛ باز شدن برای همه از پنل مرکزی است.
+        // فعلاً فقط مرکز دمو ماژول را می‌بیند؛ باز شدن برای همه از پنل مرکزی است.
         $demo = DB::table('domains')->where('domain', 'like', 'demo.%')->pluck('tenant_id')
             ->merge(DB::table('tenants')->where('id', 'demo')->pluck('id'))->unique()->values()->all();
         DB::table('central_podcast_settings')->insert([
-            'data' => json_encode(['audience' => 'selected', 'tenant_ids' => $demo, 'editor_tenant_ids' => $demo]),
+            'data' => json_encode(['audience' => 'selected', 'tenant_ids' => $demo]),
             'created_at' => $now,
             'updated_at' => $now,
         ]);

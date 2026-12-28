@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\PodcastBanner;
 use App\Models\PodcastEpisode;
 use App\Services\PodcastLibrary;
-use App\Services\PodcastSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -16,7 +15,7 @@ class PodcastController extends Controller
 {
     private const MEDIA = '/api/podcast/media';
 
-    public function __construct(private readonly PodcastLibrary $library, private readonly PodcastSettings $settings)
+    public function __construct(private readonly PodcastLibrary $library)
     {
     }
 
@@ -35,7 +34,6 @@ class PodcastController extends Controller
             'last_page' => $page->lastPage(),
             'total' => $page->total(),
             'tags' => $this->library->liveTags()->map(fn ($tag) => ['id' => $tag->id, 'name' => $tag->name]),
-            'can_manage' => $request->user()->can('podcast.manage') && $this->settings->canEdit((string) tenant('id')),
         ]);
     }
 

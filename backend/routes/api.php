@@ -136,18 +136,13 @@ Route::middleware(['tenant.module:lawyer_assistant', 'permission:lawyer_assistan
     Route::get('/files/messages/{message}/{index}', [LawyerAssistantController::class, 'messageFile'])->whereNumber(['message', 'index']);
     Route::get('/files/receipts/{consultation}', [LawyerAssistantController::class, 'receipt'])->whereNumber('consultation');
 });
-// پادکست پزشکی: محتوای مشترک مرکزی؛ مدیریت فقط در مرکزهای تولید محتوا (پنل مرکزی تعیین می‌کند).
+// پادکست پزشکی: محتوای مشترک؛ مراکز فقط می‌شنوند و مدیریت فقط در پنل مرکزی است (routes/web.php).
 Route::middleware(['tenant.module:medical_podcast', 'permission:podcast.view'])->prefix('podcast')->group(function () {
     Route::get('/episodes', [PodcastController::class, 'index']);
     Route::get('/episodes/{episode}', [PodcastController::class, 'show'])->whereNumber('episode');
     Route::get('/banner', [PodcastController::class, 'banner']);
     Route::get('/media/episodes/{episode}/{kind}', [PodcastController::class, 'media'])->whereNumber('episode')->whereIn('kind', ['audio', 'cover']);
     Route::get('/media/banners/{banner}/image', [PodcastController::class, 'bannerImage'])->whereNumber('banner');
-
-    // فایل‌های پادکست مال مجموعه است و از فضای ذخیره‌سازی این مرکز کم نمی‌شود.
-    Route::prefix('manage')->middleware(['permission:podcast.manage', \App\Http\Middleware\EnsurePodcastEditor::class])
-        ->withoutMiddleware(\App\Http\Middleware\EnforceTenantStorageQuota::class)
-        ->group(base_path('routes/podcast-manage.php'));
 });
 // لندینگ‌ساز
 Route::prefix('landing-pages')->group(function () {

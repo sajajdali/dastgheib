@@ -21,6 +21,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
  */
 class PodcastManageController extends Controller
 {
+    private const MEDIA = '/central-api/podcast/media';
+
     public function __construct(
         private readonly PodcastLibrary $library,
         private readonly PodcastSettings $settings,
@@ -267,8 +269,6 @@ class PodcastManageController extends Controller
             'audience' => ['required', 'in:selected,all'],
             'tenant_ids' => ['present', 'array'],
             'tenant_ids.*' => ['string', 'max:120'],
-            'editor_tenant_ids' => ['present', 'array'],
-            'editor_tenant_ids.*' => ['string', 'max:120'],
             'public_enabled' => ['required', 'boolean'],
             'public_origin' => ['nullable', 'required_if_accepted:public_enabled', 'regex:~^https?://[a-z0-9.-]+(:\d{1,5})?$~i'],
             'series_title' => ['required', 'string', 'max:120'],
@@ -294,15 +294,10 @@ class PodcastManageController extends Controller
 
     // ------------------------------------------------------------ helpers
 
-    private function mediaBase(): string
-    {
-        return tenant() ? '/api/podcast/manage/media' : '/central-api/podcast/media';
-    }
-
     private function episodeData(PodcastEpisode $episode): array
     {
         return [
-            ...$this->library->episodeData($episode, $this->mediaBase(), true),
+            ...$this->library->episodeData($episode, self::MEDIA, true),
             'description' => $episode->description,
             'status' => $episode->status,
             'published_input' => $episode->published_at?->copy()->setTimezone('Asia/Tehran')->format('Y-m-d H:i'),
@@ -313,7 +308,7 @@ class PodcastManageController extends Controller
     private function bannerData(PodcastBanner $banner): array
     {
         return [
-            ...$this->library->bannerData($banner, $this->mediaBase()),
+            ...$this->library->bannerData($banner, self::MEDIA),
             'enabled' => $banner->enabled,
             'state' => $banner->displayState(),
             'target_label' => $banner->url ?: ($banner->episode ? "اپیزود {$banner->episode->number}: {$banner->episode->title}" : 'مقصد حذف شده'),

@@ -1,13 +1,7 @@
 <template>
   <section class="pc-ui pc-page" :class="{ 'is-dark': dark }" dir="rtl">
-    <!-- مدیریت محتوا -->
-    <template v-if="view === 'manage'">
-      <button type="button" class="pc-back" @click="closeManager">بازگشت به پادکست‌ها</button>
-      <PodcastManager api="/api/podcast/manage" :dark="dark" />
-    </template>
-
     <!-- صفحهٔ اپیزود -->
-    <template v-else-if="view === 'episode'">
+    <template v-if="view === 'episode'">
       <button type="button" class="pc-back" @click="backToList">همهٔ اپیزودها</button>
       <p v-if="episodeError" class="pc-error" role="alert">{{ episodeError }} <button type="button" class="pc-link" @click="openEpisode(episodeId)">تلاش دوباره</button></p>
       <p v-else-if="!current" class="pc-note" role="status">در حال دریافت اپیزود…</p>
@@ -36,11 +30,10 @@
     <template v-else>
       <div class="pc-head">
         <h1>پادکست پزشکی</h1>
-        <button v-if="canManage" type="button" class="pc-secondary" @click="view = 'manage'">مدیریت پادکست</button>
-      </div>
-      <div class="pc-search">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
-        <input v-model="query" type="search" maxlength="100" placeholder="جست‌وجو در پادکست‌ها…" aria-label="جست‌وجو در پادکست‌ها">
+        <div class="pc-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
+          <input v-model="query" type="search" maxlength="100" placeholder="جست‌وجو در پادکست‌ها…" aria-label="جست‌وجو در پادکست‌ها">
+        </div>
       </div>
       <div v-if="tags.length" class="pc-tags" role="group" aria-label="فیلتر بر اساس تگ">
         <button type="button" :aria-pressed="!activeTag" @click="selectTag(null)">همه</button>
@@ -58,7 +51,6 @@
 <script setup>
 import axios from "axios";
 import { nextTick, onBeforeUnmount, ref, watch } from "vue";
-import PodcastManager from "./PodcastManager.vue";
 import PodcastMeta from "./PodcastMeta.vue";
 import PodcastPlayer from "./PodcastPlayer.vue";
 import PodcastRow from "./PodcastRow.vue";
@@ -74,7 +66,6 @@ const props = defineProps({
 const view = ref("list");
 const episodes = ref([]);
 const tags = ref([]);
-const canManage = ref(false);
 const query = ref("");
 const activeTag = ref(null);
 const page = ref(1);
@@ -99,7 +90,6 @@ async function load(nextPage = 1) {
     if (request !== listRequest) return;
     episodes.value = nextPage === 1 ? data.episodes : [...episodes.value, ...data.episodes];
     tags.value = data.tags;
-    canManage.value = data.can_manage;
     page.value = data.page;
     lastPage.value = data.last_page;
     listError.value = "";
@@ -142,11 +132,6 @@ function backToList() {
   current.value = null;
   if (!episodes.value.length) load();
   nextTick(() => window.scrollTo(0, listScroll));
-}
-
-function closeManager() {
-  view.value = "list";
-  load();
 }
 
 async function copyLink() {

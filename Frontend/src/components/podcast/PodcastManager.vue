@@ -1,5 +1,5 @@
 <template>
-  <div class="pc-ui pc-manager" :class="{ 'is-dark': dark }" dir="rtl">
+  <div class="pc-ui pc-manager" dir="rtl">
     <nav class="pc-tabs" aria-label="بخش‌های مدیریت پادکست">
       <button v-for="item in TABS" :key="item.key" type="button" :aria-pressed="tab === item.key" @click="tab = item.key">{{ item.label }}</button>
     </nav>
@@ -183,9 +183,7 @@ import { AUDIO_ACCEPT, BANNER_STATES, EPISODE_STATES, IMAGE_ACCEPT, clock, faDat
 import "./podcast.css";
 
 const props = defineProps({
-  // «/api/podcast/manage» در مرکز تولید محتوا یا «/central-api/podcast» در پنل مرکزی
   api: { type: String, required: true },
-  dark: { type: Boolean, default: false },
 });
 
 const TABS = [{ key: "episodes", label: "اپیزودها" }, { key: "tags", label: "تگ‌ها" }, { key: "banners", label: "بنرها" }];

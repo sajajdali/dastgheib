@@ -370,9 +370,7 @@ return [
             'label' => 'پادکست پزشکی',
             'feature' => 'medical_podcast',
             'permission' => 'podcast.view',
-            'items' => [
-                $toggle('podcast.manage', 'مدیریت اپیزود، تگ و بنر (فقط در مرکزهای تولید محتوا)'),
-            ],
+            'items' => [],
         ],
         [
             'key' => 'leads',

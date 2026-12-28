@@ -11,18 +11,15 @@ return new class extends Migration
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $view = Permission::findOrCreate('podcast.view', 'web');
-        $manage = Permission::findOrCreate('podcast.manage', 'web');
-        // شنیدن برای همهٔ نقش‌ها؛ ورود محتوا فقط برای مدیران، بقیه از صفحهٔ نقش‌ها.
+        // شنیدن برای همهٔ نقش‌ها؛ محتوا فقط در پنل مرکزی مدیریت می‌شود.
         Role::query()->get()->each(fn (Role $role) => $role->givePermissionTo($view));
-        Role::query()->whereIn('name', ['مدیر سیستم', 'مدیر کل', 'مدیر مجموعه', 'super admin', 'super-admin'])
-            ->get()->each(fn (Role $role) => $role->givePermissionTo($manage));
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 
     public function down(): void
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
-        Permission::query()->whereIn('name', ['podcast.view', 'podcast.manage'])->delete();
+        Permission::query()->where('name', 'podcast.view')->delete();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
     }
 };
