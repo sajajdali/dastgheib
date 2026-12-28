@@ -33,6 +33,10 @@ class ModuleSubscriptionService
             return false;
         }
 
+        if ($moduleKey === PodcastSettings::MODULE) {
+            return app(PodcastSettings::class)->enabledFor((string) $tenant->getTenantKey());
+        }
+
         $stored = is_array($tenant->module_ids ?? null) ? $tenant->module_ids : [];
         if (in_array($moduleKey, Tenant::withBaseModules($stored), true)) {
             return true;
@@ -57,11 +61,11 @@ class ModuleSubscriptionService
             ? $tenant->module_ids
             : [];
 
-        return Tenant::withBaseModules([
+        return app(PodcastSettings::class)->applyToModuleIds(Tenant::withBaseModules([
             ...$storedModuleIds,
             ...$this->activeModuleIds($tenantId),
             ...($tenant?->assistantEnabled() ? ['ai_assistant'] : []),
-        ]);
+        ]), $tenantId);
     }
 
     public function purchaseOrRenew(string $tenantId, array $item, Carbon $paidAt): CentralModuleSubscription

@@ -10,6 +10,8 @@ use App\Http\Controllers\CentralTenantController;
 use App\Http\Controllers\CentralCalendarController;
 use App\Http\Controllers\CentralStorageController;
 use App\Http\Controllers\CentralAiController;
+use App\Http\Controllers\PodcastManageController;
+use App\Http\Controllers\PodcastPublicController;
 
 foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
     Route::domain($centralDomain)->group(function () {
@@ -71,6 +73,12 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
                     Route::get('/files/receipts/{consultation}', [CentralLawyerAssistantController::class, 'receipt'])->whereNumber('consultation');
                 });
 
+                Route::prefix('podcast')->group(function () {
+                    Route::get('/settings', [PodcastManageController::class, 'settings']);
+                    Route::put('/settings', [PodcastManageController::class, 'updateSettings']);
+                    Route::group([], base_path('routes/podcast-manage.php'));
+                });
+
                 Route::get('/ai', [CentralAiController::class, 'index']);
                 Route::patch('/ai/settings', [CentralAiController::class, 'updateSettings']);
                 Route::post('/ai/prices', [CentralAiController::class, 'storePrice']);
@@ -99,3 +107,14 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
         });
     });
 }
+
+// صفحه‌های عمومی پادکست برای موتور جست‌وجو: HTML کامل از سرور، بدون نشست و کوکی.
+// دامنه در پنل مرکزی تعیین می‌شود و درخواست روی دامنه‌های دیگر به همان منتقل می‌شود.
+Route::withoutMiddleware('web')->controller(PodcastPublicController::class)->group(function () {
+    Route::get('/podcast', 'index');
+    Route::get('/podcast-sitemap.xml', 'sitemap');
+    Route::get('/podcast/tag/{tag}/{slug?}', 'tag')->whereNumber('tag');
+    Route::get('/podcast/media/{episode}/cover', 'cover')->whereNumber('episode');
+    Route::get('/podcast/media/{episode}/audio.{extension}', 'audio')->whereNumber('episode');
+    Route::get('/podcast/{episode}/{slug?}', 'show')->whereNumber('episode');
+});

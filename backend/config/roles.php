@@ -366,6 +366,15 @@ return [
             'items' => [],
         ],
         [
+            'key' => 'medical_podcast',
+            'label' => 'پادکست پزشکی',
+            'feature' => 'medical_podcast',
+            'permission' => 'podcast.view',
+            'items' => [
+                $toggle('podcast.manage', 'مدیریت اپیزود، تگ و بنر (فقط در مرکزهای تولید محتوا)'),
+            ],
+        ],
+        [
             'key' => 'leads',
             'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
             'feature' => null,

@@ -83,6 +83,7 @@
     />
 
     <CentralLawyerAssistant v-else-if="activeTab === 'lawyer'" @changed="loadLawyerSummary" />
+    <CentralPodcast v-else-if="activeTab === 'podcast'" />
     <CentralCalendar v-else-if="activeTab === 'calendar'" />
     <CentralAi v-else-if="activeTab === 'ai'" />
     <CentralAppVersion v-else-if="activeTab === 'appVersion'" />
@@ -121,6 +122,7 @@ import CentralModules from "../central/components/CentralModules.vue";
 import CentralPackages from "../central/components/CentralPackages.vue";
 import CentralServiceTickets from "../central/components/CentralServiceTickets.vue";
 import CentralLawyerAssistant from "../central/components/CentralLawyerAssistant.vue";
+import CentralPodcast from "../central/components/CentralPodcast.vue";
 import CentralCalendar from "../central/components/CentralCalendar.vue";
 import CentralAi from "../central/components/CentralAi.vue";
 import CentralAppVersion from "../central/components/CentralAppVersion.vue";

@@ -1,0 +1,170 @@
+/* پادکست پزشکی: فهرست، صفحهٔ اپیزود، مدیریت و بنر. همه زیر pc- تا به صفحه‌های دیگر نرسد. */
+.pc-ui {
+  --pc-bg: #fff;
+  --pc-soft: #f3f3f1;
+  --pc-line: #dedfe3;
+  --pc-ink: #17153b;
+  --pc-sub: #37338a;
+  --pc-muted: #5d5f68;
+  --pc-accent: #c24e12;
+  --pc-on: #fff;
+  --pc-danger: #b91c1c;
+  box-sizing: border-box;
+  color: var(--pc-ink);
+  text-align: right;
+}
+.pc-ui.is-dark {
+  --pc-bg: #1a1c22;
+  --pc-soft: #262932;
+  --pc-line: #383d48;
+  --pc-ink: #e8eaed;
+  --pc-sub: #b9b7f5;
+  --pc-muted: #a9aeb9;
+  --pc-accent: #ff9a5c;
+  --pc-on: #17181d;
+  --pc-danger: #fca5a5;
+}
+.pc-ui *, .pc-banner { box-sizing: border-box; }
+.pc-ui svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pc-ui button { font: inherit; cursor: pointer; }
+.pc-ui :is(button, input, textarea, select, .pc-file):focus-visible, .pc-ui .pc-file:focus-within, .pc-banner:focus-visible { outline: 2px solid var(--pc-accent, #c24e12); outline-offset: 2px; }
+.pc-ui :is(h1, h2, h3) { margin: 0; color: var(--pc-ink); }
+
+.pc-page { max-width: 940px; margin: 0 auto; padding: 28px 32px 90px; border: 1px solid var(--pc-line); border-radius: 18px; background: var(--pc-bg); }
+.pc-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 18px; }
+.pc-head h1 { font-size: 26px; }
+
+.pc-search { position: relative; margin-bottom: 14px; }
+.pc-search svg { position: absolute; top: 50%; right: 16px; width: 21px; transform: translateY(-50%); color: var(--pc-muted); pointer-events: none; }
+.pc-ui .pc-search input { width: 100%; height: 50px; padding: 0 48px 0 16px; border: 1px solid transparent; border-radius: 10px; background: var(--pc-soft); color: var(--pc-ink); font-size: 16px; }
+.pc-ui input::placeholder, .pc-ui textarea::placeholder { color: var(--pc-muted); opacity: 1; }
+.pc-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 30px; }
+.pc-tags button, .pc-tabs button { min-height: 40px; padding: 4px 16px; border: 1px solid var(--pc-line); border-radius: 99px; background: transparent; color: var(--pc-muted); font-size: 14px; }
+.pc-tags button[aria-pressed="true"], .pc-tabs button[aria-pressed="true"] { border-color: var(--pc-ink); background: var(--pc-ink); color: var(--pc-bg); }
+
+.pc-rows { margin: 0; padding: 0; list-style: none; }
+.pc-rows[aria-busy="true"] { opacity: .6; }
+.pc-row { position: relative; display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 20px; align-items: start; }
+.pc-row + .pc-row { margin-top: 34px; }
+.pc-cover { display: block; width: 112px; height: 112px; border-radius: 10px; object-fit: cover; background: var(--pc-soft); }
+.pc-row-title { font-size: 19px; line-height: 1.6; }
+.pc-row-title button { padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-align: right; }
+/* کل ردیف قابل کلیک است، ولی برای صفحه‌خوان یک دکمه می‌ماند. */
+.pc-row-title button::after { content: ""; position: absolute; inset: -8px; border-radius: 14px; }
+.pc-row-title button:hover { color: var(--pc-sub); }
+.pc-number { color: var(--pc-accent); }
+.pc-number svg { width: 23px; margin-inline-end: 6px; vertical-align: -6px; }
+.pc-summary { margin: 4px 0 7px; padding-inline-start: 12px; border-inline-start: 2px solid var(--pc-sub); color: var(--pc-sub); font-size: 16px; line-height: 1.8; }
+.pc-row .pc-summary { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-meta { display: flex; flex-wrap: wrap; gap: 4px 22px; color: var(--pc-muted); font-size: 14px; }
+.pc-meta > * { display: inline-flex; align-items: center; gap: 7px; }
+.pc-meta svg { flex: none; width: 17px; }
+
+.pc-back { min-height: 40px; margin-bottom: 14px; padding: 0; border: 0; background: none; color: var(--pc-sub); font-size: 15px; text-decoration: underline; text-underline-offset: 6px; }
+.pc-hero { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: center; }
+.pc-hero img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; object-fit: cover; }
+.pc-hero h1 { font-size: 28px; line-height: 1.5; outline: none; }
+.pc-hero .pc-number { margin: 0; font-weight: 700; }
+.pc-hero .pc-summary { margin-bottom: 12px; }
+.pc-text { max-width: 70ch; margin: 28px 0; font-size: 16px; line-height: 2; overflow-wrap: anywhere; }
+.pc-text :is(p, ul, ol) { margin: 0 0 14px; }
+.pc-text :is(ul, ol) { padding-inline-start: 24px; }
+.pc-text :is(h1, h2, h3) { margin: 24px 0 6px; font-size: 19px; }
+.pc-text a { color: var(--pc-sub); text-decoration: underline; }
+.pc-related { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--pc-line); }
+.pc-related > h2 { margin-bottom: 22px; font-size: 21px; }
+
+.pc-player { margin: 26px 0; padding: 20px; border-radius: 14px; background: var(--pc-soft); }
+/* main.scss همهٔ ورودی‌ها را rtl می‌کند؛ نوار زمان و دکمه‌های عقب/جلو چپ‌به‌راست‌اند. */
+.pc-ui .pc-player input[type="range"] { direction: ltr !important; display: block; width: 100%; height: 28px; margin: 0; padding: 0; border: 0; background: transparent !important; cursor: pointer; appearance: none; }
+.pc-player input::-webkit-slider-runnable-track { height: 6px; border-radius: 9px; background: linear-gradient(to right, var(--pc-accent) var(--played), var(--pc-line) var(--played)); }
+.pc-player input::-moz-range-track { height: 6px; border-radius: 9px; background: linear-gradient(to right, var(--pc-accent) var(--played), var(--pc-line) var(--played)); }
+.pc-player input::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--pc-accent); appearance: none; }
+.pc-player input::-moz-range-thumb { width: 18px; height: 18px; border: 0; border-radius: 50%; background: var(--pc-accent); }
+.pc-player-times { display: flex; justify-content: space-between; color: var(--pc-muted); font-size: 14px; }
+.pc-player-buttons { position: relative; display: flex; align-items: center; justify-content: center; gap: 16px; }
+.pc-player-buttons button { display: grid; place-items: center; min-width: 46px; height: 46px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--pc-ink); font-size: 15px; }
+.pc-player-buttons .pc-play { width: 60px; height: 60px; background: var(--pc-accent); color: var(--pc-on); }
+.pc-play svg { width: 26px; }
+.pc-play[aria-busy="true"] { opacity: .6; }
+.pc-player-buttons .pc-speed { position: absolute; right: 0; border-radius: 10px; }
+
+.pc-primary, .pc-secondary, .pc-file { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 20px; border: 1px solid var(--pc-line); border-radius: 10px; background: transparent; color: var(--pc-ink); font-size: 14px; white-space: nowrap; cursor: pointer; }
+.pc-primary { border-color: var(--pc-accent); background: var(--pc-accent); color: var(--pc-on); font-weight: 700; }
+.pc-ui button:disabled, .pc-file.disabled { opacity: .55; cursor: not-allowed; }
+.pc-link { min-height: 32px; padding: 0 4px; border: 0; background: none; color: var(--pc-sub); font-size: 14px; text-decoration: underline; text-underline-offset: 5px; }
+.pc-danger { color: var(--pc-danger); }
+.pc-more { display: flex; margin: 30px auto 0; }
+.pc-note { padding: 34px 0; color: var(--pc-muted); }
+.pc-note-small { margin: 0 0 16px; color: var(--pc-muted); font-size: 14px; line-height: 1.9; }
+.pc-error, .pc-message { margin: 0 0 16px; padding: 10px 14px; border-radius: 10px; background: #fdeaea; color: #8f1616; font-size: 14px; line-height: 1.9; }
+.pc-message { background: #e3f5ea; color: #14532d; }
+.is-dark .pc-error { background: #452024; color: #fecaca; }
+.is-dark .pc-message { background: #193326; color: #bbf7d0; }
+.pc-error .pc-link { color: inherit; }
+
+/* ---------------------------------------------------------------- مدیریت */
+.pc-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.pc-toolbar, .pc-inline, .pc-actions { display: flex; align-items: center; gap: 10px; }
+.pc-toolbar { margin-bottom: 20px; }
+.pc-toolbar input { flex: 1; min-width: 0; max-width: 360px; }
+.pc-ui :is(.pc-toolbar, .pc-form) :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid var(--pc-line); border-radius: 10px; background: var(--pc-bg); color: var(--pc-ink); font-size: 16px; }
+.pc-ui .pc-ltr { direction: ltr !important; text-align: left !important; }
+.pc-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 20px; }
+.pc-form > h2, .pc-form > .wide { grid-column: 1 / -1; }
+.pc-form > h2 { font-size: 20px; }
+.pc-form > label, .pc-field { display: flex; flex-direction: column; align-items: stretch; gap: 7px; min-width: 0; margin: 0; padding: 0; border: 0; font-size: 14px; }
+.pc-form legend { padding: 0; margin-bottom: 7px; }
+.pc-form small { color: var(--pc-muted); font-size: 13px; line-height: 1.8; }
+.pc-form textarea { line-height: 1.9; resize: vertical; }
+.pc-file { position: relative; align-self: flex-start; }
+.pc-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.pc-field audio, .pc-field progress { width: 100%; accent-color: var(--pc-accent); }
+.pc-checks { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.pc-checks label, .pc-form > .pc-check { display: inline-flex; flex-direction: row; align-items: center; gap: 8px; min-height: 36px; cursor: pointer; }
+.pc-checks input, .pc-check input { width: 18px; height: 18px; accent-color: var(--pc-accent); }
+.pc-form .vpd-input-group { width: 100%; }
+.pc-form .vpd-icon-btn { background: var(--pc-soft) !important; color: var(--pc-ink) !important; border-radius: 0 10px 10px 0; }
+.pc-form .vpd-input-group input { border-radius: 10px 0 0 10px !important; }
+
+.pc-admin-list { margin: 0; padding: 0; list-style: none; }
+.pc-admin-list li { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto auto; gap: 16px; align-items: center; padding: 14px 0; border-top: 1px solid var(--pc-line); }
+.pc-admin-list .pc-cover { width: 64px; height: 64px; }
+.pc-admin-list strong, .pc-admin-list small { display: block; overflow-wrap: anywhere; }
+.pc-admin-list small { margin-top: 3px; color: var(--pc-muted); font-size: 13px; }
+.pc-admin-list.pc-tag-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.pc-admin-list.pc-banner-list li { grid-template-columns: 220px minmax(0, 1fr) auto auto; }
+.pc-state { padding: 3px 12px; border-radius: 99px; background: var(--pc-soft); color: var(--pc-muted); font-size: 13px; white-space: nowrap; }
+.pc-state:is(.is-published, .is-showing) { background: #dcf3e4; color: #14532d; }
+.pc-state:is(.is-scheduled, .is-waiting) { background: #fdeed5; color: #7a3d06; }
+.is-dark .pc-state:is(.is-published, .is-showing) { background: #193326; color: #bbf7d0; }
+.is-dark .pc-state:is(.is-scheduled, .is-waiting) { background: #44301a; color: #fed7aa; }
+
+/* ---------------------------------------------------------------- بنر */
+.pc-banner { display: block; width: min(420px, 100%); aspect-ratio: 6 / 1; padding: 0; border: 0; border-radius: 12px; overflow: hidden; background: #e9e9e6; }
+.pc-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* flex: none چون #app در صفحهٔ وقت‌دهی ستون flex با ارتفاع ثابت است و بنر را له می‌کند. */
+#app > .pc-banner { flex: none; margin: 16px auto -4px 0; cursor: pointer; }
+#app.booking-page-active > .pc-banner { margin-block: 14px 8px; }
+.pc-banner.is-inline { position: absolute; top: 50%; left: 8px; width: 276px; height: 46px; aspect-ratio: auto; transform: translateY(-50%); cursor: pointer; }
+body.dark .pc-banner { background: #262932; }
+
+@media (max-width: 700px) {
+  .pc-page { padding: 18px 16px 100px; }
+  .pc-head h1 { font-size: 22px; }
+  .pc-row { grid-template-columns: 84px minmax(0, 1fr); gap: 14px; }
+  .pc-row + .pc-row { margin-top: 28px; }
+  .pc-row .pc-cover { width: 84px; height: 84px; }
+  .pc-row-title { font-size: 16.5px; }
+  .pc-summary { font-size: 14.5px; }
+  .pc-meta { gap: 3px 14px; font-size: 13px; }
+  .pc-hero { grid-template-columns: 1fr; gap: 16px; }
+  .pc-hero img { max-width: 220px; }
+  .pc-hero h1 { font-size: 23px; }
+  .pc-form { grid-template-columns: minmax(0, 1fr); }
+  .pc-admin-list li { grid-template-columns: 64px minmax(0, 1fr); gap: 10px 14px; }
+  .pc-admin-list .pc-state { justify-self: start; grid-column: 1 / -1; }
+  .pc-admin-list .pc-actions { grid-column: 1 / -1; }
+  .pc-admin-list:is(.pc-banner-list, .pc-tag-list) li { grid-template-columns: minmax(0, 1fr); }
+  #app > .pc-banner { width: 100%; }
+}

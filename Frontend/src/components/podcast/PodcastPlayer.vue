@@ -1,0 +1,97 @@
+<template>
+  <div class="pc-player" role="group" aria-label="پخش‌کنندهٔ صدا">
+    <audio
+      ref="audio"
+      :src="src"
+      preload="metadata"
+      @loadedmetadata="onMetadata"
+      @timeupdate="onTime"
+      @play="playing = true"
+      @pause="playing = false"
+      @waiting="buffering = true"
+      @playing="buffering = false"
+      @canplay="buffering = false"
+      @ended="playing = false"
+      @error="failed = true"
+    ></audio>
+    <p v-if="failed" class="pc-error" role="alert">
+      فایل صوتی پخش نشد. اتصال را بررسی کنید.
+      <button type="button" class="pc-link" @click="retry">تلاش دوباره</button>
+    </p>
+    <template v-else>
+      <input
+        type="range"
+        min="0"
+        :max="duration || 1"
+        step="1"
+        :value="position"
+        :style="{ '--played': `${duration ? (position / duration) * 100 : 0}%` }"
+        aria-label="جابه‌جایی در صدا"
+        :aria-valuetext="`${clock(position)} از ${clock(duration)}`"
+        @input="seek(Number($event.target.value))"
+      >
+      <div class="pc-player-times" dir="ltr"><span>{{ clock(position) }}</span><span>{{ clock(duration) }}</span></div>
+      <div class="pc-player-buttons" dir="ltr">
+        <button type="button" class="pc-skip" aria-label="۱۵ ثانیه عقب" @click="seek(position - 15)">۱۵−</button>
+        <button type="button" class="pc-play" :aria-label="playing ? 'توقف' : 'پخش'" :aria-busy="buffering && playing" @click="toggle">
+          <svg v-if="playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke-width="4"/></svg>
+          <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+        </button>
+        <button type="button" class="pc-skip" aria-label="۱۵ ثانیه جلو" @click="seek(position + 15)">۱۵+</button>
+        <button type="button" class="pc-speed" :aria-label="`سرعت پخش ${speed.toLocaleString('fa-IR')} برابر`" @click="nextSpeed">{{ speed.toLocaleString('fa-IR') }}×</button>
+      </div>
+    </template>
+  </div>
+</template>
+
+<script setup>
+import { ref } from "vue";
+import { clock } from "../../utils/podcast";
+
+const props = defineProps({ src: { type: String, required: true }, fallbackDuration: { type: Number, default: 0 } });
+
+const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
+const audio = ref(null);
+const playing = ref(false);
+const buffering = ref(false);
+const failed = ref(false);
+const position = ref(0);
+const duration = ref(props.fallbackDuration);
+const speed = ref(1);
+
+// رویدادهای صدا ممکن است پس از بسته شدن صفحه برسند و آن‌وقت audio.value خالی است.
+function onMetadata() {
+  if (!audio.value) return;
+  if (Number.isFinite(audio.value.duration)) duration.value = Math.floor(audio.value.duration);
+  audio.value.playbackRate = speed.value;
+}
+
+function onTime() {
+  if (audio.value) position.value = Math.floor(audio.value.currentTime);
+}
+
+async function toggle() {
+  if (playing.value) return audio.value.pause();
+  try {
+    await audio.value.play();
+  } catch (error) {
+    if (error.name !== "AbortError") failed.value = true;
+  }
+}
+
+function seek(seconds) {
+  const next = Math.min(Math.max(0, seconds), duration.value || 0);
+  audio.value.currentTime = next;
+  position.value = next;
+}
+
+function nextSpeed() {
+  speed.value = SPEEDS[(SPEEDS.indexOf(speed.value) + 1) % SPEEDS.length];
+  audio.value.playbackRate = speed.value;
+}
+
+function retry() {
+  failed.value = false;
+  audio.value.load();
+}
+</script>

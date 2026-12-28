@@ -179,12 +179,16 @@
       :permissions="user.permissions || []"
       :roles="user.roles || []"
       :attendance-enabled="attendanceEnabled"
+      :podcast-enabled="podcastModuleEnabled"
       :enabled-features="tenantEnabledFeatures"
       :connection-status="connectionStatus"
       @check-connection="checkConnection"
       @select="changePage"
       @close-all="closeAllPages"
     />
+
+    <!-- بنر زمان‌دار اطلاع‌رسانی؛ در فضای خالی بالای سمت چپ -->
+    <PodcastBanner v-if="podcastModuleEnabled && can('podcast.view')" @open-episode="openPodcastEpisode" />
 
     <!-- صفحات -->
     <div class="page-container">
@@ -370,6 +374,9 @@
       <!-- وکیل‌یار: پرسش حقوقی و مشاورهٔ تلفنی -->
       <LawyerAssistant v-if="currentPage === 'LawyerAssistant' && can('lawyer_assistant.use')" :dark="isDark" />
 
+      <!-- پادکست پزشکی: محتوای مشترک مجموعه -->
+      <PodcastPage v-if="currentPage === 'Podcast' && podcastModuleEnabled && can('podcast.view')" :dark="isDark" :open-request="pendingPodcastEpisode" />
+
       <!-- وظایف پرسنل (قالب استاتیک) -->
       <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
@@ -550,6 +557,8 @@ import StorageWidget from "./components/StorageWidget.vue";
 import StorageFullScreen from "./components/StorageFullScreen.vue";
 import ServiceTickets from "./components/ServiceTickets.vue";
 import LawyerAssistant from "./components/LawyerAssistant.vue";
+import PodcastPage from "./components/podcast/PodcastPage.vue";
+import PodcastBanner from "./components/podcast/PodcastBanner.vue";
 import SatisfactionPublicPage from "./components/SatisfactionPublicPage.vue";
 import PatientFilePublicPage from "./components/PatientFilePublicPage.vue";
 import LandingBuilder from "./components/landing/LandingBuilder.vue";
@@ -640,6 +649,8 @@ export default {
     StorageFullScreen,
     ServiceTickets,
     LawyerAssistant,
+    PodcastPage,
+    PodcastBanner,
     SatisfactionPublicPage,
     PatientFilePublicPage,
     LandingBuilder,
@@ -698,6 +709,7 @@ export default {
       ,myReportError: ""
       ,reportMonth: ""
       ,pendingStoreModuleKey: ""
+      ,pendingPodcastEpisode: null
       ,storeCatalog: []
       ,storeCatalogStatus: "loading"
       ,storeCatalogError: ""
@@ -916,6 +928,11 @@ export default {
       return (this.user?.tenant?.module_ids || []).includes('voip');
     },
 
+    // فعلاً فقط مراکزی که در پنل مرکزی انتخاب شده‌اند؛ روی لوکال هم وضعیت واقعی.
+    podcastModuleEnabled() {
+      return (this.user?.tenant?.module_ids || []).includes('medical_podcast');
+    },
+
     attendanceModuleEnabled() {
       return !Array.isArray(this.tenantEnabledFeatures) || this.tenantEnabledFeatures.includes('attendance');
     },
@@ -1040,7 +1057,7 @@ export default {
     activeModuleNames() {
       const ids = Array.isArray(this.tenantEnabledFeatures) ? this.tenantEnabledFeatures : [];
       return ids.map((id) => this.storeCatalog.find((module) => module.key === id)?.title
-        || CENTRAL_MODULES.find((module) => module.id === id)?.name || id);
+        || CENTRAL_MODULES.find((module) => module.id === id)?.name || { medical_podcast: 'پادکست پزشکی' }[id] || id);
     },
 
     purchasableModules() {
@@ -1537,6 +1554,7 @@ export default {
       const feature = featureMap[page];
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return false;
       if (page === 'HRtimes' && !this.attendanceEnabled) return false;
+      if (page === 'Podcast' && !this.podcastModuleEnabled) return false;
       return canOpenPage(this.user?.permissions, page);
     },
 
@@ -1896,6 +1914,11 @@ export default {
 
       if (menuValue === "HRtimes" && !this.attendanceEnabled) return;
 
+      if (menuValue === "Podcast") {
+        if (!this.podcastModuleEnabled) return;
+        this.pendingPodcastEpisode = null;
+      }
+
       if (menuValue === "Vaghtdahi") {
         this.pendingAppointmentViewRequest = null;
       }
@@ -1910,6 +1933,11 @@ export default {
 
       }
 
+    },
+
+    async openPodcastEpisode(id) {
+      await this.changePage('Podcast');
+      if (this.currentPage === 'Podcast') this.pendingPodcastEpisode = { id, requestedAt: Date.now() };
     },
 
     openStorageSettings() {

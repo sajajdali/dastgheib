@@ -57,6 +57,7 @@ export const PAGE_PERMISSIONS = {
   Care: "care.view",
   Forms: "forms.view",
   LawyerAssistant: "lawyer_assistant.use",
+  Podcast: "podcast.view",
   AutomaticSms: "automatic_sms.view",
   Store: "store.view",
   Setting: "settings.view",

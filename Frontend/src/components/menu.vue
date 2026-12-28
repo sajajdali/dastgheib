@@ -121,6 +121,10 @@ export default {
       type: Boolean,
       default: false
     },
+    podcastEnabled: {
+      type: Boolean,
+      default: false
+    },
     enabledFeatures: {
       type: Array,
       default: null
@@ -167,6 +171,7 @@ export default {
         { label: 'مراقبت‌ها', value: 'Care', feature: 'care_sms' },
         { label: 'فرم‌ساز', value: 'Forms', feature: null },
         { label: 'وکیل‌یار', value: 'LawyerAssistant', feature: 'lawyer_assistant' },
+        { label: 'پادکست پزشکی', value: 'Podcast', feature: null },
         { label: 'پیامک اتوماتیک', value: 'AutomaticSms', feature: null }
       ]
     }
@@ -196,6 +201,7 @@ export default {
     visibleItems() {
       return this.items.filter(item => {
         if (item.value === 'HRtimes' && !this.attendanceEnabled) return false
+        if (item.value === 'Podcast' && !this.podcastEnabled) return false
         if (!this.featureEnabled(item.feature)) return false
         return canOpenPage(this.permissions, item.value)
       })

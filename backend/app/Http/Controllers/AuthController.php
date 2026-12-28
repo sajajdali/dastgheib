@@ -245,11 +245,11 @@ class AuthController extends Controller
                 'brand_logo' => TenantBrand::assetPath($defaultBrand),
                 'status' => $tenant->status ?? 'active',
                 'ai_assistant_enabled' => $tenant->assistantEnabled(),
-                'module_ids' => Tenant::withBaseModules([
+                'module_ids' => app(\App\Services\PodcastSettings::class)->applyToModuleIds(Tenant::withBaseModules([
                     ...$legacyModules,
                     ...$subscriptionModules,
                     ...($tenant->assistantEnabled() ? ['ai_assistant'] : []),
-                ]),
+                ]), (string) tenant('id')),
                 'plan_id' => $subscription['plan_id'],
                 'plan' => $subscription['managed'] ? [
                     'id' => $subscription['plan_id'],

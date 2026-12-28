@@ -59,6 +59,14 @@ return [
             'report' => false,
         ],
 
+        // صدا، کاور و بنر «پادکست پزشکی»: یک نسخه برای همهٔ مراکز؛ فقط از مسیرهای کنترل‌شده پخش می‌شود.
+        'podcast' => [
+            'driver' => 'local',
+            'root' => storage_path('app/podcasts'),
+            'throw' => true,
+            'report' => false,
+        ],
+
         's3' => [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
