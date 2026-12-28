@@ -635,7 +635,7 @@ watch(
   enabledModules,
   (modules) => {
     if (modules.length && !selectedModulesInitialized.value) {
-      selectedModules.value = modules.filter((module) => module.id !== "ai_assistant").map((module) => module.id);
+      selectedModules.value = modules.filter((module) => module.id !== "ai_assistant" && module.store_visible !== false).map((module) => module.id);
       selectedModulesInitialized.value = true;
     }
   },

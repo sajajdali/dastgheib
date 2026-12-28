@@ -261,7 +261,7 @@
           class="patient-result-card"
           :class="{
             'is-openable': can('patients.open'),
-            [customerLevelClass(row.customer_level)]: true
+            [customerLevelClass(row.customer_level && visibleCustomerLevel(row.customer_level))]: true
           }"
           :role="can('patients.open') ? 'button' : undefined"
           :tabindex="can('patients.open') ? 0 : undefined"
@@ -469,7 +469,7 @@
           </div>
         </section>
 
-        <section v-if="can('patients.profile.auto_reports')" ref="profileAutomaticSmsCard" class="profile-automatic-sms-card" :class="{ 'is-collapsed': !profileAutomaticSmsExpanded }" @click="profileAutomaticSmsExpanded || (profileAutomaticSmsExpanded = true)">
+        <section v-if="can('patients.profile.auto_reports') && moduleOn('auto_sms')" ref="profileAutomaticSmsCard" class="profile-automatic-sms-card" :class="{ 'is-collapsed': !profileAutomaticSmsExpanded }" @click="profileAutomaticSmsExpanded || (profileAutomaticSmsExpanded = true)">
           <div class="profile-auto-sms-head" :class="{ expanded: profileAutomaticSmsExpanded }">
             <div class="profile-auto-sms-heading">
               <h3>پیامک اتوماتیک</h3>
@@ -1783,6 +1783,7 @@ import jalaliday from 'jalaliday'
 import moment from 'moment-jalaali'
 import iranCitiesData from '@/data/iran-cities.json'
 import { lockControls } from '../utils/lockControls'
+import { moduleOn, visibleCustomerLevel } from '../utils/tenantModules'
 import PatientAvatar from './PatientAvatar.vue'
 import LoadingImage from './LoadingImage.vue'
 import ElectronicPrescription from './ElectronicPrescription.vue'
@@ -2122,7 +2123,7 @@ export default {
       if (!level) return false
       // برچسب «دردسرساز» فقط وقتی کنترل چک‌باکس در دسترس نیست (بدون مجوز ویرایش)
       if (level === 'problematic') return !this.can('patients.update')
-      return ['blue', 'silver', 'gold'].includes(level)
+      return moduleOn('customer_segmentation') && ['blue', 'silver', 'gold'].includes(level)
     },
 
     profileEnabledDetails() {
@@ -2988,6 +2989,9 @@ export default {
         await Swal.fire({ icon: 'success', title: 'مانده واریزی برگشت داده شد', timer: 1400, showConfirmButton: false })
       } catch (error) { await Swal.fire({ icon: 'error', title: 'برگشت انجام نشد', text: error.message }) }
     },
+
+    moduleOn,
+    visibleCustomerLevel,
 
     customerLevelLabel(value) {
       const automaticLabels = { blue: 'مشتری آبی', silver: 'مشتری نقره‌ای', gold: 'مشتری طلایی (CIP)' }

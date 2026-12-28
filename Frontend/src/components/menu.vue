@@ -172,7 +172,7 @@ export default {
         { label: 'فرم‌ساز', value: 'Forms', feature: null },
         { label: 'وکیل‌یار', value: 'LawyerAssistant', feature: 'lawyer_assistant' },
         { label: 'پادکست پزشکی', value: 'Podcast', feature: null },
-        { label: 'پیامک اتوماتیک', value: 'AutomaticSms', feature: null }
+        { label: 'پیامک اتوماتیک', value: 'AutomaticSms', feature: 'auto_sms' }
       ]
     }
   },

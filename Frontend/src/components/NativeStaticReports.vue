@@ -1304,6 +1304,12 @@ const REPORT_GROUPS = [
 const MODULE_DASHBOARDS = {
   tasks: { module: 'staff_tasks', permission: 'staff_tasks.report' },
   landings: { module: 'service_landing', permission: 'landing.report' },
+  ctype: { module: 'customer_segmentation' },
+  qc: { module: 'satisfaction' },
+  photo: { module: 'gallery' },
+  campperf: { module: 'followups' },
+  cac: { module: 'followups' },
+  reasons: { module: 'followups' },
 };
 const REPORT_GROUPS_STORAGE_KEY = 'report_open_groups';
 
@@ -1514,7 +1520,7 @@ export default {
     }
     const available = key => {
       const need = MODULE_DASHBOARDS[key];
-      return !need || ((this.modules || []).includes(need.module) && (this.permissions || []).includes(need.permission));
+      return !need || ((this.modules || []).includes(need.module) && (!need.permission || (this.permissions || []).includes(need.permission)));
     };
     const isShown = key => available(key) && !S.hidden[key];
     const o = {}, dsp = {}, ck = {}, hide = {}, dh = {}, dv = {}, dp = {};

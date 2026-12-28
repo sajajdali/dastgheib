@@ -42,6 +42,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenant.subscription' => \App\Http\Middleware\EnsureTenantSubscriptionActive::class,
             'central.admin' => \App\Http\Middleware\EnsureCentralAdmin::class,
             'tenant.module' => \App\Http\Middleware\EnsureTenantModuleEnabled::class,
+            'report.module' => \App\Http\Middleware\EnsureReportModuleEnabled::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

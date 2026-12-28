@@ -33,6 +33,8 @@
 .pc-ui :is(button, input, textarea, select, .pc-file):focus-visible, .pc-ui .pc-file:focus-within, .pc-banner:focus-visible { outline: 2px solid var(--pc-primary, #2563eb); outline-offset: 2px; }
 .pc-ui :is(h1, h2, h3) { margin: 0; color: var(--pc-ink); }
 
+/* زمینهٔ صفحهٔ فهرست و اپیزود: سرمه‌ای بسیار روشن؛ متن‌ها روی آن کنتراست کافی دارند */
+.pc-page:not(.is-dark) { --pc-bg: #eaf0fa; --pc-soft: #fafcff; --pc-line: #c9d6ea; --pc-muted: #4a5670; }
 .pc-page { padding: 24px 28px 40px; margin-bottom: 90px; border-radius: 16px; background: var(--pc-bg); box-shadow: 0 6px 22px rgba(15, 27, 51, .06); }
 .pc-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; margin-bottom: 16px; }
 .pc-head h1 { font-size: 23px; }
@@ -92,7 +94,10 @@
 .pc-player-buttons .pc-play { width: 60px; height: 60px; background: var(--pc-primary); color: var(--pc-on); }
 .pc-play svg { width: 26px; }
 .pc-play[aria-busy="true"] { opacity: .6; }
-.pc-player-buttons .pc-speed { position: absolute; right: 0; border-radius: 10px; }
+.pc-speeds { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 14px; }
+.pc-speeds span { color: var(--pc-muted); font-size: 14px; }
+.pc-ui .pc-speeds button { min-width: 52px; height: 40px; padding: 0 12px; border: 1px solid var(--pc-line); border-radius: 99px; background: transparent; color: var(--pc-ink); font-size: 15px; }
+.pc-ui .pc-speeds button[aria-pressed="true"] { border-color: var(--pc-primary); background: var(--pc-primary); color: var(--pc-on); }
 
 .pc-primary, .pc-secondary, .pc-file { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 6px 20px; border: 1px solid var(--pc-line); border-radius: 10px; background: transparent; color: var(--pc-ink); font-size: 14px; white-space: nowrap; cursor: pointer; }
 .pc-primary { border-color: var(--pc-primary); background: var(--pc-primary); color: var(--pc-on); font-weight: 700; }

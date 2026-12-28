@@ -158,7 +158,7 @@
       </button>
       <div class="utility-version" :class="{ 'is-outdated': appVersion.outdated }">
         <span>نسخهٔ نرم‌افزار</span>
-        <b dir="ltr">{{ appVersionText }}</b>
+        <b dir="ltr">{{ appVersionText }} <small>Beta</small></b>
         <button v-if="appVersion.outdated" type="button" class="utility-version-update" @click="uiMenuOpen = false; updateAppNow()">
           نسخهٔ قدیمی — به‌روزرسانی به {{ appVersionLabel(appVersion.latest || appVersion.minVersion || '') }}
         </button>
@@ -563,6 +563,7 @@ import SatisfactionPublicPage from "./components/SatisfactionPublicPage.vue";
 import PatientFilePublicPage from "./components/PatientFilePublicPage.vue";
 import LandingBuilder from "./components/landing/LandingBuilder.vue";
 import SubscriptionRenewal from "./components/SubscriptionRenewal.vue";
+import { setTenantModules } from "./utils/tenantModules";
 import ClinicSetupWizard from "./components/ClinicSetupWizard.vue";
 
 import HRtimes from "./components/HRtimes.vue";
@@ -807,6 +808,10 @@ export default {
       immediate: true,
       handler(id) { setVersionUser(Boolean(id)); }
     },
+    'user.tenant.module_ids': {
+      immediate: true,
+      handler(ids) { setTenantModules(ids); }
+    },
     // وضعیت اتصال برای منو (چراغ) و نگهبان ذخیرهٔ main.js مشترک است.
     connectionStatus: {
       immediate: true,
@@ -903,9 +908,7 @@ export default {
     },
 
     tenantEnabledFeatures() {
-      // روی لوکال (localhost / *.localhost) همهٔ امکانات منو دیده شود، حتی اگر module_ids تننت ناقص باشد.
-      const host = window.location.hostname.toLowerCase();
-      if (host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost')) return null;
+      // روی لوکال هم همان ماژول‌های واقعی مرکز؛ برای دیدن همهٔ امکانات، ماژول‌ها را در پنل مرکزی روشن کنید.
       const features = this.user?.tenant?.module_ids;
       if (!Array.isArray(features)) return null;
       const aliases = {
@@ -924,12 +927,11 @@ export default {
       return features.map((feature) => aliases[feature] || feature);
     },
 
-    // برخلاف tenantEnabledFeatures، روی لوکال هم وضعیت واقعی ماژول همین مرکز را نشان می‌دهد.
     voipModuleEnabled() {
       return (this.user?.tenant?.module_ids || []).includes('voip');
     },
 
-    // فعلاً فقط مراکزی که در پنل مرکزی انتخاب شده‌اند؛ روی لوکال هم وضعیت واقعی.
+    // فعلاً فقط مراکزی که در پنل مرکزی انتخاب شده‌اند.
     podcastModuleEnabled() {
       return (this.user?.tenant?.module_ids || []).includes('medical_podcast');
     },
@@ -1557,8 +1559,8 @@ export default {
         Parvande: 'patients', Vaghtdahi: 'booking', Peygiri: 'followups', ServiceFollowups: 'service_followups',
         dermatracker: 'beauty', Photos: 'gallery', Gozaresh: 'report',
         Anbar: 'inventory', Ticket: 'tickets', Products: 'finder',
-        Automation: 'automation', Bills: 'bills', HRtimes: 'attendance', Setting: 'settings', Satisfaction: 'satisfaction', AutomaticSms: null,
-        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms', LawyerAssistant: 'lawyer_assistant'
+        Automation: 'automation', Bills: 'bills', HRtimes: 'attendance', Setting: 'settings', Satisfaction: 'satisfaction', AutomaticSms: 'auto_sms',
+        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms', Notif: 'followups', LawyerAssistant: 'lawyer_assistant'
       };
       const feature = featureMap[page];
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return false;
@@ -1899,7 +1901,7 @@ export default {
         Ticket: 'tickets',
         Products: 'finder',
         Automation: 'automation',
-        AutomaticSms: null,
+        AutomaticSms: 'auto_sms',
         Bills: 'bills',
         HRtimes: 'attendance',
         Payroll: null,
@@ -1913,6 +1915,7 @@ export default {
       };
       const feature = featureMap[menuValue];
       if (menuValue === "Setting" || menuValue === "Satisfaction" || menuValue === "AutomaticSms") {
+        if (menuValue !== 'Setting' && !this.featureEnabledForTenant(feature)) return;
         if (canOpenPage(this.user?.permissions, menuValue) && await this.confirmLeavingInventory(menuValue)) {
           if (menuValue === 'Setting') {
             this.settingsInitialSection = settingsSection;
@@ -3001,6 +3004,8 @@ html.dark-boot .auth-boot-spinner {
 }
 .utility-version span { font-size: 10px; font-weight: 800; }
 .utility-version b { color: #1d4ed8; font-size: 15px; font-weight: 900; letter-spacing: .5px; }
+.utility-version b small { color: #64748b; font-size: 10px; font-weight: 700; letter-spacing: 0; }
+.dark .utility-version b small { color: #9aa0a6; }
 .utility-update-dot {
   position: absolute;
   top: 7px;

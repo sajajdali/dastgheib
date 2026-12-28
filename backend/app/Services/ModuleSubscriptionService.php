@@ -8,6 +8,21 @@ use Illuminate\Support\Carbon;
 
 class ModuleSubscriptionService
 {
+    /** ماژولی که صفحهٔ ماژول دیگری را لازم دارد: هر کدام از مقدارها روشن باشد، کلید هم روشن است. */
+    public const IMPLIED_BY = [
+        'followups' => ['leads', 'service_followups'],
+        'auto_sms' => ['automatic_sms'],
+    ];
+
+    public static function withImplied(array $moduleIds): array
+    {
+        foreach (self::IMPLIED_BY as $module => $sources) {
+            if (array_intersect($sources, $moduleIds)) $moduleIds[] = $module;
+        }
+
+        return array_values(array_unique($moduleIds));
+    }
+
     public function activeModuleIds(?string $tenantId): array
     {
         if (! $tenantId) {
@@ -38,11 +53,11 @@ class ModuleSubscriptionService
         }
 
         $stored = is_array($tenant->module_ids ?? null) ? $tenant->module_ids : [];
-        if (in_array($moduleKey, Tenant::withBaseModules($stored), true)) {
+        if (in_array($moduleKey, self::withImplied(Tenant::withBaseModules($stored)), true)) {
             return true;
         }
 
-        return in_array($moduleKey, $this->activeModuleIds((string) $tenant->getTenantKey()), true);
+        return in_array($moduleKey, self::withImplied($this->activeModuleIds((string) $tenant->getTenantKey())), true);
     }
 
     public function syncTenantModuleIds(string $tenantId): array
@@ -61,11 +76,11 @@ class ModuleSubscriptionService
             ? $tenant->module_ids
             : [];
 
-        return app(PodcastSettings::class)->applyToModuleIds(Tenant::withBaseModules([
+        return app(PodcastSettings::class)->applyToModuleIds(self::withImplied(Tenant::withBaseModules([
             ...$storedModuleIds,
             ...$this->activeModuleIds($tenantId),
             ...($tenant?->assistantEnabled() ? ['ai_assistant'] : []),
-        ]), $tenantId);
+        ])), $tenantId);
     }
 
     public function purchaseOrRenew(string $tenantId, array $item, Carbon $paidAt): CentralModuleSubscription

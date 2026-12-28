@@ -267,17 +267,19 @@
           <p class="clinic-setup__note">بخش‌های فعالیت کلینیک را انتخاب کنید؛ زیربخش‌ها و خدمات را بعداً می‌توانید تکمیل کنید.</p>
           <div class="suggest-grid">
             <label
-              v-for="section in suggestedServices"
+              v-for="section in serviceRootOptions"
               :key="section.name"
               class="suggest-item"
               :class="{ on: selectedServiceRoots.includes(section.name) }"
+              :title="section.saved ? 'این بخش ذخیره شده است؛ حذف آن از صفحهٔ خدمات انجام می‌شود.' : undefined"
             >
-              <input v-model="selectedServiceRoots" type="checkbox" :value="section.name">
+              <input v-model="selectedServiceRoots" type="checkbox" :value="section.name" :disabled="section.saved">
               <strong>{{ section.name }}</strong>
+              <small v-if="section.saved">ذخیره‌شده</small>
             </label>
           </div>
           <div
-            v-for="section in suggestedServices.filter(s => selectedServiceRoots.includes(s.name) && (s.children || []).length)"
+            v-for="section in suggestedServices.filter(s => selectedServiceRoots.includes(s.name) && !savedRootNames.includes(s.name) && (s.children || []).length)"
             :key="`tree-${section.name}`"
             class="service-tree"
           >
@@ -290,9 +292,10 @@
             </ul>
           </div>
           <div class="custom-row">
-            <input v-model.trim="customSectionName" type="text" placeholder="بخش سفارشی">
-            <button type="button" class="btn-soft" @click="addCustomSection">افزودن بخش</button>
+            <input v-model="customSectionName" type="text" placeholder="نام بخش جدید" aria-label="نام بخش جدید" maxlength="120" @input="sectionNotice = ''" @keydown.enter.prevent="addCustomSection">
+            <button type="button" class="btn-soft" :disabled="!customSectionName.trim()" @click="addCustomSection">افزودن بخش</button>
           </div>
+          <p v-if="sectionNotice" class="clinic-setup__note" role="status">{{ sectionNotice }}</p>
         </section>
 
         <!-- 8. Patient fields -->
@@ -579,6 +582,7 @@ export default {
       selectedServiceRoots: [],
       customSections: [],
       customSectionName: '',
+      sectionNotice: '',
       existingInventory: { sections: [], items: [] },
       profileFields: Object.fromEntries(PROFILE_TOGGLE_FIELDS.map(f => [f.key, false])),
       patientRequiredFields: Object.fromEntries(PATIENT_FIELD_OPTIONS.map(f => [f.key, false])),
@@ -620,7 +624,15 @@ export default {
       return brandMeta(this.brandKey).alt
     },
     walletEnabled() {
-      return (this.enabledFeatures || []).includes('wallet')
+      return this.featureOn('wallet')
+    },
+    savedRootNames() {
+      return this.existingInventory.sections.filter(s => !s.parent_id && !s.parentId).map(s => s.name).filter(Boolean)
+    },
+    // بخش‌های پیشنهادی، ذخیره‌شده و تازه‌اضافه‌شده در یک فهرست.
+    serviceRootOptions() {
+      const names = [...this.suggestedServices, ...this.customSections].map(s => s.name)
+      return [...new Set([...this.savedRootNames, ...names])].map(name => ({ name, saved: this.savedRootNames.includes(name) }))
     },
     allSteps() {
       return [
@@ -632,10 +644,12 @@ export default {
         { id: 'channels', title: 'کانال‌های جذب', subtitle: 'گزینه‌های نحوه آشنایی', skippable: true },
         { id: 'services', title: 'معرفی بخش‌ها', subtitle: 'بخش‌های فعالیت کلینیک را مشخص کنید', skippable: true },
         { id: 'profile', title: 'فیلدهای پرونده', subtitle: 'نمایش و اجباری بودن فیلدها', skippable: true },
-        { id: 'levels', title: 'سطوح مشتری', subtitle: 'معیار نقره‌ای، آبی و طلایی', skippable: true },
-        { id: 'wallet', title: 'کیف پول و معرف', subtitle: 'درصد پاداش معرفی', skippable: true, requiresWallet: true },
+        { id: 'levels', title: 'سطوح مشتری', subtitle: 'معیار نقره‌ای، آبی و طلایی', skippable: true, feature: 'customer_segmentation' },
+        { id: 'wallet', title: 'کیف پول و معرف', subtitle: 'درصد پاداش معرفی', skippable: true, feature: 'wallet' },
         { id: 'payments', title: 'پرداخت', subtitle: 'روش‌های پرداخت و حساب واریز', skippable: true },
-      ].filter(step => !step.requiresWallet || this.walletEnabled)
+      ].filter(step => !step.feature || this.featureOn(step.feature))
+        // بعد از پایان راه‌اندازی، تعریف بخش‌ها از ماژول «مدیریت خدمات» انجام می‌شود.
+        .filter(step => step.id !== 'services' || !this.reopened || this.featureOn('inventory'))
     },
     visibleSteps() {
       return this.allSteps
@@ -662,6 +676,9 @@ export default {
   },
   methods: {
     normalizeDigits,
+    featureOn(feature) {
+      return !Array.isArray(this.enabledFeatures) || this.enabledFeatures.includes(feature)
+    },
     handleKeydown(event) {
       if (event.key !== 'Escape' || !this.reopened || this.saving) return
       if (document.querySelector('.swal2-container')) return
@@ -1015,12 +1032,15 @@ export default {
       this.customChannel = ''
     },
     addCustomSection() {
-      const name = this.customSectionName.trim()
+      const name = this.customSectionName.trim().replace(/\s+/g, ' ')
       if (!name) return
-      if (!this.selectedServiceRoots.includes(name)) {
-        this.selectedServiceRoots.push(name)
+      if (this.serviceRootOptions.some(section => section.name === name)) {
+        this.sectionNotice = `«${name}» از قبل در فهرست هست و انتخاب شد.`
+      } else {
         this.customSections.push({ name, children: [] })
+        this.sectionNotice = `«${name}» به فهرست اضافه شد و با ادامه ذخیره می‌شود.`
       }
+      if (!this.selectedServiceRoots.includes(name)) this.selectedServiceRoots.push(name)
       this.customSectionName = ''
     },
     doctorPayload(doc) {
@@ -1112,19 +1132,10 @@ export default {
       }
     },
     async saveSuggestedServices() {
-      if (this.existingInventory.sections.length) {
-        const existingNames = new Set(this.existingInventory.sections.map(s => s.name))
-        const newCustom = this.customSections.filter(s => this.selectedServiceRoots.includes(s.name) && !existingNames.has(s.name))
-        if (!newCustom.length) return
-        const sections = newCustom.map((section, index) => ({
-          client_id: `custom-${index}`,
-          name: section.name,
-          parent_id: null,
-          sort_order: this.existingInventory.sections.length + index,
-        }))
-        await axios.post('/api/inventory', deepNormalizeDigits({ sections, items: [], deleted_item_ids: [], deleted_section_ids: [] }))
-        return
-      }
+      // نامی که نوشته شده ولی «افزودن» زده نشده، از دست نرود.
+      this.addCustomSection()
+      const saved = new Set(this.savedRootNames)
+      const pending = name => this.selectedServiceRoots.includes(name) && !saved.has(name)
 
       const sections = []
       const items = []
@@ -1136,14 +1147,14 @@ export default {
           client_id,
           name,
           parent_id: parentClientId,
-          sort_order: sections.length,
+          sort_order: this.existingInventory.sections.length + sections.length,
           photos_required: true,
         })
         return client_id
       }
 
       for (const root of this.suggestedServices) {
-        if (!this.selectedServiceRoots.includes(root.name)) continue
+        if (!pending(root.name)) continue
         const rootId = pushSection(root.name)
         for (const child of root.children || []) {
           const childId = pushSection(child.name, rootId)
@@ -1161,11 +1172,16 @@ export default {
         }
       }
       for (const custom of this.customSections) {
-        if (!this.selectedServiceRoots.includes(custom.name)) continue
+        if (!pending(custom.name)) continue
         pushSection(custom.name)
       }
       if (!sections.length) return
       await axios.post('/api/inventory', deepNormalizeDigits({ sections, items, deleted_item_ids: [], deleted_section_ids: [] }))
+      // با برگشتن به همین مرحله نباید بخش تکراری ساخته شود.
+      const { data } = await axios.get('/api/inventory/context')
+      this.existingInventory = { sections: Array.isArray(data?.sections) ? data.sections : [], items: [] }
+      this.customSections = []
+      this.sectionNotice = ''
     },
   },
 }

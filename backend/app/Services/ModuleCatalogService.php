@@ -177,6 +177,7 @@ class ModuleCatalogService
                     'price' => (int) $module['price'],
                     'periods' => $this->normalizePeriods($module['periods'] ?? [], (int) $module['price']),
                     'enabled' => ! ($module['comingSoon'] ?? false),
+                    'store_visible' => $module['storeDefault'] ?? true,
                     'sort_order' => $index,
                 ]);
             }

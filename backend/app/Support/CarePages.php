@@ -35,7 +35,6 @@ class CarePages
     public static function enabled(): bool
     {
         if (! self::supported()) return false;
-        if (app()->environment('local')) return true;
 
         return app(ModuleSubscriptionService::class)->tenantHasModule(tenant(), self::MODULE);
     }

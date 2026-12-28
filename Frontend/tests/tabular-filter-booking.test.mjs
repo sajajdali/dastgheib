@@ -110,6 +110,8 @@ function createTimeHarness({
     isWaitingSlotStatus: () => false,
     normalizeAppointmentStatusName: value => value || '',
     WAITING_SLOT_STATUS: 'لیست انتظار',
+    moduleOn: () => true,
+    visibleCustomerLevel: value => value,
     subscribeAppointmentChanges: () => () => {},
     subscribeAppointmentNoteChanges: () => () => {},
     resolveActiveTableFilterDefaults,

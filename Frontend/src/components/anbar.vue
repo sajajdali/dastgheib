@@ -215,7 +215,7 @@
             <span>✦</span>
             مدیریت جانبی‌ها
           </button>
-          <button class="face-problems-page-btn" type="button" title="تنظیم مشکلات چهره برای زیبایار" @click="openFaceProblemsSettings">
+          <button v-if="moduleOn('beauty')" class="face-problems-page-btn" type="button" title="تنظیم مشکلات چهره برای زیبایار" @click="openFaceProblemsSettings">
             <span>◎</span>
             مشکلات چهره
           </button>
@@ -297,7 +297,7 @@
               <col class="money-col">
               <col class="stock-col">
               <col class="min-col">
-              <col class="followup-col">
+              <col v-if="moduleOn('followups')" class="followup-col">
               <col v-if="careModule.enabled" class="care-col">
               <col class="commission-col">
               <col class="active-col">
@@ -314,7 +314,7 @@
                 <th v-if="fieldView('cost')">هزینه مواد <small class="toman-unit">(تومان)</small></th>
                 <th v-if="fieldView('stock')">موجودی</th>
                 <th v-if="fieldView('min_stock')">حداقل</th>
-                <th>دوره پیگیری<br><small>(روز)</small></th>
+                <th v-if="moduleOn('followups')">دوره پیگیری<br><small>(روز)</small></th>
                 <th v-if="careModule.enabled" title="صفحهٔ مراقبتی که بعد از «انجام شد» برای مراجعه‌کننده پیامک می‌شود">مراقبت‌ها</th>
                 <th v-if="fieldView('item_commission')">پورسانت کلی</th>
                 <th>فعال</th>
@@ -386,7 +386,7 @@
                   </div>
                 </td>
                 <td v-if="fieldView('min_stock')" v-lock-controls="!fieldEdit('min_stock', row)" data-label="حداقل موجودی"><input v-model.number="row.minStock" type="number" min="0" step="1" @input="sanitizeStockInput($event, row, 'minStock')"></td>
-                <td v-lock-controls="!rowGeneralEditable(row)" data-label="دوره پیگیری (روز)"><input v-model.number="row.followupDays" type="number" min="0" placeholder="۰"></td>
+                <td v-if="moduleOn('followups')" v-lock-controls="!rowGeneralEditable(row)" data-label="دوره پیگیری (روز)"><input v-model.number="row.followupDays" type="number" min="0" placeholder="۰"></td>
                 <td v-if="careModule.enabled" v-lock-controls="!rowGeneralEditable(row)" data-label="مراقبت‌ها" class="care-cell">
                   <select v-model="row.carePageId" class="care-select" :class="{ empty: !row.carePageId }" :title="carePageTitle(row.carePageId) || 'صفحهٔ مراقبتی انتخاب نشده'">
                     <option value="">بدون مراقبت</option>
@@ -1222,6 +1222,7 @@ import Swal from "sweetalert2"
 import ServiceTagsManager from "./ServiceTagsManager.vue"
 import { applyMoneyInput, formatMoneyInput } from "../utils/moneyInput.js"
 import { lockControls } from "../utils/lockControls"
+import { moduleOn } from "../utils/tenantModules"
 
 const API = "/api"
 const INVENTORY_ZERO_NOTIFICATIONS_KEY = "inventory_zero_stock_notifs_v1"
@@ -1793,6 +1794,7 @@ export default {
   },
 
   methods: {
+    moduleOn,
     can(permission) {
       return (this.permissions || []).includes(permission);
     },

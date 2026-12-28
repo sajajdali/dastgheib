@@ -1437,6 +1437,9 @@ class SettingController extends Controller
             return true;
         }
 
+        // از همین‌جا «ناتمام» ثبت می‌شود تا ذخیرهٔ مرحله‌های اول (نام، پزشک و ...) میانهٔ کار آن را کامل نشان ندهد.
+        AppSetting::updateOrCreate(['key' => 'clinic_setup_completed'], ['value' => '0']);
+
         return false;
     }
 

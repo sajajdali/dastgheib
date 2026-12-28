@@ -6,28 +6,73 @@
       <span v-else><LIcon name="audio" :size="20" /> فایل صوتی بارگذاری شده</span>
       <button type="button" class="luf__rm" aria-label="حذف فایل" @click="$emit('update:modelValue', '')"><LIcon name="trash" :size="15" /></button>
     </div>
+    <button v-if="cropRatio && modelValue && !progress" type="button" class="luf__btn" @click="adjust">
+      <LIcon name="zoom" :size="17" /><span>تنظیم قاب</span>
+    </button>
     <button type="button" class="luf__btn" :disabled="progress > 0" @click="upload">
       <LIcon name="upload" :size="17" />
       <span v-if="progress > 0">در حال آپلود… {{ progress.toLocaleString('fa-IR') }}٪</span>
       <span v-else>{{ modelValue ? 'جایگزینی فایل' : (label || 'آپلود فایل') }}</span>
       <i v-if="progress > 0" class="luf__bar" :style="{ width: `${progress}%` }"></i>
     </button>
+    <ImageCropModal v-if="cropSrc" :src="cropSrc" :ratio="cropRatio" :dark="isDark" :title="`تنظیم قاب ${label || 'عکس'}`" @done="uploadCropped" @cancel="closeCrop" @failed="cropFailed" />
   </div>
 </template>
 
 <script>
 import LIcon from '../LIcon.vue'
-import { pickAndUpload } from '../media'
+import ImageCropModal from './ImageCropModal.vue'
+import { pickAndUpload, pickFile, uploadFile } from '../media'
 
 export default {
   name: 'UploadField',
-  components: { LIcon },
-  props: { modelValue: { type: String, default: '' }, kind: { type: String, default: 'image' }, pageId: { type: [Number, String], required: true }, label: String },
+  components: { LIcon, ImageCropModal },
+  props: { modelValue: { type: String, default: '' }, kind: { type: String, default: 'image' }, pageId: { type: [Number, String], required: true }, label: String, cropRatio: { type: String, default: '' } },
   emits: ['update:modelValue', 'uploaded'],
-  data: () => ({ progress: 0 }),
+  // original: عکس اصلی تا وقتی پنل باز است، تا تنظیم دوبارهٔ قاب از خود آن شروع شود.
+  data: () => ({ progress: 0, cropSrc: '', original: null, originalUrl: '', isDark: false }),
+  watch: {
+    modelValue(url) { if (url !== this.originalUrl) this.original = null },
+  },
+  beforeUnmount() { this.closeCrop() },
   methods: {
     async upload() {
-      const res = await pickAndUpload(this.pageId, this.kind, (p) => { this.progress = p })
+      if (this.kind === 'image' && this.cropRatio) {
+        const file = await pickFile('image/*')
+        if (file) this.openCrop(file)
+        return
+      }
+      this.apply(await pickAndUpload(this.pageId, this.kind, (p) => { this.progress = p }))
+    },
+    adjust() { this.openCrop(this.original || this.modelValue) },
+    openCrop(source) {
+      this.closeCrop()
+      this.isDark = Boolean(document.querySelector('body.dark, #app.dark'))
+      this.pending = typeof source === 'string' ? null : source
+      this.cropSrc = this.pending ? URL.createObjectURL(source) : source
+    },
+    closeCrop() {
+      if (this.cropSrc.startsWith('blob:')) URL.revokeObjectURL(this.cropSrc)
+      this.cropSrc = ''
+    },
+    async uploadCropped(file) {
+      const original = this.pending || this.original
+      this.closeCrop()
+      const res = await uploadFile(this.pageId, 'image', file, (p) => { this.progress = p }, { prepared: true })
+      if (res?.url) { this.original = original; this.originalUrl = res.url }
+      this.apply(res)
+    },
+    // فرمتی که مرورگر باز نمی‌کند (HEIC): سرور تبدیلش می‌کند و بعد قاب آن تنظیم می‌شود.
+    async cropFailed() {
+      const file = this.pending
+      this.closeCrop()
+      if (!file) return
+      this.pending = null
+      const res = await uploadFile(this.pageId, 'image', file, (p) => { this.progress = p })
+      this.apply(res)
+      if (res?.url) this.openCrop(res.url)
+    },
+    apply(res) {
       this.progress = 0
       if (res?.url) {
         this.$emit('update:modelValue', res.url)

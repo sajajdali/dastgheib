@@ -3,17 +3,23 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Support\ModulePermissionGate;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Spatie\Permission\Traits\HasRoles;
 
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, HasRoles;
+    use HasFactory, Notifiable;
+    use HasRoles {
+        hasPermissionTo as private roleHasPermissionTo;
+        getAllPermissions as private roleGetAllPermissions;
+    }
 
     /**
      * The attributes that are mass assignable.
@@ -58,6 +64,25 @@ class User extends Authenticatable
             'can_view_personal_report' => 'boolean',
             'password' => 'hashed',
         ];
+    }
+
+    /**
+     * مجوز نقش فقط وقتی اثر دارد که ماژول آن برای کلینیک فعال باشد؛ منو، مسیرهای API و
+     * دسترسی مستقیم همه از همین‌جا می‌خوانند. خود نقش‌ها تغییر نمی‌کنند.
+     */
+    public function hasPermissionTo($permission, $guardName = null): bool
+    {
+        $name = is_object($permission) ? ($permission->name ?? null) : $permission;
+        if (is_string($name) && ! app(ModulePermissionGate::class)->allows($name)) return false;
+
+        return $this->roleHasPermissionTo($permission, $guardName);
+    }
+
+    public function getAllPermissions(): Collection
+    {
+        $gate = app(ModulePermissionGate::class);
+
+        return $this->roleGetAllPermissions()->filter(fn ($permission) => $gate->allows($permission->name))->values();
     }
 
     public function legacyPermissions()

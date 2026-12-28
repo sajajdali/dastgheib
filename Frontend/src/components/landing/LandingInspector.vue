@@ -169,11 +169,11 @@
       <!-- قبل و بعد -->
       <template v-else-if="target.type === 'beforeAfter'">
         <div class="li-two">
-          <LField label="عکس قبل"><UploadField v-model="p.before" kind="image" :page-id="page.id" label="آپلود" /></LField>
-          <LField label="عکس بعد"><UploadField v-model="p.after" kind="image" :page-id="page.id" label="آپلود" /></LField>
+          <LField label="عکس قبل"><UploadField v-model="p.before" kind="image" :page-id="page.id" label="عکس قبل" :crop-ratio="p.ratio || '4/5'" /></LField>
+          <LField label="عکس بعد"><UploadField v-model="p.after" kind="image" :page-id="page.id" label="عکس بعد" :crop-ratio="p.ratio || '4/5'" /></LField>
         </div>
         <LField label="جهت مقایسه" hint="چپ–راست: خط عمودی کشیده می‌شود. بالا–پایین: خط افقی."><SegField v-model="p.layout" :options="[{ value: 'horizontal', label: 'چپ – راست' }, { value: 'vertical', label: 'بالا – پایین' }]" /></LField>
-        <LField label="نسبت قاب"><SegField v-model="p.ratio" :options="ratioOptions.filter((o) => o.value !== 'auto')" /></LField>
+        <LField label="نسبت قاب" hint="اگر نسبت را بعد از بارگذاری عوض کردید، قاب هر دو عکس را دوباره تنظیم کنید."><SegField v-model="p.ratio" :options="ratioOptions.filter((o) => o.value !== 'auto')" /></LField>
         <LField label="فیت تصاویر"><SegField v-model="p.fit" :options="[{ value: 'cover', label: 'پرکردن' }, { value: 'contain', label: 'کامل' }]" /></LField>
         <LField label="جای شروع خط"><RangeField v-model="p.start" :min="5" :max="95" unit="٪" /></LField>
         <div class="li-two">
@@ -571,7 +571,7 @@ export default {
 .li-input:disabled { opacity: .5; }
 :deep(.li-input) { box-sizing: border-box; width: 100%; border: 1px solid var(--le-border, #e2e8f0); border-radius: 11px; padding: 9px 11px; background: var(--le-input, #fff); color: var(--le-text, #0f172a); font: inherit; font-size: 13.5px; }
 .li-sep { height: 1px; background: var(--le-border, #e2e8f0); }
-.li-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.li-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 .li-type { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: center; padding: 10px 12px; border-radius: 14px; background: #eff6ff; color: #1d4ed8; }
 .li-type b { font-size: 14px; }
 .li-type small { grid-column: 1 / -1; font-size: 11.5px; color: #475569; line-height: 1.8; }

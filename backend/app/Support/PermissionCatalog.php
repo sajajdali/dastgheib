@@ -34,6 +34,38 @@ class PermissionCatalog
             ->values();
     }
 
+    /**
+     * ماژول‌های لازم برای هر مجوز، از feature خود ماژول، بخش و آیتم.
+     *
+     * @return array<string, array<int, string>>
+     */
+    public static function requiredModules(): array
+    {
+        static $cache = [];
+        $modules = self::modules();
+        $cacheKey = md5(serialize($modules));
+        if (isset($cache[$cacheKey])) return $cache[$cacheKey];
+
+        $map = [];
+        $require = function (array $names, array $features) use (&$map): void {
+            foreach ($names as $name) $map[$name] = array_values(array_unique([...($map[$name] ?? []), ...$features]));
+        };
+        $walk = function (array $items, array $features) use (&$walk, $require): void {
+            foreach ($items as $item) {
+                $own = [...$features, ...(empty($item['feature']) ? [] : [$item['feature']])];
+                if (($item['type'] ?? 'toggle') === 'section') $walk($item['items'] ?? [], $own);
+                else $require(self::itemNames([$item]), $own);
+            }
+        };
+        foreach ($modules as $module) {
+            $features = empty($module['feature']) ? [] : [$module['feature']];
+            if (! empty($module['permission'])) $require([$module['permission']], $features);
+            $walk($module['items'] ?? [], $features);
+        }
+
+        return $cache[$cacheKey] = array_filter($map);
+    }
+
     /** نام فارسی هر مجوز به‌شکل «ماژول ← آیتم». */
     public static function labels(): array
     {

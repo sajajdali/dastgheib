@@ -13,15 +13,19 @@
 | همهٔ نام‌ها مجوزهای Spatie روی guard «web» هستند و در دیتابیس هر tenant ساخته می‌شوند.
 */
 
-$level = fn (string $base, string $label, ?string $view = null, ?string $edit = null) => [
+$level = fn (string $base, string $label, ?string $view = null, ?string $edit = null, ?string $feature = null) => [
     'type' => 'level',
     'label' => $label,
     'view' => $view ?? "{$base}.view",
     'edit' => $edit ?? "{$base}.edit",
+    // ماژولی که باید برای کلینیک فعال باشد؛ بدون آن مجوز در سرور و صفحهٔ نقش‌ها بی‌اثر است.
+    ...($feature ? ['feature' => $feature] : []),
 ];
-$toggle = fn (string $name, string $label) => ['type' => 'toggle', 'name' => $name, 'label' => $label];
-$columns = fn (string $prefix, array $items) => array_map(
-    fn (string $key, string $label) => $level("{$prefix}.{$key}", $label),
+$toggle = fn (string $name, string $label, ?string $feature = null) => [
+    'type' => 'toggle', 'name' => $name, 'label' => $label, ...($feature ? ['feature' => $feature] : []),
+];
+$columns = fn (string $prefix, array $items, array $features = []) => array_map(
+    fn (string $key, string $label) => $level("{$prefix}.{$key}", $label, feature: $features[$key] ?? null),
     array_keys($items),
     array_values($items),
 );
@@ -46,14 +50,14 @@ return [
                     'requires' => 'patients.open',
                     'items' => [
                         ['type' => 'level', 'label' => 'کیف پول (ویرایش = عملیات مالی و تغییرات)', 'view' => 'patients.wallet.view', 'edit' => 'patients.wallet', 'feature' => 'wallet'],
-                        $level('patients.profile.photos', 'عکس‌ها و ابزارهای آن'),
-                        $toggle('patients.profile.beauty', 'ورود به پروندهٔ زیبایار'),
-                        $level('patients.profile.followups', 'پیگیری‌های مراجعه‌کننده'),
-                        $level('patients.profile.prescriptions', 'نسخهٔ الکترونیک (ویرایش = نوشتن نسخه)'),
+                        $level('patients.profile.photos', 'عکس‌ها و ابزارهای آن', feature: 'gallery'),
+                        $toggle('patients.profile.beauty', 'ورود به پروندهٔ زیبایار', 'beauty'),
+                        $level('patients.profile.followups', 'پیگیری‌های مراجعه‌کننده', feature: 'followups'),
+                        $level('patients.profile.prescriptions', 'نسخهٔ الکترونیک (ویرایش = نوشتن نسخه)', feature: 'electronic_prescription'),
                         $toggle('patients.profile.summary', 'گزارش کلی (تعداد مراجعات و مبالغ پرداختی)'),
                         $toggle('patients.profile.auto_reports', 'اطلاعات و گزارش‌های خودکار پرونده'),
                         $toggle('patients.profile.services', 'سوابق خدمات'),
-                        $toggle('patients.profile.satisfaction', 'اطلاعات رضایت‌مندی'),
+                        $toggle('patients.profile.satisfaction', 'اطلاعات رضایت‌مندی', 'satisfaction'),
                     ],
                 ],
             ],
@@ -108,7 +112,7 @@ return [
                         'info_sms' => 'پیامک اطلاعات',
                         'amount' => 'مبلغ و اطلاعات مالی',
                         'photo_status' => 'وضعیت عکس قبل و بعد',
-                    ]),
+                    ], ['photo_status' => 'gallery']),
                 ],
                 [
                     'type' => 'section',
@@ -151,7 +155,7 @@ return [
                         $toggle('followups.centers.waiting', 'در انتظار وقت'),
                         $toggle('followups.centers.period', 'دوره پیگیری خدمات'),
                         $toggle('followups.centers.booking', 'پیگیری نوبت‌ها'),
-                        $toggle('followups.centers.landing', 'پیگیری لندینگ'),
+                        $toggle('followups.centers.landing', 'پیگیری لندینگ', 'service_landing'),
                     ],
                 ],
                 $toggle('followups.filters', 'فیلترها'),
@@ -178,7 +182,7 @@ return [
                         $toggle('followups.sms', 'ارسال پیامک'),
                         $toggle('followups.auto_assign', 'فعال‌سازی و تنظیم تقسیم خودکار بین مشاوران'),
                         $toggle('followups.export', 'خروجی اکسل'),
-                        $toggle('followups.recordings', 'پخش مکالمات ضبط‌شده'),
+                        $toggle('followups.recordings', 'پخش مکالمات ضبط‌شده', 'voip'),
                         $toggle('followups.photo_preview', 'مشاهدهٔ عکس مراجعه‌کننده در پیش‌نمایش‌ها'),
                     ],
                 ],
@@ -203,7 +207,7 @@ return [
                         'automatic_sms' => 'پیامک اتوماتیک',
                         'appointment' => 'نوبت‌دهی',
                         'interest' => 'تمایل',
-                    ]),
+                    ], ['landing_sms' => 'service_landing', 'automatic_sms' => 'auto_sms']),
                 ],
             ],
         ],
@@ -393,7 +397,7 @@ return [
         [
             'key' => 'voip',
             'label' => 'تماس‌های ورودی VoIP',
-            'feature' => null,
+            'feature' => 'voip',
             'permission' => null,
             'items' => [
                 [
@@ -438,7 +442,7 @@ return [
         [
             'key' => 'automatic_sms',
             'label' => 'پیامک‌های خودکار',
-            'feature' => null,
+            'feature' => 'auto_sms',
             'permission' => 'automatic_sms.view',
             'items' => [
                 $toggle('automatic_sms.manage', 'ایجاد و ویرایش سناریوها'),
@@ -521,16 +525,16 @@ return [
                         $level('settings.internal.company', 'اطلاعات مجموعه'),
                         $level('settings.internal.appointment_columns', 'ستون‌های نوبت‌دهی'),
                         $level('settings.internal.birthday_sms', 'پیامک خودکار تولد و عدم مراجعه'),
-                        $level('settings.internal.wallet', 'کیف پول مشتری و پاداش معرف'),
+                        $level('settings.internal.wallet', 'کیف پول مشتری و پاداش معرف', feature: 'wallet'),
                         $level('settings.internal.schedule', 'برنامهٔ کاری مجموعه'),
                         ['type' => 'level', 'label' => 'تعریف و مدیریت کاربران دیگر', 'view' => 'settings.users.view', 'edit' => 'settings.users'],
-                        $level('settings.internal.customer_levels', 'دسته‌بندی خودکار مشتری‌ها'),
+                        $level('settings.internal.customer_levels', 'دسته‌بندی خودکار مشتری‌ها', feature: 'customer_segmentation'),
                     ],
                 ],
                 $level('settings.sms', 'تب پیامک'),
                 $level('settings.payment', 'تب پرداخت'),
                 ['type' => 'level', 'label' => 'تب رضایت‌مندی', 'view' => 'settings.satisfaction.view', 'edit' => 'settings.satisfaction.edit', 'feature' => 'satisfaction'],
-                $level('settings.voip', 'تب ارتباط با VoIP'),
+                $level('settings.voip', 'تب ارتباط با VoIP', feature: 'voip'),
                 ['type' => 'level', 'label' => 'تب نقش‌ها', 'view' => 'roles.view', 'edit' => 'roles.manage'],
                 $toggle('roles.assign', 'تخصیص نقش به کاربران'),
                 $level('settings.storage', 'تب فضای ذخیره‌سازی'),

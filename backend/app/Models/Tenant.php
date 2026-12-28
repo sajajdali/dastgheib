@@ -14,8 +14,6 @@ class Tenant extends BaseTenant implements TenantWithDatabase
 
     public const BASE_MODULE_IDS = [
         'patients',
-        'followups',
-        'beauty',
         'tickets',
         'services',
         'resources',

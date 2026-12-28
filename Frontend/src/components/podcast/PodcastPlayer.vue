@@ -38,7 +38,10 @@
           <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
         </button>
         <button type="button" class="pc-skip" aria-label="۱۵ ثانیه جلو" @click="seek(position + 15)">۱۵+</button>
-        <button type="button" class="pc-speed" :aria-label="`سرعت پخش ${speed.toLocaleString('fa-IR')} برابر`" @click="nextSpeed">{{ speed.toLocaleString('fa-IR') }}×</button>
+      </div>
+      <div class="pc-speeds" role="group" aria-label="سرعت پخش">
+        <span>سرعت پخش</span>
+        <button v-for="value in SPEEDS" :key="value" type="button" :aria-pressed="speed === value" :aria-label="`${value.toLocaleString('fa-IR')} برابر`" @click="setSpeed(value)">{{ value.toLocaleString('fa-IR') }}×</button>
       </div>
     </template>
   </div>
@@ -50,7 +53,7 @@ import { clock } from "../../utils/podcast";
 
 const props = defineProps({ src: { type: String, required: true }, fallbackDuration: { type: Number, default: 0 } });
 
-const SPEEDS = [1, 1.25, 1.5, 2, 0.75];
+const SPEEDS = [1, 1.5, 2];
 const audio = ref(null);
 const playing = ref(false);
 const buffering = ref(false);
@@ -85,9 +88,9 @@ function seek(seconds) {
   position.value = next;
 }
 
-function nextSpeed() {
-  speed.value = SPEEDS[(SPEEDS.indexOf(speed.value) + 1) % SPEEDS.length];
-  audio.value.playbackRate = speed.value;
+function setSpeed(value) {
+  speed.value = value;
+  if (audio.value) audio.value.playbackRate = value;
 }
 
 function retry() {

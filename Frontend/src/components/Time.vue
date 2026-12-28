@@ -172,7 +172,7 @@
             >
               <div class="header-with-filter">
                 <span>نام و نام خانوادگی</span>
-                <button type="button" class="filter-btn" title="فیلتر سطح مشتری" @click.stop="toggleCustomerLevelFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
+                <button v-if="moduleOn('customer_segmentation')" type="button" class="filter-btn" title="فیلتر سطح مشتری" @click.stop="toggleCustomerLevelFilter"><svg class="filter-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 5h15l-5.8 7.2v4.3L9.3 18v-5.8L4.5 5z"/></svg></button>
               </div>
               <TableColumnFilterMenu v-if="showCustomerLevelFilter" v-model="selectedCustomerLevels" :options="customerLevelFilterOptions" title="فیلتر بر اساس سطح مشتری" all-label="همه سطح‌ها" />
               <div
@@ -656,7 +656,7 @@
                           <strong>{{ `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بدون نام' }}</strong>
                           <small>{{ patientSearchIdentityText(patient) }}</small>
                         </span>
-                        <em :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
+                        <em v-if="customerLevelLabel(patient.customer_level)" :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
                       </button>
                       <div v-if="!tablePatientSearchLoading && !tablePatientSearchResults.length" class="timeline-patient-search-state">پرونده‌ای با این مشخصات پیدا نشد.</div>
                     </div>
@@ -728,7 +728,7 @@
                         <strong>{{ `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بدون نام' }}</strong>
                         <small>{{ patientPhoneSearchIdentityText(patient) }}</small>
                       </span>
-                      <em :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
+                      <em v-if="customerLevelLabel(patient.customer_level)" :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
                     </button>
                     <div v-if="!tablePhoneSearchLoading && !tablePhoneSearchResults.length" class="timeline-patient-search-state">پرونده‌ای با این شماره پیدا نشد.</div>
                   </div>
@@ -1474,7 +1474,7 @@
                     <strong>{{ `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بدون نام' }}</strong>
                     <small>{{ patientSearchIdentityText(patient) }}</small>
                   </span>
-                  <em :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
+                  <em v-if="customerLevelLabel(patient.customer_level)" :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
                 </button>
                 <div v-if="!timelinePatientSearchLoading && !timelinePatientSearchResults.length" class="timeline-patient-search-state">پرونده‌ای با این مشخصات پیدا نشد.</div>
               </div>
@@ -1516,7 +1516,7 @@
                     <strong>{{ `${patient.first_name || ''} ${patient.last_name || ''}`.trim() || 'بدون نام' }}</strong>
                     <small>{{ patientPhoneSearchIdentityText(patient) }}</small>
                   </span>
-                  <em :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
+                  <em v-if="customerLevelLabel(patient.customer_level)" :class="`level-${normalizeCustomerLevel(patient.customer_level)}`">{{ customerLevelLabel(patient.customer_level) }}</em>
                 </button>
                 <div v-if="!timelinePhoneSearchLoading && !timelinePhoneSearchResults.length" class="timeline-patient-search-state">پرونده‌ای با این شماره پیدا نشد.</div>
               </div>
@@ -3174,6 +3174,7 @@ import {
 } from '../utils/appointmentStatusColors';
 
 import { lockControls } from '../utils/lockControls';
+import { moduleOn, visibleCustomerLevel } from '../utils/tenantModules';
 import { mergeConflictedRow } from '../utils/appointmentConflictMerge';
 import { access, columnAccess, APPOINTMENT_COLUMNS } from '../utils/access';
 import { appointmentIncome } from '../utils/appointmentIncome';
@@ -3908,7 +3909,7 @@ export default {
     patientProfileDetails() {
       const patient = this.activePatientProfile || {};
       const details = [
-        { label: "سطح مشتری", value: this.customerLevelLabel(patient.customer_level) },
+        ...(this.customerLevelLabel(patient.customer_level) ? [{ label: "سطح مشتری", value: this.customerLevelLabel(patient.customer_level) }] : []),
         { label: "شماره تماس", value: this.displayPatientPhone(patient.phone) },
         { label: "شماره تماس دوم", value: this.displayPatientPhone(patient.second_phone) },
         { label: "تاریخ تولد", value: this.formatPatientProfileDate(patient.birth_date) },
@@ -5939,7 +5940,7 @@ export default {
     },
 
     async loadPatientProfileMedia(patientId) {
-      if (!patientId) return;
+      if (!patientId || !moduleOn('gallery')) return;
       this.patientProfileMediaLoading = true;
       try {
         const { data } = await axios.get(`/api/patients/${patientId}/media`, { params: { all: 1 } });
@@ -7110,11 +7111,14 @@ export default {
       return patient?.avatar_url || patient?.profile_thumbnail_url || patient?.profile_photo_url || "";
     },
 
+    moduleOn,
+
     normalizeCustomerLevel(level) {
-      return ["problematic", "blue", "silver", "gold"].includes(level) ? level : "silver";
+      return visibleCustomerLevel(level);
     },
 
     customerLevelLabel(level) {
+      if (this.normalizeCustomerLevel(level) !== 'problematic' && !moduleOn('customer_segmentation')) return '';
       return ({ problematic: 'دردسرساز', blue: 'آبی', silver: 'نقره‌ای', gold: 'طلایی (CIP)' })[this.normalizeCustomerLevel(level)];
     },
 
@@ -7627,6 +7631,14 @@ export default {
     async promptAppointmentFollowup(row, reason) {
       if (!row?.appointmentId && !await this.persistDirectAppointment(row)) return 'cancelled';
       if (!row?.appointmentId) return 'cancelled';
+      if (!moduleOn('followups')) {
+        // بدون ماژول پیگیری، فقط پیشنهاد پیامک کنسلیِ همان پنجره باقی می‌ماند.
+        if (reason === 'پاسخ نداد' && this.canViewPatientPhone) {
+          const answer = await Swal.fire({ icon: 'question', title: 'پیامک کنسلی ارسال شود؟', showCancelButton: true, confirmButtonText: 'ارسال پیامک', cancelButtonText: 'نه' });
+          if (answer.isConfirmed) await this.sendNoAnswerCancelSms(row);
+        }
+        return 'without-followup';
+      }
       const days = (row.services || []).map(s => Number(this.getServiceData(s)?.followup_days || 0)).filter(Boolean);
       const defaultDate = this.nextActiveFollowupDate(Math.max(1, days.length ? Math.max(...days) : 1));
       return new Promise(resolve => { this.followupPrompt = { row, reason, defaultDate, resolve }; });
@@ -12499,7 +12511,7 @@ this.calculateFinalAmount(row)
     },
 
     automaticSmsSummary(row) {
-      return row?.automaticSms || { items: [], total_count: 0, active_count: 0, sent_count: 0, failed_count: 0, has_active: false };
+      return (moduleOn('auto_sms') && row?.automaticSms) || { items: [], total_count: 0, active_count: 0, sent_count: 0, failed_count: 0, has_active: false };
     },
 
     automaticSmsItems(row) {
@@ -13960,6 +13972,40 @@ this.calculateFinalAmount(row)
       return result.isConfirmed;
     },
 
+    // نوبتی که قبلاً حذف شده، حذف‌شده حساب می‌شود. اگر فقط شمارهٔ نسخه جلو رفته و چیزی که کاربر
+    // دیده و حذفش را تأیید کرده عوض نشده باشد، حذف با نسخهٔ تازه یک بار دیگر فرستاده می‌شود.
+    async sendAppointmentDelete(row, refundToWallet) {
+      const id = Number(row.appointmentId);
+      const send = version => axios.delete(`/api/appointments/${id}`, {
+        data: { lock_version: Math.max(1, Number(version) || 1), refund_to_wallet: refundToWallet }
+      });
+      try {
+        await send(row.lockVersion);
+      } catch (error) {
+        if (this.isAppointmentMissingError(error)) return;
+        if (error.response?.status !== 409) throw error;
+        let latest;
+        try {
+          latest = (await axios.get(`/api/appointments/${id}`)).data?.appointment;
+        } catch (lookupError) {
+          if (this.isAppointmentMissingError(lookupError)) return;
+          throw error;
+        }
+        const day = this.days.find(item => (item.rows || []).includes(row));
+        const seen = item => JSON.stringify([
+          ...['lastname', 'phone', 'time', 'status', 'done', 'amount', 'debt', 'walletApplied'].map(key => String(item?.[key] || '')),
+          (item?.services || []).map(service => service.name).filter(Boolean),
+          item?.paymentDetails || {},
+        ]);
+        const unchanged = latest?.id
+          && String(latest.month || '') === String(this.months[this.currentMonth] || '')
+          && Number(latest.day_num || 0) === Number(day?.dayNum || 0)
+          && seen(this.realtimeAppointmentRow(latest)) === seen(row);
+        if (!unchanged) throw error;
+        await send(latest.lock_version);
+      }
+    },
+
     async deleteAppointmentRow(day, row, { preserveTimeSlot = false, fromClearedRow = false } = {}) {
       if (!fromClearedRow) {
         if (clearedRowPrompts.has(row)) return false;
@@ -14010,9 +14056,7 @@ this.calculateFinalAmount(row)
       const deletedAppointmentId = Number(row.appointmentId || 0);
       if (deletedAppointmentId) {
         try {
-          await axios.delete(`/api/appointments/${deletedAppointmentId}`, {
-            data: { lock_version: Math.max(1, Number(row.lockVersion) || 1), refund_to_wallet: refundToWallet }
-          });
+          await this.sendAppointmentDelete(row, refundToWallet);
           this.rememberDeletedAppointment(deletedAppointmentId);
           const deletedMonth = this.months[this.currentMonth];
           if (deletedMonth) {
@@ -23086,5 +23130,42 @@ html #app.dark .time-page.table-view-active .main-schedule-table tbody tr.data-r
   html body.dark .fixed-bottom-bar { border: 0 !important; background: transparent !important; box-shadow: none !important; }
   body.dark .months-open .month-picker-panel { background: #1a1c22; }
   body.dark .month-picker-panel .month-action-btn { border-color: #3a3f4a; }
+}
+
+/* ===== «وضعیت» و «انجام کار»: خود نشان رنگی است و هیچ قاب یا زمینه‌ای پشت آن نیست ===== */
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td:is([class*="st-"], [class*="dn-"]) > select {
+  --pill-fill: color-mix(in srgb, var(--pill-dot) 16%, #fff);
+  height: 30px !important;
+  min-height: 30px;
+  padding: 0 25px 0 8px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  outline-offset: 1px;
+  box-shadow: none !important;
+  background-color: var(--pill-fill) !important;
+}
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td.st-arrived > select,
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td.dn-yes > select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%2316a34a' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.5 3.3 3.3L13 5'/%3E%3C/svg%3E") !important;
+  background-position: right 8px center !important;
+  background-size: 13px 13px !important;
+}
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td.st-cancel > select,
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td.st-noans > select,
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td.dn-no > select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23e11d48' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 4 8 8M12 4l-8 8'/%3E%3C/svg%3E") !important;
+  background-position: right 8px center !important;
+  background-size: 12px 12px !important;
+}
+.time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td.st-waiting-slot > select {
+  --pill-fg: #854d0e;
+  --pill-dot: #eab308;
+  --pill-fill: #fef3c0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23b7791f' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='8' cy='8' r='6'/%3E%3Cpath d='M8 5v3.3l2 1.4'/%3E%3C/svg%3E") !important;
+  background-position: right 8px center !important;
+  background-size: 14px 14px !important;
+}
+html:is(:has(> body.dark), :has(#app.dark)) .time-page.table-view-active.table-view-active .main-schedule-table tbody tr.data-row > td:is([class*="st-"], [class*="dn-"]) > select {
+  --pill-fill: color-mix(in srgb, var(--pill-dot) 26%, #16181d);
 }
 </style>

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Services\ClinicReportService;
 use App\Services\DashboardExcelExport;
+use App\Services\ModuleSubscriptionService;
 use App\Support\FollowupLeadPhoneVisibility;
 use App\Support\PatientPhoneVisibility;
 use Illuminate\Http\JsonResponse;
@@ -39,6 +40,7 @@ class DashboardAudienceController extends Controller
     public function export(Request $request, string $dashboard): StreamedResponse
     {
         abort_unless(isset(DashboardExcelExport::TITLES[$dashboard]), 404, 'این داشبورد تعریف نشده است.');
+        $this->requireModule($dashboard);
         $filters = $this->filters($request);
         $sheets = $this->excel->summary($dashboard, $filters);
         if (! PatientPhoneVisibility::canView($request)) {
@@ -61,11 +63,19 @@ class DashboardAudienceController extends Controller
     private function group(Request $request, string $dashboard): array
     {
         abort_unless(in_array($dashboard, ClinicReportService::AUDIENCE_DASHBOARDS, true), 404, 'این داشبورد فهرست مشتری ندارد.');
+        $this->requireModule($dashboard);
         $key = trim((string) $request->validate(['group' => ['required', 'string', 'max:190']])['group']);
         $group = collect($this->reports->audience($dashboard, $this->filters($request)))->firstWhere('key', $key)
             ?? ['key' => $key, 'label' => $key, 'customers' => 0, 'visits' => 0, 'rows' => []];
 
         return $this->visible($request, $dashboard, [$group])[0];
+    }
+
+    private function requireModule(string $dashboard): void
+    {
+        $module = DashboardExcelExport::MODULES[$dashboard] ?? null;
+        abort_if($module && tenant() && ! app(ModuleSubscriptionService::class)->tenantHasModule(tenant(), $module),
+            403, 'این ماژول برای کلینیک شما فعال نیست.');
     }
 
     private function filters(Request $request): array

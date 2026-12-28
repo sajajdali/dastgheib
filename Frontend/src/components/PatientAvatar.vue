@@ -20,6 +20,7 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { visibleCustomerLevel } from '../utils/tenantModules'
 
 const props = defineProps({
   patient: { type: Object, default: () => ({}) },
@@ -35,9 +36,7 @@ const failed = ref(false)
 const imageUrl = computed(() => props.src || (props.original
   ? props.patient.profile_photo_url
   : props.patient.avatar_url || props.patient.profile_thumbnail_url || props.patient.profile_photo_url) || '')
-const normalizedLevel = computed(() => ['problematic', 'blue', 'silver', 'gold'].includes(props.level || props.patient.customer_level)
-  ? (props.level || props.patient.customer_level)
-  : 'silver')
+const normalizedLevel = computed(() => visibleCustomerLevel(props.level || props.patient.customer_level))
 const initials = computed(() => String(props.patient.first_name || '').trim().charAt(0))
 const avatarStyle = computed(() => ({ '--avatar-size': `${Number(props.size) || 50}px` }))
 

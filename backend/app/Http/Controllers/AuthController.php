@@ -9,6 +9,7 @@ use App\Models\Staff;
 use App\Support\ActivityLogger;
 use App\Support\QuickLoginAccess;
 use App\Support\TenantBrand;
+use App\Services\ModuleSubscriptionService;
 use App\Services\TenantSubscriptionService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -245,11 +246,11 @@ class AuthController extends Controller
                 'brand_logo' => TenantBrand::assetPath($defaultBrand),
                 'status' => $tenant->status ?? 'active',
                 'ai_assistant_enabled' => $tenant->assistantEnabled(),
-                'module_ids' => app(\App\Services\PodcastSettings::class)->applyToModuleIds(Tenant::withBaseModules([
+                'module_ids' => app(\App\Services\PodcastSettings::class)->applyToModuleIds(ModuleSubscriptionService::withImplied(Tenant::withBaseModules([
                     ...$legacyModules,
                     ...$subscriptionModules,
                     ...($tenant->assistantEnabled() ? ['ai_assistant'] : []),
-                ]), (string) tenant('id')),
+                ])), (string) tenant('id')),
                 'plan_id' => $subscription['plan_id'],
                 'plan' => $subscription['managed'] ? [
                     'id' => $subscription['plan_id'],

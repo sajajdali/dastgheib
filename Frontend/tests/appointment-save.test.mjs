@@ -37,6 +37,8 @@ function calendar(rows, post, http = {}) {
     isWaitingSlotStatus: () => false,
     normalizeAppointmentStatusName: value => value || '',
     WAITING_SLOT_STATUS: 'لیست انتظار',
+    moduleOn: () => true,
+    visibleCustomerLevel: value => value,
     subscribeAppointmentChanges: () => () => {},
     subscribeAppointmentNoteChanges: () => () => {},
     resolveActiveTableFilterDefaults: () => ({}),
@@ -197,4 +199,44 @@ test('retry shows the same server error again instead of staying silent', async 
   assert.equal(before, 1);
   assert.equal(dialogs.filter(item => item.text === 'خطای سرور').length, 2);
   assert.equal(state.isRowRetrying(booking), false);
+});
+
+// حذف صریح نوبت ثبت‌شده: نتیجهٔ حذف نباید به‌جای خود حذف، خطا نشان دهد
+const httpError = (status, message = 'x') => Object.assign(new Error(message), { response: { status, data: { message } } });
+const serverCopy = overrides => ({ id: 42, lock_version: 9, month: '1405-03', day_num: 1, lastname: 'مراجع', time: '09:00', services: [], ...overrides });
+function deleteBooking(remove, latest) {
+  const fixture = clearedBooking(remove, async url => ({ data: url.includes('delete-preview') ? { total: 0 } : { appointment: latest() } }));
+  const { state, booking } = fixture;
+  booking.lastname = 'مراجع';
+  state.__confirm = true;
+  state.fetchData = async () => {};
+  state.realtimeAppointmentRow = item => ({ ...booking, lastname: item.lastname, time: item.time, lockVersion: item.lock_version });
+  return { ...fixture, month: state.months[state.currentMonth], run: () => state.deleteAppointmentRow(state.days[0], booking) };
+}
+
+test('deleting a booking that is already gone removes the row without an error', async () => {
+  const { state, dialogs, run } = deleteBooking(async () => { throw httpError(404); }, () => null);
+  assert.equal(await run(), true);
+  assert.equal(state.days[0].rows.some(item => item.appointmentId === 42), false);
+  assert.equal(dialogs.some(item => item.icon === 'error'), false);
+});
+
+test('a stale version is refreshed and the confirmed delete goes through', async () => {
+  const versions = [];
+  const fixture = deleteBooking(async (_, options) => {
+    versions.push(options.data.lock_version);
+    if (versions.length === 1) throw httpError(409);
+    return {};
+  }, () => serverCopy({ month: fixture.month, day_num: fixture.state.days[0].dayNum, time: fixture.booking.time }));
+  assert.equal(await fixture.run(), true);
+  assert.deepEqual(versions, [3, 9]);
+  assert.equal(fixture.dialogs.some(item => item.icon === 'error'), false);
+});
+
+test('a booking someone else changed is not deleted silently', async () => {
+  const fixture = deleteBooking(async () => { throw httpError(409, 'تغییر کرده'); },
+    () => serverCopy({ month: fixture.month, day_num: fixture.state.days[0].dayNum, time: fixture.booking.time, lastname: 'نام تازه' }));
+  assert.equal(await fixture.run(), false);
+  assert.equal(fixture.calls.delete, 1);
+  assert.equal(fixture.dialogs.at(-1).icon, 'error');
 });

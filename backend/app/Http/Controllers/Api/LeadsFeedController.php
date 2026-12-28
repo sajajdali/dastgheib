@@ -70,7 +70,10 @@ class LeadsFeedController extends Controller
 
         return response()->json([
             'scope' => $all ? 'all' : 'own',
-            'followups' => ['today' => $scopeRows($alerts['today']), 'missed' => $scopeRows($alerts['missed'])],
+            // بدون ماژول پیگیری، سرنخی از کمپین‌ها هم روی صفحهٔ اول نمی‌آید.
+            'followups' => app(\App\Support\ModulePermissionGate::class)->allows('followups.view')
+                ? ['today' => $scopeRows($alerts['today']), 'missed' => $scopeRows($alerts['missed'])]
+                : ['today' => [], 'missed' => []],
             'tickets' => $tickets,
             'inventory' => $lowStock,
             'beauty' => $beauty,

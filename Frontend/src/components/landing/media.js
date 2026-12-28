@@ -125,8 +125,8 @@ export async function pickAndUpload(pageId, kind, onProgress = () => {}) {
   return uploadFile(pageId, kind, file, onProgress)
 }
 
-export async function uploadFile(pageId, kind, file, onProgress = () => {}) {
-  if (kind === 'image') file = await prepareImage(file)
+export async function uploadFile(pageId, kind, file, onProgress = () => {}, { prepared = false } = {}) {
+  if (kind === 'image') file = prepared ? file : await prepareImage(file)
   else if (!(await warnHeavy(file, kind))) return null
 
   const form = new FormData()

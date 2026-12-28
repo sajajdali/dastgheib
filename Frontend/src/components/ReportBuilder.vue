@@ -463,6 +463,7 @@
 <script>
 import axios from 'axios';
 import { subscribeReportProgress } from '../services/presence';
+import { moduleOn } from '../utils/tenantModules';
 import PatientAvatar from './PatientAvatar.vue';
 
 const FA = '۰۱۲۳۴۵۶۷۸۹';
@@ -675,7 +676,7 @@ export default {
   computed: {
     groups() {
       const out = [];
-      FIELDS.forEach(f => {
+      FIELDS.filter(f => f.id !== 'custseg' || moduleOn('customer_segmentation')).forEach(f => {
         let g = out.find(x => x.title === f.g);
         if (!g) { g = { title: f.g, fields: [] }; out.push(g); }
         g.fields.push(f);

@@ -20,6 +20,12 @@ class DashboardExcelExport
         'status' => 'وضعیت مشتری‌ها', 'workdone' => 'وضعیت انجام کار', 'topcust' => 'برترین مشتریان',
     ];
 
+    /** داشبوردی که بدون ماژول فعال کلینیک وجود ندارد؛ هماهنگ با MODULE_DASHBOARDS در NativeStaticReports.vue. */
+    public const MODULES = [
+        'ctype' => 'customer_segmentation', 'qc' => 'satisfaction', 'photo' => 'gallery',
+        'campperf' => 'followups', 'cac' => 'followups', 'reasons' => 'followups',
+    ];
+
     public function __construct(private readonly ClinicReportService $reports) {}
 
     /** @return list<array{title:string,headers:list<string>,rows:list<list<mixed>>}> */
