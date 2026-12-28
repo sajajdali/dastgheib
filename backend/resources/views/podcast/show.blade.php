@@ -21,6 +21,21 @@
             </div>
         </div>
         <audio controls preload="metadata" src="{{ $audioUrl }}">مرورگر شما پخش صدا را پشتیبانی نمی‌کند؛ <a href="{{ $audioUrl }}">فایل صوتی</a> را دریافت کنید.</audio>
+        {{-- شمارش پخش بدون کوکی و بدون مشخصات شنونده: پنج ثانیه پس از شروع واقعی صدا --}}
+        <script>
+            (function () {
+                var audio = document.querySelector('audio'), last = null, heard = 0, sent = false;
+                audio.addEventListener('timeupdate', function () {
+                    var step = last === null ? 0 : audio.currentTime - last;
+                    last = audio.currentTime;
+                    if (audio.paused || step <= 0 || step > 5) return;
+                    heard += step;
+                    if (sent || heard < 5 || !window.crypto || !crypto.randomUUID) return;
+                    sent = true;
+                    fetch('{{ $origin }}/podcast/{{ $episode->id }}/listen', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ session: crypto.randomUUID() }) }).catch(function () {});
+                });
+            })();
+        </script>
         @if (trim($descriptionHtml) !== '')<div class="text">{!! $descriptionHtml !!}</div>@endif
         @if ($episode->source_url)<p class="source"><a href="{{ $episode->source_url }}" target="_blank" rel="noopener">مشاهدهٔ منبع</a></p>@endif
         <ul class="tags">

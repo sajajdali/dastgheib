@@ -110,6 +110,9 @@
       </ul>
     </section>
 
+    <!-- آمار شنیدن -->
+    <PodcastStats v-else-if="tab === 'stats'" :api="api" />
+
     <!-- فرم بنر -->
     <form v-else-if="bannerForm" class="pc-form" @submit.prevent="saveBanner">
       <h2>{{ bannerForm.id ? 'ویرایش بنر' : 'بنر جدید' }}</h2>
@@ -183,6 +186,7 @@ import moment from "moment-jalaali";
 import DatePicker from "vue3-persian-datetime-picker";
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import PodcastMeta from "./PodcastMeta.vue";
+import PodcastStats from "./PodcastStats.vue";
 import { AUDIO_ACCEPT, BANNER_STATES, EPISODE_STATES, IMAGE_ACCEPT, clock, faDateTime, faNumber, parseClock, readAudioDuration, requestMessage, uploadAudio } from "../../utils/podcast";
 import "./podcast.css";
 
@@ -190,7 +194,7 @@ const props = defineProps({
   api: { type: String, required: true },
 });
 
-const TABS = [{ key: "episodes", label: "اپیزودها" }, { key: "tags", label: "تگ‌ها" }, { key: "banners", label: "بنرها" }];
+const TABS = [{ key: "episodes", label: "اپیزودها" }, { key: "tags", label: "تگ‌ها" }, { key: "banners", label: "بنرها" }, { key: "stats", label: "آمار شنیدن" }];
 const tab = ref("episodes");
 const episodes = ref([]);
 const episodeOptions = ref([]);

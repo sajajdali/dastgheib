@@ -6,8 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\PodcastBanner;
 use App\Models\PodcastEpisode;
 use App\Services\PodcastLibrary;
+use App\Services\PodcastStats;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 /** «پادکست پزشکی» برای کاربران مراکز: فقط اپیزودهای منتشرشده. */
@@ -45,6 +47,21 @@ class PodcastController extends Controller
             'episode' => $this->library->episodeData($row, self::MEDIA, true),
             'related' => $this->library->related($row)->map(fn (PodcastEpisode $item) => $this->library->episodeData($item, self::MEDIA)),
         ]);
+    }
+
+    /** پخش‌کننده هنگام شنیدن چند بار صدا می‌زند؛ عددها از ابتدای همان پخش و تجمعی‌اند. */
+    public function listen(Request $request, int $episode, PodcastStats $stats): Response
+    {
+        $data = $request->validate([
+            'session' => ['required', 'uuid'],
+            'seconds' => ['required', 'integer', 'min:0', 'max:86400'],
+            'heard' => ['required', 'string', 'regex:/^[01]{100}$/'],
+        ]);
+        $user = $request->user();
+        $stats->record(PodcastEpisode::query()->live()->findOrFail($episode), $data['session'], (int) $data['seconds'], $data['heard'],
+            (string) tenant()->getTenantKey(), (int) $user->id, mb_substr((string) $user->name, 0, 255));
+
+        return response()->noContent();
     }
 
     public function banner(): JsonResponse

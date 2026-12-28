@@ -7,11 +7,12 @@
       @loadedmetadata="onMetadata"
       @timeupdate="onTime"
       @play="playing = true"
-      @pause="playing = false"
+      @pause="onPause"
       @waiting="buffering = true"
       @playing="buffering = false"
       @canplay="buffering = false"
-      @ended="playing = false"
+      @seeking="listening?.seeked(audio?.currentTime ?? 0)"
+      @ended="onEnded"
       @error="failed = true"
     ></audio>
     <p v-if="failed" class="pc-error" role="alert">
@@ -48,10 +49,15 @@
 </template>
 
 <script setup>
-import { ref } from "vue";
-import { clock } from "../../utils/podcast";
+import axios from "axios";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import { clock, newUuid } from "../../utils/podcast";
+import { createListening } from "../../utils/podcastListening";
 
-const props = defineProps({ src: { type: String, required: true }, fallbackDuration: { type: Number, default: 0 } });
+const props = defineProps({ src: { type: String, required: true }, fallbackDuration: { type: Number, default: 0 },
+  // نشانی ثبت آمار شنیدن؛ خالی یعنی شمرده نشود.
+  listenUrl: { type: String, default: "" },
+});
 
 const SPEEDS = [1, 1.5, 2];
 const audio = ref(null);
@@ -70,8 +76,33 @@ function onMetadata() {
 }
 
 function onTime() {
-  if (audio.value) position.value = Math.floor(audio.value.currentTime);
+  if (!audio.value) return;
+  position.value = Math.floor(audio.value.currentTime);
+  if (playing.value && !audio.value.seeking) listening?.tick(audio.value.currentTime, audio.value.duration || props.fallbackDuration);
 }
+
+// آمار نباید شنیدن را مختل کند: خطایش نمایش داده نمی‌شود و گزارش بعدی همان عدد تجمعی را دارد.
+const listening = props.listenUrl ? createListening((data) => { axios.post(props.listenUrl, data).catch(() => {}); }, newUuid) : null;
+
+function onPause() {
+  playing.value = false;
+  listening?.report();
+}
+
+function onEnded() {
+  playing.value = false;
+  listening?.finish();
+}
+
+function onHidden() {
+  if (document.hidden) listening?.report();
+}
+
+onMounted(() => document.addEventListener("visibilitychange", onHidden));
+onBeforeUnmount(() => {
+  document.removeEventListener("visibilitychange", onHidden);
+  listening?.report();
+});
 
 async function toggle() {
   if (playing.value) return audio.value.pause();

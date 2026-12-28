@@ -7,6 +7,7 @@ use App\Models\PodcastEpisode;
 use App\Models\PodcastTag;
 use App\Services\PodcastLibrary;
 use App\Services\PodcastSettings;
+use App\Services\PodcastStats;
 use App\Services\PodcastUploads;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -47,6 +48,26 @@ class PodcastManageController extends Controller
             // انتخاب مقصد بنر نباید به صفحهٔ باز فهرست محدود باشد.
             'episode_options' => PodcastEpisode::query()->orderByDesc('number')->get(['id', 'number', 'title']),
         ]);
+    }
+
+    // ------------------------------------------------------------ stats
+
+    public function stats(Request $request, PodcastStats $stats): JsonResponse
+    {
+        return response()->json($stats->overview($this->since($request)));
+    }
+
+    public function listeners(Request $request, int $episode, PodcastStats $stats): JsonResponse
+    {
+        return response()->json(['listeners' => $stats->listeners(PodcastEpisode::query()->findOrFail($episode), $this->since($request))]);
+    }
+
+    private function since(Request $request): ?CarbonImmutable
+    {
+        $days = (int) ($request->validate(['days' => ['nullable', 'integer', 'min:1', 'max:3650']])['days'] ?? 0);
+
+        // «۷ روز اخیر» یعنی امروز و شش روز پیش از آن.
+        return $days ? CarbonImmutable::now()->startOfDay()->subDays($days - 1) : null;
     }
 
     // ------------------------------------------------------------ episodes

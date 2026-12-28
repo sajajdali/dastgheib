@@ -83,7 +83,8 @@ final class PodcastTest extends TestCase
     public function test_clinics_have_no_route_to_change_shared_content(): void
     {
         $routes = collect(Route::getRoutes()->getRoutes())->filter(fn ($route) => preg_match('~(^|/)podcast(/|$)~', $route->uri()));
-        $writes = $routes->reject(fn ($route) => in_array('GET', $route->methods(), true));
+        // «شنیده شد» تنها چیزی است که مرکز یا بازدیدکننده می‌فرستد و محتوا را عوض نمی‌کند.
+        $writes = $routes->reject(fn ($route) => in_array('GET', $route->methods(), true) || str_ends_with($route->uri(), '/listen'));
         $this->assertNotEmpty($writes);
         $this->assertSame([], $writes->reject(fn ($route) => str_starts_with($route->uri(), 'central-api/podcast'))->map->uri()->values()->all());
         $this->assertSame([], $routes->filter(fn ($route) => str_contains($route->uri(), 'manage'))->map->uri()->values()->all());
@@ -333,7 +334,67 @@ final class PodcastTest extends TestCase
         $this->assertStringNotContainsString('مشاهدهٔ منبع', $view([], 43));
     }
 
+    // ------------------------------------------------------------ listening stats
+
+    public function test_listening_is_counted_once_per_play_and_merged_per_person(): void
+    {
+        $episode = $this->episode(1);
+        $silent = $this->episode(2);
+        $first = (string) Str::uuid();
+        $second = (string) Str::uuid();
+        $this->listen($episode, $first, 10, 0, 30);
+        $this->listen($episode, $first, 40, 0, 60);
+        $this->listen($episode, $first, 20, 0, 30); // گزارش قدیمی که دیر رسیده
+        $this->listen($episode, $second, 30, 50, 95);
+        $this->listen($episode, (string) Str::uuid(), 5, 0, 10, 'clinic-a', 1, 'نفر دوم');
+
+        $stats = $this->getJson(self::API.'/stats?days=7')->assertOk()->json();
+        $this->assertSame(['plays' => 3, 'listeners' => 2, 'seconds' => 75, 'guest_plays' => 0], $stats['totals']);
+        $this->assertSame([$episode->id, $silent->id], array_column($stats['episodes'], 'id'));
+        $this->assertSame([3, 2, 53, 1], [$stats['episodes'][0]['plays'], $stats['episodes'][0]['listeners'], $stats['episodes'][0]['average_percent'], $stats['episodes'][0]['finished']]);
+        $this->assertNull($stats['episodes'][1]['average_percent']);
+        $this->assertSame([['demo', 2, 1], ['clinic-a', 1, 1]], array_map(fn ($row) => [$row['name'], $row['plays'], $row['listeners']], $stats['clinics']));
+
+        $listeners = collect($this->getJson(self::API."/stats/{$episode->id}")->assertOk()->json('listeners'))->keyBy('name');
+        $this->assertSame(['demo', 2, 70, 95, true], [$listeners['نفر اول']['clinic'], $listeners['نفر اول']['plays'], $listeners['نفر اول']['seconds'], $listeners['نفر اول']['percent'], $listeners['نفر اول']['finished']]);
+        $this->assertFalse($listeners['نفر دوم']['finished']);
+
+        Carbon::setTestNow(now()->addDays(8));
+        $this->assertSame(0, $this->getJson(self::API.'/stats?days=7')->json('totals.plays'));
+        $this->assertSame(3, $this->getJson(self::API.'/stats')->json('totals.plays'));
+    }
+
+    public function test_another_person_cannot_change_a_play(): void
+    {
+        $episode = $this->episode(1);
+        $session = (string) Str::uuid();
+        $this->listen($episode, $session, 10, 0, 10);
+        $this->listen($episode, $session, 60, 0, 100, 'clinic-a', 9, 'دیگری');
+
+        $this->assertSame([['نفر اول', 10]], DB::table('central_podcast_plays')->get()->map(fn ($row) => [$row->user_name, (int) $row->seconds])->all());
+    }
+
+    public function test_public_page_only_counts_anonymous_plays(): void
+    {
+        $episode = $this->episode(1);
+        $session = (string) Str::uuid();
+        $this->postJson(self::SITE."/podcast/{$episode->id}/listen", ['session' => $session])->assertNotFound();
+        $this->publish();
+        $this->postJson(self::SITE."/podcast/{$episode->id}/listen", ['session' => $session])->assertNoContent();
+        $this->postJson(self::SITE."/podcast/{$episode->id}/listen", ['session' => $session])->assertNoContent();
+
+        $stats = $this->getJson(self::API.'/stats')->json();
+        $this->assertSame(['plays' => 1, 'listeners' => 0, 'seconds' => 0, 'guest_plays' => 1], $stats['totals']);
+        $this->assertSame([], $this->getJson(self::API."/stats/{$episode->id}")->json('listeners'));
+    }
+
     // ------------------------------------------------------------ helpers
+
+    private function listen(PodcastEpisode $episode, string $session, int $seconds, int $from, int $to, string $tenant = 'demo', int $user = 1, string $name = 'نفر اول'): void
+    {
+        $heard = str_repeat('0', $from).str_repeat('1', $to - $from).str_repeat('0', 100 - $to);
+        app(\App\Services\PodcastStats::class)->record($episode, $session, $seconds, $heard, $tenant, $user, $name);
+    }
 
     private function episode(int $number, array $data = [], array $tags = []): PodcastEpisode
     {

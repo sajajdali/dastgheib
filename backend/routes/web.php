@@ -87,6 +87,8 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
                         Route::post('/episodes', 'storeEpisode');
                         Route::post('/episodes/{episode}', 'updateEpisode')->whereNumber('episode');
                         Route::delete('/episodes/{episode}', 'destroyEpisode')->whereNumber('episode');
+                        Route::get('/stats', 'stats');
+                        Route::get('/stats/{episode}', 'listeners')->whereNumber('episode');
                         Route::post('/audio-uploads', 'uploadAudio');
                         Route::post('/tags', 'storeTag');
                         Route::patch('/tags/{tag}', 'updateTag')->whereNumber('tag');
@@ -136,5 +138,6 @@ Route::withoutMiddleware('web')->controller(PodcastPublicController::class)->gro
     Route::get('/podcast/tag/{tag}/{slug?}', 'tag')->whereNumber('tag');
     Route::get('/podcast/media/{episode}/cover', 'cover')->whereNumber('episode');
     Route::get('/podcast/media/{episode}/audio.{extension}', 'audio')->whereNumber('episode');
+    Route::post('/podcast/{episode}/listen', 'listen')->whereNumber('episode')->middleware('throttle:20,1');
     Route::get('/podcast/{episode}/{slug?}', 'show')->whereNumber('episode');
 });

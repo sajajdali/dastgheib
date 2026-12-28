@@ -6,6 +6,7 @@ use App\Models\PodcastEpisode;
 use App\Models\PodcastTag;
 use App\Services\PodcastLibrary;
 use App\Services\PodcastSettings;
+use App\Services\PodcastStats;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -131,6 +132,16 @@ class PodcastPublicController extends Controller
     public function audio(int $episode, string $extension): BinaryFileResponse
     {
         return $this->media($episode, 'audio_path');
+    }
+
+    /** شنوندهٔ صفحهٔ عمومی ورود ندارد؛ فقط یک پخش بی‌نام شمرده می‌شود. */
+    public function listen(Request $request, int $episode, PodcastStats $stats): Response
+    {
+        $this->origin();
+        $data = $request->validate(['session' => ['required', 'uuid']]);
+        $stats->record(PodcastEpisode::query()->live()->findOrFail($episode), $data['session'], 0, null);
+
+        return response()->noContent();
     }
 
     // ------------------------------------------------------------ helpers

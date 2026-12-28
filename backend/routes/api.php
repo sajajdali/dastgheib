@@ -141,6 +141,7 @@ Route::middleware(['tenant.module:lawyer_assistant', 'permission:lawyer_assistan
 Route::middleware(['tenant.module:medical_podcast', 'permission:podcast.view'])->prefix('podcast')->group(function () {
     Route::get('/episodes', [PodcastController::class, 'index']);
     Route::get('/episodes/{episode}', [PodcastController::class, 'show'])->whereNumber('episode');
+    Route::post('/episodes/{episode}/listen', [PodcastController::class, 'listen'])->whereNumber('episode')->middleware('throttle:60,1');
     Route::get('/banner', [PodcastController::class, 'banner']);
     Route::get('/media/episodes/{episode}/{kind}', [PodcastController::class, 'media'])->whereNumber('episode')->whereIn('kind', ['audio', 'cover']);
     Route::get('/media/banners/{banner}/image', [PodcastController::class, 'bannerImage'])->whereNumber('banner');
