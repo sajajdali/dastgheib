@@ -44,6 +44,9 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
 
                 Route::get('/tenants', [CentralTenantController::class, 'index']);
                 Route::post('/tenants', [CentralTenantController::class, 'store']);
+                Route::get('/tenants/provisions', [CentralTenantController::class, 'provisions']);
+                Route::get('/tenants/provisions/{provision}', [CentralTenantController::class, 'showProvision'])->whereNumber('provision');
+                Route::post('/tenants/provisions/{provision}/retry', [CentralTenantController::class, 'retryProvision'])->whereNumber('provision');
                 Route::patch('/tenants/{tenant}', [CentralTenantController::class, 'update']);
                 Route::post('/subscriptions/{subscription}/approve', [CentralTenantController::class, 'approveSubscription']);
                 Route::post('/subscriptions/{subscription}/reject', [CentralTenantController::class, 'rejectSubscription']);

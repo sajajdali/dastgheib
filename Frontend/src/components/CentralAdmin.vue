@@ -99,7 +99,9 @@
       :saving="saving"
       :error="error"
       :message="message"
+      :provision="provision"
       @create-tenant="createTenant"
+      @retry-provision="retryProvision"
       @update-tenant="updateTenant"
       @approve-subscription="approveSubscription"
       @reject-subscription="rejectSubscription"
@@ -156,6 +158,8 @@ const activeTab = ref("dashboard");
 const serviceTicketsResetKey = ref(0);
 const loading = ref(false);
 const saving = ref(false);
+const provision = ref(null);
+let provisionPollTimer = 0;
 const billingSaving = ref(false);
 const loginError = ref("");
 const error = ref("");
@@ -271,6 +275,8 @@ async function logout() {
   } catch {
     // خروج سمت رابط کاربری حتی اگر session سمت سرور قبلا منقضی شده باشد انجام می‌شود.
   }
+  stopProvisionPoll();
+  provision.value = null;
   admin.value = null;
   tenants.value = [];
   billingPlans.value = [];
@@ -401,6 +407,14 @@ async function loadTenants() {
   try {
     const { data } = await axios.get("/central-api/tenants");
     tenants.value = data.tenants || [];
+    const activeProvision = (data.provisions || []).find((item) => item.status === "queued" || item.status === "running" || item.status === "failed");
+    if (activeProvision && !saving.value) {
+      provision.value = activeProvision;
+      if (activeProvision.status !== "failed") {
+        activeTab.value = "newsite";
+        watchProvision(activeProvision.id);
+      }
+    }
   } catch (requestError) {
     if (requestError.response?.status === 401) admin.value = null;
     error.value = responseMessage(requestError, "دریافت لیست سیستم‌ها انجام نشد.");
@@ -559,18 +573,83 @@ async function saveStoreTerms(payload) {
   }
 }
 
+function stopProvisionPoll() {
+  if (provisionPollTimer) {
+    window.clearTimeout(provisionPollTimer);
+    provisionPollTimer = 0;
+  }
+}
+
+async function finishProvision(nextProvision) {
+  provision.value = nextProvision;
+  message.value = "سایت جدید ساخته شد.";
+  error.value = "";
+  activeTab.value = "sites";
+  await loadTenants();
+  provision.value = null;
+}
+
+async function pollProvision(id) {
+  const { data } = await axios.get(`/central-api/tenants/provisions/${id}`);
+  provision.value = data.provision;
+  if (data.provision.status === "completed") {
+    await finishProvision(data.provision);
+    return true;
+  }
+  if (data.provision.status === "failed") {
+    error.value = data.provision.error || "ساخت سایت انجام نشد.";
+    saving.value = false;
+    return true;
+  }
+  return false;
+}
+
+function watchProvision(id) {
+  stopProvisionPoll();
+  saving.value = true;
+  const tick = async () => {
+    try {
+      const done = await pollProvision(id);
+      if (!done) provisionPollTimer = window.setTimeout(tick, 1500);
+      else if (provision.value?.status === "completed") saving.value = false;
+    } catch (requestError) {
+      error.value = responseMessage(requestError, "پیگیری ساخت سایت قطع شد؛ دوباره تلاش می‌شود.");
+      provisionPollTimer = window.setTimeout(tick, 2500);
+    }
+  };
+  tick();
+}
+
 async function createTenant(payload) {
   saving.value = true;
   message.value = "";
   error.value = "";
+  provision.value = null;
+  stopProvisionPoll();
   try {
-    await axios.post("/central-api/tenants", payload);
-    message.value = "سایت جدید ساخته شد.";
-    activeTab.value = "sites";
-    await loadTenants();
+    const { data } = await axios.post("/central-api/tenants", payload);
+    provision.value = data.provision;
+    if (!data.provision?.id) {
+      throw new Error("شناسه پیگیری ساخت سایت دریافت نشد.");
+    }
+    watchProvision(data.provision.id);
   } catch (requestError) {
     error.value = responseMessage(requestError, "ساخت سایت انجام نشد.");
-  } finally {
+    saving.value = false;
+  }
+}
+
+async function retryProvision() {
+  if (!provision.value?.id) return;
+  saving.value = true;
+  error.value = "";
+  message.value = "";
+  try {
+    const { data } = await axios.post(`/central-api/tenants/provisions/${provision.value.id}/retry`);
+    provision.value = data.provision;
+    watchProvision(data.provision.id);
+  } catch (requestError) {
+    error.value = responseMessage(requestError, "تلاش دوباره برای ساخت سایت انجام نشد.");
     saving.value = false;
   }
 }

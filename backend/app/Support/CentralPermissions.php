@@ -38,6 +38,8 @@ final class CentralPermissions
         ['GET', 'modules', ['modules', 'sites']],
         ['*', 'modules', ['modules']],
         ['GET', 'tenants', ['sites', 'dashboard']],
+        ['GET', 'tenants/provisions', ['sites']],
+        ['GET', 'tenants/provisions/*', ['sites']],
         ['*', 'tenants*', ['sites']],
         ['*', 'subscriptions/*', ['sites']],
         ['*', 'storage/tenants/*', ['sites', 'storage']],

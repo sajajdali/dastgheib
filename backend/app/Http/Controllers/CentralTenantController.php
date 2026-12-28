@@ -2,25 +2,23 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AppSetting;
 use App\Models\CentralStoreTermAcceptance;
+use App\Models\CentralTenantProvision;
 use App\Models\CentralTenantSubscription;
 use App\Models\Tenant;
-use App\Models\User;
 use App\Services\ModuleSubscriptionService;
+use App\Services\TenantProvisioningService;
 use App\Services\TenantStorageService;
 use App\Services\TenantSubscriptionService;
 use App\Support\TenantBrand;
 use Database\Seeders\CompleteDemoDataSeeder;
-use Database\Seeders\RolePermissionSeeder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Stancl\Tenancy\Database\Models\Domain;
+use Throwable;
 
 class CentralTenantController extends Controller
 {
@@ -28,19 +26,40 @@ class CentralTenantController extends Controller
         private readonly ModuleSubscriptionService $subscriptions,
         private readonly TenantStorageService $storage,
         private readonly TenantSubscriptionService $tenantSubscriptions,
+        private readonly TenantProvisioningService $provisioning,
     )
     {
     }
 
     public function index(): JsonResponse
     {
+        $provisions = CentralTenantProvision::query()
+            ->unfinished()
+            ->latest('id')
+            ->get();
+        $provisionByTenant = $provisions->keyBy('tenant_id');
+
         $tenants = Tenant::query()
             ->with('domains')
             ->orderByDesc('created_at')
             ->get()
-            ->map(fn (Tenant $tenant) => $this->tenantData($tenant));
+            ->map(function (Tenant $tenant) use ($provisionByTenant) {
+                try {
+                    $data = $this->tenantData($tenant);
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $data = $this->pendingTenantData($tenant);
+                }
+                $provision = $provisionByTenant->get($tenant->getTenantKey());
+                $data['provision'] = $provision?->toPublicArray();
 
-        return response()->json(['tenants' => $tenants]);
+                return $data;
+            });
+
+        return response()->json([
+            'tenants' => $tenants,
+            'provisions' => $provisions->map->toPublicArray()->values(),
+        ]);
     }
 
     public function store(Request $request): JsonResponse
@@ -67,48 +86,48 @@ class CentralTenantController extends Controller
             'owner_password.min' => 'رمز عبور مالک باید حداقل ۴ کاراکتر باشد.',
         ]);
 
-        $tenant = Tenant::create([
-            'id' => Str::lower($data['id']),
-            'name' => $data['name'],
-            'status' => $data['status'] ?? 'active',
-            'plan_id' => $data['plan_id'] ?? null,
-            'user_count' => $data['user_count'] ?? 1,
-            'module_ids' => Tenant::withBaseModules($data['module_ids'] ?? []),
-            'ai_assistant_enabled' => in_array('ai_assistant', $data['module_ids'] ?? [], true),
-            'default_brand' => TenantBrand::normalize($data['default_brand'] ?? null),
-        ]);
-
-        $tenant->domains()->create(['domain' => Str::lower($data['domain'])]);
-        $this->storage->ensureRow($tenant->getTenantKey());
-        DB::connection(config('tenancy.database.central_connection'))
-            ->table('central_tenant_storage')->where('tenant_id', $tenant->getTenantKey())
-            ->update([
-                'base_quota_bytes' => (int) ($data['storage_quota_gb'] ?? TenantStorageService::DEFAULT_BASE_QUOTA_GB) * TenantStorageService::GIB,
-            ]);
-
-        if ($data['seed'] ?? true) {
-            Artisan::call('tenants:seed', [
-                '--tenants' => [$tenant->getTenantKey()],
-                '--force' => true,
-            ]);
-        }
-        $this->provisionOwnerAccount(
-            $tenant,
-            trim((string) $data['owner_username']),
-            (string) $data['owner_password'],
-            trim((string) ($data['owner_name'] ?? '')),
-            (bool) ($data['seed'] ?? true),
-        );
-        $this->tenantSubscriptions->assignFromCentral(
-            $tenant,
-            $data['plan_id'] ?? null,
-            (int) ($data['user_count'] ?? 1),
-        );
+        $provision = $this->provisioning->queue($data);
 
         return response()->json([
-            'message' => 'سیستم جدید ساخته شد.',
-            'tenant' => $this->tenantData($tenant->fresh('domains')),
-        ], 201);
+            'message' => 'ساخت سایت شروع شد.',
+            'provision' => $provision->toPublicArray(),
+        ], 202);
+    }
+
+    public function provisions(): JsonResponse
+    {
+        return response()->json([
+            'provisions' => CentralTenantProvision::query()
+                ->unfinished()
+                ->latest('id')
+                ->get()
+                ->map->toPublicArray()
+                ->values(),
+        ]);
+    }
+
+    public function showProvision(CentralTenantProvision $provision): JsonResponse
+    {
+        $payload = ['provision' => $provision->fresh()->toPublicArray()];
+        if ($provision->status === CentralTenantProvision::STATUS_COMPLETED) {
+            $tenant = Tenant::query()->with('domains')->find($provision->tenant_id);
+            if ($tenant) {
+                $payload['tenant'] = $this->tenantData($tenant);
+                $payload['message'] = 'سیستم جدید ساخته شد.';
+            }
+        }
+
+        return response()->json($payload);
+    }
+
+    public function retryProvision(CentralTenantProvision $provision): JsonResponse
+    {
+        $provision = $this->provisioning->retry($provision);
+
+        return response()->json([
+            'message' => 'ساخت سایت دوباره شروع شد.',
+            'provision' => $provision->toPublicArray(),
+        ], 202);
     }
 
     public function update(Request $request, Tenant $tenant): JsonResponse
@@ -254,83 +273,12 @@ class CentralTenantController extends Controller
         ]);
     }
 
-    /**
-     * حساب مالک/مدیر کل را با نام‌کاربری و رمز اعلام‌شده در ایجاد سایت می‌سازد یا به‌روز می‌کند.
-     */
-    private function provisionOwnerAccount(
-        Tenant $tenant,
-        string $username,
-        string $password,
-        string $displayName = '',
-        bool $seeded = true,
-    ): void {
-        tenancy()->initialize($tenant);
-
-        try {
-            if (! $seeded) {
-                app(RolePermissionSeeder::class)->run();
-            }
-
-            $username = $this->normalizeOwnerDigits($username);
-            $password = $this->normalizeOwnerDigits($password);
-            $isEmail = filter_var($username, FILTER_VALIDATE_EMAIL) !== false;
-            $isMobile = preg_match('/^09\d{9}$/', $username) === 1;
-            $name = $displayName !== '' ? $displayName : ($isMobile || $isEmail ? 'مدیر کل' : $username);
-
-            $ownerId = (int) AppSetting::getByKey('project_owner_user_id', 0);
-            $user = $ownerId > 0 ? User::query()->find($ownerId) : null;
-            $user ??= User::query()
-                ->where(function ($query) {
-                    $query->where('email', 'manager@clinic.local')
-                        ->orWhere('mobile', '09121236686');
-                })
-                ->first();
-            if (! $user) {
-                $user = User::query()
-                    ->when($isMobile, fn ($query) => $query->where('mobile', $username))
-                    ->when($isEmail, fn ($query) => $query->where('email', $username))
-                    ->when(! $isMobile && ! $isEmail, fn ($query) => $query->where('name', $username))
-                    ->first();
-            }
-            $user ??= new User();
-
-            $payload = [
-                'name' => $name,
-                'password' => Hash::make($password),
-            ];
-            if ($isMobile) {
-                $payload['mobile'] = $username;
-                $payload['email'] = filled($user->email) ? $user->email : ($username.'@clinic.local');
-            } elseif ($isEmail) {
-                $payload['email'] = $username;
-            } else {
-                $payload['name'] = $name !== '' ? $name : $username;
-                $payload['email'] = filled($user->email) ? $user->email : (Str::slug($username, '_').'@clinic.local');
-            }
-
-            $user->fill($payload)->save();
-            $user->syncRoles(['مدیر سیستم']);
-            AppSetting::updateOrCreate(
-                ['key' => 'project_owner_user_id'],
-                ['value' => (string) $user->id],
-            );
-        } finally {
-            tenancy()->end();
-        }
-    }
-
-    private function normalizeOwnerDigits(string $value): string
-    {
-        return strtr($value, [
-            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
-            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
-            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
-            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
-        ]);
-    }
-
     private function tenantData(Tenant $tenant): array
     {
+        if (! $this->tenantDatabaseReady($tenant)) {
+            return $this->pendingTenantData($tenant);
+        }
+
         $storage = $this->storage->summary($tenant->getTenantKey());
         if (! $storage['scanned_at']) {
             $storage = $this->storage->reconcileTenant($tenant);
@@ -359,6 +307,45 @@ class CentralTenantController extends Controller
                 ->values(),
             'created_at' => optional($tenant->created_at)->toDateTimeString(),
         ];
+    }
+
+    private function pendingTenantData(Tenant $tenant): array
+    {
+        $storage = $this->storage->summary($tenant->getTenantKey());
+
+        return [
+            'id' => $tenant->getTenantKey(),
+            'name' => $tenant->name ?? $tenant->getTenantKey(),
+            'status' => $tenant->status ?? 'active',
+            'database' => $tenant->database()->getName(),
+            'plan_id' => $tenant->plan_id ?? null,
+            'user_count' => $tenant->user_count ?? 1,
+            'storage' => $storage,
+            'module_ids' => Tenant::withBaseModules($tenant->module_ids ?? []),
+            'ai_assistant_enabled' => $tenant->assistantEnabled(),
+            'default_brand' => TenantBrand::fromTenant($tenant),
+            'brand_logo' => TenantBrand::assetPath(TenantBrand::fromTenant($tenant)),
+            'module_subscriptions' => [],
+            'subscription' => null,
+            'domains' => $tenant->domains
+                ->map(fn (Domain $domain) => [
+                    'id' => $domain->id,
+                    'domain' => $domain->domain,
+                    'url' => $this->domainUrl($domain->domain),
+                ])
+                ->values(),
+            'created_at' => optional($tenant->created_at)->toDateTimeString(),
+            'provisioning' => true,
+        ];
+    }
+
+    private function tenantDatabaseReady(Tenant $tenant): bool
+    {
+        try {
+            return $tenant->database()->manager()->databaseExists($tenant->database()->getName());
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     private function domainUrl(string $domain): string

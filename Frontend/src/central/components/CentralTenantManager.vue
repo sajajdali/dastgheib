@@ -91,6 +91,24 @@
             </label>
           </div>
 
+          <div v-if="provision" class="ctm-provision" :class="provision.status">
+            <div class="ctm-provision-head">
+              <strong>{{ provision.stage_label || "در حال ساخت سایت" }}</strong>
+              <span>{{ formatNumber(provision.progress || 0) }}٪</span>
+            </div>
+            <div class="ctm-provision-bar"><i :style="{ width: `${Math.max(4, provision.progress || 0)}%` }" /></div>
+            <p class="central-small">ساخت سایت در پس‌زمینه ادامه دارد و به زمان پاسخ سرور وابسته نیست.</p>
+            <button
+              v-if="provision.status === 'failed'"
+              class="central-button"
+              type="button"
+              :disabled="saving"
+              @click="$emit('retry-provision')"
+            >
+              تلاش دوباره
+            </button>
+          </div>
+
           <p v-if="error" class="central-error">{{ error }}</p>
           <p v-if="message" class="central-message">{{ message }}</p>
 
@@ -102,8 +120,8 @@
             <div class="ctm-cost-total"><span>جمع تخمینی</span><strong>{{ catalogLoaded ? formatMoney(estimatedTotal) : '—' }}</strong></div>
           </div>
 
-          <button class="central-button ctm-submit" type="submit" :disabled="saving || !catalogLoaded">
-            {{ saving ? "در حال ایجاد..." : "ثبت سایت جدید" }}
+          <button class="central-button ctm-submit" type="submit" :disabled="saving || !catalogLoaded || provision?.status === 'queued' || provision?.status === 'running'">
+            {{ saving || provision?.status === "queued" || provision?.status === "running" ? (provision?.stage_label || "در حال ایجاد...") : "ثبت سایت جدید" }}
           </button>
         </form>
 
@@ -199,7 +217,9 @@
             <span v-if="subscriptionExpiresLabel(tenant)">{{ subscriptionExpiresLabel(tenant) }}</span>
           </div>
 
+          <span v-if="tenant.provisioning || tenant.provision" class="central-small">{{ tenant.provision?.stage_label || "در حال ساخت" }}</span>
           <select
+            v-else
             class="central-select ctm-status"
             :value="tenant.status"
             @change="$emit('update-tenant', { tenant, payload: { status: $event.target.value } })"
@@ -454,9 +474,10 @@ const props = defineProps({
   saving: { type: Boolean, default: false },
   error: { type: String, default: "" },
   message: { type: String, default: "" },
+  provision: { type: Object, default: null },
 });
 
-const emit = defineEmits(["create-tenant", "update-tenant", "add-domain", "remove-domain", "delete-tenant", "seed-demo-data", "reconcile-storage", "approve-subscription", "reject-subscription"]);
+const emit = defineEmits(["create-tenant", "retry-provision", "update-tenant", "add-domain", "remove-domain", "delete-tenant", "seed-demo-data", "reconcile-storage", "approve-subscription", "reject-subscription"]);
 
 const SOON_LIMIT = 7;
 const NAME_LIMIT = 18;
@@ -880,6 +901,32 @@ function formatStorage(value) {
 }
 .ctm-cost-total strong { color: var(--central-green, #0d6b63); font-weight: 900; }
 .ctm-submit { width: 100%; min-height: 46px; font-size: 15px; }
+.ctm-provision {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--central-line, #dce6e3);
+  background: #f7fbfa;
+}
+.ctm-provision.failed { background: #fff6f6; border-color: #f0c9c9; }
+.ctm-provision-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.ctm-provision-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #e4eeeb;
+  overflow: hidden;
+}
+.ctm-provision-bar i {
+  display: block;
+  height: 100%;
+  background: var(--central-green, #0d6b63);
+}
 
 .ctm-sites-toolbar {
   display: grid;

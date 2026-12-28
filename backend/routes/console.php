@@ -48,6 +48,9 @@ Schedule::command('modules:expire-subscriptions')->hourly()->timezone('Asia/Tehr
 Schedule::command('subscriptions:expire')->hourly()->timezone('Asia/Tehran')->withoutOverlapping();
 Schedule::command('storage:reconcile')->dailyAt('03:00')->timezone('Asia/Tehran')->withoutOverlapping();
 Schedule::command('automatic-sms:send-due')->everyMinute()->timezone('Asia/Tehran')->withoutOverlapping();
+// ساخت سایت از درخواست HTTP جدا شده تا تایم‌اوت PHP-FPM آن را قطع نکند.
+// اگر worker صف provisioning در حال اجرا نباشد، همین زمان‌بند هر دقیقه کار را برمی‌دارد.
+Schedule::command('tenants:provision-pending')->everyMinute()->timezone('Asia/Tehran')->withoutOverlapping(90)->runInBackground();
 // یادآوری نوبت یک روز قبل، ساعت ثابت ۱۰ صبح برای همه کلینیک‌ها — بدون کلید فعال‌سازی per-tenant.
 Schedule::call(function () {
     Tenant::query()->get()->each(function (Tenant $tenant) {
