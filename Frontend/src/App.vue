@@ -366,6 +366,9 @@
         @open-store="buyServiceModule"
       />
 
+      <!-- وکیل‌یار: پرسش حقوقی و مشاورهٔ تلفنی -->
+      <LawyerAssistant v-if="currentPage === 'LawyerAssistant' && can('lawyer_assistant.use')" :dark="isDark" />
+
       <!-- وظایف پرسنل (قالب استاتیک) -->
       <StaffTasks v-if="currentPage === 'StaffTasks' && can('staff_tasks.view')" />
 
@@ -545,6 +548,7 @@ import Store from "./components/Store.vue";
 import StorageWidget from "./components/StorageWidget.vue";
 import StorageFullScreen from "./components/StorageFullScreen.vue";
 import ServiceTickets from "./components/ServiceTickets.vue";
+import LawyerAssistant from "./components/LawyerAssistant.vue";
 import SatisfactionPublicPage from "./components/SatisfactionPublicPage.vue";
 import PatientFilePublicPage from "./components/PatientFilePublicPage.vue";
 import LandingBuilder from "./components/landing/LandingBuilder.vue";
@@ -634,6 +638,7 @@ export default {
     StorageWidget,
     StorageFullScreen,
     ServiceTickets,
+    LawyerAssistant,
     SatisfactionPublicPage,
     PatientFilePublicPage,
     LandingBuilder,
@@ -1521,7 +1526,7 @@ export default {
         dermatracker: 'beauty', Photos: 'gallery', Gozaresh: 'report',
         Anbar: 'inventory', Ticket: 'tickets', Products: 'finder',
         Automation: 'automation', Bills: 'bills', HRtimes: 'attendance', Setting: 'settings', Satisfaction: 'satisfaction', AutomaticSms: null,
-        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms'
+        StaffTasks: 'staff_tasks', Landing: 'service_landing', Care: 'care_sms', LawyerAssistant: 'lawyer_assistant'
       };
       const feature = featureMap[page];
       if (Array.isArray(this.tenantEnabledFeatures) && feature && !this.tenantEnabledFeatures.includes(feature)) return false;
@@ -1863,6 +1868,7 @@ export default {
         StaffTasks: 'staff_tasks',
         Landing: 'service_landing',
         Care: 'care_sms',
+        LawyerAssistant: 'lawyer_assistant',
         Store: null,
         Setting: 'settings',
         Satisfaction: 'satisfaction',

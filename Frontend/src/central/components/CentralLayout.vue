@@ -22,6 +22,7 @@
           <b v-if="item.key === 'serviceTickets' && openServiceQuestionCount" class="central-nav-badge">
             {{ openServiceQuestionCount.toLocaleString('fa-IR') }}
           </b>
+          <b v-if="item.key === 'lawyer' && lawyerCount" class="central-nav-badge">{{ lawyerCount.toLocaleString('fa-IR') }}</b>
         </button>
       </nav>
 
@@ -56,6 +57,7 @@ const props = defineProps({
   admin: { type: Object, default: null },
   loading: { type: Boolean, default: false },
   openServiceQuestionCount: { type: Number, default: 0 },
+  lawyerCount: { type: Number, default: 0 },
 });
 
 defineEmits(["change-tab", "refresh", "logout"]);
@@ -114,6 +116,12 @@ const navItems = [
     label: "پشتیبانی‌های سرویس",
     title: "سوالات و پشتیبانی‌های سرویس",
     icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a4 4 0 01-4 4H8l-5 3V7a4 4 0 014-4h10a4 4 0 014 4z"/><path d="M8 9h8M8 13h5"/></svg>',
+  },
+  {
+    key: "lawyer",
+    label: "وکیل‌یار",
+    title: "وکیل‌یار: پرسش‌های حقوقی و مشاورهٔ تلفنی",
+    icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v18M7 21h10M4 7h16"/><path d="M4 7l-2.5 7h5zM20 7l-2.5 7h5z"/></svg>',
   },
   {
     key: "calendar",

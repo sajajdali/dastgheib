@@ -66,6 +66,7 @@ use App\Http\Controllers\Api\AiAssistantController;
 use App\Http\Controllers\Api\AiUsageController;
 use App\Http\Controllers\Api\GroupChatController;
 use App\Http\Controllers\Api\LandingPageController;
+use App\Http\Controllers\Api\LawyerAssistantController;
 use App\Http\Controllers\Api\PublicLandingController;
 
 
@@ -121,6 +122,16 @@ Route::middleware(['tenant.module:group_chat', 'permission:group_chat.view'])->p
     Route::patch('/messages/{message}', [GroupChatController::class, 'update'])->middleware('permission:group_chat.edit');
     Route::delete('/messages/{message}', [GroupChatController::class, 'destroy'])->middleware('permission:group_chat.delete|group_chat.moderate');
     Route::get('/messages/{message}/attachment', [GroupChatController::class, 'attachment']);
+});
+// وکیل‌یار: پرسش از وکیل مجموعه و درخواست مشاورهٔ تلفنی.
+Route::middleware(['tenant.module:lawyer_assistant', 'permission:lawyer_assistant.use'])->prefix('lawyer-assistant')->group(function () {
+    Route::get('/', [LawyerAssistantController::class, 'show']);
+    Route::get('/unread', [LawyerAssistantController::class, 'unread']);
+    Route::post('/read', [LawyerAssistantController::class, 'markRead']);
+    Route::post('/messages', [LawyerAssistantController::class, 'storeMessage'])->middleware('throttle:20,1,lawyer-messages');
+    Route::post('/consultations', [LawyerAssistantController::class, 'storeConsultation'])->middleware('throttle:6,1,lawyer-consultations');
+    Route::get('/files/messages/{message}/{index}', [LawyerAssistantController::class, 'messageFile'])->whereNumber(['message', 'index']);
+    Route::get('/files/receipts/{consultation}', [LawyerAssistantController::class, 'receipt'])->whereNumber('consultation');
 });
 // لندینگ‌ساز
 Route::prefix('landing-pages')->group(function () {

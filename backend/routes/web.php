@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\CentralAuthController;
 use App\Http\Controllers\CentralBillingController;
 use App\Http\Controllers\CentralModuleCatalogController;
+use App\Http\Controllers\CentralLawyerAssistantController;
 use App\Http\Controllers\CentralServiceTicketController;
 use App\Http\Controllers\CentralTenantController;
 use App\Http\Controllers\CentralCalendarController;
@@ -58,6 +59,17 @@ foreach (config('tenancy.central_domains', ['localhost']) as $centralDomain) {
                 Route::get('/service-tickets', [CentralServiceTicketController::class, 'centralIndex']);
                 Route::post('/service-tickets/{ticket}', [CentralServiceTicketController::class, 'centralUpdate']);
                 Route::patch('/service-tickets/{ticket}', [CentralServiceTicketController::class, 'centralUpdate']);
+
+                Route::prefix('lawyer-assistant')->group(function () {
+                    Route::get('/', [CentralLawyerAssistantController::class, 'index']);
+                    Route::get('/summary', [CentralLawyerAssistantController::class, 'summary']);
+                    Route::put('/settings', [CentralLawyerAssistantController::class, 'updateSettings']);
+                    Route::get('/threads/{tenant}', [CentralLawyerAssistantController::class, 'thread']);
+                    Route::post('/threads/{tenant}', [CentralLawyerAssistantController::class, 'answer']);
+                    Route::patch('/consultations/{consultation}', [CentralLawyerAssistantController::class, 'decide'])->whereNumber('consultation');
+                    Route::get('/files/messages/{message}/{index}', [CentralLawyerAssistantController::class, 'messageFile'])->whereNumber(['message', 'index']);
+                    Route::get('/files/receipts/{consultation}', [CentralLawyerAssistantController::class, 'receipt'])->whereNumber('consultation');
+                });
 
                 Route::get('/ai', [CentralAiController::class, 'index']);
                 Route::patch('/ai/settings', [CentralAiController::class, 'updateSettings']);

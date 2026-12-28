@@ -15,6 +15,7 @@
     :admin="admin"
     :loading="loading || billingSaving || saving"
     :open-service-question-count="openServiceQuestionCount"
+    :lawyer-count="lawyerSummary.unread_questions + lawyerSummary.pending_consultations"
     @change-tab="changeCentralTab"
     @refresh="refreshAll"
     @logout="logout"
@@ -81,6 +82,7 @@
       @update-ticket-status="updateServiceTicketStatus"
     />
 
+    <CentralLawyerAssistant v-else-if="activeTab === 'lawyer'" @changed="loadLawyerSummary" />
     <CentralCalendar v-else-if="activeTab === 'calendar'" />
     <CentralAi v-else-if="activeTab === 'ai'" />
     <CentralAppVersion v-else-if="activeTab === 'appVersion'" />
@@ -111,13 +113,14 @@
 <script setup>
 import axios from "axios";
 import Swal from "sweetalert2";
-import { computed, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import CentralDashboard from "../central/components/CentralDashboard.vue";
 import CentralLayout from "../central/components/CentralLayout.vue";
 import CentralLogin from "../central/components/CentralLogin.vue";
 import CentralModules from "../central/components/CentralModules.vue";
 import CentralPackages from "../central/components/CentralPackages.vue";
 import CentralServiceTickets from "../central/components/CentralServiceTickets.vue";
+import CentralLawyerAssistant from "../central/components/CentralLawyerAssistant.vue";
 import CentralCalendar from "../central/components/CentralCalendar.vue";
 import CentralAi from "../central/components/CentralAi.vue";
 import CentralAppVersion from "../central/components/CentralAppVersion.vue";
@@ -260,7 +263,7 @@ async function logout() {
 }
 
 async function refreshAll() {
-  await Promise.allSettled([loadBilling(), loadStoreTerms(), loadModulesCatalog(), loadTenants(), loadServiceTickets(), loadStorage()]);
+  await Promise.allSettled([loadBilling(), loadStoreTerms(), loadModulesCatalog(), loadTenants(), loadServiceTickets(), loadStorage(), loadLawyerSummary()]);
 }
 
 async function loadModulesCatalog() {
@@ -383,6 +386,29 @@ async function loadTenants() {
     loading.value = false;
   }
 }
+
+// پرسش و درخواست تازهٔ وکیل‌یار: نشان منو و اعلان، در هر بخشی از پنل که مدیر باشد.
+const lawyerSummary = ref({ unread_questions: 0, pending_consultations: 0 });
+let lawyerSummaryReady = false;
+async function loadLawyerSummary() {
+  if (!admin.value) return;
+  try {
+    const { data } = await axios.get("/central-api/lawyer-assistant/summary");
+    const previous = lawyerSummary.value;
+    lawyerSummary.value = data;
+    if (lawyerSummaryReady) {
+      const title = data.pending_consultations > previous.pending_consultations
+        ? "درخواست مشاورهٔ تلفنی جدید رسید"
+        : data.unread_questions > previous.unread_questions ? "پرسش حقوقی جدید رسید" : "";
+      if (title) Swal.fire({ toast: true, position: "top", icon: "info", title, timer: 6000, showConfirmButton: false });
+    }
+    lawyerSummaryReady = true;
+  } catch {
+    // نشان اختیاری است و بار بعد دوباره خوانده می‌شود.
+  }
+}
+const lawyerTimer = window.setInterval(() => { if (!document.hidden) loadLawyerSummary(); }, 60000);
+onBeforeUnmount(() => window.clearInterval(lawyerTimer));
 
 async function loadServiceTickets() {
   try {

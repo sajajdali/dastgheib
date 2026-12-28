@@ -359,6 +359,13 @@ return [
             ],
         ],
         [
+            'key' => 'lawyer_assistant',
+            'label' => 'وکیل‌یار',
+            'feature' => 'lawyer_assistant',
+            'permission' => 'lawyer_assistant.use',
+            'items' => [],
+        ],
+        [
             'key' => 'leads',
             'label' => 'سرنخ‌ها و اعلان‌های صفحهٔ اول',
             'feature' => null,

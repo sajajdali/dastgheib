@@ -137,6 +137,7 @@ export default {
     return {
       notificationCounts: { Peygiri: 0, dermatracker: 0, Ticket: 0, Notif: 0, Anbar: 0, Vaghtdahi: 0, HRtimes: 0, Payroll: 0, Gozaresh: 0, ActivityLogs: 0 },
       doctorNoteUnreadCount: 0,
+      lawyerUnreadCount: 0,
       doctorNoteUnreadKeys: new Set(),
       notificationTimer: null,
       inventoryZeroCount: 0,
@@ -165,6 +166,7 @@ export default {
         { label: 'لندینگ', value: 'Landing', feature: 'service_landing' },
         { label: 'مراقبت‌ها', value: 'Care', feature: 'care_sms' },
         { label: 'فرم‌ساز', value: 'Forms', feature: null },
+        { label: 'وکیل‌یار', value: 'LawyerAssistant', feature: 'lawyer_assistant' },
         { label: 'پیامک اتوماتیک', value: 'AutomaticSms', feature: null }
       ]
     }
@@ -227,6 +229,7 @@ export default {
     this.refreshNotificationCounts()
     this.notificationTimer = window.setInterval(this.refreshNotificationCounts, 60000)
     window.addEventListener('storage', this.refreshNotificationCounts)
+    window.addEventListener('app:lawyer-read', this.refreshLawyerUnread)
     window.addEventListener('app:notifications-changed', this.refreshNotificationCounts)
     window.addEventListener('app:followup-badges', this.onFollowupBadges)
     window.addEventListener('app:doctor-note-unread', this.handleDoctorNoteUnreadEvent)
@@ -246,6 +249,7 @@ export default {
     window.removeEventListener('resize', this.measurePrimaryCapacity)
     window.clearInterval(this.notificationTimer)
     window.removeEventListener('storage', this.refreshNotificationCounts)
+    window.removeEventListener('app:lawyer-read', this.refreshLawyerUnread)
     window.removeEventListener('app:notifications-changed', this.refreshNotificationCounts)
     window.removeEventListener('app:followup-badges', this.onFollowupBadges)
     window.removeEventListener('app:doctor-note-unread', this.handleDoctorNoteUnreadEvent)
@@ -257,6 +261,7 @@ export default {
     visibleMenuBadgeCount(item) {
       if (!item?.value || item.value === 'Photos') return 0
       if (item.value === 'Vaghtdahi') return Number(this.doctorNoteUnreadCount || 0)
+      if (item.value === 'LawyerAssistant') return this.lawyerUnreadCount
       return Number(this.notificationCounts[item.value] || 0)
     },
     menuBadgeTitle(item) {
@@ -271,6 +276,7 @@ export default {
       const count = this.visibleMenuBadgeCount(item)
       if (item.value === 'Vaghtdahi') return `${count} پیام جدید پزشک`
       if (item.value === 'Ticket') return `${count} تیکت سررسیدشده`
+      if (item.value === 'LawyerAssistant') return `${count} پاسخ یا تغییر جدید وکیل‌یار`
       return `${count} مورد سررسید شده`
     },
     canSeeDoctorNoteMenuBadge() {
@@ -1030,7 +1036,21 @@ export default {
         return this.notificationCounts.dermatracker
       }
     },
+    // پاسخ وکیل یا تغییر وضعیت درخواست مشاوره؛ مستقل از دسترسی سرنخ‌ها.
+    async refreshLawyerUnread() {
+      if (!this.visibleItems.some(item => item.value === 'LawyerAssistant')) {
+        this.lawyerUnreadCount = 0
+        return
+      }
+      try {
+        const response = await fetch(`${API}/lawyer-assistant/unread`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        if (response.ok) this.lawyerUnreadCount = Number((await response.json()).count || 0)
+      } catch {
+        // نشان اختیاری است؛ خطای شبکه منو را از کار نمی‌اندازد.
+      }
+    },
     async refreshNotificationCounts() {
+      this.refreshLawyerUnread()
       // Doctor-chat badge is independent of leads permissions: any secretary-like
       // user with notes.view should see وقت‌دهی attention without opening booking.
       await this.countUnreadDoctorNotes()

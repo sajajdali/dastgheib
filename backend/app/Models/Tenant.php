@@ -21,6 +21,7 @@ class Tenant extends BaseTenant implements TenantWithDatabase
         'resources',
         'payroll',
         'settings',
+        'lawyer_assistant',
     ];
 
     public function assistantEnabled(): bool
