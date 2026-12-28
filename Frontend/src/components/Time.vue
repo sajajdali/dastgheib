@@ -674,9 +674,11 @@
                     v-if="isRowSaveFailed(row)"
                     type="button"
                     class="row-save-retry-btn"
-                    title="ذخیره این نوبت انجام نشد؛ برای تلاش مجدد کلیک کنید"
+                    :title="isClearedAppointmentRow(row) ? 'اطلاعات این نوبت پاک شده است؛ برای حذف نوبت یا بازگرداندن اطلاعات کلیک کنید' : 'ذخیره این نوبت انجام نشد؛ برای تلاش مجدد کلیک کنید'"
+                    :disabled="isRowRetrying(row)"
+                    data-keep-enabled
                     @click.stop="retryFailedRowSave(row)"
-                  >تلاش مجدد</button>
+                  >{{ isRowRetrying(row) ? 'در حال تلاش…' : isClearedAppointmentRow(row) ? 'حذف یا بازگردانی' : 'تلاش مجدد' }}</button>
                 </div>
               </td>
 
@@ -3178,6 +3180,8 @@ import { appointmentIncome } from '../utils/appointmentIncome';
 import { resolveActiveTableFilterDefaults, applyFilterDefaultsToNewTableRow, revertAutoAppliedTableRowDefaults, rowMatchesRootSectionFilter } from '../utils/tabularFilterBooking';
 
 const directAppointmentSaves = new WeakMap();
+// ردیف‌هایی که همین حالا پنجرهٔ «حذف یا بازگردانی» برایشان باز است.
+const clearedRowPrompts = new WeakSet();
 
 const tableFileNumberLookupTimers = new WeakMap();
 const patientFileLookupRequests = new WeakMap();
@@ -3220,6 +3224,7 @@ export default {
       dayRowsRenderedKeys: {},
       pinnedFilterRowIds: {},
       failedSaveRowIds: {},
+      retryingRowIds: {},
       appointmentView: "table",
       bookingFiltersOpen: false,
       mobileToolbarOpen: false,
@@ -5524,11 +5529,115 @@ export default {
       }
     },
 
+    isRowRetrying(row) {
+      return Boolean(row?._rowId && this.retryingRowIds?.[row._rowId]);
+    },
+
+    // کلیک کاربر همیشه یک نتیجهٔ دیدنی دارد: ثبت شد، خطای سرور یا هنوز ذخیره نشده.
     async retryFailedRowSave(row) {
-      if (!row) return false;
+      const rowId = row?._rowId;
+      if (!rowId || this.isRowRetrying(row)) return false;
+      this.retryingRowIds = { ...this.retryingRowIds, [rowId]: true };
       this.saveRetryCount = 0;
-      this.pinTableRowInFilters(row);
-      return await this.persistDirectAppointment(row, true);
+      // خطای تکراری در ذخیرهٔ خودکار پنهان می‌ماند، ولی پاسخ کلیک کاربر باید دیده شود.
+      this._saveErrorDialogShown = false;
+      this._saveErrorDialogKey = '';
+      try {
+        if (!row.appointmentId && !this.rowHasAppointment(row)) {
+          this.clearRowSaveFailed(row);
+          this.unpinTableRowFromFilters(row);
+          this.appointmentToast('info', 'این ردیف خالی است و چیزی برای ذخیره ندارد');
+          return true;
+        }
+        this.pinTableRowInFilters(row);
+        const saved = await this.persistDirectAppointment(row, true);
+        if (saved) {
+          this.clearRowSaveFailed(row);
+          return true;
+        }
+        if (this.isRowSaveFailed(row) && !Swal.isVisible?.()) {
+          this.appointmentToast('error', 'این نوبت هنوز ذخیره نشد؛ اتصال را بررسی کنید و دوباره بزنید');
+        }
+        return false;
+      } finally {
+        const next = { ...this.retryingRowIds };
+        delete next[rowId];
+        this.retryingRowIds = next;
+      }
+    },
+
+    appointmentToast(icon, title) {
+      Swal.fire({ toast: true, position: 'top', icon, title, showConfirmButton: false, timer: icon === 'error' ? 4500 : 2500 });
+    },
+
+    persistedRowState(row) {
+      try { return JSON.parse(row?._persistedStateFingerprint)?.row || null; } catch { return null; }
+    },
+
+    // نوبتِ ثبت‌شده‌ای که کاربر همهٔ اطلاعاتش را پاک کرده است. سرور چنین ردیفی را ذخیره نمی‌کند
+    // (تا نوبت ناخواسته از بین نرود)، پس باید صریحاً حذف شود یا اطلاعاتش برگردد.
+    isClearedAppointmentRow(row) {
+      if (!row?.appointmentId || this.rowHasAppointment(row)) return false;
+      const base = this.persistedRowState(row);
+      return !base || this.rowHasAppointment(base);
+    },
+
+    async refreshAppointmentRowFromServer(appointmentId, month) {
+      try {
+        const { data } = await axios.get(`/api/appointments/${appointmentId}`);
+        if (!data?.appointment?.id || month !== this.months[this.currentMonth]) return false;
+        this.applyRealtimeAppointmentChange({ action: 'updated', month, appointment_id: appointmentId, appointment: data.appointment });
+        return true;
+      } catch (error) {
+        if (this.isAppointmentMissingError(error)) this.dropMissingAppointmentRows(appointmentId);
+        return false;
+      }
+    },
+
+    async resolveClearedAppointment(day, row) {
+      if (clearedRowPrompts.has(row)) return false;
+      clearedRowPrompts.add(row);
+      const appointmentId = Number(row.appointmentId);
+      const month = this.months[this.currentMonth];
+      try {
+        // اول اطلاعات قبلی برمی‌گردد تا پنجرهٔ حذف نام و پرداخت درست را نشان دهد و انصراف چیزی را گم نکند.
+        const base = this.persistedRowState(row);
+        if (base) Object.assign(row, base);
+        row._persistedStateFingerprint = this.appointmentRowStateFingerprint(day, row, day.rows.indexOf(row));
+        if (!base) {
+          if (!await this.refreshAppointmentRowFromServer(appointmentId, month)) {
+            row._persistedStateFingerprint = '';
+            this.markRowSaveFailed(row);
+            return false;
+          }
+          row = day.rows.find(item => Number(item.appointmentId) === appointmentId) || row;
+        }
+        this.clearRowSaveFailed(row);
+
+        if (this.can?.has('appointments.delete')) {
+          if (await this.deleteAppointmentRow(day, row, { preserveTimeSlot: true, fromClearedRow: true })) {
+            this.appointmentToast('success', 'نوبت حذف شد');
+            return false;
+          }
+          this.appointmentToast('info', 'نوبت حذف نشد و اطلاعات آن برگشت');
+        } else {
+          await Swal.fire({ icon: 'info', title: 'اطلاعات نوبت برگردانده شد', text: 'برای خالی کردن کامل این نوبت باید آن را حذف کنید، ولی شما دسترسی حذف نوبت ندارید.', confirmButtonText: 'باشه' });
+        }
+        // عکس، پرونده و سطح مراجع هنگام پاک شدن نام خالی شده بودند؛ از سرور برمی‌گردند.
+        await this.refreshAppointmentRowFromServer(appointmentId, month);
+        this.reconcileScheduleAfterRemoteDelete(this.days);
+        return false;
+      } finally {
+        clearedRowPrompts.delete(row);
+      }
+    },
+
+    // حذف باید منتظر ذخیرهٔ در جریان بماند؛ وگرنه نوبت بعد از حذف روی سرور ساخته می‌شود
+    // یا نسخهٔ نوبت عوض شده و حذف رد می‌شود.
+    async waitForRowSave(row) {
+      const pending = directAppointmentSaves.get(row);
+      if (pending) await pending.catch(() => false);
+      if (this.saveInProgress) await new Promise(resolve => this.saveWaiters.push(resolve));
     },
 
     onPatientNameFocus(row) {
@@ -7079,6 +7188,7 @@ export default {
       // Any user-entered value creates the row. The generated clock value by
       // itself is deliberately ignored so untouched slots stay database-free.
       if (!day || !this.rowNeedsServerWrite(row)) return false;
+      if (this.isClearedAppointmentRow(row)) return await this.resolveClearedAppointment(day, row);
 
       let confirmed = false;
       for (let attempt = 0; attempt < 3 && !confirmed; attempt += 1) {
@@ -9613,6 +9723,12 @@ export default {
                   row.appointmentId &&
                   row._persistedStateFingerprint === currentRowFingerprint
                 ) {
+                  return;
+                }
+                // ذخیرهٔ خودکار وسط عوض کردن نام نباید ردیف خالی بفرستد؛ تکلیفش با کاربر روشن می‌شود.
+                if (this.isClearedAppointmentRow(row)) {
+                  skippedFailedRows = true;
+                  if (!this.isTableRowActivelyEdited(row)) this.markRowSaveFailed(row);
                   return;
                 }
                 if (skipFailedFingerprints && skipFailedFingerprints.get(row) === currentRowFingerprint) {
@@ -13844,16 +13960,20 @@ this.calculateFinalAmount(row)
       return result.isConfirmed;
     },
 
-    async deleteAppointmentRow(day, row, { preserveTimeSlot = false } = {}) {
+    async deleteAppointmentRow(day, row, { preserveTimeSlot = false, fromClearedRow = false } = {}) {
+      if (!fromClearedRow) {
+        if (clearedRowPrompts.has(row)) return false;
+        await this.waitForRowSave(row);
+      }
       const index = day.rows.findIndex(item => item._rowId === row._rowId);
-      if (index === -1) return;
+      if (index === -1) return false;
 
       // نوبتی که پرداخت دارد: کاربر صریحاً انتخاب می‌کند مبلغ به کیف پول بیمار برگردد یا نه.
       let refundToWallet = false;
       let refundChoiceAsked = false;
       if (row.appointmentId) {
         const choice = await this.askAppointmentDeleteRefund(row);
-        if (choice === 'cancel') return;
+        if (choice === 'cancel') return false;
         if (choice !== 'none') {
           refundChoiceAsked = true;
           refundToWallet = choice === 'refund';
@@ -13873,7 +13993,7 @@ this.calculateFinalAmount(row)
               reverseButtons: true
             })).isConfirmed
           : await this.confirmDeleteFilledRows(1);
-        if (!confirmed) return;
+        if (!confirmed) return false;
       }
 
       // The avatar preview is rendered outside the row (fixed positioning),
@@ -13904,7 +14024,7 @@ this.calculateFinalAmount(row)
             await this.fetchData(true);
           }
           Swal.fire({ icon: 'error', title: 'حذف نوبت انجام نشد', text: error.response?.data?.message || 'لطفاً دوباره تلاش کنید.' });
-          return;
+          return false;
         }
       }
       this.clearRowSaveFailed(row);
@@ -13935,6 +14055,7 @@ this.calculateFinalAmount(row)
       if (this.hasDirtyRowsInDays(this.days)) {
         this.saveData();
       }
+      return true;
     },
 
     /**
@@ -16579,7 +16700,11 @@ body:has(#app.booking-page-active .time-page.table-view-active) {
   cursor: pointer;
   white-space: nowrap;
 }
-.row-save-retry-btn:hover {
+.row-save-retry-btn:disabled {
+  opacity: .65;
+  cursor: progress;
+}
+.row-save-retry-btn:not(:disabled):hover {
   background: #f59e0b;
   color: #fff;
 }

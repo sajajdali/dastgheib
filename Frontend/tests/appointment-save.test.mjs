@@ -6,20 +6,55 @@ import assert from 'node:assert/strict';
 // Exercise the component's real methods without mounting the full calendar.
 const source = readFileSync(new URL('../src/components/Time.vue', import.meta.url), 'utf8')
   .split('<script>')[1].split('</script>')[0]
-  .replace(/^import .*;\s*$/gm, '')
+  .replace(/^import[\s\S]*?from\s+['"][^'"]+['"];\s*$/gm, '')
+  .replace(/^import\s+['"][^'"]+['"];\s*$/gm, '')
   .replace('export default', 'globalThis.component =');
-function calendar(rows, post) {
+function calendar(rows, post, http = {}) {
   const dialogs = [];
+  let state;
   const context = vm.createContext({
     DatePicker: {}, Multiselect: {}, PatientAvatar: {},
-    axios: { post }, Swal: { fire: async options => dialogs.push(options) },
+    JalaliDateInput: {},
+    FollowupPrompt: {},
+    BufferedInput: {},
+    LoadingImage: {},
+    ElectronicPrescription: {},
+    TableColumnFilterMenu: {},
+    HorizontalScrollTrack: {},
+    lockControls: {},
+    access: () => true,
+    columnAccess: () => ({ visible: true, editable: true }),
+    APPOINTMENT_COLUMNS: [],
+    appointmentIncome: () => 0,
+    mergeConflictedRow: () => [],
+    bookingDayCapacityFull: () => false,
+    appointmentNeedsPhotos: () => false,
+    inventoryShowsQuantity: () => false,
+    firstRootSubsectionLabel: () => '',
+    uniqueServiceSummaryLabels: () => [],
+    sharedAppointmentStatusChartColor: () => '#000',
+    appointmentStatusCssClass: () => '',
+    isWaitingSlotStatus: () => false,
+    normalizeAppointmentStatusName: value => value || '',
+    WAITING_SLOT_STATUS: 'لیست انتظار',
+    subscribeAppointmentChanges: () => () => {},
+    subscribeAppointmentNoteChanges: () => () => {},
+    resolveActiveTableFilterDefaults: () => ({}),
+    applyFilterDefaultsToNewTableRow() {},
+    revertAutoAppliedTableRowDefaults() {},
+    rowMatchesRootSectionFilter: () => true,
+    axios: { post, ...http },
+    Swal: { fire: async options => { dialogs.push(options); return { isConfirmed: Boolean(state?.__confirm) }; } },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     setTimeout, clearTimeout, console: { error() {}, warn() {} },
   });
   vm.runInContext(source, context);
-  const state = {
+  state = {
     days: [{ dayNum: 15, rows }], months: ['1405-06'], currentMonth: 0,
     saveWaiters: [], saveRetryCount: 0, draftRevision: 0,
     isFetching: false, saveInProgress: false, saveQueued: false,
+    monthAppointmentsCache: {}, monthDaysCache: {}, searchMonthDaysCache: {},
+    failedSaveRowIds: {}, retryingRowIds: {}, pinnedFilterRowIds: {}, recentlyDeletedAppointmentIds: {},
   };
   for (const [name, method] of Object.entries(context.component.methods)) state[name] = method.bind(state);
   Object.assign(state, {
@@ -94,4 +129,72 @@ test('a row with only one user-entered field is saved alongside a named booking'
   assert.equal(await state.saveData(0, true), true);
   assert.equal(requests.length, 2);
   assert.ok(requests.some(payload => payload.phone === '09120000000' && payload.lastname === ''));
+});
+
+// ثبت نوبت و سپس پاک کردن همهٔ اطلاعات آن
+function clearedBooking(remove, get) {
+  const calls = { post: 0, delete: 0 };
+  const booking = { ...row('مراجع'), appointmentId: 42, lockVersion: 3 };
+  const { state, dialogs } = calendar([booking], async () => { calls.post++; return { data: {} }; }, {
+    get: get || (async url => ({ data: url.includes('delete-preview') ? { total: 0 } : {} })),
+    delete: async (...args) => { calls.delete++; return remove(...args); },
+  });
+  Object.assign(state, {
+    can: { has: () => true },
+    persistDeletedAppointmentTombstones() {}, hideAvatarPreview() {},
+    createEmptyAppointmentRow: () => row(''),
+  });
+  booking._persistedStateFingerprint = state.appointmentRowStateFingerprint(state.days[0], booking, 0);
+  booking.lastname = '';
+  return { state, dialogs, booking, calls };
+}
+
+test('autosave never posts a saved booking whose data was just cleared', async () => {
+  const { state, booking, dialogs, calls } = clearedBooking(async () => ({}));
+  await state.saveData(0, true);
+  assert.equal(calls.post, 0);
+  assert.equal(dialogs.length, 0);
+  assert.equal(state.isRowSaveFailed(booking), true);
+});
+
+test('clearing a saved booking asks to delete it and deletes on confirm', async () => {
+  const { state, booking, calls } = clearedBooking(async () => ({}));
+  state.__confirm = true;
+  await state.persistDirectAppointment(booking);
+  assert.equal(calls.post, 0);
+  assert.equal(calls.delete, 1);
+  assert.equal(state.days[0].rows.some(item => item.appointmentId === 42), false);
+});
+
+test('cancelling the delete brings the booking data back', async () => {
+  const { state, booking, calls } = clearedBooking(async () => ({}));
+  state.__confirm = false;
+  await state.persistDirectAppointment(booking);
+  assert.equal(calls.post + calls.delete, 0);
+  assert.equal(booking.lastname, 'مراجع');
+  assert.equal(state.hasDirtyRowsInDays(state.days), false);
+});
+
+test('retry on a cleared booking runs the delete flow', async () => {
+  const { state, booking, calls } = clearedBooking(async () => ({}));
+  await state.saveData(0, true);
+  state.__confirm = true;
+  await state.retryFailedRowSave(booking);
+  assert.equal(calls.delete, 1);
+});
+
+test('retry shows the same server error again instead of staying silent', async () => {
+  let requests = 0;
+  const booking = row();
+  const { state, dialogs } = calendar([booking], async () => {
+    requests++;
+    throw Object.assign(new Error('x'), { response: { status: 422, data: { message: 'خطای سرور' } } });
+  });
+  await state.persistDirectAppointment(booking);
+  const before = dialogs.filter(item => item.text === 'خطای سرور').length;
+  await state.retryFailedRowSave(booking);
+  assert.equal(requests, 2);
+  assert.equal(before, 1);
+  assert.equal(dialogs.filter(item => item.text === 'خطای سرور').length, 2);
+  assert.equal(state.isRowRetrying(booking), false);
 });

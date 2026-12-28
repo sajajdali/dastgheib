@@ -372,6 +372,12 @@ select.ff-in { appearance: auto; }
 .tpl-box .ff-in:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--f-accent) 18%, transparent); }
 .ff-q.err .ff-in, .ff-q.err .ff-opt { border-color: #dc2626; }
 .ff-errtxt { color: #dc2626; font-size: 12px; font-weight: 700; }
+/* فرم رنگ‌های خودش را دارد؛ استایل سراسری حالت تاریک نرم‌افزار (.dark input با !important) نباید روی آن بنشیند. */
+.ff-in, .ff-q .ff-date :deep(input) { color: inherit !important; border-color: var(--f-input-border) !important; color-scheme: light; }
+.tpl-box .ff-in, .tpl-box .ff-q .ff-date :deep(input) { background: var(--f-input-bg) !important; }
+.tpl-line .ff-in, .tpl-line .ff-q .ff-date :deep(input) { background: transparent !important; }
+.ff-in:focus, .ff-q .ff-date :deep(input:focus) { border-color: var(--f-accent) !important; }
+.ff-q.err .ff-in, .ff-q.err .ff-date.ff-date :deep(input) { border-color: #dc2626 !important; }
 .ff-date :deep(.vpd-input-group) { display: flex; }
 .ff-date :deep(.vpd-input-group input) { width: 100%; }
 .ff-date :deep(.vpd-icon-btn) { display: none; }
@@ -393,8 +399,8 @@ select.ff-in { appearance: auto; }
 .ff-opt.bad { border-color: #dc2626 !important; background: #fef2f2 !important; color: #991b1b; }
 .ff-opt.bad .ff-mark { border-color: #dc2626; background: #dc2626; }
 .ff-opt.missed { border-color: #86efac !important; border-style: dashed !important; }
-select.ff-in.good { border-color: #16a34a; background: #f0fdf4; }
-select.ff-in.bad { border-color: #dc2626; background: #fef2f2; }
+.ff-q select.ff-in.good { border-color: #16a34a !important; background: #f0fdf4 !important; }
+.ff-q select.ff-in.bad { border-color: #dc2626 !important; background: #fef2f2 !important; }
 .ff-ok { margin-inline-start: auto; font-style: normal; font-size: 11px; font-weight: 800; color: #16a34a; }
 .ff-quiz-note { font-size: 11.5px; color: #7c3aed; background: #f5f3ff; border-radius: 8px; padding: 4px 8px; width: fit-content; }
 

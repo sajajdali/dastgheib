@@ -538,7 +538,8 @@ export default {
 .fe-page__bar { display: flex; align-items: center; gap: 4px; margin: 0 -6px; padding-bottom: 8px; border-bottom: 1px solid #eef2f7; }
 .fe-page__drag { width: 28px; height: 28px; display: grid; place-items: center; color: #94a3b8; cursor: grab; touch-action: none; }
 .fe-page__name { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 13px; font-weight: 800; color: #334155; padding: 4px; border-radius: 8px; }
-.fe-page__name:focus { outline: 1.5px solid #93c5fd; background: #fff; }
+.fe-frame .fe-page__name { background: transparent !important; color: #334155 !important; }
+.fe-frame .fe-page__name:focus { outline: 1.5px solid #93c5fd; background: #fff !important; }
 .fe-page__bar button { width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: #64748b; display: grid; place-items: center; cursor: pointer; }
 .fe-page__bar button:hover { background: #f1f5f9; }
 .fe-page__bar .danger { color: #dc2626; }

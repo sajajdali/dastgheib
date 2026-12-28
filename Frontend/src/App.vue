@@ -140,9 +140,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12a1.5 1.5 0 0 1 1.5 1.5v13A1.5 1.5 0 0 1 18 20H6a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 6 4Z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
         <span>سوابق</span>
       </button>
-      <button v-if="canViewAiUsage" type="button" @click="uiMenuOpen = false; changePage('AiUsage')">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 1.4 5.1L18.5 9.5l-5.1 1.4L12 16l-1.4-5.1L5.5 9.5l5.1-1.4L12 3Z"/><path d="M4 21h16"/></svg>
-        <span>مصرف هوش مصنوعی</span>
+      <button v-if="can('service_status.view')" type="button" @click="openSupportPage('')">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-11 6.6L4 20l1.7-4.6A7.5 7.5 0 1 1 20 11.5Z"/><path d="M10.2 9.6a2.1 2.1 0 1 1 3 1.9c-.7.35-1.1.8-1.1 1.6M12.1 15.4v.1"/></svg>
+        <span>سؤالات و پشتیبانی</span>
       </button>
       <button v-if="can('store.view')" type="button" @click="uiMenuOpen = false; changePage('Store')">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8a3 3 0 0 1 6 0"/><path d="M9 13h6"/></svg>
@@ -387,7 +387,7 @@
         :enabled-features="tenantEnabledFeatures"
         :initial-module-key="pendingStoreModuleKey"
       />
-      <ServiceTickets v-if="currentPage === 'ServiceTickets'" @back="currentPage = 'ServiceStatus'" />
+      <ServiceTickets v-if="currentPage === 'ServiceTickets'" :back-label="supportReturnPage ? 'بازگشت به سرویس‌ها' : ''" @back="currentPage = supportReturnPage || 'ServiceStatus'" />
 
       <section v-if="currentPage === 'ServiceStatus'" class="service-status-page" dir="rtl">
         <header class="service-page-hero">
@@ -470,7 +470,7 @@
           </div>
           <footer>
             <span>برای ثبت سوال جدید یا دیدن جواب‌ها وارد پشتیبانی سرویس شو.</span>
-            <button type="button" @click="currentPage = 'ServiceTickets'">ورود به پشتیبانی</button>
+            <button type="button" @click="openSupportPage('ServiceStatus')">ورود به پشتیبانی</button>
           </footer>
         </section>
       </section>
@@ -720,6 +720,7 @@ export default {
       // حضور و غیاب فقط بر اساس ماژول اشتراک مجموعه کنترل می‌شود.
       ,attendanceEnabled: true
       ,uiMenuOpen: false
+      ,supportReturnPage: ''
       ,storageFull: false
       ,storageFullData: null
       ,storageStatusTimer: null
@@ -1148,6 +1149,14 @@ export default {
 
     can(permission) {
       return Array.isArray(this.user?.permissions) && this.user.permissions.includes(permission);
+    },
+
+    // از «سرویس‌ها» دکمهٔ بازگشت دارد؛ از منوی همبرگری مستقیم باز می‌شود و بازگشت لازم ندارد.
+    openSupportPage(returnPage = '') {
+      if (!this.can('service_status.view')) return;
+      this.uiMenuOpen = false;
+      this.supportReturnPage = returnPage;
+      this.currentPage = 'ServiceTickets';
     },
 
     openServiceStatusPage() {
@@ -1860,6 +1869,11 @@ export default {
     async changePage(menuValue, settingsSection = 'internal') {
       if (menuValue === 'Storage') {
         settingsSection = 'storage';
+        menuValue = 'Setting';
+      }
+      // مصرف هوش مصنوعی یک تب تنظیمات است؛ کسی که به تنظیمات دسترسی ندارد همان گزارش را جدا می‌بیند.
+      if (menuValue === 'AiUsage' && this.canViewAiUsage && canOpenPage(this.user?.permissions, 'Setting')) {
+        settingsSection = 'ai_usage';
         menuValue = 'Setting';
       }
       if (menuValue === "Notif") {

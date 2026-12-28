@@ -90,6 +90,16 @@
       >
         منابع
       </button>
+
+      <button
+        v-if="canOpenTab('ai_usage')"
+        type="button"
+        class="tab-btn"
+        :class="{ active: activeSection === 'ai_usage' }"
+        @click="toggleSection('ai_usage')"
+      >
+        مصرف هوش مصنوعی
+      </button>
     </div>
 
     <div v-if="canViewSettings && can('settings.internal.view') && activeSection === 'internal'" class="content-wrapper">
@@ -1181,6 +1191,7 @@
       </section>
     </div>
 
+    <AiUsageReport v-if="canOpenTab('ai_usage') && activeSection === 'ai_usage'" api-base="/api/assistant" />
     <StorageDashboard v-if="canViewSettings && can('settings.storage.view') && activeSection === 'storage'" :can-order="can('settings.storage.edit')" />
     <Manabe v-if="canViewResources && activeSection === 'resources'" v-lock-controls="!can('settings.resources.edit')" :initial-tab="initialResourceTab" :highlight-resource="highlightResource" />
 
@@ -1198,6 +1209,7 @@ import { lockControls as vLockControls } from "@/utils/lockControls";
 import Manabe from "./manabe.vue";
 import NoVisitSmsSettings from "./NoVisitSmsSettings.vue";
 import StorageDashboard from "./StorageDashboard.vue";
+import AiUsageReport from "./AiUsageReport.vue";
 import axios from "axios";
 
 const props = defineProps({
@@ -1232,9 +1244,11 @@ const SETTINGS_TABS = [
   ['internal', 'settings.internal.view'], ['sms', 'settings.sms.view'], ['payments', 'settings.payment.view'],
   ['satisfaction', 'settings.satisfaction.view'], ['voip', 'settings.voip.view'], ['roles', 'roles.view'],
   ['storage', 'settings.storage.view'], ['resources', 'settings.resources.view'],
+  ['ai_usage', 'assistant.usage_report'],
 ];
 const canOpenTab = (tab) => canViewSettings.value && SETTINGS_TABS.some(([key, permission]) => key === tab && can(permission))
-  && (tab !== 'satisfaction' || featureEnabled('satisfaction'));
+  && (tab !== 'satisfaction' || featureEnabled('satisfaction'))
+  && (tab !== 'ai_usage' || props.currentUser?.tenant?.ai_assistant_enabled === true);
 const firstAllowedTab = () => SETTINGS_TABS.map(([key]) => key).find(canOpenTab) || '';
 const featureEnabled = (feature) => {
   if (!feature || !Array.isArray(props.enabledFeatures)) return true;

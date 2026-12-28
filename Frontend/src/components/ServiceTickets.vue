@@ -5,7 +5,7 @@
         <small>پشتیبانی مدیر کل سیستم</small>
         <h1>سوالات و پشتیبانی‌های سرویس</h1>
       </div>
-      <button type="button" @click="$emit('back')">بازگشت به سرویس‌ها</button>
+      <button v-if="backLabel" type="button" @click="$emit('back')">{{ backLabel }}</button>
     </header>
 
     <section v-if="!selectedTicket" class="service-ticket-stats">
@@ -115,6 +115,7 @@ import axios from "axios";
 
 export default {
   name: "ServiceTickets",
+  props: { backLabel: { type: String, default: "" } },
   emits: ["back"],
   data() {
     return {
