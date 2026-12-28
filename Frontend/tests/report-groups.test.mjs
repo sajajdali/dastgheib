@@ -57,3 +57,26 @@ test('a dashboard hidden by the user stays hidden in an open group', () => {
   assert.equal(view().dsp.sales, 'none');
   assert.equal(view().dashGroups[0].count, 0);
 });
+
+test('module dashboards exist only with the purchased module and its report permission', () => {
+  const titles = view => Array.from(view().dashList, item => item.t);
+  const { state, view } = setup();
+  assert.ok(!titles(view).includes('تسک‌ها') && !titles(view).includes('لندینگ‌ها'));
+
+  state.modules = ['staff_tasks', 'service_landing'];
+  state.permissions = ['staff_tasks.report'];
+  assert.ok(titles(view).includes('تسک‌ها'));
+  assert.ok(!titles(view).includes('لندینگ‌ها'));
+
+  state.permissions = ['staff_tasks.report', 'landing.report'];
+  state.toggleReportGroup('hr');
+  assert.equal(view().dsp.tasks, 'flex');
+  assert.equal(view().dsp.landings, 'none');
+  state.toggleReportGroup('media');
+  assert.equal(view().dsp.landings, 'flex');
+  assert.ok(view().o.tasks < view().dashGroups[2].order && view().o.landings > view().dashGroups[2].order);
+
+  state.modules = [];
+  assert.equal(view().dsp.tasks, 'none');
+  assert.equal(view().dsp.landings, 'none');
+});

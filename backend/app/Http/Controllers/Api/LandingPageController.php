@@ -10,6 +10,7 @@ use App\Models\LandingLead;
 use App\Models\LandingMedia;
 use App\Models\LandingPage;
 use App\Models\LandingWheelSpin;
+use App\Services\LandingStatsService;
 use App\Services\ModuleSubscriptionService;
 use App\Services\TenantStorageService;
 use App\Support\ActivityLogger;
@@ -342,34 +343,13 @@ class LandingPageController extends Controller
         $from = now()->subDays($days)->startOfDay();
 
         $base = LandingEvent::query()->where('landing_page_id', $landingPage->id)->where('created_at', '>=', $from);
-        $counts = (clone $base)->select('type', DB::raw('count(*) as total'), DB::raw('count(distinct visitor) as uniq'))
-            ->groupBy('type')->get()->keyBy('type');
-
         $daily = (clone $base)->where('type', 'view')
             ->select(DB::raw('date(created_at) as d'), DB::raw('count(*) as c'))
             ->groupBy('d')->orderBy('d')->pluck('c', 'd');
 
-        $metric = fn (string $type, string $field = 'total') => (int) ($counts[$type]->{$field} ?? 0);
-        $leadQuery = LandingLead::where('landing_page_id', $landingPage->id)->where('created_at', '>=', $from);
-        $leads = (clone $leadQuery)->count();
-        $people = (int) (clone $leadQuery)->distinct()->count('phone'); // هر شخص یک‌بار در نرخ تبدیل
-        $visitors = $metric('view', 'uniq');
-
         return response()->json([
             'days' => $days,
-            'metrics' => [
-                'views' => $metric('view'),
-                'visitors' => $visitors,
-                'leads' => $leads,
-                'conversion' => $visitors > 0 ? min(100, round($people * 100 / $visitors, 1)) : 0,
-                'video_plays' => $metric('video_play'),
-                'audio_plays' => $metric('audio_play'),
-                'button_clicks' => $metric('button_click'),
-                'call_clicks' => $metric('call_click'),
-                'social_clicks' => $metric('social_click'),
-                'location_clicks' => $metric('location_click'),
-                'wheel_spins' => $metric('wheel_spin'),
-            ],
+            'metrics' => app(LandingStatsService::class)->metrics([$landingPage->id], $from)[$landingPage->id],
             'daily' => $daily,
             ...($this->pageKind($landingPage) === FormPages::KIND ? ['responses' => FormResponse::where('landing_page_id', $landingPage->id)->where('created_at', '>=', $from)->count()] : []),
         ]);

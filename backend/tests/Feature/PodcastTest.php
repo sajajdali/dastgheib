@@ -318,6 +318,21 @@ final class PodcastTest extends TestCase
         $response->assertStatus(206)->assertHeader('Content-Range', 'bytes 4-6/10')->assertHeader('Content-Type', 'audio/mpeg');
     }
 
+    public function test_episode_source_link_is_optional_validated_and_shown_on_the_episode_page(): void
+    {
+        $this->settings->save(['public_origin' => self::SITE, 'public_enabled' => true]);
+        $form = ['number' => 40, 'title' => 'منبع‌دار', 'summary' => 'کوتاه', 'status' => 'draft'];
+        $post = fn (string $url) => $this->post(self::API.'/episodes', [...$form, 'source_url' => $url], ['Accept' => 'application/json']);
+        $post('javascript:alert(1)')->assertJsonValidationErrors('source_url');
+        $post('https://example.com/a?b=1&c=2')->assertCreated()->assertJsonPath('episode.source_url', 'https://example.com/a?b=1&c=2');
+        $this->post(self::API.'/episodes', [...$form, 'number' => 41, 'source_url' => ''], ['Accept' => 'application/json'])
+            ->assertCreated()->assertJsonPath('episode.source_url', null);
+
+        $view = fn (array $data, int $number) => $this->get(self::SITE.PodcastLibrary::episodePath($this->episode($number, $data)))->assertOk()->getContent();
+        $this->assertStringContainsString('<a href="https://example.com/x" target="_blank" rel="noopener">مشاهدهٔ منبع</a>', $view(['source_url' => 'https://example.com/x'], 42));
+        $this->assertStringNotContainsString('مشاهدهٔ منبع', $view([], 43));
+    }
+
     // ------------------------------------------------------------ helpers
 
     private function episode(int $number, array $data = [], array $tags = []): PodcastEpisode

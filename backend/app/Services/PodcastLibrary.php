@@ -100,6 +100,7 @@ final class PodcastLibrary
             'cover_url' => $episode->cover_path ? "{$mediaBase}/episodes/{$episode->id}/cover?v=".$this->version($episode->cover_path) : null,
             ...($full ? [
                 'description_html' => $this->descriptionHtml($episode),
+                'source_url' => $episode->source_url,
                 'audio_url' => $episode->audio_path ? "{$mediaBase}/episodes/{$episode->id}/audio?v=".$this->version($episode->audio_path) : null,
                 'public_url' => $origin ? $origin.self::episodePath($episode) : null,
             ] : []),

@@ -310,8 +310,14 @@ class StaffTaskService
         $anchor = $anchor ?? now('Asia/Tehran');
         [$from, $to] = $this->periodRange($period, $anchor);
 
+        return ['period' => $period, ...$this->rangeReport($from, $to, $user)];
+    }
+
+    /** گزارش وظایف یک بازهٔ دلخواه؛ $listLimit فقط فهرست‌ها را کوتاه می‌کند و روی شمارش‌ها اثری ندارد. */
+    public function rangeReport(Carbon $from, Carbon $to, ?User $user = null, ?int $listLimit = null): array
+    {
         $query = StaffTask::query()
-            ->with(['status', 'assignees', 'voices', 'attachments'])
+            ->with(['status', 'assignees'])
             ->whereBetween('task_date', [$from->toDateString(), $to->toDateString()]);
 
         $staffId = $user ? $this->staffForUser($user)?->id : null;
@@ -322,7 +328,9 @@ class StaffTaskService
         }
         $tasks = $query->orderByDesc('task_date')->orderByDesc('id')->get();
 
-        $serialized = $tasks->map(fn (StaffTask $t) => $this->serialize($t));
+        $listed = fn (Collection $list) => $list->take($listLimit ?? $list->count())
+            ->loadMissing(['voices', 'attachments'])
+            ->map(fn (StaffTask $t) => $this->serialize($t))->values();
 
         $doneIds = StaffTaskStatus::query()->where(function ($q) {
             $q->where('effect', 'plus')->orWhere('title', 'like', '%انجام شد%');
@@ -375,7 +383,6 @@ class StaffTaskService
         $percentDone = round(($done->count() / $totalAssigned) * 100);
 
         return [
-            'period' => $period,
             'from' => $from->toDateString(),
             'to' => $to->toDateString(),
             'summary' => [
@@ -390,7 +397,7 @@ class StaffTaskService
                 'overdue' => $overdue->count(),
                 'percent_done' => $percentDone,
             ],
-            'tasks' => $serialized,
+            'tasks' => $listed($tasks),
             'status_chart' => $statusChart,
             'donut_chart' => [
                 ['key' => 'done', 'title' => 'انجام شد', 'count' => $done->count(), 'color' => '#22c55e'],
@@ -398,7 +405,7 @@ class StaffTaskService
                 ['key' => 'not_done', 'title' => 'انجام نشده', 'count' => $notDone->count(), 'color' => '#94a3b8'],
                 ['key' => 'overdue', 'title' => 'عقب افتاده', 'count' => $overdue->count(), 'color' => '#ef4444'],
             ],
-            'overdue_tasks' => $overdue->map(fn (StaffTask $t) => $this->serialize($t))->values(),
+            'overdue_tasks' => $listed($overdue),
             'per_staff' => $perStaff,
             'best_performer' => $best,
             'counts' => [

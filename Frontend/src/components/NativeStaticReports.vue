@@ -135,6 +135,30 @@
             <p v-if="v.ungroupedOrder !== null" class="report-group-note report-group-rest" :style="{ order: v.ungroupedOrder }">داشبوردهای دسته‌بندی‌نشده</p>
 
   
+            <div :draggable="false" @dragstart="v.dh.tasks" @dragover="v.dv.tasks" @drop="v.dp.tasks" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.tasks) + ';order:' + (v.o.tasks)" data-screen-label="تسک‌ها">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc" title="جابجایی">⠿</span>
+                <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0">
+                  <span style="font-weight:800;font-size:15px;color:#0f172a">تسک‌ها</span>
+                  <small style="font-size:11.5px;color:#64748b;font-weight:600">گزارش مدیریت وظایف · {{ salesTimelineRange }}</small>
+                </div>
+                <button type="button" class="report-refresh-button" title="به‌روزرسانی" aria-label="به‌روزرسانی تسک‌ها" @click="$refs.tasksDashboard?.load()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+              </div>
+              <TasksDashboard v-if="v.dsp.tasks !== 'none'" ref="tasksDashboard" :from="s.from" :to="s.to" />
+            </div>
+
+            <div :draggable="false" @dragstart="v.dh.landings" @dragover="v.dv.landings" @drop="v.dp.landings" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.landings) + ';order:' + (v.o.landings)" data-screen-label="لندینگ‌ها">
+              <div style="display:flex;align-items:center;gap:10px">
+                <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc" title="جابجایی">⠿</span>
+                <div style="flex:1;display:flex;flex-direction:column;gap:2px;min-width:0">
+                  <span style="font-weight:800;font-size:15px;color:#0f172a">لندینگ‌ها</span>
+                  <small style="font-size:11.5px;color:#64748b;font-weight:600">مقایسهٔ عملکرد صفحه‌ها · {{ salesTimelineRange }}</small>
+                </div>
+                <button type="button" class="report-refresh-button" title="به‌روزرسانی" aria-label="به‌روزرسانی لندینگ‌ها" @click="$refs.landingsDashboard?.load()"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.34 5.66"></path><path d="M20 4v7h-7"></path></svg></button>
+              </div>
+              <LandingsDashboard v-if="v.dsp.landings !== 'none'" ref="landingsDashboard" :from="s.from" :to="s.to" />
+            </div>
+
             <div :draggable="false" @dragstart="v.dh.sales" @dragover="v.dv.sales" @drop="v.dp.sales" :style="'position:relative;background:#ffffff;border-radius:16px;box-shadow:0 1px 3px rgba(15,23,42,0.06);padding:20px;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1;display:' + (v.dsp.sales) + ';order:' + (v.o.sales)" data-screen-label="تایم‌لاین فروش">
               <div style="display:flex;align-items:center;gap:10px">
                 <span data-drag-handle="1" style="cursor:grab;color:#94a3b8;font-size:16px;line-height:1;padding:4px 7px;margin:-4px -7px;border-radius:8px;background:#f8fafc" title="جابجایی">⠿</span>
@@ -1244,6 +1268,8 @@ import DatePicker from 'vue3-persian-datetime-picker'
 import { defineAsyncComponent } from 'vue'
 import PatientAvatar from './PatientAvatar.vue'
 import SalesTimelineChart from './reports/SalesTimelineChart.vue'
+import TasksDashboard from './reports/TasksDashboard.vue'
+import LandingsDashboard from './reports/LandingsDashboard.vue'
 import ExcelIconButton from './reports/ExcelIconButton.vue'
 import DashboardAudienceModal from './reports/DashboardAudienceModal.vue'
 import { downloadReportExcel } from '../services/reportExcel'
@@ -1269,11 +1295,16 @@ const KPI_ICONS = {
 // داشبوردی که در هیچ گروهی نیست زیر گروه‌ها و بدون جمع‌شدن نمایش داده می‌شود.
 const REPORT_GROUPS = [
   { id: 'finance', title: 'مالی', keys: [] },
-  { id: 'hr', title: 'منابع انسانی', keys: [] },
-  { id: 'media', title: 'رسانه', keys: [] },
+  { id: 'hr', title: 'منابع انسانی', keys: ['tasks'] },
+  { id: 'media', title: 'رسانه', keys: ['landings'] },
   { id: 'sales', title: 'عملکرد فروش', keys: [] },
   { id: 'other', title: 'غیره', keys: [] },
 ];
+// داشبوردهایی که فقط با ماژول فعال کلینیک و مجوز گزارش همان بخش وجود دارند (سرور هم همین را بررسی می‌کند).
+const MODULE_DASHBOARDS = {
+  tasks: { module: 'staff_tasks', permission: 'staff_tasks.report' },
+  landings: { module: 'service_landing', permission: 'landing.report' },
+};
 const REPORT_GROUPS_STORAGE_KEY = 'report_open_groups';
 
 function savedOpenReportGroups() {
@@ -1290,6 +1321,8 @@ export default {
     DatePicker,
     PatientAvatar,
     SalesTimelineChart,
+    TasksDashboard,
+    LandingsDashboard,
     ExcelIconButton,
     DashboardAudienceModal,
     // همان کامپوننت نوبت‌دهی در حالت «فقط گزارش روز»؛ فقط هنگام کلیک روی یک روز بارگذاری می‌شود.
@@ -1299,11 +1332,12 @@ export default {
   props: {
     canOpenBuilder: { type: Boolean, default: true },
     permissions: { type: Array, default: () => [] },
+    modules: { type: Array, default: () => [] },
     estCancel: { type: Number, default: 30 },
     capacityDefault: { type: Number, default: 2500 },
   },
   data() {
-    const KEYS = ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','reasons','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'];
+    const KEYS = ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','reasons','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust','tasks','landings'];
     const faDigits = '۰۱۲۳۴۵۶۷۸۹';
     const toEnglish = value => String(value).replace(/[۰-۹]/g, digit => String(faDigits.indexOf(digit)));
     const currentParts = Object.fromEntries(
@@ -1321,8 +1355,8 @@ export default {
     const currentMonthLastDayText = String(currentMonthLastDay).padStart(2, '0');
     return {
       isDarkUi: false,
-      KEYS: ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','reasons','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust'],
-      NAMES: {sales:'تایم‌لاین فروش',ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',reasons:'تحلیل علت‌های لیدها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
+      KEYS: ['sales','ctype','staffinc','loyal','cancel','bills','qc','cac','adch','campperf','reasons','docs','photo','city','age','topsvc','staffapt','sect','cap','gender','newold','status','workdone','topcust','tasks','landings'],
+      NAMES: {tasks:'تسک‌ها',landings:'لندینگ‌ها',sales:'تایم‌لاین فروش',ctype:'دسته‌بندی مشتریان',loyal:'مشتریان وفادار',cancel:'نرخ کنسلی',bills:'سایر هزینه‌ها',staffinc:'درآمد پرسنل و پله‌های تارگت',qc:'رضایت‌مندی (QC)',adch:'آمار کانال‌های تبلیغاتی',docs:'پزشکان و تبدیل مشاوره',photo:'آنالیز عکس‌ها',city:'آمار بر اساس شهر',age:'آمار سنی',sect:'درآمد و سود بخش‌ها',topsvc:'پردرآمدترین خدمات',cac:'هزینه جذب هر مشتری',campperf:'بازدهی کمپین‌ها',reasons:'تحلیل علت‌های لیدها',staffapt:'وقت‌دهی پرسنل',cap:'گنجایش مجموعه',gender:'ترکیب جنسیتی',newold:'مشتریان جدید و قدیم',status:'وضعیت مشتری‌ها',workdone:'وضعیت انجام کار',topcust:'برترین مشتریان'},
       s: {
       tab:'r', filterOpen:false, mngOpen:false,
       filters:{}, bdFrom:'', bdTo:'', hidden:{}, openGroups:savedOpenReportGroups(), order:KEYS.slice(), ddOpen:null, ddQ:'',
@@ -1478,6 +1512,11 @@ export default {
       const workAt = S.order.indexOf('workdone');
       S.order.splice(workAt === -1 ? S.order.length : workAt + 1, 0, 'topcust');
     }
+    const available = key => {
+      const need = MODULE_DASHBOARDS[key];
+      return !need || ((this.modules || []).includes(need.module) && (this.permissions || []).includes(need.permission));
+    };
+    const isShown = key => available(key) && !S.hidden[key];
     const o = {}, dsp = {}, ck = {}, hide = {}, dh = {}, dv = {}, dp = {};
     // هر گروه بازهٔ ۱۰۰تایی خودش را در order شبکه دارد: اول عنوان، بعد داشبوردها به ترتیب دلخواه کاربر.
     const groupIndexOf = key => {
@@ -1489,10 +1528,10 @@ export default {
       title: group.title,
       order: index * 100,
       open: !!S.openGroups[group.id],
-      assigned: group.keys.length,
-      count: group.keys.filter(key => !S.hidden[key]).length,
+      assigned: group.keys.filter(available).length,
+      count: group.keys.filter(isShown).length,
     }));
-    const ungroupedOrder = this.KEYS.some(key => groupIndexOf(key) === REPORT_GROUPS.length && !S.hidden[key])
+    const ungroupedOrder = this.KEYS.some(key => groupIndexOf(key) === REPORT_GROUPS.length && isShown(key))
       ? REPORT_GROUPS.length * 100 : null;
     const keyByOrder = {};
     this.KEYS.forEach(key => {
@@ -1500,14 +1539,14 @@ export default {
       o[key] = groupIndex * 100 + 1 + S.order.indexOf(key);
       keyByOrder[o[key]] = key;
       const collapsed = groupIndex < REPORT_GROUPS.length && !dashGroups[groupIndex].open;
-      dsp[key] = S.hidden[key] || collapsed ? 'none' : 'flex';
+      dsp[key] = !isShown(key) || collapsed ? 'none' : 'flex';
       ck[key] = !S.hidden[key];
       hide[key] = () => this.set(s => ({hidden: {...s.hidden, [key]: !s.hidden[key]}}));
       dh[key] = e => { e.preventDefault(); };
       dv[key] = () => {};
       dp[key] = () => {};
     });
-    const dashList = this.KEYS.map(key => ({t: this.NAMES[key], ck: !S.hidden[key], on: hide[key]}));
+    const dashList = this.KEYS.filter(available).map(key => ({t: this.NAMES[key], ck: !S.hidden[key], on: hide[key]}));
 
     // KPIs
     // مبلغ کامل طولانی‌تر است؛ اندازهٔ عدد کارت‌ها متناسب کوچک شده تا در یک خط بماند.
@@ -3614,7 +3653,7 @@ body.dark .nsr .report-group-note{color:#9aa0a6}
 [data-drag-handle]:hover{background:#e2e8f0 !important;color:#475569 !important}
 @media (max-width:1280px){
   [data-screen-label="داشبوردها"] > div{grid-column:span 3 !important}
-  [data-screen-label="داشبوردها"] > [data-screen-label="تایم‌لاین فروش"],[data-screen-label="داشبوردها"] > [data-screen-label="آمار تبلیغات"],[data-screen-label="داشبوردها"] > [data-screen-label="پزشکان"],[data-screen-label="داشبوردها"] > [data-screen-label="آمار شهرها"],[data-screen-label="داشبوردها"] > [data-screen-label="پردرآمدترین خدمات"],[data-screen-label="داشبوردها"] > [data-screen-label="کمپین‌ها بر اساس درجه تمایل"]{grid-column:1/-1 !important}
+  [data-screen-label="داشبوردها"] > [data-screen-label="تسک‌ها"],[data-screen-label="داشبوردها"] > [data-screen-label="لندینگ‌ها"],[data-screen-label="داشبوردها"] > [data-screen-label="تایم‌لاین فروش"],[data-screen-label="داشبوردها"] > [data-screen-label="آمار تبلیغات"],[data-screen-label="داشبوردها"] > [data-screen-label="پزشکان"],[data-screen-label="داشبوردها"] > [data-screen-label="آمار شهرها"],[data-screen-label="داشبوردها"] > [data-screen-label="پردرآمدترین خدمات"],[data-screen-label="داشبوردها"] > [data-screen-label="کمپین‌ها بر اساس درجه تمایل"]{grid-column:1/-1 !important}
 }
 @media (max-width:880px){
   [data-screen-label="داشبوردها"] > div{grid-column:1/-1 !important}

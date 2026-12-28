@@ -22,6 +22,7 @@
         </div>
         <audio controls preload="metadata" src="{{ $audioUrl }}">مرورگر شما پخش صدا را پشتیبانی نمی‌کند؛ <a href="{{ $audioUrl }}">فایل صوتی</a> را دریافت کنید.</audio>
         @if (trim($descriptionHtml) !== '')<div class="text">{!! $descriptionHtml !!}</div>@endif
+        @if ($episode->source_url)<p class="source"><a href="{{ $episode->source_url }}" target="_blank" rel="noopener">مشاهدهٔ منبع</a></p>@endif
         <ul class="tags">
             @foreach ($episode->tags as $tag)
                 <li><a rel="tag" href="{{ $origin }}{{ \App\Services\PodcastLibrary::tagPath($tag) }}">{{ $tag->name }}</a></li>

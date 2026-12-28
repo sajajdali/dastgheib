@@ -56,6 +56,7 @@ use App\Http\Controllers\Api\CalendarController;
 use App\Http\Controllers\Api\ClinicReportController;
 use App\Http\Controllers\Api\DynamicReportController;
 use App\Http\Controllers\Api\ReportBuilderTemplateController;
+use App\Http\Controllers\Api\ReportModuleDashboardController;
 use App\Http\Controllers\Api\ReportWidgetController;
 use App\Http\Controllers\Api\DashboardAudienceController;
 use App\Http\Controllers\Api\ExpenseController;
@@ -409,6 +410,9 @@ Route::get('/reports/widgets/satisfaction/responses', [ReportWidgetController::c
 Route::get('/reports/widgets/satisfaction/responses/{response}', [ReportWidgetController::class, 'satisfactionParticipant'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/widgets/lead-reasons', [ReportWidgetController::class, 'leadReasons'])->middleware('permission:reports.dashboard.view');
 Route::post('/reports/widgets/lead-reasons/calculate', [ReportWidgetController::class, 'calculateLeadReasons'])->middleware('permission:reports.dashboard.view');
+// داشبوردهای وابسته به ماژول: بدون ماژول فعال یا مجوز گزارش همان بخش، داده‌ای برنمی‌گردد.
+Route::get('/reports/modules/tasks', [ReportModuleDashboardController::class, 'tasks'])->middleware(['tenant.module:staff_tasks', 'permission:reports.dashboard.view', 'permission:staff_tasks.report']);
+Route::get('/reports/modules/landings', [ReportModuleDashboardController::class, 'landings'])->middleware(['tenant.module:service_landing', 'permission:reports.dashboard.view', 'permission:landing.report']);
 Route::get('/reports/dashboards/{dashboard}/customers', [DashboardAudienceController::class, 'index'])->middleware('permission:reports.dashboard.view');
 Route::get('/reports/dashboards/{dashboard}/customers/export', [DashboardAudienceController::class, 'exportGroup'])->middleware(['permission:reports.dashboard.view', 'permission:reports.dashboard.export']);
 Route::get('/reports/dashboards/{dashboard}/export', [DashboardAudienceController::class, 'export'])->middleware(['permission:reports.dashboard.view', 'permission:reports.dashboard.export']);

@@ -1,0 +1,44 @@
+/* داشبوردهای وابسته به ماژول در صفحهٔ گزارشات (تسک‌ها و لندینگ‌ها) */
+.mdb { --mdb-soft: #f8fafc; --mdb-line: #e8edf3; --mdb-text: #0f172a; --mdb-muted: #64748b; --mdb-track: #e2e8f0; --mdb-accent: #2563eb; --mdb-good: #15803d; --mdb-good-bg: #ecfdf3; --mdb-bad: #b91c1c; --mdb-card: #fff;
+  display: flex; flex-direction: column; gap: 14px; min-width: 0; color: var(--mdb-text); font-size: 12.5px; }
+body.dark .mdb, #app.dark .mdb { --mdb-soft: #22252d; --mdb-line: #2c3038; --mdb-text: #e8eaed; --mdb-muted: #a3aab5; --mdb-track: #343944; --mdb-accent: #60a5fa; --mdb-good: #4ade80; --mdb-good-bg: #16301f; --mdb-bad: #f87171; --mdb-card: #1a1c22; }
+.mdb h3 { margin: 0 0 10px; font-size: 13px; }
+.mdb-note { margin: 0; padding: 22px 14px; border: 1px dashed var(--mdb-track); border-radius: 12px; color: var(--mdb-muted); text-align: center; line-height: 1.9; }
+.mdb-error { color: var(--mdb-bad); }
+.mdb-error button { border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.mdb-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
+.mdb-tiles > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 11px 13px; border-radius: 12px; background: var(--mdb-soft); }
+.mdb-tiles span { color: var(--mdb-muted); font-size: 11.5px; }
+.mdb-tiles b { font-size: 18px; overflow-wrap: anywhere; }
+.mdb-tiles b.name { font-size: 14px; }
+.mdb-tiles small { color: var(--mdb-muted); }
+.mdb-table { overflow: auto; max-height: 420px; border: 1px solid var(--mdb-line); border-radius: 12px; }
+.mdb-table table { width: 100%; border-collapse: collapse; }
+.mdb-table :is(th, td) { padding: 9px 12px; border-bottom: 1px solid var(--mdb-line); text-align: right; white-space: nowrap; }
+.mdb-table thead th { position: sticky; top: 0; z-index: 1; background: var(--mdb-soft); color: var(--mdb-muted); font-size: 11.5px; font-weight: 700; }
+.mdb-table tbody tr:last-child :is(th, td) { border-bottom: 0; }
+.mdb-table .wrap { min-width: 170px; max-width: 280px; white-space: normal; overflow-wrap: anywhere; font-weight: 700; }
+.mdb-pill { display: inline-block; padding: 2px 9px; border-radius: 99px; background: var(--mdb-soft); color: var(--mdb-muted); font-size: 11px; font-weight: 700; }
+.mdb-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mdb-cols section { min-width: 0; padding: 13px; border: 1px solid var(--mdb-line); border-radius: 12px; }
+.mdb-list { display: flex; flex-direction: column; gap: 9px; max-height: 300px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
+.mdb-bar { display: grid; grid-template-columns: minmax(70px, 110px) 1fr auto; align-items: center; gap: 9px; }
+.mdb-track { display: block; height: 8px; border-radius: 99px; background: var(--mdb-track); overflow: hidden; }
+.mdb-track i { display: block; height: 100%; border-radius: 99px; background: var(--mdb-accent); }
+.mdb-list small { display: block; color: var(--mdb-muted); line-height: 1.8; }
+.mdb-sort { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.mdb-sort:hover, th[aria-sort="descending"] .mdb-sort { color: var(--mdb-accent); }
+.mdb-sort:focus-visible { outline: 2px solid var(--mdb-accent); outline-offset: 3px; border-radius: 3px; }
+.mdb-best { background: var(--mdb-good-bg); color: var(--mdb-good); font-weight: 800; }
+/* رنگ عمومی جدول‌ها در حالت تیره !important است. */
+body.dark .mdb .mdb-table td.mdb-best, #app.dark .mdb .mdb-table td.mdb-best { background: var(--mdb-good-bg) !important; color: var(--mdb-good) !important; }
+.mdb-landings .mdb-table th:first-child { position: sticky; right: 0; z-index: 1; background: var(--mdb-card); }
+.mdb-landings .mdb-table thead th:first-child { z-index: 2; background: var(--mdb-soft); }
+.mdb-landings .mdb-track { margin-top: 6px; height: 6px; }
+@media (max-width: 880px) {
+  .mdb-cols { grid-template-columns: minmax(0, 1fr); }
+  .mdb-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .mdb-tiles > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .mdb-landings .mdb-table .wrap { min-width: 130px; max-width: 150px; }
+}
+.mdb-hint { color: var(--mdb-muted); }

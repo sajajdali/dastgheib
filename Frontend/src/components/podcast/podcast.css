@@ -73,6 +73,8 @@
 .pc-text :is(p, ul, ol) { margin: 0 0 14px; }
 .pc-text :is(ul, ol) { padding-inline-start: 24px; }
 .pc-text :is(h1, h2, h3) { margin: 24px 0 6px; font-size: 19px; }
+.pc-source { margin: 0 0 24px; }
+.pc-source a,
 .pc-text a { color: var(--pc-sub); text-decoration: underline; }
 .pc-related { margin-top: 34px; padding-top: 28px; border-top: 1px solid var(--pc-line); }
 .pc-related > h2 { margin-bottom: 22px; font-size: 21px; }

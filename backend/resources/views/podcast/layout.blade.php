@@ -65,6 +65,7 @@
         .hero .sum{white-space:normal;margin-bottom:12px}
         audio{display:block;width:100%;margin:0 0 34px}
         .text{max-width:70ch;margin-bottom:44px;overflow-wrap:anywhere}
+        .source{margin:0 0 32px}.source a{color:var(--sub);text-decoration:underline;text-underline-offset:5px}
         .text a{color:var(--sub);text-decoration:underline}
         .text h1,.text h2,.text h3{margin:1.5em 0 .4em;font-size:20px;line-height:1.6}
         .cta{display:flex;align-items:center;justify-content:space-between;gap:20px;margin:10px 0 44px;padding:22px 24px;border-radius:14px;background:var(--soft)}

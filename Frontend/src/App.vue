@@ -306,7 +306,7 @@
         @open-photos="openPhotosFromNotification"
       />
 
-      <Gozaresh v-if="currentPage === 'Gozaresh'" :permissions="user.permissions || []" :initial-view="reportInitialView" :assistant-report="pendingAssistantReport" @open-bills="changePage('Bills')" />
+      <Gozaresh v-if="currentPage === 'Gozaresh'" :permissions="user.permissions || []" :modules="user.tenant?.module_ids || []" :initial-view="reportInitialView" :assistant-report="pendingAssistantReport" @open-bills="changePage('Bills')" />
       <ActivityLogs v-if="currentPage === 'ActivityLogs'" :permissions="user.permissions || []" />
       <AiUsageReport v-if="currentPage === 'AiUsage' && canViewAiUsage" api-base="/api/assistant" />
 

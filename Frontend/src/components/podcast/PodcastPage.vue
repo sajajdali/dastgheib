@@ -18,6 +18,7 @@
         <PodcastPlayer v-if="current.audio_url" :key="current.id" :src="current.audio_url" :fallback-duration="current.duration_seconds" />
         <!-- HTML از سرور و بدون تگ خام یا پیوند ناامن می‌آید (PodcastLibrary::descriptionHtml) -->
         <div v-if="current.description_html.trim()" class="pc-text" v-html="current.description_html"></div>
+        <p v-if="current.source_url" class="pc-source"><a :href="current.source_url" target="_blank" rel="noopener">مشاهدهٔ منبع</a></p>
         <button v-if="current.public_url" type="button" class="pc-secondary" @click="copyLink">{{ copied ? 'پیوند کپی شد' : 'کپی پیوند عمومی این اپیزود' }}</button>
         <section v-if="related.length" class="pc-related">
           <h2>اپیزودهای مرتبط</h2>

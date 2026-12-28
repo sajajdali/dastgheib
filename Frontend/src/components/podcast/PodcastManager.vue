@@ -19,6 +19,10 @@
         <textarea v-model="episodeForm.description" rows="10" maxlength="60000"></textarea>
         <small>برای تیتر، اول خط <bdi dir="ltr">##</bdi> و برای فهرست، اول خط - بگذارید. پیوند: <bdi dir="ltr">[متن](https://example.ir)</bdi></small>
       </label>
+      <label class="wide">لینک منبع
+        <input v-model.trim="episodeForm.source_url" type="url" dir="ltr" maxlength="2000" placeholder="https://">
+        <small>اختیاری؛ در صفحهٔ اپیزود با عنوان «مشاهدهٔ منبع» نمایش داده می‌شود.</small>
+      </label>
 
       <div class="pc-field">
         <span>فایل صوتی</span>
@@ -269,11 +273,11 @@ function editEpisode(item) {
   error.value = ""; message.value = ""; audioName.value = "";
   coverFile = null;
   episodeForm.value = item ? {
-    id: item.id, number: item.number, title: item.title, summary: item.summary, description: item.description || "",
+    id: item.id, number: item.number, title: item.title, summary: item.summary, description: item.description || "", source_url: item.source_url || "",
     duration: item.duration_seconds ? clock(item.duration_seconds) : "", status: item.status, published_at: item.published_input || now(),
     tag_ids: item.tags.map((tag) => tag.id), audio_url: item.audio_url, audio_token: "", cover_preview: item.cover_url || "",
   } : {
-    id: null, number: nextNumber.value, title: "", summary: "", description: "", duration: "", status: "draft", published_at: now(),
+    id: null, number: nextNumber.value, title: "", summary: "", description: "", source_url: "", duration: "", status: "draft", published_at: now(),
     tag_ids: [], audio_url: "", audio_token: "", cover_preview: "",
   };
   window.scrollTo(0, 0);
@@ -326,7 +330,7 @@ async function saveEpisode() {
   const seconds = form.duration ? parseClock(form.duration) : 0;
   if (seconds === null) return showError("مدت فایل صوتی را مثل ۵۳:۱۷ یا ۱:۱۹:۵۸ بنویسید.");
   const payload = new FormData();
-  ["number", "title", "summary", "description", "status", "published_at", "audio_token"].forEach((key) => payload.append(key, form[key] ?? ""));
+  ["number", "title", "summary", "description", "source_url", "status", "published_at", "audio_token"].forEach((key) => payload.append(key, form[key] ?? ""));
   payload.append("duration_seconds", String(seconds));
   form.tag_ids.forEach((id) => payload.append("tag_ids[]", id));
   if (coverFile) payload.append("cover", coverFile);
